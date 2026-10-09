@@ -1,0 +1,33 @@
+<script setup lang="ts">
+import type { HTMLAttributes } from 'vue';
+import { useVModel } from '@vueuse/core';
+import { cn } from '@viz-annotate/utils';
+
+const props = defineProps<{
+  class?: HTMLAttributes['class'];
+  defaultValue?: string | number;
+  modelValue?: string | number;
+}>();
+
+const emits = defineEmits<{
+  (e: 'update:modelValue', payload: string | number): void;
+}>();
+
+const modelValue = useVModel(props, 'modelValue', emits, {
+  passive: true,
+  defaultValue: props.defaultValue,
+});
+</script>
+
+<template>
+  <textarea
+    v-model="modelValue"
+    data-slot="textarea"
+    :class="
+      cn(
+        'border-border bg-elevated focus-visible:border-primary aria-invalid:border-destructive/70 dark:aria-invalid:border-destructive/60 disabled:bg-surface field-sizing-content placeholder:text-foreground-muted flex min-h-16 w-full rounded-lg border px-2.5 py-2 text-base outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
+        props.class,
+      )
+    "
+  />
+</template>

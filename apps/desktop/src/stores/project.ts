@@ -1,0 +1,923 @@
+import { defineStore, acceptHMRUpdate } from 'pinia';
+import { ref, computed, watch } from 'vue';
+import { outermostGroupMemberIds, remapKeypoints } from '@viz-annotate/composables';
+import { tauri } from '@/api';
+import type {
+  ProjectConfig,
+  AnnotationRecord,
+  Annotation,
+  Point,
+  LabelDef,
+  KeypointDef,
+} from '@viz-annotate/types';
+
+/** 预设调色板（12 色，视觉区分度高） */
+const LABEL_COLORS = [
+  '#ef4444',
+  '#f97316',
+  '#eab308',
+  '#22c55e',
+  '#14b8a6',
+  '#3b82f6',
+  '#8b5cf6',
+  '#ec4899',
+  '#06b6d4',
+  '#84cc16',
+  '#f43f5e',
+  '#a855f7',
+];
+let colorIndex = 0;
+
+/** 从预设调色板循环分配标签颜色 */
+function randomColor(): string {
+  const color = LABEL_COLORS[colorIndex % LABEL_COLORS.length];
+  colorIndex++;
+  return color!;
+}
+
+/**
+ * 上次浏览位置的恢复方式。
+ *
+ * 分开是为了让 UI 能如实告诉用户「上次那张图已经不在了」——
+ * 静默落到另一张图上，用户只会以为是自己记错了。
+ */
+export type ImageRestoreKind = 'name' | 'index' | 'start';
+
+/** {@link useProjectStore} 的 `loadProject` 恢复结果 */
+export interface ProjectRestore {
+  /** 恢复到的图片下标（0 起） */
+  imageIndex: number;
+  /** 是怎么定位到它的 */
+  restoredFrom: ImageRestoreKind;
+  /** 记忆里那张图的文件名（`restoredFrom` 不是 `name` 时才有） */
+  missingImage?: string;
+}
+
+/**
+ * 项目状态管理 store。
+ *
+ * 职责：
+ * - 项目配置（ProjectConfig）的加载与持久化
+ * - 标注记录（AnnotationRecord）的 CRUD 操作
+ * - 标签（LabelDef）的增删改查
+ * - 图片列表管理与导航
+ * - 选中状态管理（单选/多选/全选/框选）
+ * - 剪贴板（复制/粘贴标注）
+ * - 自动保存活跃标签、图片索引、绘图工具到项目配置（防抖 300ms）
+ */
+export const useProjectStore = defineStore('project', () => {
+  const config = ref<ProjectConfig | null>(null);
+  const records = ref<AnnotationRecord[]>([]);
+  const currentImageIndex = ref(0);
+  const images = ref<string[]>([]);
+  const clipboard = ref<Annotation[]>([]);
+  const selectedAnnotationIds = ref<Set<string>>(new Set());
+  const activeLabelId = ref<string>('');
+  const activeDrawTool = ref<string>('rectangle');
+  const imageFilter = ref<'all' | 'annotated' | 'unannotated'>('all');
+  const showSearch = ref(false);
+  const searchQuery = ref('');
+
+  /**
+   * 图片列表的跟随请求：递增一次 = 「把当前图滚进视野」。
+   *
+   * 只在**进项目**和**快捷键翻图**时发。手动点列表里的行时那行本来就在眼前，
+   * 外部增删图片让行号整体位移时更不该把视口拽走 —— 那两次都会无谓地跳一下。
+   */
+  const listFollowRequest = ref(0);
+
+  /** 请求图片列表把当前图滚进视野 */
+  function requestListFollow(): void {
+    listFollowRequest.value++;
+  }
+
+  /** 当前激活标签的名称（响应式计算） */
+  const activeLabelName = computed(() => {
+    if (!config.value) return '';
+    const label = config.value.labels.find(l => l.id === activeLabelId.value);
+    return label?.name ?? '';
+  });
+
+  /** 当前图片的标注记录（根据 currentImageIndex 查找） */
+  const currentRecord = computed(() => {
+    const filename = images.value[currentImageIndex.value];
+    if (!filename) return null;
+    return records.value.find(r => r.image_filename === filename) || null;
+  });
+
+  /** 当前图片的所有标注列表 */
+  const currentAnnotations = computed(() => {
+    return currentRecord.value?.annotations || [];
+  });
+
+  /** 已标注的文件名集合 */
+  const annotatedFilenames = computed(
+    () => new Set(records.value.filter(r => r.annotations.length > 0).map(r => r.image_filename)),
+  );
+
+  /** 筛选后的图片原始索引列表 */
+  const filteredImageIndices = computed(() => {
+    return images.value
+      .map((_, i) => i)
+      .filter(i => {
+        // 标注筛选
+        if (imageFilter.value !== 'all') {
+          const annotated = annotatedFilenames.value.has(images.value[i]!);
+          if (imageFilter.value === 'annotated' ? !annotated : annotated) return false;
+        }
+        // 搜索筛选
+        if (searchQuery.value) {
+          if (!images.value[i]!.toLowerCase().includes(searchQuery.value.toLowerCase()))
+            return false;
+        }
+        return true;
+      });
+  });
+
+  /** 判断图片是否已标注 */
+  function isImageAnnotated(filename: string): boolean {
+    return annotatedFilenames.value.has(filename);
+  }
+
+  /** 切换到筛选列表中的下一张图 */
+  function goToNextImage() {
+    const list = filteredImageIndices.value;
+    if (list.length === 0) return;
+    const pos = list.indexOf(currentImageIndex.value);
+    if (pos < list.length - 1) goToImage(list[pos + 1]!);
+  }
+
+  /** 切换到筛选列表中的上一张图 */
+  function goToPrevImage() {
+    const list = filteredImageIndices.value;
+    if (list.length === 0) return;
+    const pos = list.indexOf(currentImageIndex.value);
+    if (pos > 0) goToImage(list[pos - 1]!);
+  }
+
+  /**
+   * 换项目前同步清空浏览状态。
+   *
+   * **必须赶在子组件挂载之前调用**：图片列表在它自己的 `setup` 里就会读 store，
+   * 而 `loadProject` 要到父组件的 `onMounted` 才跑 —— 中间那段窗口里它看到的是
+   * **上一个项目**的图片。于是「滚到上次那张」会照着旧列表算出一个行号，把跟随
+   * 请求白白消费掉还滚错了地方：重进项目就不跟了，第一次进程序才准。
+   */
+  function resetBrowseState(): void {
+    images.value = [];
+    records.value = [];
+    // 图片列表的搜索/过滤是单次浏览的临时状态，不能漏进下一个项目：
+    // 上个项目搜过「img_1」，下个项目一进来就是空列表
+    searchQuery.value = '';
+    imageFilter.value = 'all';
+    showSearch.value = false;
+    currentImageIndex.value = 0;
+    selectedAnnotationIds.value = new Set();
+  }
+
+  /**
+   * 加载项目：读取配置、标注记录、图片列表，并恢复上次的活跃状态
+   * @param name - 项目名称
+   * @returns 上次浏览位置是怎么恢复的
+   */
+  async function loadProject(name: string): Promise<ProjectRestore> {
+    // 换项目前先把上一个项目的待写盘记录落掉：flush 走的是 config.value.name，
+    // 趁它还是旧项目时写，才不会写到新项目去
+    await flushPendingSaves();
+    resetBrowseState();
+    config.value = await tauri.getProjectConfig(name);
+    records.value = await tauri.getProjectRecords(name);
+    if (config.value) {
+      images.value = await tauri.listImagesInDir(config.value.image_dir);
+      if (config.value.labels.length > 0) {
+        // Use last active label if exists and is valid, otherwise use first label
+        const lastActiveId = config.value.last_active_label_id;
+        if (lastActiveId && config.value.labels.some(l => l.id === lastActiveId)) {
+          activeLabelId.value = lastActiveId;
+        } else {
+          activeLabelId.value = config.value.labels[0]!.id;
+        }
+      }
+
+      // Restore last active draw tool if exists
+      if (config.value.last_active_draw_tool) {
+        activeDrawTool.value = config.value.last_active_draw_tool;
+      }
+
+      // 恢复上次浏览的图片 —— **先按文件名找**。
+      // 索引只在图片列表一成不变时才对得上：外部删掉前面任何一张，它就错位到
+      // 另一张图上，而且因为还在范围内，连「越界回退」都不会触发。
+      const lastImage = config.value.last_active_image;
+      const lastIndex = config.value.last_active_image_index;
+      const byName = lastImage ? images.value.indexOf(lastImage) : -1;
+      if (byName !== -1) {
+        currentImageIndex.value = byName;
+        selectedAnnotationIds.value = new Set();
+        return { imageIndex: byName, restoredFrom: 'name' };
+      }
+      // 文件名没了（被外部删除/改名）：退回索引并夹到有效范围，
+      // 尽量停在原来那一带，而不是硬跳回第一张。
+      if (images.value.length > 0 && lastIndex !== undefined && lastIndex >= 0) {
+        const fallback = Math.min(lastIndex, images.value.length - 1);
+        currentImageIndex.value = fallback;
+        selectedAnnotationIds.value = new Set();
+        return {
+          imageIndex: fallback,
+          restoredFrom: 'index',
+          missingImage: lastImage,
+        };
+      }
+      currentImageIndex.value = 0;
+      selectedAnnotationIds.value = new Set();
+      return { imageIndex: 0, restoredFrom: 'start', missingImage: lastImage };
+    }
+    currentImageIndex.value = 0;
+    selectedAnnotationIds.value = new Set();
+    return { imageIndex: 0, restoredFrom: 'start' };
+  }
+
+  // ── 落盘（合并窗口） ──
+  //
+  // 拖拽数值是**逐帧**改字段的，以前每帧都走一次 IPC + 整条记录序列化 + 文件写。
+  // 这里合并：同一张图在窗口内的连续改动只写最后一次。
+  //
+  // **注意**：任何要让 Rust 侧读写记录的命令（导出、改名/删除标签、重读记录）之前，
+  // 必须先 {@link flushPendingSaves}。否则那边读到的是旧数据，更糟的是我们这份旧记录
+  // 会把它在磁盘上的改动盖掉 —— 例如删除标签时，把本该一起删掉的标注又写回去。
+  const pendingSaves = new Map<string, AnnotationRecord>();
+  let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 连续改动的合并窗口。拖拽中每帧都会进，窗口一到落一次盘 */
+  const SAVE_DEBOUNCE_MS = 200;
+
+  /**
+   * 调试注入的临时标注 id。它们只活在内存里，**落盘前一律剔掉** ——
+   * 否则随便一次加锁就会把几百条假数据写进真实的项目文件。
+   */
+  const ephemeralIds = new Set<string>();
+
+  /** 标记一批标注为临时（调试注入），永远不会写进文件 */
+  function markEphemeral(ids: Iterable<string>): void {
+    for (const id of ids) ephemeralIds.add(id);
+  }
+
+  /** 清掉临时标记（调试数据被移除后调用） */
+  function clearEphemeralMarks(): void {
+    ephemeralIds.clear();
+  }
+
+  /** 剔掉临时标注后的副本；没有临时数据时原样返回，不白拷一份 */
+  function withoutEphemeral(record: AnnotationRecord): AnnotationRecord {
+    if (ephemeralIds.size === 0) return record;
+    return { ...record, annotations: record.annotations.filter(a => !ephemeralIds.has(a.id)) };
+  }
+
+  function scheduleSave(record: AnnotationRecord) {
+    pendingSaves.set(record.image_filename, withoutEphemeral(record));
+    if (saveTimer !== null) return;
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      void flushPendingSaves();
+    }, SAVE_DEBOUNCE_MS);
+  }
+
+  /**
+   * 把待写盘的记录立刻写掉。
+   * @remarks 给「接下来要让 Rust 读/改记录」的那些路径用，见 {@link scheduleSave}
+   */
+  async function flushPendingSaves(): Promise<void> {
+    if (saveTimer !== null) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    const batch = [...pendingSaves.values()];
+    pendingSaves.clear();
+    const name = config.value?.name;
+    if (!name) return;
+    for (const record of batch) {
+      await tauri.saveCurrentRecord(name, record);
+    }
+  }
+
+  /** 将当前图片的标注记录持久化到磁盘（按图片分文件存储，200ms 内的连续改动合并成一次写） */
+  function saveRecords() {
+    if (!config.value) return;
+    const filename = images.value[currentImageIndex.value];
+    if (!filename) return;
+    const record = records.value.find(r => r.image_filename === filename);
+    if (!record) return;
+    scheduleSave(record);
+  }
+
+  /** 将项目配置持久化到磁盘 */
+  async function saveConfig() {
+    if (!config.value) return;
+    await tauri.saveProjectConfig(config.value.name, config.value);
+  }
+
+  // ============ 标签 CRUD ============
+
+  /**
+   * 添加新标签（名称不允许重复）
+   * @returns 是否添加成功
+   */
+  function addLabel(label: LabelDef): boolean {
+    if (!config.value) return false;
+    if (config.value.labels.some(l => l.name === label.name)) return false;
+    config.value.labels.push(label);
+    saveConfig();
+    return true;
+  }
+
+  /** 检查标签名称是否已被占用（可排除指定 ID） */
+  function isLabelNameTaken(name: string, excludeId?: string): boolean {
+    return !!config.value?.labels.some(l => l.id !== excludeId && l.name === name);
+  }
+
+  /** 重命名标签并更新颜色 */
+  async function renameLabel(labelId: string, newName: string, newColor: string) {
+    if (!config.value) return;
+    // Rust 会顺带改磁盘上的记录，先把待写盘的落掉，免得旧记录把它的改动盖回去
+    await flushPendingSaves();
+    config.value = await tauri.renameLabel(config.value.name, labelId, newName, newColor);
+  }
+
+  /**
+   * 删除标签
+   * @param labelId - 要删除的标签 ID
+   * @param deleteAnnotations - 是否同时删除该标签下的所有标注
+   * @returns 受影响的标注数量
+   */
+  async function deleteLabel(labelId: string, deleteAnnotations: boolean) {
+    if (!config.value) return;
+    // 同上：delete_label 会级联改磁盘记录，必须先落盘
+    await flushPendingSaves();
+    const result = await tauri.deleteLabel(config.value.name, labelId, deleteAnnotations);
+    config.value = result.config;
+    if (deleteAnnotations) {
+      for (const record of records.value) {
+        record.annotations = record.annotations.filter(a => a.label_id !== labelId);
+      }
+    }
+    if (activeLabelId.value && !config.value.labels.some(l => l.id === activeLabelId.value)) {
+      activeLabelId.value = config.value.labels[0]?.id ?? '';
+    }
+    return result.affected_annotations;
+  }
+
+  /** 根据标签 ID 获取标签名称 */
+  function getLabelName(labelId: string): string {
+    return config.value?.labels.find(l => l.id === labelId)?.name ?? '';
+  }
+
+  /** 更新标签颜色 */
+  function updateLabelColor(labelId: string, color: string) {
+    if (!config.value) return;
+    const label = config.value.labels.find(l => l.id === labelId);
+    if (label) {
+      label.color = color;
+      saveConfig();
+    }
+  }
+
+  /** 通用标签属性更新（keypoint_defs, skeleton 等） */
+  function updateLabelDef(labelId: string, updates: Partial<LabelDef>) {
+    if (!config.value) return;
+    const idx = config.value.labels.findIndex(l => l.id === labelId);
+    if (idx >= 0) {
+      config.value.labels[idx] = { ...config.value.labels[idx]!, ...updates };
+      saveConfig();
+    }
+  }
+
+  /** 按图片文件名逐个落盘 —— saveRecords() 只落当前图片，跨图片的批量改动要靠它 */
+  function saveRecordsFor(filenames: Iterable<string>) {
+    if (!config.value) return;
+    for (const filename of filenames) {
+      const record = records.value.find(r => r.image_filename === filename);
+      if (record) scheduleSave(record);
+    }
+  }
+
+  /**
+   * 整体替换某个 label 的 keypoint_defs / skeleton，并按 origins 把标注里的 keypoints 重排。
+   *
+   * `keypoints[i]` 对齐 `keypoint_defs[i]`（见 types/annotation.ts）：删一个、换个顺序，
+   * 标注不同步的话坐标就整体错位到别的关节上 —— 删定义丢数据就是这么来的。
+   * 重排产出与新 defs 等长，没对应的槽位是 `null` 空洞，**不压缩**。
+   *
+   * @param origins 新列表第 i 项来自旧列表第几个；新建的填 -1。
+   *   旧下标没出现在 origins 里的 = 被删掉。
+   */
+  function updateKeypointDefs(
+    labelId: string,
+    keypoint_defs: KeypointDef[],
+    skeleton: [number, number][],
+    origins: number[] = [],
+  ) {
+    const oldDefs = config.value?.labels.find(l => l.id === labelId)?.keypoint_defs ?? [];
+    if (origins.length === 0) {
+      updateLabelDef(labelId, { keypoint_defs, skeleton });
+      return;
+    }
+
+    // 闸门：origins 必须是「新第 i 项 ← 旧第几个」，长度要与新 defs 一致，取值要在旧 defs 范围内。
+    // 对不上就**整笔作废**（定义也不改）—— 宁可这个操作没生效，也不能按错的映射把
+    // keypoints 改成只剩一条、位置还挂在别的关节上。
+    const sane =
+      origins.length === keypoint_defs.length &&
+      origins.every(o => o === -1 || (o >= 0 && o < oldDefs.length));
+    if (!sane) {
+      console.error('[project] 关键点定义变更被拒绝：origins 与定义对不上', {
+        labelId,
+        origins,
+        oldDefCount: oldDefs.length,
+        newDefCount: keypoint_defs.length,
+      });
+      return;
+    }
+
+    // **先迁标注，再改定义**：反过来的话，中间任何一次「按新定义读画布」都会把
+    // keypoints 截断甚至清空（定义已经变短、标注还没跟上），再写回就是静默丢数据。
+    const touched = new Set<string>();
+    for (const record of records.value) {
+      for (const ann of record.annotations) {
+        if (ann.annotation_type !== 'pose' || ann.label_id !== labelId) continue;
+        const kps = ann.keypoints;
+        if (!kps || kps.length === 0) continue;
+        const next = remapKeypoints(kps, origins);
+        // 留痕：删定义时 keypoints 只会少「被删槽位落在已放置区间内」的那些，多掉就是映射错了
+        console.warn('[project] keypoints 迁移', {
+          annId: ann.id,
+          before: kps.filter(Boolean).length,
+          after: next.filter(Boolean).length,
+          origins,
+          oldDefCount: oldDefs.length,
+          newDefCount: keypoint_defs.length,
+        });
+        if (next.length === kps.length && next.every((k, i) => k === kps[i])) continue;
+        ann.keypoints = next;
+        touched.add(record.image_filename);
+      }
+    }
+    void saveRecordsFor(touched);
+    updateLabelDef(labelId, { keypoint_defs, skeleton });
+  }
+
+  /** 获取当前图片的标注记录，不存在则创建空记录。无图片时返回 null。 */
+  function getCurrentRecordOrCreate(): AnnotationRecord | null {
+    const filename = images.value[currentImageIndex.value];
+    if (!filename) return null;
+    let record = records.value.find(r => r.image_filename === filename);
+    if (!record) {
+      record = {
+        image_filename: filename,
+        image_width: 0,
+        image_height: 0,
+        annotations: [],
+      };
+      records.value.push(record);
+    }
+    return record;
+  }
+
+  /** 添加标注到当前图片并自动保存 */
+  function addAnnotation(ann: Annotation) {
+    const record = getCurrentRecordOrCreate();
+    if (!record) return;
+    record.annotations.push(ann);
+    saveRecords();
+  }
+
+  /**
+   * 解析预测结果的 `label_id`（预测里放的是类别名，如 "person"）并确保标签存在。
+   *
+   * **不改入参，返回副本**。预测结果会进撤销栈当快照，解析若就地改写，
+   * redo 时拿到的就是已经解析过的 uuid，会被当成类别名再建一个以 uuid 命名的标签
+   * （现象：重做之后标签名变成一长串 id）。
+   *
+   * @param predictions 原始预测标注（label_id 为类别名）
+   * @returns label_id 已解析为标签 id 的新数组
+   */
+  function resolvePredictionLabels(predictions: Annotation[]): Annotation[] {
+    if (!config.value) return predictions.map(p => ({ ...p }));
+    let created = false;
+    const resolved = predictions.map(pred => {
+      const className = pred.label_id;
+      const existing = config.value!.labels.find(l => l.name === className || l.id === className);
+      const label =
+        existing ??
+        (() => {
+          const made: LabelDef = { id: crypto.randomUUID(), name: className, color: randomColor() };
+          config.value!.labels.push(made);
+          created = true;
+          return made;
+        })();
+      return { ...pred, label_id: label.id };
+    });
+    if (created) saveConfig();
+    return resolved;
+  }
+
+  /**
+   * 整份替换某张图的标注列表并持久化。
+   *
+   * 预测回填、批量导入、以及它们的撤销/重做共用这一条 —— 语义必须是**替换**，
+   * 追加会让 undo/redo 越写越长。目标图可能不是当前正在看的那张，
+   * 所以按文件名保存，而不是 saveRecords()。
+   *
+   * @param targetFilename 目标图片文件名
+   * @param annotations 新的完整标注列表（调用方已深拷贝，这里直接接管）
+   */
+  function setRecordAnnotations(targetFilename: string, annotations: Annotation[]) {
+    let record = records.value.find(r => r.image_filename === targetFilename);
+    if (!record) {
+      record = { image_filename: targetFilename, image_width: 0, image_height: 0, annotations: [] };
+      records.value.push(record);
+    }
+    record.annotations = annotations;
+    saveRecordsFor([targetFilename]);
+  }
+
+  /** 更新指定标注的部分字段并自动保存 */
+  function updateAnnotation(id: string, updates: Partial<Annotation>) {
+    const record = currentRecord.value;
+    if (!record) return;
+    const idx = record.annotations.findIndex(a => a.id === id);
+    if (idx >= 0) {
+      record.annotations[idx] = {
+        ...record.annotations[idx],
+        ...updates,
+      } as Annotation;
+      saveRecords();
+    }
+  }
+
+  /** 切换标注的锁定状态 */
+  function toggleAnnotationLock(id: string) {
+    const record = currentRecord.value;
+    if (!record) return;
+    const ann = record.annotations.find(a => a.id === id);
+    if (ann) {
+      ann.locked = !ann.locked;
+      saveRecords();
+    }
+  }
+
+  /** 切换单个标注的显示/隐藏（持久化） */
+  function toggleAnnotationVisibility(id: string) {
+    const record = currentRecord.value;
+    if (!record) return;
+    const ann = record.annotations.find(a => a.id === id);
+    if (ann) {
+      ann.hidden = !ann.hidden;
+      saveRecords();
+    }
+  }
+
+  /** 批量切换选中标注的显示/隐藏（持久化） */
+  function toggleSelectedVisibility() {
+    const record = currentRecord.value;
+    if (!record) return;
+    for (const id of selectedAnnotationIds.value) {
+      const ann = record.annotations.find(a => a.id === id);
+      if (ann) ann.hidden = !ann.hidden;
+    }
+    saveRecords();
+  }
+
+  /**
+   * 删除单个标注（跳过锁定标注）。
+   * @returns 是否真的删掉了；锁定的标注不可删，返回 false
+   */
+  function deleteAnnotation(id: string): boolean {
+    const record = currentRecord.value;
+    if (!record) return false;
+    const ann = record.annotations.find(a => a.id === id);
+    if (ann?.locked) return false;
+    record.annotations = record.annotations.filter(a => a.id !== id);
+    selectedAnnotationIds.value.delete(id);
+    saveRecords();
+    return true;
+  }
+
+  /** 删除所有选中的标注（跳过锁定标注） */
+  function deleteSelectedAnnotations() {
+    const record = currentRecord.value;
+    if (!record) return;
+    record.annotations = record.annotations.filter(
+      a => !selectedAnnotationIds.value.has(a.id) || a.locked,
+    );
+    selectedAnnotationIds.value.clear();
+    saveRecords();
+  }
+
+  /** 将选中标注深拷贝到剪贴板 */
+  function copySelectedAnnotations() {
+    const record = currentRecord.value;
+    if (!record) return;
+    clipboard.value = record.annotations
+      .filter(a => selectedAnnotationIds.value.has(a.id))
+      .map(a => ({
+        ...a,
+        points: a.points.map(p => ({ ...p })),
+        keypoints: a.keypoints?.map(k => (k ? { ...k } : null)),
+      }));
+  }
+
+  /** 从剪贴板粘贴标注（生成新 ID，自动选中粘贴结果） */
+  function pasteAnnotations() {
+    if (clipboard.value.length === 0) return;
+    const record = getCurrentRecordOrCreate();
+    if (!record) return;
+    const newIds: string[] = [];
+    for (const ann of clipboard.value) {
+      const newAnn: Annotation = {
+        ...ann,
+        id: crypto.randomUUID(),
+        points: ann.points.map(p => ({ x: p.x + 20, y: p.y + 20 })),
+        keypoints: ann.keypoints?.map(k => (k ? { ...k, x: k.x + 20, y: k.y + 20 } : null)),
+        locked: false,
+      };
+      record.annotations.push(newAnn);
+      newIds.push(newAnn.id);
+    }
+    selectedAnnotationIds.value = new Set(newIds);
+    saveRecords();
+  }
+
+  /** 上次选中的标注 ID（用于范围选择） */
+  const lastSelectedId = ref<string | null>(null);
+
+  /**
+   * 选中标注
+   * @param id - 标注 ID
+   * @param addToSelection - 是否追加到当前选中（Ctrl/Cmd 模式）
+   * @param rangeSelect - 是否范围选择（Shift 模式）
+   */
+  function selectAnnotation(id: string, addToSelection = false, rangeSelect = false) {
+    if (rangeSelect && lastSelectedId.value) {
+      const list = currentAnnotations.value;
+      const startIdx = list.findIndex(a => a.id === lastSelectedId.value);
+      const endIdx = list.findIndex(a => a.id === id);
+      if (startIdx !== -1 && endIdx !== -1) {
+        const from = Math.min(startIdx, endIdx);
+        const to = Math.max(startIdx, endIdx);
+        selectedAnnotationIds.value = new Set(list.slice(from, to + 1).map(a => a.id));
+      }
+    } else if (addToSelection) {
+      const next = new Set(selectedAnnotationIds.value);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      selectedAnnotationIds.value = next;
+    } else {
+      const cur = selectedAnnotationIds.value;
+      const ann = currentAnnotations.value.find(a => a.id === id);
+      // 再点同一条**已单独选中的组内标注** = 上浮到整个组（最外层，与画布点选同粒度）。
+      // 没有组可上浮的散标注才走取消选中，与一般列表的点击习惯一致。
+      if (cur.size === 1 && cur.has(id) && ann?.group_id) {
+        selectedAnnotationIds.value = new Set(
+          outermostGroupMemberIds(currentAnnotations.value, id),
+        );
+      } else {
+        // Toggle: if this is the only selected item, deselect it
+        selectedAnnotationIds.value = cur.has(id) && cur.size === 1 ? new Set() : new Set([id]);
+      }
+    }
+    lastSelectedId.value = id;
+  }
+
+  /** 清除所有标注的选中状态 */
+  function clearSelection() {
+    selectedAnnotationIds.value = new Set();
+    lastSelectedId.value = null;
+  }
+
+  /**
+   * 整体替换选中集（画布选中 → store 同步用）。
+   *
+   * 必须换掉整个 Set 而不是原地增删：watch 盯的是 ref 本身，原地改不会触发，
+   * 画布与面板的选中就会各走各的。锚点跟着走，否则画布选中之后再 Shift 点面板，
+   * 范围会从上一次面板点击的位置算起。
+   */
+  function setSelection(ids: Iterable<string>) {
+    const next = new Set(ids);
+    selectedAnnotationIds.value = next;
+    lastSelectedId.value = next.size === 1 ? [...next][0]! : null;
+  }
+
+  /** 选中当前图片的所有标注 */
+  function selectAllAnnotations() {
+    const record = currentRecord.value;
+    if (!record) return;
+    selectedAnnotationIds.value = new Set(record.annotations.map(a => a.id));
+  }
+
+  /**
+   * 跳转到指定图片
+   * @param index - 目标图片索引
+   */
+  function goToImage(index: number) {
+    if (index >= 0 && index < images.value.length) {
+      currentImageIndex.value = index;
+      selectedAnnotationIds.value.clear();
+    }
+  }
+
+  /** 跳转到下一张图片（循环） */
+  function nextImage() {
+    if (images.value.length === 0) return;
+    const nextIdx = (currentImageIndex.value + 1) % images.value.length;
+    goToImage(nextIdx);
+  }
+
+  /** 跳转到上一张图片（循环） */
+  function prevImage() {
+    if (images.value.length === 0) return;
+    const prevIdx =
+      currentImageIndex.value === 0 ? images.value.length - 1 : currentImageIndex.value - 1;
+    goToImage(prevIdx);
+  }
+
+  /** 重新加载图片列表和标注记录（同步外部变更） */
+  async function reloadImages() {
+    if (!config.value) return;
+    // 接下来要从磁盘重读记录，先把待写盘的落掉，否则读回来的是旧的
+    await flushPendingSaves();
+    const currentFilename = images.value[currentImageIndex.value];
+
+    const newImages = await tauri.listImagesInDir(config.value.image_dir);
+    images.value = newImages;
+    // Reload latest annotation records from disk to sync with external changes
+    records.value = await tauri.getProjectRecords(config.value.name);
+
+    if (currentFilename) {
+      const newIndex = newImages.indexOf(currentFilename);
+      if (newIndex !== -1) {
+        currentImageIndex.value = newIndex;
+      } else {
+        currentImageIndex.value = Math.max(0, newImages.length - 1);
+      }
+    } else {
+      currentImageIndex.value = 0;
+    }
+    selectedAnnotationIds.value.clear();
+  }
+
+  /**
+   * 删除指定图片及其标注记录
+   * @param index - 要删除的图片索引
+   */
+  async function deleteImage(index: number) {
+    if (!config.value || index < 0 || index >= images.value.length) return;
+    const filename = images.value[index];
+    const filePath = `${config.value.image_dir}/${filename}`;
+    await tauri.deleteFile(filePath);
+    images.value.splice(index, 1);
+    records.value = records.value.filter(r => r.image_filename !== filename);
+    saveRecords();
+    if (currentImageIndex.value === index) {
+      if (currentImageIndex.value >= images.value.length) {
+        currentImageIndex.value = Math.max(0, images.value.length - 1);
+      }
+      selectedAnnotationIds.value.clear();
+    } else if (currentImageIndex.value > index) {
+      currentImageIndex.value -= 1;
+    }
+  }
+
+  /** 清空搜索框输入的内容 */
+  function clearSearchQuery() {
+    searchQuery.value = '';
+  }
+
+  /** 切换搜索状态显示 */
+  function toggleSearch() {
+    if (showSearch.value) {
+      closeSearch();
+    } else {
+      openSearch();
+    }
+  }
+
+  /** 展开搜索 */
+  function openSearch() {
+    showSearch.value = true;
+  }
+
+  /** 关闭搜索 */
+  function closeSearch() {
+    showSearch.value = false;
+  }
+
+  // Persist last active label to project config
+  let saveLabelTimeout: number | null = null;
+  watch(activeLabelId, newId => {
+    if (!config.value) return;
+
+    // Debounce save to avoid frequent disk writes
+    if (saveLabelTimeout) clearTimeout(saveLabelTimeout);
+    saveLabelTimeout = window.setTimeout(async () => {
+      if (!config.value) return;
+      config.value.last_active_label_id = newId;
+      await saveConfig();
+    }, 300);
+  });
+
+  // Persist last active image index to project config
+  let saveImageTimeout: number | null = null;
+  watch(currentImageIndex, newIndex => {
+    if (!config.value) return;
+
+    // Debounce save to avoid frequent disk writes
+    if (saveImageTimeout) clearTimeout(saveImageTimeout);
+    saveImageTimeout = window.setTimeout(async () => {
+      if (!config.value) return;
+      config.value.last_active_image_index = newIndex;
+      // 一起记下文件名：索引在外部增删图片后会错位，恢复时以它为准
+      config.value.last_active_image = images.value[newIndex];
+      await saveConfig();
+    }, 300);
+  });
+
+  // Persist last active draw tool to project config
+  let saveDrawToolTimeout: number | null = null;
+  watch(activeDrawTool, newTool => {
+    if (!config.value) return;
+
+    // Debounce save to avoid frequent disk writes
+    if (saveDrawToolTimeout) clearTimeout(saveDrawToolTimeout);
+    saveDrawToolTimeout = window.setTimeout(async () => {
+      if (!config.value) return;
+      config.value.last_active_draw_tool = newTool;
+      await saveConfig();
+    }, 300);
+  });
+
+  return {
+    config,
+    records,
+    currentImageIndex,
+    images,
+    clipboard,
+    selectedAnnotationIds,
+    activeLabelId,
+    activeLabelName,
+    activeDrawTool,
+    imageFilter,
+    showSearch,
+    searchQuery,
+    listFollowRequest,
+    requestListFollow,
+    resetBrowseState,
+    currentRecord,
+    currentAnnotations,
+    annotatedFilenames,
+    filteredImageIndices,
+    goToNextImage,
+    goToPrevImage,
+    loadProject,
+    saveRecords,
+    flushPendingSaves,
+    markEphemeral,
+    clearEphemeralMarks,
+    saveConfig,
+    getCurrentRecordOrCreate,
+    addLabel,
+    isLabelNameTaken,
+    getLabelName,
+    renameLabel,
+    deleteLabel,
+    updateLabelColor,
+    updateLabelDef,
+    updateKeypointDefs,
+    addAnnotation,
+    resolvePredictionLabels,
+    setRecordAnnotations,
+    updateAnnotation,
+    toggleAnnotationLock,
+    toggleAnnotationVisibility,
+    toggleSelectedVisibility,
+    deleteAnnotation,
+    deleteSelectedAnnotations,
+    copySelectedAnnotations,
+    pasteAnnotations,
+    selectAnnotation,
+    clearSelection,
+    setSelection,
+    selectAllAnnotations,
+    goToImage,
+    nextImage,
+    prevImage,
+    reloadImages,
+    deleteImage,
+    isImageAnnotated,
+    clearSearchQuery,
+    toggleSearch,
+    openSearch,
+    closeSearch,
+  };
+});
+
+if (import.meta.hot) {
+  import.meta.hot.accept(acceptHMRUpdate(useProjectStore, import.meta.hot));
+}

@@ -1,0 +1,201 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* ── Typography ─────────────────────────────────────────────── */
+  --font-sans: 'Geist', system-ui, -apple-system, sans-serif;
+  --font-heading: var(--font-sans);
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', monospace;
+
+  /* ── Radius ─────────────────────────────────────────────────── */
+  --radius: 0.625rem;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  /* ══════════════════════════════════════════════════════════════
+     LIGHT MODE
+     Surface hierarchy: background → surface → elevated → overlay
+     ══════════════════════════════════════════════════════════════ */
+
+  /* Surface layers */
+  --background: 0.988 0.002 260;
+  --surface: 0.973 0.002 260;
+  --elevated: 1 0 0;
+  --overlay: 1 0 0;
+
+  /* Foregrounds */
+  --foreground: 0.145 0.004 260;
+  --foreground-subtle: 0.45 0.004 260;
+  --foreground-muted: 0.555 0.004 260;
+  --foreground-faint: 0.73 0.003 260;
+
+  /* Borders */
+  --border: 0.895 0.003 260;
+  --border-strong: 0.835 0.003 260;
+
+  /* Interactive surfaces */
+  --hover: 0.945 0.003 260;
+  --active: 0.92 0.003 260;
+
+  /* Semantic colors */
+  --accent-light: 0.4 0.22 250;
+  --accent-dark: 0.55 0.22 250;
+  --primary: var(--accent-light);
+  --primary-foreground: 0.98 0 0;
+  --ring: var(--accent-light);
+  --destructive: 0.577 0.245 27.325;
+  --destructive-foreground: 0.985 0 0;
+  --destructive-subtle: 0.935 0.025 25;
+
+  /* Charts */
+  --chart-1: 0.87 0 0;
+  --chart-2: 0.556 0 0;
+  --chart-3: 0.439 0 0;
+  --chart-4: 0.371 0 0;
+  --chart-5: 0.269 0 0;
+
+  /* ── Tailwind theme aliases ───────────────────────────────────
+     Map shadcn variable names → semantic layer tokens so that
+     bg-card, text-muted-foreground, bg-input, etc. resolve
+     correctly without changing tailwind.config.js.
+     ──────────────────────────────────────────────────────────── */
+  --card: var(--surface);
+  --card-foreground: var(--foreground);
+  --popover: var(--overlay);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--surface);
+  --secondary-foreground: var(--foreground-subtle);
+  --muted: var(--surface);
+  --muted-foreground: var(--foreground-muted);
+  --accent: var(--hover);
+  --accent-foreground: var(--foreground);
+  --input: var(--elevated);
+
+  /* ── CSS-only aliases (for plain CSS outside Tailwind) ──────── */
+  --background-color: oklch(var(--background));
+  --foreground-color: oklch(var(--foreground));
+  --primary-color: oklch(var(--primary));
+  --ring-color: oklch(var(--ring));
+  --border-color: oklch(var(--border));
+  --surface-color: oklch(var(--surface));
+  --hover-color: oklch(var(--hover));
+  --active-color: oklch(var(--active));
+  --popover-color: oklch(var(--popover));
+
+  /* 画布底色：画布与其上的标尺共用同一个值，两者才像一整块而不是标尺浮在画布上 */
+  --canvas-backdrop: color-mix(in oklch, var(--background-color) 85%, var(--foreground-color));
+}
+
+.dark {
+  /* Surface layers */
+  --background: 0.13 0.004 260;
+  --surface: 0.165 0.004 260;
+  --elevated: 0.2 0.004 260;
+  --overlay: 0.2 0.004 260;
+
+  /* Foregrounds */
+  --foreground: 0.935 0.002 260;
+  --foreground-subtle: 0.62 0.004 260;
+  --foreground-muted: 0.5 0.004 260;
+  --foreground-faint: 0.35 0.003 260;
+
+  /* Borders */
+  --border: 0.3 0.004 260;
+  --border-strong: 0.38 0.004 260;
+
+  /* Interactive surfaces */
+  --hover: 0.23 0.004 260;
+  --active: 0.26 0.004 260;
+
+  /* Semantic colors */
+  --primary: var(--accent-dark);
+  --primary-foreground: 0.98 0 0;
+  --ring: var(--accent-dark);
+  --destructive: 0.55 0.22 25;
+  --destructive-foreground: 0.985 0 0;
+  --destructive-subtle: 0.22 0.035 25;
+
+  /* Tailwind aliases — direct values, no var() chain */
+  --card: 0.165 0.004 260;
+  --card-foreground: 0.935 0.002 260;
+  --popover: 0.2 0.004 260;
+  --popover-foreground: 0.935 0.002 260;
+  --secondary: 0.165 0.004 260;
+  --secondary-foreground: 0.62 0.004 260;
+  --muted: 0.165 0.004 260;
+  --muted-foreground: 0.5 0.004 260;
+  --accent: 0.23 0.004 260;
+  --accent-foreground: 0.935 0.002 260;
+  --input: 0.2 0.004 260;
+}
+
+@layer base {
+  * {
+    border-color: var(--border-color);
+    outline-color: color-mix(in oklch, var(--ring-color) 50%, transparent);
+  }
+
+  /* 隐藏浏览器原生密码显示按钮，由 Input 组件自定义按钮替代 */
+  input::-webkit-reveal,
+  input::-ms-reveal {
+    display: none;
+  }
+
+  html,
+  body {
+    @apply font-sans antialiased;
+    height: 100%;
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+
+  #app {
+    height: 100%;
+    user-select: none;
+  }
+}
+
+/* Tauri drag region */
+[data-tauri-drag-region] {
+  -webkit-app-region: drag;
+}
+
+[data-tauri-drag-region] button,
+[data-tauri-drag-region] input,
+[data-tauri-drag-region] select {
+  -webkit-app-region: no-drag;
+}
+
+/* Text selection for content areas */
+.selectable {
+  user-select: text;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   CUSTOM SCROLLBAR
+   ═══════════════════════════════════════════════════════════════ */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--border-color) 70%, var(--foreground-color));
+}

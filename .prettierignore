@@ -1,0 +1,8 @@
+node_modules
+pnpm-lock.yaml
+dist
+*.log
+src-tauri/target
+**/*.min.css
+**/*.min.js
+apps/desktop/src-tauri/target

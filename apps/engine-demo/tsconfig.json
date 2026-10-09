@@ -1,0 +1,28 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "./tsconfig.node.json"
+    },
+    {
+      "path": "./tsconfig.app.json"
+    }
+  ],
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@viz-annotate/canvas-engine": ["../../packages/canvas-engine/src"],
+      "@viz-annotate/canvas-engine/*": ["../../packages/canvas-engine/src/*"],
+      "@viz-annotate/canvas-vue": ["../../packages/canvas-vue/src"],
+      "@viz-annotate/canvas-vue/*": ["../../packages/canvas-vue/src/*"],
+      "@viz-annotate/types": ["../../packages/types/src"],
+      "@viz-annotate/types/*": ["../../packages/types/src/*"],
+      "@viz-annotate/ui": ["../../packages/ui/src"],
+      "@viz-annotate/ui/*": ["../../packages/ui/src/*"],
+      "@viz-annotate/utils": ["../../packages/utils/src"],
+      "@viz-annotate/utils/*": ["../../packages/utils/src/*"]
+    },
+    "ignoreDeprecations": "6.0"
+  }
+}

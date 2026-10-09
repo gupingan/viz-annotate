@@ -1,0 +1,271 @@
+/// 项目与标注相关数据模型。
+///
+/// 包含项目配置（`ProjectConfig`）、标签定义（`LabelDef`）、
+/// 标注记录（`AnnotationRecord`）、标注对象（`Annotation`）、
+/// 坐标点（`Point`）等类型。
+/// 项目配置持久化到 `cfg.json`，标注记录持久化到 `records/` 目录（每张图片一个文件）。
+use serde::{Deserialize, Serialize};
+
+// ======================== 项目配置 ========================
+
+/// 标注任务类型。
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Task {
+    /// 目标检测（仅矩形）
+    Detect,
+    /// 实例分割（仅多边形）
+    Segment,
+    /// 姿态估计（矩形 + 点）
+    Pose,
+    /// 旋转目标检测（仅四边形）
+    Obb,
+    /// 自由模式（所有工具）
+    Other,
+}
+
+impl Default for Task {
+    fn default() -> Self {
+        Self::Detect
+    }
+}
+
+/// 项目配置（持久化到 `project_dir/cfg.json`）。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct ProjectConfig {
+    /// 项目名称
+    pub name: String,
+    /// 标注任务类型
+    pub task: Task,
+    /// 标签列表
+    pub labels: Vec<LabelDef>,
+    /// 图片源目录路径
+    pub image_dir: String,
+    /// 创建时间（ISO 8601）
+    pub created_at: String,
+    /// 最后使用时间（ISO 8601）
+    pub last_used_at: Option<String>,
+    /// 上次激活的标签 ID（用于恢复工作状态）
+    pub last_active_label_id: Option<String>,
+    /// 上次浏览的图片索引（用于恢复工作状态）
+    pub last_active_image_index: Option<u32>,
+    /// 上次浏览的图片文件名。外部增删图片会让索引错位，恢复以文件名为准
+    #[serde(default)]
+    pub last_active_image: Option<String>,
+    /// 上次使用的绘图工具（用于恢复工作状态）
+    #[serde(default)]
+    pub last_active_draw_tool: Option<String>,
+}
+
+/// 标签定义。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct LabelDef {
+    /// 标签唯一 ID
+    pub id: String,
+    /// 标签显示名称
+    pub name: String,
+    /// 十六进制颜色值（如 `"#ff0000"`）
+    pub color: String,
+    /// 关键点定义列表（仅 pose 任务使用），顺序即标注顺序
+    #[serde(default)]
+    pub keypoint_defs: Option<Vec<KeypointDef>>,
+    /// 骨架连接（仅 pose 任务使用），每对为 keypoint_defs 的索引
+    #[serde(default)]
+    pub skeleton: Option<Vec<[usize; 2]>>,
+}
+
+/// 关键点定义（姿态估计用）。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct KeypointDef {
+    /// 关键点名称（如 "nose", "left_eye"）
+    pub name: String,
+    /// 关键点颜色（十六进制）
+    pub color: String,
+    /// 在骨架编辑画布中的 X 坐标（归一化 0~1）
+    #[serde(default)]
+    pub x: Option<f64>,
+    /// 在骨架编辑画布中的 Y 坐标（归一化 0~1）
+    #[serde(default)]
+    pub y: Option<f64>,
+}
+
+// ======================== 标注记录 ========================
+
+/// 单张图片的标注记录（持久化到 `project_dir/records/{stem}.json`）。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct AnnotationRecord {
+    /// 图片文件名（不含路径）
+    pub image_filename: String,
+    /// 图片宽度（像素）
+    pub image_width: u32,
+    /// 图片高度（像素）
+    pub image_height: u32,
+    /// 该图片上的所有标注
+    pub annotations: Vec<Annotation>,
+}
+
+/// 标注对象。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct Annotation {
+    /// 标注唯一 ID
+    pub id: String,
+    /// 标注类型：`"rectangle"` | `"polygon"` | `"point"` | `"line"` | `"obb"` | `"pose"`
+    pub annotation_type: String,
+    /// 关联的标签 ID
+    pub label_id: String,
+    /// 控制点数组。
+    /// - rectangle/pose：对角两点 `[左上, 右下]`
+    /// - polygon：顶点列表
+    /// - point：单点
+    /// - line：两端点
+    pub points: Vec<Point>,
+    /// 是否锁定（锁定后不可编辑）
+    pub locked: bool,
+    /// 是否隐藏（仅 UI 层，不影响导出）
+    #[serde(default)]
+    pub hidden: bool,
+    /// 是否来自模型预测（用于区分人工标注和 AI 辅助标注）
+    #[serde(default)]
+    pub from_predict: bool,
+    /// 姿态关键点列表（仅 pose 类型），**按下标与 keypoint_defs 对齐**：
+    /// `keypoints[i]` 就是第 i 个定义的点，还没放的槽位是 `None`（JSON 里是 `null`），
+    /// 允许中间有洞。只存「已放的前 N 个」的话，未放置只能表示成尾巴，
+    /// 把未放置的定义调到前面就会让别人的坐标整体前移顶到它的槽上。
+    #[serde(default)]
+    pub keypoints: Option<Vec<Option<KeypointInstance>>>,
+    /// 分组路径：从最外层组到最内层组的 ID 链，用 `/` 连接（`G/A` = 组 A 装在组 G 里）。
+    /// 多条标注共享同一个值；只有一层组合时值就是那个组的 ID。
+    ///
+    /// 只用于还原组合关系——标注仍然扁平存储，导出结构（JsonExportAnnotation 等）不带这个字段，
+    /// 所以 YOLO/COCO/VOC/CSV/JSON 的输出不变。缺省即「未分组」。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_id: Option<String>,
+}
+
+/// 关键点实例（姿态估计用）。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct KeypointInstance {
+    pub x: f64,
+    pub y: f64,
+    /// 可见性：0=不可见, 1=遮挡, 2=可见
+    pub visibility: u8,
+}
+
+// ======================== 基础几何 ========================
+
+/// 二维坐标点（像素坐标系）。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct Point {
+    pub x: f64,
+    pub y: f64,
+}
+
+// ======================== 序列化回归 ========================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TRIANGLE: &str = r#"[{"x":0.0,"y":0.0},{"x":20.0,"y":0.0},{"x":20.0,"y":20.0}]"#;
+
+    /// `group_id` 必须穿过 serde 往返。
+    ///
+    /// `save_project_records` 是「解析成结构再序列化」，字段不在 `Annotation` 上就会被
+    /// 静默丢掉 —— 画布上刚组好的组合，落盘一次就没了，重开项目全部散架。
+    #[test]
+    fn group_id_survives_serde_round_trip() {
+        let json = format!(
+            r#"{{"id":"a1","annotation_type":"polygon","label_id":"l1","locked":false,"points":{TRIANGLE},"group_id":"g1"}}"#
+        );
+
+        let ann: Annotation = serde_json::from_str(&json).unwrap();
+        assert_eq!(ann.group_id.as_deref(), Some("g1"));
+
+        let out = serde_json::to_string(&ann).unwrap();
+        let back: Annotation = serde_json::from_str(&out).unwrap();
+        assert_eq!(back.group_id.as_deref(), Some("g1"));
+    }
+
+    /// 嵌套组合（组里还有组）的路径同样要穿过往返 —— 只保留一段的话，
+    /// 重开项目时内层组会从外层组里掉出来，变成两个平级的组。
+    #[test]
+    fn nested_group_path_survives_serde_round_trip() {
+        let json = format!(
+            r#"{{"id":"a1","annotation_type":"polygon","label_id":"l1","locked":false,"points":{TRIANGLE},"group_id":"g2/g1"}}"#
+        );
+
+        let ann: Annotation = serde_json::from_str(&json).unwrap();
+        assert_eq!(ann.group_id.as_deref(), Some("g2/g1"));
+
+        let out = serde_json::to_string(&ann).unwrap();
+        assert!(out.contains("\"g2/g1\""), "嵌套路径应原样写出: {out}");
+        let back: Annotation = serde_json::from_str(&out).unwrap();
+        assert_eq!(back.group_id.as_deref(), Some("g2/g1"));
+    }
+
+    /// 存量记录没有 `group_id`，不能因此解析失败；未分组时也不该写出这个字段，
+    /// 否则每份记录的字节都会因为本次改动而变化。
+    #[test]
+    fn missing_group_id_parses_and_stays_omitted() {
+        let json = format!(
+            r#"{{"id":"a1","annotation_type":"polygon","label_id":"l1","locked":false,"points":{TRIANGLE}}}"#
+        );
+
+        let ann: Annotation = serde_json::from_str(&json).unwrap();
+        assert_eq!(ann.group_id, None);
+
+        let out = serde_json::to_string(&ann).unwrap();
+        assert!(!out.contains("group_id"), "未分组时不应写出 group_id: {out}");
+    }
+
+    /// 老项目 `cfg.json` 里没有这两个恢复字段，加字段必须带 `serde(default)`，
+    /// 否则用户一升级，所有旧项目直接打不开。
+    #[test]
+    fn cfg_without_the_restore_fields_still_loads() {
+        let json = r#"{
+            "name": "demo",
+            "task": "detect",
+            "labels": [],
+            "image_dir": "D:/imgs",
+            "created_at": "2026-01-01T00:00:00",
+            "last_used_at": null,
+            "last_active_label_id": null,
+            "last_active_image_index": 3
+        }"#;
+
+        let cfg: ProjectConfig = serde_json::from_str(json).unwrap();
+        assert_eq!(cfg.last_active_image_index, Some(3));
+        assert_eq!(cfg.last_active_image, None);
+        assert_eq!(cfg.last_active_draw_tool, None);
+    }
+
+    /// 上次浏览的图片要按**文件名**恢复：外部增删图片会让索引错位到另一张图上，
+    /// 而且还在范围内，连「越界回退」都不会触发。所以文件名必须穿过 serde 往返。
+    ///
+    /// `save_project_config` 是「解析成结构再序列化」，字段不在 `ProjectConfig` 上就会被
+    /// 静默丢掉 —— `last_active_draw_tool` 就这么丢过：前端一直在写，磁盘上从来没有。
+    #[test]
+    fn restore_fields_survive_serde_round_trip() {
+        let json = r#"{
+            "name": "demo",
+            "task": "detect",
+            "labels": [],
+            "image_dir": "D:/imgs",
+            "created_at": "2026-01-01T00:00:00",
+            "last_used_at": "2026-01-02T00:00:00",
+            "last_active_label_id": "l1",
+            "last_active_image_index": 7,
+            "last_active_image": "b.jpg",
+            "last_active_draw_tool": "rectangle"
+        }"#;
+
+        let cfg: ProjectConfig = serde_json::from_str(json).unwrap();
+        let out = serde_json::to_string(&cfg).unwrap();
+        assert!(out.contains("last_active_image"), "文件名没写出去: {out}");
+        assert!(out.contains("last_active_draw_tool"), "绘图工具没写出去: {out}");
+
+        let back: ProjectConfig = serde_json::from_str(&out).unwrap();
+        assert_eq!(back.last_active_image.as_deref(), Some("b.jpg"));
+        assert_eq!(back.last_active_draw_tool.as_deref(), Some("rectangle"));
+    }
+}

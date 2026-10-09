@@ -1,0 +1,34 @@
+{
+  "name": "@viz-annotate/engine-demo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "type-check": "vue-tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@viz-annotate/canvas-engine": "workspace:*",
+    "@viz-annotate/canvas-vue": "workspace:*",
+    "@viz-annotate/types": "workspace:*",
+    "@viz-annotate/ui": "workspace:*",
+    "@viz-annotate/utils": "workspace:*",
+    "vue": "^3.5.13",
+    "vue-router": "^4.6.4"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.2",
+    "@vue/tsconfig": "^0.9.1",
+    "autoprefixer": "^10.5.2",
+    "postcss": "^8.5.15",
+    "tailwindcss": "3",
+    "tailwindcss-animate": "^1.0.7",
+    "typescript": "~6.0.3",
+    "vite": "^6.0.0",
+    "vite-plugin-vue-devtools": "^8.1.2",
+    "vue-tsc": "^3.3.4"
+  }
+}

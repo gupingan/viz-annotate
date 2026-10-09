@@ -1,0 +1,1166 @@
+# @viz-annotate/canvas-engine
+
+> 框架无关的 2D 画布标注引擎，基于 ES6 class 场景图，支持 Vue 等框架集成。专为 Tauri v2 桌面标注工具设计。
+
+---
+
+# 快速开始
+
+## 安装
+
+```bash
+npm install @viz-annotate/canvas-engine
+# Vue 集成
+npm install @viz-annotate/canvas-engine @viz-annotate/canvas-vue
+```
+
+## 第一个画布
+
+```ts
+import {
+  Stage, Layer, Rect, Circle, PointerTool,
+} from '@viz-annotate/canvas-engine';
+
+// 1. 创建 Stage
+const stage = new Stage({
+  container: document.getElementById('app')!,
+  width: 800,
+  height: 600,
+});
+
+// 2. 添加图层和形状
+const layer = new Layer();
+layer.add(
+  new Rect({
+    x: 50, y: 50, width: 200, height: 120,
+    fill: 'rgba(137, 180, 250, 0.6)',
+    stroke: '#89b4fa',
+    strokeWidth: 2,
+    name: 'my-rect',
+  }),
+  new Circle({
+    x: 400, y: 200,
+    radius: 60,
+    fill: 'rgba(166, 227, 161, 0.6)',
+    stroke: '#a6e3a1',
+    strokeWidth: 2,
+  }),
+);
+stage.add(layer);
+
+// 3. 注册工具并绑定输入
+stage.getToolManager().register(new PointerTool());
+stage.bindInput();
+stage.draw();
+```
+
+## Vue 集成
+
+```vue
+<script setup lang="ts">
+import { useCanvasEngine, CanvasRenderer } from '@viz-annotate/canvas-vue';
+import { Rect, Layer, PointerTool } from '@viz-annotate/canvas-engine';
+
+const engine = useCanvasEngine({ pointerMode: 'coupled' });
+
+function onReady(container: HTMLDivElement) {
+  engine.init(container);
+  const stage = engine.stage.value!;
+
+  const layer = new Layer();
+  layer.add(new Rect({ x: 50, y: 50, width: 200, height: 120, fill: '#89b4fa' }));
+  stage.add(layer);
+
+  engine.registerTool('pointer', new PointerTool());
+  engine.setActiveTool('pointer');
+}
+</script>
+
+<template>
+  <CanvasRenderer @ready="onReady" />
+</template>
+```
+
+---
+
+# 场景图
+
+viz-annotate 使用经典的场景图层级结构管理画布内容。
+
+## 层级结构
+
+```
+Stage                    ← 根节点（双画布 + 视口 + 工具管理器）
+  └─ Layer               ← 渲染单元（可多个，独立渲染）
+       ├─ Rect            ← 叶节点（具体形状）
+       ├─ Circle
+       ├─ Group           ← 容器节点（可嵌套）
+       │    ├─ Polygon
+       │    └─ Line
+       └─ Text
+```
+
+## 节点基础
+
+所有节点继承自 `Node`，具备：
+
+```ts
+// 位置与变换
+node.x(100).y(200);
+node.rotation(Math.PI / 4);
+node.scaleX(1.5).scaleY(1.5);
+node.opacity(0.8);
+
+// 可见性与交互
+node.visible(false);      // 隐藏
+node.listening(false);    // 不响应事件
+node.draggable(true);     // 可拖拽
+node.name('my-shape');    // 命名（用于查询）
+
+// 层级调整
+node.moveToTop();         // 移到最顶层
+node.moveToBottom();      // 移到最底层
+node.moveUp();            // 上移一层
+node.moveDown();          // 下移一层
+```
+
+## Container
+
+`Container` 是可包含子节点的基类，`Stage`、`Layer`、`Group` 都继承自它。
+
+```ts
+// 子节点管理
+container.add(child1, child2);
+container.removeChildren();
+container.getChildren();
+container.find('my-shape');     // 按 name 或 id 查找
+container.findOne('my-shape');  // 查找第一个
+
+// 批量层级调整（多选）
+container.moveSelectedUp([node1, node2]);
+container.moveSelectedDown([node1, node2]);
+container.moveSelectedToTop([node1, node2]);
+container.moveSelectedToBottom([node1, node2]);
+
+// 深度遍历
+container.walk((node) => {
+  console.log(node.name());
+});
+```
+
+## Layer
+
+Layer 是渲染的基本单元。Stage 按顺序渲染所有 Layer。
+
+```ts
+const layer = new Layer({ name: 'annotations' });
+layer.clearBeforeDraw = true; // 默认 true
+stage.add(layer);
+```
+
+## Group
+
+Group 是可变换的容器，支持穿透编辑。
+
+```ts
+const group = new Group({ name: 'my-group' });
+group.add(rect1, rect2, rect3);
+layer.add(group);
+
+// Group 整体变换
+group.x(100).y(100);
+group.rotation(Math.PI / 6);
+
+// 锁定（不可取消组合，用于引擎内部复合形状）
+group.locked(true);
+```
+
+### 穿透编辑
+
+在 `pointerMode: 'coupled'` 下：
+
+| 操作 | 行为 |
+|------|------|
+| 单击 Group | 选中整个 Group，可整体移动/缩放 |
+| 双击 Group | 进入编辑模式，可单独操作子节点 |
+| Esc | 退出编辑模式 |
+| Ctrl+G | 组合选中形状 |
+| Ctrl+Shift+G | 取消组合 |
+
+## 形状
+
+所有形状继承自 `Shape`，具备通用样式属性：
+
+```ts
+rect.fill('rgba(137, 180, 250, 0.6)');
+rect.stroke('#89b4fa');
+rect.strokeWidth(2);
+rect.dash([5, 3]);
+rect.lineCap('round');
+rect.lineJoin('round');
+```
+
+### 支持的形状类型
+
+| 类型 | 类名 | 关键属性 |
+|------|------|---------|
+| 矩形 | `Rect` | width, height, cornerRadius |
+| 圆形 | `Circle` | radius |
+| 椭圆 | `Ellipse` | radiusX, radiusY |
+| 多边形 | `Polygon` | points[], closed |
+| 折线 | `Line` | points[] |
+| 点 | `Point` | radius |
+| 文本 | `Text` | text, fontSize, fontFamily |
+| OBB | `OBB` | 有向包围盒（继承 Polygon） |
+| 数字标 | `NumberBadge` | number, textColor, fontSize |
+| 组 | `Group` | children（递归） |
+
+## 渲染流程
+
+```
+Stage.draw()
+  ├─ 清空 sceneCanvas + hitCanvas
+  ├─ 遍历 Layer
+  │    ├─ renderScene(ctx, pixelRatio, viewport)  → 可见画布
+  │    └─ renderHit(ctx, pixelRatio, viewport)    → 命中画布（颜色编码）
+  ├─ ToolManager.renderPreview()                   → 工具预览叠加层
+  └─ postRender()                                  → 自定义叠加层（网格等）
+```
+
+---
+
+# 视口
+
+## 默认快捷键
+
+| 操作 | 快捷键 |
+|------|--------|
+| 缩放 | Ctrl + 滚轮 |
+| 自适应 | Ctrl + 0 |
+| 100% | Ctrl + 9 |
+| 平移 | 中键拖拽 / Space + 左键 |
+
+## 自定义快捷键
+
+```ts
+const stage = new Stage({
+  keyBindings: {
+    'zoom-in': 'Ctrl+=',
+    'zoom-out': 'Ctrl+-',
+    'zoom-fit': 'Ctrl+0',
+    'zoom-reset': 'Ctrl+9',
+  },
+});
+```
+
+## ViewportController API
+
+```ts
+const vp = stage.viewport;
+
+// 只读属性
+vp.scale      // 当前缩放比
+vp.offsetX    // X 偏移（屏幕像素）
+vp.offsetY    // Y 偏移（屏幕像素）
+
+// 回调（每次 pan/zoom/fitToRect/resetToCenter 后自动调用）
+vp.onChange: (() => void) | null
+
+// 状态
+vp.getState(): { scale, offsetX, offsetY }
+vp.setScaleLimits(min: number, max: number): void  // 默认 0.05 ~ 50
+
+// 变换
+vp.pan(dx: number, dy: number): void
+vp.zoomAt(screenPoint: Vector2, factor: number): void
+vp.zoom(factor: number, canvasWidth: number, canvasHeight: number): void
+vp.fitToRect(worldRect: IRect, canvasWidth: number, canvasHeight: number, margin?: number): void
+vp.resetToCenter(worldCenter: Vector2, canvasWidth: number, canvasHeight: number): void
+
+// 坐标转换
+vp.screenToWorld(screenX: number, screenY: number): Vector2
+vp.worldToScreen(worldX: number, worldY: number): Vector2
+
+// Canvas Context（外部直接操作 ctx 时使用）
+vp.applyToContext(ctx: CanvasRenderingContext2D): void
+vp.setTransform(ctx: CanvasRenderingContext2D, pixelRatio: number): void
+```
+
+### 坐标系
+
+```
+屏幕坐标 (screenX, screenY)  →  DOM 事件的 clientX/clientY
+       ↓ stage.screenToWorld()
+世界坐标 (worldX, worldY)    →  形状的 x/y 属性
+```
+
+---
+
+# 工具系统
+
+## 内置工具
+
+| 工具 | 说明 |
+|------|------|
+| PointerTool | 框选、点选、移动、缩放形状 |
+| RectTool | 拖拽绘制矩形 |
+| CircleTool | 拖拽绘制圆形 |
+| EllipseTool | 拖拽绘制椭圆 |
+| PolygonTool | 点击添加顶点，双击/Enter 闭合 |
+| LineTool | 点击添加顶点，双击/Enter 结束 |
+| PointTool | 单击放置关键点 |
+| OBBTool | 拖拽四角绘制旋转矩形 |
+| TextTool | 单击放置文本 |
+| FixedRectTool | 固定锚点矩形 |
+| FixedOBBTool | 固定角点 OBB |
+| LineOBBTool | 画线生成 OBB |
+| PoseRectTool | 位姿标注矩形 |
+| OrderTool | 先画框再选类别 |
+
+## 注册与切换
+
+```ts
+import { PointerTool, RectTool, PolygonTool } from '@viz-annotate/canvas-engine';
+
+const toolMgr = stage.getToolManager();
+
+toolMgr.register(new PointerTool());
+toolMgr.register(new RectTool());
+toolMgr.register(new PolygonTool());
+
+toolMgr.setActive('rect');
+console.log(toolMgr.activeTool?.name); // 'rect'
+```
+
+## PointerMode
+
+```ts
+// separated 模式：工具处理绘制，PointerMode 处理选择/移动/缩放
+new Stage({ pointerMode: 'separated' });
+
+// coupled 模式：工具同时处理绘制和选择
+new Stage({ pointerMode: 'coupled' });
+```
+
+## 工具快捷键
+
+```ts
+const stage = new Stage({
+  keyBindings: {
+    'select': 'v',
+    'rect': 'r',
+    'circle': 'c',
+    'polygon': 'p',
+    'line': 'l',
+    'point': 'o',
+    'text': 't',
+  },
+});
+```
+
+---
+
+# 撤销重做
+
+## 架构
+
+```
+PointerTool → PointerMode → Command → UndoRedoManager
+                                       ↓
+                                   undo() / redo()
+```
+
+## UndoRedoManager API
+
+```ts
+import { UndoRedoManager } from '@viz-annotate/canvas-engine';
+
+const undoMgr = stage.undoManager;
+
+undoMgr.pushUndo(cmd: ICommand): void
+undoMgr.undo(): void
+undoMgr.redo(): void
+undoMgr.canUndo(): boolean
+undoMgr.canRedo(): boolean
+undoMgr.clear(): void
+undoMgr.setMaxSize(n: number): void
+undoMgr.getHistory(): Array<{ action: string; timestamp: number }>
+```
+
+## 内置命令
+
+```ts
+import {
+  MoveShapeCommand,      // 移动
+  ResizeShapeCommand,    // 缩放
+  RotateShapeCommand,    // 旋转
+  EditVertexCommand,     // 编辑顶点
+  AddShapeCommand,       // 添加形状
+  RemoveShapeCommand,    // 删除形状
+  GroupCommand,          // 组合
+  UngroupCommand,        // 取消组合
+  InsertVertexCommand,   // 插入顶点
+  DeleteVertexCommand,   // 删除顶点
+  BatchCommand,          // 批量
+} from '@viz-annotate/canvas-engine';
+```
+
+## 快捷键
+
+```ts
+const stage = new Stage({
+  keyBindings: {
+    'undo': 'Ctrl+z',
+    'redo': 'Ctrl+Shift+z',
+  },
+});
+```
+
+---
+
+# 事件系统
+
+## SceneEvent（11 种）
+
+```ts
+const stage = new Stage({ ... });
+
+stage.on('sceneChange', (e) => {
+  const event = e.data as SceneEvent;
+  switch (event.type) {
+    case 'shapeAdd':     console.log('添加', event.detail.shapeIds); break;
+    case 'shapeRemove':  console.log('删除', event.detail.shapeIds); break;
+    case 'shapeChange':  console.log(event.detail.changeType, event.detail.shapeIds); break;
+    case 'group':        console.log('组合', event.detail.childIds); break;
+    case 'ungroup':      console.log('拆分', event.detail.childIds); break;
+    case 'zIndexChange': console.log('层级', event.detail.shapeIds); break;
+    case 'undo':         console.log('撤销', event.detail.commandName); break;
+    case 'redo':         console.log('重做', event.detail.commandName); break;
+    case 'vertexAdd':    console.log('添加顶点', event.detail.shapeId, event.detail.index); break;
+    case 'vertexRemove': console.log('删除顶点', event.detail.shapeId, event.detail.index); break;
+    case 'hoverChange':  console.log('hover', event.detail); break;
+  }
+});
+```
+
+## 自动检测新建形状
+
+ToolManager 在 mouseDown 前采集场景图形状 ID，mouseUp 后对比——差集即为新创建的形状，自动推入 `AddShapeCommand` 到撤销栈。工具无需显式调用。
+
+---
+
+# 序列化
+
+## ShapeSerializer
+
+```ts
+import { ShapeSerializer, registerDefaultTypes } from '@viz-annotate/canvas-engine';
+
+// 注册内置类型（Rect, Circle, Ellipse, Polygon, Line, Text, Point, OBB, NumberBadge, Group）
+registerDefaultTypes();
+```
+
+### 方法
+
+```ts
+// 序列化
+ShapeSerializer.serialize(shapes: (Shape | Container)[]): SerializedScene
+ShapeSerializer.serializeShape(shape: Shape | Container): SerializedShape
+
+// 反序列化
+ShapeSerializer.deserialize(scene: SerializedScene): (Shape | Container)[]
+ShapeSerializer.deserializeShape(data: SerializedShape): Shape | Container | null
+
+// 便捷方法
+ShapeSerializer.stringify(shapes: (Shape | Container)[], pretty?: boolean): string
+ShapeSerializer.parse(json: string): (Shape | Container)[]
+
+// 自定义类型注册
+ShapeSerializer.registerType(className: string, factory: (data: any) => Shape): void
+```
+
+### SerializedScene
+
+```ts
+interface SerializedScene {
+  version: number;         // Schema 版本（当前 1）
+  shapes: SerializedShape[];
+}
+```
+
+### SerializedShape
+
+```ts
+interface SerializedShape {
+  className: string;       // 'Rect' | 'Circle' | 'Polygon' | ...
+  [key: string]: any;      // 形状属性（由各形状的 toJSON() 决定）
+  children?: SerializedShape[]; // Group 的子节点（递归）
+}
+```
+
+## 图片导出
+
+### toDataURL
+
+```ts
+stage.toDataURL(options?: {
+  type?: string;       // 'image/png' (默认) | 'image/jpeg' | 'image/webp'
+  quality?: number;    // 0-1，仅 JPEG/WebP
+  region?: IRect;      // 裁剪区域（世界坐标）
+}): string             // 返回 data:image/...;base64,...
+```
+
+### toBlob
+
+```ts
+stage.toBlob(options?: {
+  type?: string;
+  quality?: number;
+  region?: IRect;
+}): Promise<Blob>
+```
+
+两个方法都自动处理 HiDPI：导出图片尺寸 = 逻辑尺寸（`width × height`），不含 pixelRatio 放大。
+
+---
+
+# Stage API
+
+`Stage` 是画布根节点，继承自 `Container`。
+
+## 构造
+
+```ts
+new Stage(config: StageConfig)
+```
+
+### StageConfig
+
+| 属性 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `container` | `HTMLElement \| string` | 必填 | DOM 容器或 CSS 选择器 |
+| `width` | `number \| string` | 必填 | 宽度（px 或 `"100%"`） |
+| `height` | `number \| string` | 必填 | 高度（px 或 `"100%"`） |
+| `pixelRatio` | `number` | `devicePixelRatio` | 像素比 |
+| `pointerMode` | `string` | `'separated'` | `'separated'` \| `'coupled'` |
+| `undoStackSize` | `number` | `100` | 撤销栈最大步数 |
+| `keyBindings` | `Record<string, string>` | - | 快捷键覆盖 |
+| `cursorMap` | `CursorMap` | - | 光标映射 |
+| `auxiliary` | `AuxiliaryConfig` | - | 十字辅助线配置 |
+| `groupConfig` | `GroupConfig` | `{ enabled: true }` | Group 交互配置 |
+
+## 属性
+
+| 属性 | 类型 | 说明 |
+|------|------|------|
+| `sceneCanvas` | `CanvasManager` | 场景画布 |
+| `hitCanvas` | `CanvasManager` | 命中画布（离屏） |
+| `viewport` | `ViewportController` | 视口控制器 |
+| `hitTest` | `HitTestManager` | 命中测试 |
+| `undoManager` | `UndoRedoManager` | 撤销重做（直接访问） |
+| `clipboardManager` | `ClipboardManager` | 剪贴板（直接访问） |
+| `snapManager` | `SnapManager` | 吸附管理器（直接访问） |
+| `auxiliary` | `Auxiliary` | 十字辅助线 |
+| `animation` | `AnimationManager` | 动画管理器 |
+| `postRender` | `function \| null` | 后渲染回调 |
+
+## 方法
+
+### 生命周期
+
+```ts
+stage.draw(): void          // 重绘
+stage.repaint(): void       // 立即重绘
+stage.batchDraw(): void     // rAF 节流重绘
+stage.bindInput(): void     // 绑定输入事件
+stage.destroy(): void       // 销毁
+```
+
+### 懒加载管理器
+
+```ts
+stage.getToolManager(): ToolManager         // 工具管理器（首次调用时创建）
+stage.getSelectionManager(): SelectionManager  // 选择管理器（首次调用时创建）
+```
+
+### 容器
+
+```ts
+stage.createContainer(config?: ContainerConfig): Container  // 创建并注册到 layers
+```
+
+### 导出
+
+```ts
+stage.toDataURL(options?): string           // base64 data URL
+stage.toBlob(options?): Promise<Blob>       // Blob 对象
+```
+
+| 选项 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `type` | `string` | `'image/png'` | MIME 类型 |
+| `quality` | `number` | - | JPEG 质量 (0-1) |
+| `region` | `IRect` | - | 裁剪区域（世界坐标） |
+
+导出时自动处理 HiDPI：输出图片尺寸 = 逻辑尺寸（`width × height`），不含 pixelRatio 放大。
+
+### 后渲染回调
+
+```ts
+stage.postRender = (ctx: CanvasRenderingContext2D, vp: ViewportState) => {
+  drawGrid(ctx, vp, stage.width(), stage.height(), { gridSize: 20 });
+};
+```
+
+### 事件
+
+```ts
+stage.on('sceneChange', handler): void
+stage.on('selectionChange', handler): void
+stage.on('click', handler): void
+stage.on('wheel', handler): void
+stage.fire('eventName', { data }): void
+```
+
+### 尺寸
+
+```ts
+stage.width(): number
+stage.height(): number
+stage.setSize(w: number, h: number): void
+```
+
+---
+
+# 形状 API
+
+## Shape 基类
+
+所有形状继承自 `Shape`，具备通用属性和方法。
+
+### 样式
+
+```ts
+shape.fill(color: string): this
+shape.stroke(color: string): this
+shape.strokeWidth(width: number): this
+shape.dash(segments: number[]): this
+shape.lineCap(cap: 'butt' | 'round' | 'square'): this
+shape.lineJoin(join: 'miter' | 'round' | 'bevel'): this
+shape.opacity(value: number): this    // 0-1
+shape.rotation(radians: number): this
+```
+
+### 变换
+
+```ts
+shape.x(val?: number): number | this
+shape.y(val?: number): number | this
+shape.scaleX(val?: number): number | this
+shape.scaleY(val?: number): number | this
+shape.getAbsolutePosition(): Vector2
+shape.setAbsolutePosition(pos: Vector2): this
+```
+
+### 查询
+
+```ts
+shape.getClientRect(): IRect         // AABB 包围盒
+shape.getResizeStrategy(): ResizeStrategy
+shape.name(): string
+shape.id(): string
+shape.className(): string
+shape.isListening(): boolean          // 是否参与事件处理
+shape.shouldDraw(): boolean           // 是否应该绘制（visible && opacity > 0）
+```
+
+### 序列化
+
+```ts
+shape.toJSON(): Record<string, any>
+```
+
+## Rect
+
+```ts
+new Rect({
+  x: 50, y: 50,
+  width: 200, height: 120,
+  cornerRadius: 8,
+  fill: '#89b4fa',
+  stroke: '#4f8ef7',
+  strokeWidth: 2,
+})
+```
+
+## Circle
+
+```ts
+new Circle({
+  x: 300, y: 200,  // 圆心
+  radius: 50,
+  fill: '#a6e3a1',
+})
+```
+
+## Ellipse
+
+```ts
+new Ellipse({
+  x: 300, y: 200,
+  radiusX: 60, radiusY: 40,
+})
+```
+
+## Polygon
+
+```ts
+new Polygon({
+  points: [
+    { x: 100, y: 50 },
+    { x: 200, y: 80 },
+    { x: 180, y: 160 },
+    { x: 120, y: 140 },
+  ],
+  closed: true,  // 默认 true
+})
+```
+
+### 顶点操作
+
+```ts
+polygon.points(): Vector2d[]
+polygon.point(index: number): Vector2d
+polygon.insertPoint(index: number, x: number, y: number): void
+polygon.removePoint(index: number): void
+polygon.closed(): boolean
+```
+
+## Line
+
+```ts
+new Line({
+  points: [{ x: 50, y: 50 }, { x: 200, y: 100 }],
+  stroke: '#f38ba8',
+  strokeWidth: 2,
+})
+```
+
+## Text
+
+```ts
+new Text({
+  x: 100, y: 50,
+  text: 'Hello World',
+  fontSize: 16,
+  fontFamily: 'sans-serif',
+  fill: '#cdd6f4',
+})
+```
+
+## NumberBadge
+
+```ts
+new NumberBadge({
+  x: 100, y: 50,
+  number: 1,
+  fill: '#f38ba8',
+  textColor: '#ffffff',
+  fontSize: 12,
+})
+```
+
+## OBB（有向包围盒）
+
+继承自 `Polygon`，4 个顶点表示旋转矩形。
+
+```ts
+new OBB({
+  points: [
+    { x: 100, y: 100 }, { x: 200, y: 80 },
+    { x: 220, y: 150 }, { x: 120, y: 170 },
+  ],
+  fill: 'rgba(203, 166, 247, 0.5)',
+})
+```
+
+## Group
+
+```ts
+const group = new Group({ name: 'my-group' });
+group.add(rect1, rect2, circle1);
+layer.add(group);
+
+group.locked(true);       // 不可取消组合
+group.name('my-group');
+```
+
+---
+
+# 交互 API
+
+## ToolManager
+
+工具注册、切换与事件路由中心。
+
+```ts
+import { ToolManager } from '@viz-annotate/canvas-engine';
+
+// 通过懒加载 getter 访问
+const toolMgr = stage.getToolManager();
+```
+
+### 属性
+
+```ts
+toolMgr.activeTool: IInteractionTool | null  // 当前活动工具
+toolMgr.pointerMode: PointerMode             // PointerMode 实例（只读）
+toolMgr.handleSize: number                   // resize handle 检测半径（默认 8）
+toolMgr.keyManager: KeyboardShortcutManager  // 快捷键管理器
+toolMgr.cursorManager: CursorManager         // 光标管理器
+```
+
+### 方法
+
+```ts
+// 工具注册
+toolMgr.register(tool: IInteractionTool): void
+toolMgr.unregister(name: string): void
+
+// 工具切换
+toolMgr.setActive(name: string, config?: ToolConfig): void
+
+// 事件（通常由 Stage 内部调用）
+toolMgr.dispatchEvent(event: ToolEvent): boolean
+
+// 捕获 mouseDown 时的形状 ID（用于检测新建形状）
+toolMgr.captureShapeIds(): Set<string>
+```
+
+## SelectionManager
+
+```ts
+const selection = stage.getSelectionManager();
+
+// 事件
+selection.on('change', (e: SelectionChange) => {
+  console.log('选中变化:', [...e.selectedIds], e.type);
+});
+
+// 选中
+selection.select(id: string, addToSelection?: boolean): void   // addToSelection=false 替换，true 追加
+selection.deselect(id: string): void
+selection.toggle(id: string): void
+selection.clearSelection(): void
+
+// 框选
+selection.boxSelect(worldRect: IRect, stage: Stage, addToSelection?: boolean): Shape[]
+
+// 查询
+selection.selectedIds: ReadonlySet<string>  // 所有选中 ID
+selection.has(id: string): boolean
+selection.hasSelection: boolean
+selection.count: number
+
+// Group 编辑模式
+selection.editingGroupId: string | null
+selection.isEditingGroup: boolean
+selection.enterEditMode(groupId: string): void
+selection.exitEditMode(): void
+```
+
+## KeyboardShortcutManager
+
+```ts
+const keyMgr = stage.getToolManager().keyManager;
+
+// 注册动作
+keyMgr.registerAction({
+  name: 'delete-selected',
+  label: '删除选中',
+  shortcut: 'Delete',
+  category: 'edit',
+  handler: (e) => { /* ... */ return true; },
+});
+
+// 取消注册
+keyMgr.unregisterAction('delete-selected');
+
+// 查询
+keyMgr.getActionHandler(name: string): ((e: KeyboardEvent) => boolean | void) | null
+keyMgr.getShortcutByAction(actionName: string): string | null
+```
+
+### 工具快捷键绑定
+
+工具的 `keyBindings` 支持函数和字符串动作名两种形式：
+
+```ts
+const myTool: IInteractionTool = {
+  name: 'my-tool',
+  keyBindings: [
+    { key: 'Escape', modifiers: [], action: (e) => { /* ... */ return true; } },
+    { key: 'Delete', modifiers: [], action: 'delete-selected' },  // 字符串引用内置动作
+  ],
+};
+```
+
+## AlignmentManager
+
+纯静态工具类，无状态。用于多形状对齐/分布。
+
+```ts
+import { AlignmentManager } from '@viz-annotate/canvas-engine';
+
+// 对齐（至少 2 个形状）
+AlignmentManager.align(shapes, 'left', undoManager);
+AlignmentManager.align(shapes, 'center', undoManager);
+AlignmentManager.align(shapes, 'right', undoManager);
+AlignmentManager.align(shapes, 'top', undoManager);
+AlignmentManager.align(shapes, 'middle', undoManager);
+AlignmentManager.align(shapes, 'bottom', undoManager);
+
+// 分布（至少 3 个形状）
+AlignmentManager.distribute(shapes, 'h', undoManager);  // 水平等间距
+AlignmentManager.distribute(shapes, 'v', undoManager);  // 垂直等间距
+```
+
+所有操作自动创建 MoveShapeCommand，支持撤销重做。Polygon 形状的 `_points` 会同步移动。
+
+## SnapManager
+
+吸附管理器，支持网格吸附和形状边缘吸附。
+
+```ts
+import { SnapManager } from '@viz-annotate/canvas-engine';
+
+const snapMgr = stage.snapManager;
+
+// 吸附
+snapMgr.enabled = true;
+snapMgr.gridSize = 20;        // 网格吸附间距
+snapMgr.threshold = 5;        // 吸附触发阈值（屏幕像素）
+snapMgr.edgeSnapEnabled = true;  // 形状边缘吸附
+
+const result = snapMgr.snapPosition({ x: 100, y: 100 });
+// → { x, y, guides: [{ x1, y1, x2, y2 }] }
+
+const sizeResult = snapMgr.snapSize({ width: 200, height: 100 }, 50, 50);
+// → { width, height, guides: [...] }
+```
+
+## ViewportController
+
+```ts
+import { ViewportController } from '@viz-annotate/canvas-engine';
+
+// 通常通过 stage.viewport 访问
+const vp = stage.viewport;
+
+// 只读属性
+vp.scale: number
+vp.offsetX: number
+vp.offsetY: number
+
+// 回调（每次 pan/zoom/fitToRect/resetToCenter 后自动调用）
+vp.onChange: (() => void) | null
+
+// 状态
+vp.getState(): { scale, offsetX, offsetY }
+vp.setScaleLimits(min: number, max: number): void
+
+// 变换
+vp.pan(dx: number, dy: number): void
+vp.zoomAt(screenPoint: Vector2, factor: number): void
+vp.zoom(factor: number, canvasWidth: number, canvasHeight: number): void
+vp.fitToRect(worldRect: IRect, canvasWidth: number, canvasHeight: number, margin?: number): void
+vp.resetToCenter(worldCenter: Vector2, canvasWidth: number, canvasHeight: number): void
+
+// 坐标转换
+vp.screenToWorld(screenX: number, screenY: number): Vector2
+vp.worldToScreen(worldX: number, worldY: number): Vector2
+
+// Canvas Context
+vp.applyToContext(ctx: CanvasRenderingContext2D): void
+vp.setTransform(ctx: CanvasRenderingContext2D, pixelRatio: number): void
+```
+
+## 指针模式
+
+```ts
+import type { PointerModeConfig } from '@viz-annotate/canvas-engine';
+
+const config: PointerModeConfig = {
+  mode: 'separated',        // 'separated' | 'coupled'
+  modifier: { key: 'Shift' },  // coupled 模式下的切换修饰键
+};
+```
+
+---
+
+# 自定义工具
+
+## 接口
+
+```ts
+import type { IInteractionTool, ToolContext, ToolEvent } from '@viz-annotate/canvas-engine';
+
+class MyTool implements IInteractionTool {
+  readonly name = 'my-tool';
+  private _isDrawing = false;
+  private startX = 0;
+  private startY = 0;
+  private endX = 0;
+  private endY = 0;
+
+  onMouseDown(ctx: ToolContext): void {
+    this._isDrawing = true;
+    this.startX = this.endX = ctx.event.worldPos.x;
+    this.startY = this.endY = ctx.event.worldPos.y;
+  }
+
+  onMouseMove(ctx: ToolContext): void {
+    if (!this._isDrawing) return;
+    this.endX = ctx.event.worldPos.x;
+    this.endY = ctx.event.worldPos.y;
+    ctx.requestRender();
+  }
+
+  onMouseUp(ctx: ToolContext): void {
+    if (!this._isDrawing) return;
+    this._isDrawing = false;
+    const shape = new Rect({
+      x: Math.min(this.startX, this.endX),
+      y: Math.min(this.startY, this.endY),
+      width: Math.abs(this.endX - this.startX),
+      height: Math.abs(this.endY - this.startY),
+      fill: '#89b4fa',
+    });
+    // 使用 ToolOptions 自动处理形状添加和 undo
+    ctx.stage.getToolManager().getShapeLayer()?.add(shape);
+    ctx.requestRender();
+  }
+
+  isActive(): boolean { return this._isDrawing; }
+
+  cancel(): void { this._isDrawing = false; }
+
+  drawPreview(ctx: CanvasRenderingContext2D, info: { scale: number; offsetX: number; offsetY: number }): void {
+    if (!this._isDrawing) return;
+    ctx.save();
+    ctx.translate(info.offsetX, info.offsetY);
+    ctx.scale(info.scale, info.scale);
+    ctx.strokeStyle = '#89b4fa';
+    ctx.lineWidth = 2 / info.scale;
+    ctx.setLineDash([5 / info.scale, 3 / info.scale]);
+    ctx.strokeRect(
+      Math.min(this.startX, this.endX), Math.min(this.startY, this.endY),
+      Math.abs(this.endX - this.startX), Math.abs(this.endY - this.startY),
+    );
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+}
+```
+
+## ToolContext
+
+```ts
+interface ToolContext {
+  event: ToolEvent;               // 当前触发的事件
+  toolName: string;               // 当前活动工具名称
+  viewport: ViewportController;   // 视口控制器
+  selection: SelectionManager;    // 选择管理器
+  stage: Stage;                   // 场景图根节点
+  hitTest: HitTestManager;        // 命中测试管理器
+  target: Shape | null;           // 事件命中的 Shape
+  emitSceneEvent(event: SceneEvent): void;  // 发送场景事件
+  requestRender(): void;          // 请求重绘
+}
+```
+
+## ToolOptions
+
+```ts
+import type { ToolOptions, RectConfig } from '@viz-annotate/canvas-engine';
+
+// 工具通过 ToolOptions 自治形状创建
+const rectTool = new RectTool({
+  shapeLayer: layer,                        // 形状归属层
+  shapeConfig: () => ({                     // 形状配置工厂
+    fill: 'rgba(137, 180, 250, 0.6)',
+    stroke: '#89b4fa',
+    strokeWidth: 2,
+  }),
+});
+
+const toolMgr = stage.getToolManager();
+toolMgr.register(rectTool);
+toolMgr.setActive('rectangle');
+```
+
+---
+
+# 对齐与吸附
+
+## AlignmentManager
+
+```ts
+import { AlignmentManager } from '@viz-annotate/canvas-engine';
+
+const selection = stage.getSelectionManager();
+const shapes = layer.getChildren().filter(c => selection.has(String(c._id)));
+const undoMgr = stage.undoManager;
+
+// 对齐（至少 2 个形状）
+AlignmentManager.align(shapes, 'left', undoMgr);
+AlignmentManager.align(shapes, 'center', undoMgr);
+AlignmentManager.align(shapes, 'right', undoMgr);
+AlignmentManager.align(shapes, 'top', undoMgr);
+AlignmentManager.align(shapes, 'middle', undoMgr);
+AlignmentManager.align(shapes, 'bottom', undoMgr);
+
+// 分布（至少 3 个形状，同一个 align 方法 + distribute 模式）
+AlignmentManager.align(shapes, 'distribute-h', undoMgr);
+AlignmentManager.align(shapes, 'distribute-v', undoMgr);
+```
+
+## SnapManager
+
+```ts
+const snapMgr = stage.snapManager;
+
+// 配置
+snapMgr.setConfig({
+  enabled: true,     // 总开关（默认 false）
+  gridSize: 20,      // 网格大小（世界坐标）
+  threshold: 8,      // 吸附距离（屏幕像素）
+  gridSnap: true,    // 网格吸附
+  edgeSnap: true,    // 边缘吸附
+});
+
+// 运行时开关
+snapMgr.enabled = false;
+
+// 吸附计算
+const result = snapMgr.snapPosition(x, y, shapes, viewportScale);
+// → { x, y, guides: SnapGuide[] }
+```
+
+## 网格绘制
+
+```ts
+import { drawGrid } from '@viz-annotate/canvas-engine';
+
+stage.postRender = (ctx, vp) => {
+  drawGrid(ctx, vp, stage.width(), stage.height(), {
+    gridSize: 20,
+    color: 'rgba(255,255,255,0.06)',
+    majorColor: 'rgba(255,255,255,0.12)',
+    majorEvery: 5,
+    pixelRatio: stage.sceneCanvas.pixelRatio,
+  });
+};
+```
+
+---

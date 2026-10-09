@@ -1,0 +1,388 @@
+/// 应用设置相关数据模型。
+///
+/// 包含全局设置（`AppSettings`）、工作区配置、画布绘制参数、
+/// 面板布局、快捷键绑定、主题和语言等类型。
+/// 所有设置持久化到 `settings.json`。
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+/// 当前设置文件格式版本号（用于迁移检测）
+pub const CURRENT_SETTINGS_VERSION: u32 = 2;
+
+// ======================== 工作区 — 画布绘制 ========================
+
+/// 十字辅助线样式配置。
+/// 字段名与前端引擎 AuxiliaryConfig 对齐，可直接透传。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct AuxiliarySettings {
+    /// 是否启用
+    pub enabled: bool,
+    /// 准星颜色（CSS rgba 字符串）
+    pub color: String,
+    /// 准星线宽（像素）
+    pub line_width: f32,
+    /// 准星线样式（`"solid"` | `"dashed"` | `"dotted"`）
+    pub line_style: String,
+    /// 交叉线与中心的间隔距离
+    pub gap: f32,
+}
+
+impl Default for AuxiliarySettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            color: "rgba(250,204,21,0.9)".to_string(),
+            line_width: 1.0,
+            line_style: "dashed".to_string(),
+            gap: 16.0,
+        }
+    }
+}
+
+/// 鼠标指示线设置。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct RulerIndicatorSettings {
+    /// 是否显示指示线
+    pub enabled: bool,
+    /// 指示线颜色（空字符串 = 使用预设色）
+    pub color: String,
+}
+
+impl Default for RulerIndicatorSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            color: String::new(),
+        }
+    }
+}
+
+/// 标尺显示设置。底色与文字色跟随主题，不对外配置。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct RulerSettings {
+    /// 是否显示标尺
+    pub enabled: bool,
+    /// 鼠标指示线
+    pub indicator: RulerIndicatorSettings,
+}
+
+impl Default for RulerSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            indicator: RulerIndicatorSettings::default(),
+        }
+    }
+}
+
+/// 拖拽吸附设置。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapSettings {
+    /// 是否启用吸附
+    pub enabled: bool,
+    /// 网格吸附
+    pub grid_snap: bool,
+    /// 形状边缘吸附
+    pub edge_snap: bool,
+    /// 网格边长（世界坐标 = 图片像素）
+    pub grid_size: f32,
+}
+
+impl Default for SnapSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            grid_snap: false,
+            edge_snap: false,
+            grid_size: 50.0,
+        }
+    }
+}
+
+/// 画布绘制相关设置。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct DrawingSettings {
+    /// 十字辅助线配置
+    pub auxiliary: AuxiliarySettings,
+    /// 标尺显示设置
+    pub ruler: RulerSettings,
+    /// 拖拽吸附设置
+    pub snap: SnapSettings,
+    /// 标注边框线宽（像素）
+    pub line_width: f32,
+    /// resize 锚点尺寸（像素）
+    pub resize_handle_size: f32,
+    /// 类名角标基准字号（屏幕像素），形状小到托不住时角标自动缩小
+    pub label_font_size: f32,
+}
+
+impl Default for DrawingSettings {
+    fn default() -> Self {
+        Self {
+            auxiliary: AuxiliarySettings::default(),
+            ruler: RulerSettings::default(),
+            snap: SnapSettings::default(),
+            line_width: 2.0,
+            resize_handle_size: 8.0,
+            label_font_size: 12.0,
+        }
+    }
+}
+
+// ======================== 工作区 — 面板布局 ========================
+
+/// 侧区宽度配置（像素）。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct ZoneWidths {
+    /// 左侧区宽度
+    pub left: f32,
+    /// 右侧区宽度
+    pub right: f32,
+}
+
+impl Default for ZoneWidths {
+    fn default() -> Self {
+        Self {
+            left: 250.0,
+            right: 280.0,
+        }
+    }
+}
+
+/// 面板设置。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct PanelSettings {
+    /// 侧区宽度（像素）
+    pub zone_widths: ZoneWidths,
+    /// 各面板的 flex-grow 比例（拖拽调整高度后持久化）
+    pub panel_ratios: std::collections::HashMap<String, f32>,
+    /// 用户自定义布局
+    pub custom_layout: CustomLayout,
+    /// 用户主动选择的预设 ID
+    pub selected_preset_id: String,
+}
+
+/// 用户自定义布局面板配置
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomLayout {
+    pub left_layout: Vec<String>,
+    pub right_layout: Vec<String>,
+}
+
+impl Default for CustomLayout {
+    fn default() -> Self {
+        Self {
+            left_layout: vec![
+                "images".to_string(),
+                "labels".to_string(),
+                "kp_config".to_string(),
+            ],
+            right_layout: vec![
+                "detail".to_string(),
+                "annotations".to_string(),
+                "keypoints".to_string(),
+            ],
+        }
+    }
+}
+
+impl Default for PanelSettings {
+    fn default() -> Self {
+        Self {
+            zone_widths: ZoneWidths::default(),
+            panel_ratios: std::collections::HashMap::new(),
+            custom_layout: CustomLayout::default(),
+            selected_preset_id: "default".to_string(),
+        }
+    }
+}
+
+/// 工作区设置（画布 + 面板）。
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceSettings {
+    pub drawing: DrawingSettings,
+    pub panel: PanelSettings,
+}
+
+// ======================== 快捷键 ========================
+
+/// 快捷键绑定配置。
+///
+/// 每个字段为一个按键字符串，支持修饰键组合（如 `"ctrl+z"`、`"Delete"`）。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct ShortcutConfig {
+    // 图片导航
+    /// 上一张图片
+    pub prev_image: String,
+    /// 下一张图片
+    pub next_image: String,
+    // 标签切换
+    /// 上一个标签
+    pub prev_label: String,
+    /// 下一个标签
+    pub next_label: String,
+    /// 搜索标签
+    pub label_search: String,
+    // 画布操作
+    /// 适应画布
+    pub fit_image: String,
+    /// 居中图片
+    pub center_image: String,
+    /// 切换十字辅助线
+    pub toggle_auxiliary: String,
+    // 标注操作
+    /// 切换锁定
+    pub toggle_lock: String,
+    /// 切换可见性
+    pub toggle_visibility: String,
+    /// 搜索图片
+    pub toggle_search: String,
+    /// 撤销
+    pub undo: String,
+    /// 重做
+    pub redo: String,
+    /// 删除
+    pub delete: String,
+    /// 全选
+    pub select_all: String,
+    /// 复制
+    pub copy: String,
+    /// 粘贴
+    pub paste: String,
+    /// 取消/退出
+    pub escape: String,
+    /// 信任标注
+    pub trust_selected: String,
+}
+
+impl Default for ShortcutConfig {
+    fn default() -> Self {
+        Self {
+            prev_image: "a".to_string(),
+            next_image: "d".to_string(),
+            prev_label: "q".to_string(),
+            next_label: "e".to_string(),
+            label_search: "`".to_string(),
+            fit_image: "f".to_string(),
+            center_image: "c".to_string(),
+            toggle_lock: "l".to_string(),
+            toggle_visibility: "v".to_string(),
+            toggle_search: "ctrl+f".to_string(),
+            toggle_auxiliary: "x".to_string(),
+            undo: "ctrl+z".to_string(),
+            redo: "ctrl+y".to_string(),
+            delete: "Delete".to_string(),
+            select_all: "ctrl+a".to_string(),
+            copy: "ctrl+c".to_string(),
+            paste: "ctrl+v".to_string(),
+            escape: "Escape".to_string(),
+            trust_selected: "t".to_string(),
+        }
+    }
+}
+
+// ======================== 主题与语言 ========================
+
+/// 主题设置。
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    /// 暗色主题
+    Dark,
+    /// 亮色主题
+    Light,
+    /// 跟随系统
+    System,
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Self::System
+    }
+}
+
+/// 应用语言。
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Locale {
+    /// 英文
+    En,
+    /// 简体中文
+    #[serde(rename = "zh-cn")]
+    ZhCn,
+}
+
+impl Default for Locale {
+    fn default() -> Self {
+        Self::En
+    }
+}
+
+// ======================== 全局设置 ========================
+
+/// 应用全局设置（持久化到 `settings.json`）。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettings {
+    /// 设置文件格式版本号（用于迁移）
+    #[serde(default = "default_version")]
+    pub version: u32,
+    /// 数据存储根目录
+    pub data_dir: String,
+    /// 主题
+    pub theme: Theme,
+    /// 主题色（预设名：green, blue, purple, red, orange, teal）
+    pub color: String,
+    /// 语言
+    pub locale: Locale,
+    /// 是否显示最近项目
+    pub show_recent_projects: bool,
+    /// 工作区设置
+    pub workspace: WorkspaceSettings,
+    /// 快捷键
+    pub shortcuts: ShortcutConfig,
+}
+
+fn default_version() -> u32 {
+    0
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        let data_dir = dirs::data_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("viz-annotate")
+            .to_string_lossy()
+            .to_string();
+        Self {
+            version: CURRENT_SETTINGS_VERSION,
+            data_dir,
+            theme: Theme::default(),
+            color: "green".to_string(),
+            locale: Locale::default(),
+            show_recent_projects: true,
+            workspace: WorkspaceSettings::default(),
+            shortcuts: ShortcutConfig::default(),
+        }
+    }
+}

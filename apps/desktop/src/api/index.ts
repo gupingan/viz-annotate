@@ -1,0 +1,21 @@
+import projectApi from './project';
+import imageApi from './image';
+import exportApi from './export';
+import predictApi from './predict';
+import settingsApi from './settings';
+
+export const tauri = {
+  ...projectApi,
+  ...imageApi,
+  ...exportApi,
+  ...predictApi,
+  ...settingsApi,
+};
+
+export default tauri;
+
+export * from './export';
+export * from './image';
+export * from './predict';
+export * from './project';
+export * from './settings';

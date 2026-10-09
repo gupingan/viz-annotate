@@ -1,0 +1,36 @@
+{
+  "name": "@viz-annotate/composables",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "vite build",
+    "type-check": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@viz-annotate/canvas-engine": "workspace:*",
+    "@viz-annotate/types": "workspace:*",
+    "@viz-annotate/i18n": "workspace:*",
+    "@viz-annotate/utils": "workspace:*",
+    "vue-sonner": "^2.0.9"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vite": "^6.0.0",
+    "vitest": "^4.1.10"
+  }
+}

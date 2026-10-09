@@ -1,0 +1,78 @@
+mod commands;
+mod export;
+mod helpers;
+mod models;
+mod predict;
+
+use predict::yolo_onnx::InferenceState;
+use tauri::Manager;
+use tauri_plugin_prevent_default::Flags;
+
+/// 应用入口函数。
+///
+/// 注册的插件：
+/// - `prevent_default`: 禁用浏览器默认行为（如右键菜单）
+/// - `dialog`: 系统对话框
+/// - `fs`: 文件系统访问
+/// - `single_instance`: 单实例模式（重复打开时聚焦已有窗口）
+///
+/// 注册的 Tauri 命令见 `commands/` 模块。
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let prevent = tauri_plugin_prevent_default::Builder::new()
+        .with_flags(Flags::all())
+        .build();
+
+    tauri::Builder::default()
+        .plugin(prevent)
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_focus();
+            }
+        }))
+        .manage(InferenceState::new())
+        .invoke_handler(tauri::generate_handler![
+            commands::settings::get_app_settings,
+            commands::settings::get_default_settings,
+            commands::settings::save_app_settings,
+            commands::settings::migrate_data_dir,
+            commands::settings::open_in_explorer,
+            commands::project::list_projects,
+            commands::project::create_project,
+            commands::project::delete_project,
+            commands::project::get_project_config,
+            commands::project::save_project_config,
+            commands::project::get_project_records,
+            commands::project::save_current_record,
+            commands::project::touch_project,
+            commands::project::rename_project,
+            commands::project::rename_label,
+            commands::project::delete_label,
+            commands::image::list_images_in_dir,
+            commands::image::read_image_base64,
+            commands::image::read_image_bytes,
+            commands::image::get_image_dimensions,
+            commands::image::request_thumbnails,
+            commands::image::import_images,
+            commands::export::export_yolo,
+            commands::export::export_coco,
+            commands::export::export_voc,
+            commands::export::export_csv,
+            commands::export::export_json,
+            commands::file::delete_file,
+            commands::predict::load_predict_model,
+            commands::predict::unload_predict_model,
+            commands::predict::load_predict_config,
+            commands::predict::save_predict_config,
+            commands::predict::run_predict_with_config,
+            commands::predict::load_class_names_from_model,
+            commands::predict::get_default_python,
+            commands::predict::ultralytics_list_projects,
+            commands::predict::ultralytics_list_models,
+            commands::predict::ultralytics_list_completed_models,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

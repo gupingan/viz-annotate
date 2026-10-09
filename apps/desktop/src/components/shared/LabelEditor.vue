@@ -1,0 +1,194 @@
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import draggable from 'vuedraggable';
+import {
+  GripVerticalIcon,
+  XIcon,
+  Trash2Icon,
+  PlusIcon,
+  ClipboardIcon,
+  LinkIcon,
+} from '@lucide/vue';
+import { useConfirm } from '@viz-annotate/composables';
+import type { LabelDef } from '@viz-annotate/types';
+import { Button, ColorPicker } from '@viz-annotate/ui';
+
+const { t } = useI18n();
+const { confirm } = useConfirm();
+
+const props = defineProps<{
+  modelValue: LabelDef[];
+  /** 当前任务类型，pose 时显示骨架编辑按钮 */
+  task?: string;
+}>();
+const emit = defineEmits<{
+  'update:modelValue': [labels: LabelDef[]];
+  /** 点击骨架编辑按钮，传递 label 索引 */
+  editKeypoint: [index: number];
+}>();
+
+const defaultColors = [
+  '#ef4444',
+  '#f97316',
+  '#eab308',
+  '#22c55e',
+  '#06b6d4',
+  '#3b82f6',
+  '#8b5cf6',
+  '#ec4899',
+  '#f43f5e',
+  '#14b8a6',
+  '#84cc16',
+  '#a855f7',
+];
+
+function updateLabels(labels: LabelDef[]) {
+  emit('update:modelValue', labels);
+}
+
+function addLabel() {
+  const idx = props.modelValue.length;
+  updateLabels([
+    ...props.modelValue,
+    {
+      id: crypto.randomUUID(),
+      name: '',
+      color: defaultColors[idx % defaultColors.length] ?? '#ef4444',
+    },
+  ]);
+}
+
+function removeLabel(index: number) {
+  const labels = [...props.modelValue];
+  labels.splice(index, 1);
+  updateLabels(labels);
+}
+
+async function clearExtraLabels() {
+  if (props.modelValue.length <= 1) return;
+  const ok = await confirm({
+    message: t('workspace.labels.clearExtraConfirm'),
+    danger: true,
+    confirmText: t('common.delete'),
+  });
+  if (ok && props.modelValue[0]) updateLabels([props.modelValue[0]]);
+}
+
+async function pasteLabels() {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (!text.trim()) return;
+    const lines = text
+      .split(/\r?\n/)
+      .map(l => l.trim())
+      .filter(l => l.length > 0);
+    const existing = new Set(props.modelValue.map(l => l.name));
+    const newLabels = [...props.modelValue];
+    for (const name of lines) {
+      if (!existing.has(name)) {
+        newLabels.push({
+          id: crypto.randomUUID(),
+          name,
+          color: defaultColors[newLabels.length % defaultColors.length] ?? '#ef4444',
+        });
+        existing.add(name);
+      }
+    }
+    updateLabels(newLabels);
+  } catch {}
+}
+</script>
+
+<template>
+  <div class="max-h-[200px]">
+    <draggable
+      :model-value="modelValue"
+      @update:model-value="updateLabels"
+      item-key="id"
+      handle=".drag-handle"
+      ghost-class="drag-ghost"
+      animation="150"
+      style="overflow: auto; max-height: 80%"
+      :force-fallback="true"
+      :fallback-on-body="true"
+    >
+      <template #item="{ element: label, index }">
+        <div class="flex select-auto items-center gap-2">
+          <span
+            class="drag-handle flex shrink-0 cursor-grab touch-none select-none items-center rounded-sm p-0.5 text-muted-foreground hover:text-secondary-foreground"
+            :title="t('workspace.labels.dragToReorder')"
+          >
+            <GripVerticalIcon class="size-3.5" />
+          </span>
+          <ColorPicker
+            :model-value="label.color"
+            size="sm"
+            @update:model-value="label.color = $event"
+          />
+          <input
+            v-model="label.name"
+            type="text"
+            class="h-8 flex-1 rounded-md border border-border bg-background px-2.5 text-xs outline-none transition-colors focus:border-ring"
+            :placeholder="t('workspace.labels.labelName')"
+          />
+          <Button
+            v-if="task === 'pose'"
+            variant="ghost"
+            size="icon-sm"
+            class="shrink-0 text-muted-foreground hover:bg-primary/10 hover:text-primary"
+            @click="emit('editKeypoint', index)"
+            :title="t('pose.annoKpt.title')"
+          >
+            <LinkIcon />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            class="shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            @click="removeLabel(index)"
+            :disabled="modelValue.length <= 1"
+          >
+            <XIcon />
+          </Button>
+        </div>
+      </template>
+    </draggable>
+
+    <div class="mt-2 flex gap-2">
+      <Button
+        variant="outline"
+        size="sm"
+        class="text-destructive hover:border-destructive hover:bg-destructive/10"
+        @click="clearExtraLabels"
+        :disabled="modelValue.length <= 1"
+      >
+        <Trash2Icon data-icon="inline-start" />
+        {{ t('workspace.labels.clearExtra') }}
+      </Button>
+      <Button variant="outline" size="sm" class="border-dashed" @click="addLabel">
+        <PlusIcon data-icon="inline-start" />
+        {{ t('workspace.labels.addLabel') }}
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        class="border-dashed"
+        @click="pasteLabels"
+        :title="t('workspace.labels.pasteLabelsHint')"
+      >
+        <ClipboardIcon data-icon="inline-start" />
+        {{ t('workspace.labels.pasteLabels') }}
+      </Button>
+    </div>
+  </div>
+</template>
+
+<style>
+/* Non-scoped: ghost is appended to body by fallback-on-body */
+.drag-ghost {
+  opacity: 0.4;
+  background: var(--secondary-color) !important;
+  border: 1px dashed var(--secondary-color) !important;
+  border-radius: var(--radius-md) !important;
+}
+</style>

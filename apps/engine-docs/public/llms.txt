@@ -1,0 +1,29 @@
+# @viz-annotate/canvas-engine
+
+> 框架无关的 2D 画布标注引擎，基于 ES6 class 场景图。专为标注工具设计。
+
+## 核心模块
+
+- [@viz-annotate/canvas-engine](https://github.com/gupingan/viz-annotate/tree/main/packages/canvas-engine) — 框架无关核心引擎
+
+## 快速开始
+
+- [快速开始](/guide/getting-started) — 安装、创建 Stage、添加形状、注册工具
+- [场景图](/guide/scene-graph) — Node/Container/Layer/Group/Shape 层级结构
+- [视口](/guide/viewport) — 缩放、平移、坐标变换、onChange 回调
+- [工具系统](/guide/tools) — 14 种内置工具、PointerMode、快捷键
+- [事件系统](/guide/events) — 11 种 SceneEvent、DOM 事件冒泡
+- [撤销重做](/guide/undo-redo) — Command Pattern、UndoRedoManager、自动检测
+- [序列化](/guide/serialization) — ShapeSerializer、JSON round-trip、图片导出
+
+## API 参考
+
+- [Stage API](/api/stage) — StageConfig、生命周期、导出、postRender
+- [形状 API](/api/shapes) — 10 种形状类型、样式属性、顶点操作
+- [交互 API](/api/interaction) — ToolManager、SelectionManager、AlignmentManager、SnapManager、KeyboardShortcutManager、ViewportController、UndoRedoManager
+- [序列化 API](/api/serialization) — ShapeSerializer 方法、toDataURL/toBlob
+
+## 高级功能
+
+- [自定义工具](/advanced/custom-tool) — IInteractionTool 接口、drawPreview、keyBindings
+- [对齐与吸附](/advanced/alignment-snap) — AlignmentManager、SnapManager、drawGrid 网格

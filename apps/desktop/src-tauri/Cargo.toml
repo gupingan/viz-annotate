@@ -1,0 +1,29 @@
+[package]
+name = "viz-annotate"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "viz_annotate_lib"
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-prevent-default = "4"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+zip = "0.6"
+walkdir = "2"
+image = { version = "0.25" }
+base64 = "0.22"
+dirs = "5"
+ort = "=2.0.0-rc.12"
+ndarray = "0.16"
+reqwest = { version = "0.12", features = ["json", "multipart", "rustls-tls"], default-features = false }

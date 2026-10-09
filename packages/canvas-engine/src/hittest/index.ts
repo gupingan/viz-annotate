@@ -1,0 +1,1 @@
+export { HitTestManager } from './HitTestManager';

@@ -1,0 +1,45 @@
+{
+  "name": "viz-annotate",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter @viz-annotate/desktop dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "type-check": "pnpm -r type-check",
+    "clean": "pnpm -r clean",
+    "test": "pnpm -r test",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,vue,css,scss,json,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,vue,css,scss,json,md}\"",
+    "tauri": "pnpm --filter @viz-annotate/desktop tauri",
+    "tauri:icon": "pnpm --filter @viz-annotate/desktop tauri:icon",
+    "tauri:dev": "pnpm --filter @viz-annotate/desktop tauri:dev",
+    "tauri:build": "pnpm --filter @viz-annotate/desktop tauri:build",
+    "engine-demo": "pnpm --filter @viz-annotate/engine-demo dev",
+    "docs:dev": "pnpm --filter @viz-annotate/engine-docs dev",
+    "docs:build": "pnpm --filter @viz-annotate/engine-docs build",
+    "docs:preview": "pnpm --filter @viz-annotate/engine-docs preview",
+    "changeset": "changeset",
+    "version": "changeset version",
+    "release": "pnpm build && pnpm test && changeset publish",
+    "ci:publish": "pnpm -r publish --access public --no-git-checks"
+  },
+  "devDependencies": {
+    "@changesets/changelog-github": "^1.0.0",
+    "@changesets/cli": "^3.0.1",
+    "@tsconfig/node24": "^24.0.4",
+    "@vitejs/plugin-vue": "^6.0.7",
+    "autoprefixer": "^10.5.2",
+    "postcss": "^8.5.15",
+    "prettier": "^3.5.3",
+    "prettier-plugin-tailwindcss": "^0.8.0",
+    "tailwindcss": "3",
+    "typescript": "~6.0.3",
+    "vite": "^6.0.0",
+    "vue-tsc": "^3.3.4"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "packageManager": "pnpm@9.0.0"
+}
