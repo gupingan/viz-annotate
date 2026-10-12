@@ -51,11 +51,24 @@ export function usePanelResize(panelSettings: Ref<PanelSettings>, onSave?: () =>
 
   // ==================== 面板高度比例 ====================
 
-  /** 当前面板的 flex 样式：展开 = 按比例，折叠 = 仅标题栏高度 */
-  function panelFlex(pk: string, isCollapsed: boolean): string {
+  /**
+   * 当前面板的 flex 样式：折叠 = 仅标题栏高度，展开 = 按比例。
+   *
+   * **列里只剩一个展开面板时一律给 `1`，不看比例** —— 这条是硬不变量：
+   * 只要还有别的展开面板，比例才有意义；只剩一个时它就该吃满整列。
+   * 少了这条，「比例小的那个 + 对方折叠」会在底部空出一块。
+   *
+   * @param expandedCount 本列当前展开的面板数
+   */
+  function panelFlex(pk: string, isCollapsed: boolean, expandedCount: number): string {
     if (isCollapsed) return '0 0 auto';
+    if (expandedCount <= 1) return '1';
     const ratio = panelSettings.value.panelRatios?.[pk];
-    return ratio ? `${ratio} 1 0%` : '1';
+    // 比例必须是「正的有限数」才敢拼进 CSS：`flex` 的值一旦不合法，浏览器会把
+    // 整条声明丢掉，元素退化成 `flex: 0 1 auto`（按内容高、不伸展），底部就空一块。
+    if (typeof ratio !== 'number' || !Number.isFinite(ratio) || ratio <= 0) return '1';
+    // 取三位小数：既避免拼出 1e-7 这种 CSS 不认的科学计数法，也好读
+    return `${Math.round(ratio * 1000) / 1000} 1 0%`;
   }
 
   /** 相邻面板之间的 resize 拖拽 */
@@ -79,7 +92,11 @@ export function usePanelResize(panelSettings: Ref<PanelSettings>, onSave?: () =>
       raf = requestAnimationFrame(() => {
         raf = 0;
         const delta = ev.clientY - startY;
+        // pairHeight 取自两个面板的实测高度；为 0 时 pct 是 NaN/Infinity，
+        // 而 Math.max(0.1, NaN) 还是 NaN，会把 panelRatios 直接写脏
+        if (pairHeight <= 0) return;
         const pct = delta / pairHeight;
+        if (!Number.isFinite(pct)) return;
         const newAbove = Math.max(0.1, ratioAbove + pct * totalRatio);
         const newBelow = Math.max(0.1, totalRatio - newAbove);
         panelSettings.value.panelRatios = {
