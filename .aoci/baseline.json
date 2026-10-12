@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-10-12T14:08:54Z",
+  "updated_at": "2026-10-12T14:51:40Z",
   "files": {
     ".changeset/config.json": {
       "sha256": "ea7faf0a08a3d5a96bceadc511459dbe891a8b5fa5c6288f87d8765c444d73c2",
@@ -54,9 +54,9 @@
       "normalized_sha256": "f5b414c2d5b063db6abd4dc8441acc54733b57a952a6a666d174256c62541d30"
     },
     ".gitignore": {
-      "sha256": "5dfa7a86ab0df89adf3188717df300ee269d82f2e0f44aa524aaf7a13f395890",
-      "size": 492,
-      "normalized_sha256": "5dfa7a86ab0df89adf3188717df300ee269d82f2e0f44aa524aaf7a13f395890"
+      "sha256": "c46c25ab8bd32d2607a5ff6f6f3953b601e03aa3136619d57b56f1efc5060f35",
+      "size": 590,
+      "normalized_sha256": "c46c25ab8bd32d2607a5ff6f6f3953b601e03aa3136619d57b56f1efc5060f35"
     },
     ".mcp.json": {
       "sha256": "1db9d3bc42d931e3adde3f49586782f5b8c8ee380be55020dfbcf3b26ea51966",
@@ -92,9 +92,9 @@
       "normalized_sha256": "903efb6a1786ba1b63626cf7eebc77fbdab8f1a8f3412d75aef1066269319134"
     },
     "aoci.code.txt": {
-      "sha256": "a73627966324ab916196be8356a3b54d0e7f19e494ea4802611f03610a22f61f",
-      "size": 240118,
-      "normalized_sha256": "a73627966324ab916196be8356a3b54d0e7f19e494ea4802611f03610a22f61f"
+      "sha256": "295d3fcb4c8b69fcef66f90741ba2001b608079f7c3f72dd5a58cfffd313f5cf",
+      "size": 240100,
+      "normalized_sha256": "295d3fcb4c8b69fcef66f90741ba2001b608079f7c3f72dd5a58cfffd313f5cf"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -3097,6 +3097,11 @@
       "sha256": "60ce4d1dbf137701a4683d171391c51662700c2f3e32a7caab8b2efc22540e65",
       "size": 40,
       "normalized_sha256": "60ce4d1dbf137701a4683d171391c51662700c2f3e32a7caab8b2efc22540e65"
+    },
+    "scripts/make-public-branch.sh": {
+      "sha256": "e0aabc6c6c33bc4bfc418f97700cb206e81994b59d384a4b617b1d6c36c0ddcb",
+      "size": 813,
+      "normalized_sha256": "e0aabc6c6c33bc4bfc418f97700cb206e81994b59d384a4b617b1d6c36c0ddcb"
     },
     "sdk_examples/detect_yolo.py": {
       "role": "index",
