@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# 从当前分支切一条**不含 AOCI 资产**的公开分支，用来推 GitHub。
+# 从当前分支切一条**干净的公开分支**，用来推 GitHub。
 #
-# master 上什么都在（AOCI 靠这些文件做治理），公开分支上不带它们。
+# 本地主线上什么都在（AOCI 靠这些文件做治理），公开分支上不带它们，
+# 连本脚本自己也不带 —— 它的清单里写着 AOCI 资产的名字。
 # 用法：  bash scripts/make-public-branch.sh [分支名]   # 默认 public
 set -euo pipefail
 
 BRANCH="${1:-public}"
-AOCI_PATHS=(.aoci aoci.txt aoci.meta.txt aoci.code.txt AGENTS.md .mcp.json)
+STRIP=(.aoci aoci.txt aoci.meta.txt aoci.code.txt AGENTS.md .mcp.json scripts)
 
 git checkout -B "$BRANCH"
-git rm -r --cached -q --ignore-unmatch -- "${AOCI_PATHS[@]}"
-printf '\n# 公开分支不带 AOCI 资产\n.aoci/\naoci.txt\naoci.meta.txt\naoci.code.txt\nAGENTS.md\n.mcp.json\n' >> .gitignore
+git rm -r --cached -q --ignore-unmatch -- "${STRIP[@]}"
+printf '\n# 公开分支不带 AOCI 资产与本脚本\n.aoci/\naoci.txt\naoci.meta.txt\naoci.code.txt\nAGENTS.md\n.mcp.json\nscripts/\n' >> .gitignore
 git add .gitignore
 git commit -q -m "chore: 公开分支剔除 AOCI 资产"
 

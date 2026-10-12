@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-10-12T14:51:40Z",
+  "updated_at": "2026-10-12T15:03:23Z",
   "files": {
     ".changeset/config.json": {
       "sha256": "ea7faf0a08a3d5a96bceadc511459dbe891a8b5fa5c6288f87d8765c444d73c2",
@@ -92,9 +92,9 @@
       "normalized_sha256": "903efb6a1786ba1b63626cf7eebc77fbdab8f1a8f3412d75aef1066269319134"
     },
     "aoci.code.txt": {
-      "sha256": "295d3fcb4c8b69fcef66f90741ba2001b608079f7c3f72dd5a58cfffd313f5cf",
-      "size": 240100,
-      "normalized_sha256": "295d3fcb4c8b69fcef66f90741ba2001b608079f7c3f72dd5a58cfffd313f5cf"
+      "sha256": "6eb0e777bc67848584f2194fd8ac2b40b7e6c3f47063745a271e205b3ae4b3d6",
+      "size": 240135,
+      "normalized_sha256": "6eb0e777bc67848584f2194fd8ac2b40b7e6c3f47063745a271e205b3ae4b3d6"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -3099,9 +3099,9 @@
       "normalized_sha256": "60ce4d1dbf137701a4683d171391c51662700c2f3e32a7caab8b2efc22540e65"
     },
     "scripts/make-public-branch.sh": {
-      "sha256": "e0aabc6c6c33bc4bfc418f97700cb206e81994b59d384a4b617b1d6c36c0ddcb",
-      "size": 813,
-      "normalized_sha256": "e0aabc6c6c33bc4bfc418f97700cb206e81994b59d384a4b617b1d6c36c0ddcb"
+      "sha256": "56a7beaf141d81605c9d359a90d4e9f2e938aa687df12c47d99a634544732234",
+      "size": 909,
+      "normalized_sha256": "56a7beaf141d81605c9d359a90d4e9f2e938aa687df12c47d99a634544732234"
     },
     "sdk_examples/detect_yolo.py": {
       "role": "index",
