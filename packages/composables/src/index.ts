@@ -1,5 +1,3 @@
-export * from './useCanvas';
-export * from './useCursor';
 export * from './useUndoStack';
 export * from './useVirtualRange';
 export * from './diagnostics';

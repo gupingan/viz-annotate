@@ -40,7 +40,9 @@ graph TD
 
 ## 核心模块
 
-- **画布引擎**：[packages/composables/src/useCanvas.ts](packages/composables/src/useCanvas.ts) — 渲染、命中测试、交互、坐标转换
+- **画布引擎**：[packages/canvas-engine/](packages/canvas-engine/) — 渲染、命中测试、交互、坐标转换
+- **引擎 Vue 桥接**：[packages/canvas-vue/](packages/canvas-vue/) — Stage 生命周期、视口响应式投影、标尺
+- **标注桥接**：[packages/composables/src/engine-bridge.ts](packages/composables/src/engine-bridge.ts) — Annotation ↔ 引擎 Shape 双向转换
 - **项目状态**：[apps/desktop/src/stores/project.ts](apps/desktop/src/stores/project.ts) — 标注记录、标签、图片导航
 - **应用设置**：[apps/desktop/src/stores/app.ts](apps/desktop/src/stores/app.ts) — 主题、快捷键、画布参数
 - **Tauri 命令**：[apps/desktop/src-tauri/src/commands/](apps/desktop/src-tauri/src/commands/)
