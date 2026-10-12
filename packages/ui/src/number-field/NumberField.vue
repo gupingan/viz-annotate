@@ -17,6 +17,8 @@ const props = withDefaults(
     NumberFieldRootProps & {
       class?: HTMLAttributes['class'];
       inputClass?: HTMLAttributes['class'];
+      /** 输入框占位文本。reka 的 NumberFieldRoot 不吃它，只能绑到里面的 input 上 */
+      placeholder?: string;
       size?: 'sm' | 'default';
       /**
        * 布局模式：
@@ -35,7 +37,7 @@ const props = withDefaults(
 
 const emits = defineEmits<NumberFieldRootEmits>();
 
-const delegatedProps = reactiveOmit(props, 'class', 'inputClass', 'size', 'layout');
+const delegatedProps = reactiveOmit(props, 'class', 'inputClass', 'placeholder', 'size', 'layout');
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
 </script>
@@ -56,6 +58,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
   >
     <NumberFieldInput
       data-slot="number-field-input"
+      :placeholder="placeholder"
       :class="
         cn(
           'placeholder:text-foreground-muted w-full flex-1 bg-transparent px-2.5 py-1 text-left text-base outline-none disabled:cursor-not-allowed md:text-sm',
@@ -111,6 +114,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 
     <NumberFieldInput
       data-slot="number-field-input"
+      :placeholder="placeholder"
       :class="
         cn(
           'placeholder:text-foreground-muted w-full flex-1 bg-transparent py-1 text-center text-base outline-none disabled:cursor-not-allowed md:text-sm',

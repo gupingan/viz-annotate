@@ -55,7 +55,9 @@ const diagnostics = computed<Diagnostic[]>(() => {
   const closers = new Set([')', ']', '}']);
 
   for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
+    // charAt 而不是 text[i]：后者在 noUncheckedIndexedAccess 下是 string | undefined，
+    // 而这里的 i 恒在范围内，每次都为后面的空值检查付代价
+    const ch = text.charAt(i);
     // 跳过字符串内容（简化处理：单引号、双引号、三引号）
     if (ch === '"' || ch === "'") {
       const triple = text.slice(i, i + 3) === ch + ch + ch;
@@ -72,7 +74,9 @@ const diagnostics = computed<Diagnostic[]>(() => {
       stack.push({ char: ch, pos: i });
     } else if (closers.has(ch)) {
       const expected = pairs[ch];
-      if (stack.length === 0 || stack[stack.length - 1].char !== expected) {
+      // 栈顶取出来再判空：`stack[stack.length - 1]` 直接点属性会被 noUncheckedIndexedAccess 拦
+      const top = stack[stack.length - 1];
+      if (!top || top.char !== expected) {
         list.push({
           from: i,
           to: i + 1,

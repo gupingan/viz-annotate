@@ -901,8 +901,10 @@ function _adoptPoseGroup(target: Group, source: Group): boolean {
 }
 
 function _annotationToRect(ann: Annotation, color: string): Rect | null {
-  if (ann.points.length < 2) return null;
-  const [p1, p2] = ann.points;
+  // 用下标取再判空，而不是 `const [p1, p2] = ann.points` —— 解构不会被长度判断收窄
+  const p1 = ann.points[0];
+  const p2 = ann.points[1];
+  if (!p1 || !p2) return null;
   const x = Math.min(p1.x, p2.x);
   const y = Math.min(p1.y, p2.y);
   const w = Math.abs(p2.x - p1.x);
@@ -925,8 +927,8 @@ function _annotationToRect(ann: Annotation, color: string): Rect | null {
 }
 
 function _annotationToPoint(ann: Annotation, color: string): Point | null {
-  if (ann.points.length === 0) return null;
-  const [p] = ann.points;
+  const p = ann.points[0];
+  if (!p) return null;
   return new Point({
     x: p.x,
     y: p.y,
@@ -972,8 +974,10 @@ function _annotationToPolygon(ann: Annotation, color: string): Polygon | null {
 }
 
 function _annotationToPoseGroup(ann: Annotation, label?: LabelDef): Group | null {
-  // 至少需要 bbox 的两个点
-  if (ann.points.length < 2) return null;
+  // 至少需要 bbox 的两个点。同样用下标取再判空，解构不会被长度判断收窄
+  const p1 = ann.points[0];
+  const p2 = ann.points[1];
+  if (!p1 || !p2) return null;
 
   const group = new Group({
     name: 'pose',
@@ -984,7 +988,6 @@ function _annotationToPoseGroup(ann: Annotation, label?: LabelDef): Group | null
     .setAttr('labelId', ann.label_id);
 
   // bbox → Rect
-  const [p1, p2] = ann.points;
   const x = Math.min(p1.x, p2.x);
   const y = Math.min(p1.y, p2.y);
   const w = Math.abs(p2.x - p1.x);
