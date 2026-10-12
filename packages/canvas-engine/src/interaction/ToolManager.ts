@@ -176,7 +176,8 @@ export class ToolManager {
       }
       // coupled 模式切换工具时重置指针状态
       if (this._pointerModeConfig === 'coupled') {
-        this.pointerMode.cancel();
+        // 带上 ctx：换工具会清掉选中的顶点，不上报的话上层就停在旧值
+        this.pointerMode.cancel(this._buildKeyboardContext());
       }
     }
 

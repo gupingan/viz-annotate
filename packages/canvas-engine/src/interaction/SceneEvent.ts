@@ -9,6 +9,7 @@
  *
  * **交互状态事件**（UI 响应）：
  * hoverChange — hover 状态变化（形状/resize handle/旋转 handle/顶点）
+ * vertexSelect — 顶点选中状态变化（画布上那个红色选中点）
  *
  * 上层通过 `stage.on('sceneChange', handler)` 统一监听，
  * 通过 `e.data` 获取具体事件详情。
@@ -47,7 +48,7 @@ export type DataEventType =
   | 'redo';
 
 /** 交互状态事件类型 */
-export type InteractionEventType = 'hoverChange';
+export type InteractionEventType = 'hoverChange' | 'vertexSelect';
 
 /** 所有场景事件类型 */
 export type SceneEventType = DataEventType | InteractionEventType;
@@ -63,6 +64,19 @@ export interface HoverChangeDetail {
   /** 当前 hover 的旋转 handle（false = 不在旋转 handle 上） */
   rotateHandle: boolean;
   /** 当前 hover 的顶点索引（-1 = 不在顶点上） */
+  vertexIndex: number;
+}
+
+/**
+ * 顶点选中状态变化详情。
+ *
+ * 画布上那个红色高亮的顶点是 `VertexEditor` 的内部状态，选中/取消时本来不发任何事件，
+ * 上层拿不到。补这条交互事件它才可观察 —— 面板要「跳到画布选中的那个顶点」就得靠它。
+ */
+export interface VertexSelectDetail {
+  /** 当前选中顶点的形状 ID（null = 无选中） */
+  shapeId: string | null;
+  /** 当前选中的顶点索引（-1 = 无选中） */
   vertexIndex: number;
 }
 
@@ -85,4 +99,5 @@ export type SceneEvent =
   | { type: 'vertexRemove'; detail: { shapeId: string; index: number } }
   | { type: 'undo'; detail: { commandName: string } }
   | { type: 'redo'; detail: { commandName: string } }
-  | { type: 'hoverChange'; detail: HoverChangeDetail };
+  | { type: 'hoverChange'; detail: HoverChangeDetail }
+  | { type: 'vertexSelect'; detail: VertexSelectDetail };

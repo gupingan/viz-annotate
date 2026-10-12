@@ -202,6 +202,7 @@ export class PointerMode {
         }
       }
       this.vertexEditor.pendingSelect = null;
+      this.vertexEditor.notifySelection(ctx);
     }
 
     this._resetDragState();
@@ -211,13 +212,17 @@ export class PointerMode {
   /**
    * 取消当前指针交互状态
    * 重置拖拽模式、清除顶点编辑状态
+   *
+   * @param ctx 传了就顺带发 vertexSelect —— 换工具同样会清掉选中顶点，
+   *   不上报的话上层就停在旧的选中值上
    */
-  cancel(): void {
+  cancel(ctx?: ToolContext): void {
     this._resetDragState();
     this.vertexEditor.selectedShape = null;
     this.vertexEditor.selectedIndex = -1;
     this.vertexEditor.hoverShape = null;
     this.vertexEditor.hoverIndex = -1;
+    if (ctx) this.vertexEditor.notifySelection(ctx);
   }
 
   /**
@@ -245,6 +250,7 @@ export class PointerMode {
     if (ctx.selection.isEditingGroup) ctx.selection.exitEditMode();
     this.vertexEditor.selectedShape = null;
     this.vertexEditor.selectedIndex = -1;
+    this.vertexEditor.notifySelection(ctx);
     ctx.requestRender();
   }
 
@@ -456,6 +462,8 @@ export class PointerMode {
 
     this.vertexEditor.selectedShape = null;
     this.vertexEditor.selectedIndex = -1;
+    // 清了就要上报：否则上层留着旧的选中顶点，回头再选中同一形状时它又「成立」了
+    this.vertexEditor.notifySelection(ctx);
 
     // 选中单位的粒度规则统一收在 GroupEditor.handleSelect 里，不要在这里再写一份：
     // 两份逻辑各自演化，正是「点 b 选整组、点组 A 内部却只选 A」的来源。
@@ -494,6 +502,8 @@ export class PointerMode {
     this._boxSelectCtrl = ctrl;
     this.vertexEditor.selectedShape = null;
     this.vertexEditor.selectedIndex = -1;
+    // 点空白也会走到这里 —— 同样要上报，否则红点没了、上层却还认着
+    this.vertexEditor.notifySelection(ctx);
     this._dragMode = 'box-select';
     this._cursorContext = 'box-selecting';
     this._boxSelectStart = worldPos;

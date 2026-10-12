@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import type { SceneEvent, HoverChangeDetail } from '../interaction/SceneEvent';
+import type { SceneEvent, HoverChangeDetail, VertexSelectDetail } from '../interaction/SceneEvent';
+import type { ToolContext } from '../interaction/types';
+import { VertexEditor } from '../interaction/tools/VertexEditor';
+import { Rect } from '../shapes/Rect';
 
 describe('SceneEvent 类型', () => {
   describe('数据变化事件', () => {
@@ -155,5 +158,77 @@ describe('SceneEvent 类型', () => {
         expect(e.type).toBe('hoverChange');
       }
     });
+  });
+});
+
+describe('vertexSelect 事件', () => {
+  function ctxWith(out: SceneEvent[]): ToolContext {
+    return { emitSceneEvent: (e: SceneEvent) => out.push(e) } as unknown as ToolContext;
+  }
+
+  it('事件结构', () => {
+    const detail: VertexSelectDetail = { shapeId: '9', vertexIndex: 3 };
+    const e: SceneEvent = { type: 'vertexSelect', detail };
+    if (e.type === 'vertexSelect') {
+      expect(e.detail.shapeId).toBe('9');
+      expect(e.detail.vertexIndex).toBe(3);
+    }
+  });
+
+  it('notifySelection 上报选中顶点；状态没变就不重发', () => {
+    const out: SceneEvent[] = [];
+    const ctx = ctxWith(out);
+    const ed = new VertexEditor();
+    const shape = new Rect({ x: 0, y: 0, width: 10, height: 10 });
+
+    ed.selectedShape = shape;
+    ed.selectedIndex = 2;
+    ed.notifySelection(ctx);
+    ed.notifySelection(ctx); // 没变化，不该重发
+
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({
+      type: 'vertexSelect',
+      detail: { shapeId: String(shape._id), vertexIndex: 2 },
+    });
+  });
+
+  it('取消选中上报空值', () => {
+    const out: SceneEvent[] = [];
+    const ctx = ctxWith(out);
+    const ed = new VertexEditor();
+    ed.selectedShape = new Rect({ x: 0, y: 0, width: 10, height: 10 });
+    ed.selectedIndex = 1;
+    ed.notifySelection(ctx);
+
+    ed.clearSelection();
+    ed.notifySelection(ctx);
+
+    expect(out).toHaveLength(2);
+    expect(out[1]).toMatchObject({
+      type: 'vertexSelect',
+      detail: { shapeId: null, vertexIndex: -1 },
+    });
+  });
+
+  it('清空后再选中同一个顶点仍会重发 —— 去重基准必须跟着状态走', () => {
+    const out: SceneEvent[] = [];
+    const ctx = ctxWith(out);
+    const ed = new VertexEditor();
+    const shape = new Rect({ x: 0, y: 0, width: 10, height: 10 });
+
+    ed.selectedShape = shape;
+    ed.selectedIndex = 2;
+    ed.notifySelection(ctx);
+    ed.clearSelection();
+    ed.notifySelection(ctx);
+
+    ed.selectedShape = shape;
+    ed.selectedIndex = 2;
+    ed.notifySelection(ctx);
+
+    // 第三次是真的又选中了，被去重吞掉的话上层就再也收不到
+    expect(out).toHaveLength(3);
+    expect(out[2]).toMatchObject({ type: 'vertexSelect', detail: { vertexIndex: 2 } });
   });
 });

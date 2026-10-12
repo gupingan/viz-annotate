@@ -259,6 +259,7 @@ export class VertexEditor {
     });
     this.selectedShape = null;
     this.selectedIndex = -1;
+    this.notifySelection(ctx);
     ctx.requestRender();
     return true;
   }
@@ -325,6 +326,29 @@ export class VertexEditor {
   /** 是否有 hover 的顶点 */
   get hasHoverVertex(): boolean {
     return this.hoverShape !== null && this.hoverIndex >= 0;
+  }
+
+  // vertexSelect 事件去重：选中态在 mouseup 里成对翻转，没变化就不发
+  private _lastSelectShapeId: string | null = null;
+  private _lastSelectIndex = -2;
+
+  /**
+   * 上报当前选中顶点，发 `vertexSelect` 交互事件。
+   *
+   * 画布上那个红色选中点此前只活在这两个字段里，外面看不见 —— 面板要
+   * 「跳到画布选中的顶点」必须先能观察到它。状态和通知放在同一个类里，
+   * 免得去重基准散在别处：`deleteSelectedVertex` 自己会清状态，
+   * 通知若由外层发，去重字段就会跟不上，下一次真的选中反而被吞掉。
+   *
+   * @param ctx 工具上下文
+   */
+  notifySelection(ctx: ToolContext): void {
+    const shapeId = this.selectedShape ? String(this.selectedShape._id) : null;
+    const vertexIndex = this.selectedIndex;
+    if (shapeId === this._lastSelectShapeId && vertexIndex === this._lastSelectIndex) return;
+    this._lastSelectShapeId = shapeId;
+    this._lastSelectIndex = vertexIndex;
+    ctx.emitSceneEvent({ type: 'vertexSelect', detail: { shapeId, vertexIndex } });
   }
 
   // ---------------------------------------------------------------------------
