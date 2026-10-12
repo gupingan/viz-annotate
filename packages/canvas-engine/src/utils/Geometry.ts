@@ -1,5 +1,5 @@
 import { Vector2 } from '../math/Vector2';
-import type { IRect } from '../types';
+import type { IRect, Vector2d } from '../types';
 
 /**
  * 几何工具函数
@@ -15,7 +15,7 @@ import type { IRect } from '../types';
 /**
  * 计算点到线段的最短距离。
  *
- * 来源：useCanvas.ts `distToSegment()`
+ * 来源：桌面端旧画布实现的 `distToSegment()`
  */
 export function pointToSegmentDistance(p: Vector2, a: Vector2, b: Vector2): number {
   const ab = b.sub(a);
@@ -46,7 +46,7 @@ export function pointToSegmentProjection(p: Vector2, a: Vector2, b: Vector2): Ve
 /**
  * 射线法：判断点是否在多边形内部。
  *
- * 来源：useCanvas.ts `hitTestPolygon()` 的射线法部分
+ * 来源：桌面端旧画布实现的 `hitTestPolygon()` 的射线法部分
  */
 export function pointInPolygon(point: Vector2, polygon: Vector2[]): boolean {
   let inside = false;
@@ -271,7 +271,7 @@ export function pointToPolygonEdgeDistance(point: Vector2, polygon: Vector2[]): 
 /**
  * 多边形命中测试：内部命中 或 边缘阈值内。
  *
- * 来源：useCanvas.ts `hitTestPolygon()`
+ * 来源：桌面端旧画布实现的 `hitTestPolygon()`
  */
 export function hitTestPolygon(point: Vector2, polygon: Vector2[], threshold: number): boolean {
   if (polygon.length < 3) return false;
@@ -304,7 +304,7 @@ export function computeAABB(points: Vector2[]): IRect {
 /**
  * AABB 命中测试（带阈值扩展）。
  *
- * 来源：useCanvas.ts `hitTestRectangle()`
+ * 来源：桌面端旧画布实现的 `hitTestRectangle()`
  */
 export function hitTestRect(point: Vector2, rect: IRect, threshold: number = 0): boolean {
   return (
@@ -332,21 +332,30 @@ export interface ObbParams {
  * 从 4 角点推算 OBB 参数。
  * 角点顺序：左上→右上→右下→左下（顺时针）。
  *
- * 来源：packages/utils/src/obb-geometry.ts `obbFromPoints()`
+ * **这里是 OBB 参数化的唯一实现**，`packages/utils/src/obb-geometry.ts` 只做字段名适配
+ * （那边叫 `w`/`h`，这边叫 `width`/`height`）。要改公式只改这一处。
+ *
+ * 入参放宽成结构化的 {@link Vector2d}：`Vector2` 天然满足它，调用方无感。
  */
-export function obbFromPoints(pts: Vector2[]): ObbParams {
-  const center = Vector2.centroid(pts);
-  const w = pts[1]!.distanceTo(pts[0]!);
-  const h = pts[3]!.distanceTo(pts[0]!);
-  const angle = pts[0]!.angleTo(pts[1]!);
-  return { cx: center.x, cy: center.y, width: w, height: h, angle };
+export function obbFromPoints(pts: Vector2d[]): ObbParams {
+  const p0 = pts[0]!;
+  const p1 = pts[1]!;
+  const p2 = pts[2]!;
+  const p3 = pts[3]!;
+  return {
+    cx: (p0.x + p1.x + p2.x + p3.x) / 4,
+    cy: (p0.y + p1.y + p2.y + p3.y) / 4,
+    width: Math.hypot(p1.x - p0.x, p1.y - p0.y),
+    height: Math.hypot(p3.x - p0.x, p3.y - p0.y),
+    angle: Math.atan2(p1.y - p0.y, p1.x - p0.x),
+  };
 }
 
 /**
  * 从 OBB 参数生成 4 角点。
  * 返回顺时针：左上→右上→右下→左下。
  *
- * 来源：packages/utils/src/obb-geometry.ts `obbToPoints()`
+ * 与 {@link obbFromPoints} 严格互逆；唯一实现在此，utils 侧只做字段名适配。
  */
 export function obbToPoints(p: ObbParams): Vector2[] {
   const cos = Math.cos(p.angle);
@@ -367,7 +376,7 @@ export function obbToPoints(p: ObbParams): Vector2[] {
 /**
  * 4 角点的 OBB 中心。
  */
-export function obbCenter(pts: Vector2[]): Vector2 {
+export function obbCenter(pts: Vector2d[]): Vector2 {
   return Vector2.centroid(pts);
 }
 
@@ -378,7 +387,7 @@ export function obbCenter(pts: Vector2[]): Vector2 {
 /**
  * 点标注命中测试：欧氏距离阈值。
  *
- * 来源：useCanvas.ts `hitTestPoint()`
+ * 来源：桌面端旧画布实现的 `hitTestPoint()`
  */
 export function hitTestPoint(point: Vector2, center: Vector2, radius: number): boolean {
   return point.distanceTo(center) < radius;
@@ -391,7 +400,7 @@ export function hitTestPoint(point: Vector2, center: Vector2, radius: number): b
 /**
  * 线段命中测试：点到线段的距离在阈值内。
  *
- * 来源：useCanvas.ts `hitTestLine()`
+ * 来源：桌面端旧画布实现的 `hitTestLine()`
  */
 export function hitTestLine(point: Vector2, a: Vector2, b: Vector2, threshold: number): boolean {
   return pointToSegmentDistance(point, a, b) < threshold;
@@ -404,7 +413,7 @@ export function hitTestLine(point: Vector2, a: Vector2, b: Vector2, threshold: n
 /**
  * 两点之间的角度（弧度）。
  *
- * 来源：packages/utils/src/obb-geometry.ts `angleBetween()`
+ * 唯一实现在此，utils 侧直接转发。
  */
 export function angleBetween(x1: number, y1: number, x2: number, y2: number): number {
   return Math.atan2(y2 - y1, x2 - x1);

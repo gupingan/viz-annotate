@@ -14,15 +14,19 @@
   "scripts": {
     "build": "vite build",
     "type-check": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@viz-annotate/canvas-engine": "workspace:*",
     "clsx": "^2.1.1",
     "tailwind-merge": "^3.6.0",
     "radash": "^12.1.1"
   },
   "devDependencies": {
     "typescript": "~6.0.3",
-    "vite": "^6.0.0"
+    "vite": "^6.0.0",
+    "vitest": "^4.1.10"
   }
 }

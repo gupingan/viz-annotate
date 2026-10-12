@@ -6,7 +6,7 @@ import type { IInteractionTool, ToolContext, ToolOptions } from '../types';
 /**
  * PolygonTool — 逐一点击放点，双击或首点闭合。
  *
- * 参考 useCanvas.ts 的 polygon 绘制逻辑：
+ * 沿用桌面端旧画布实现的 polygon 绘制逻辑：
  * - polygonPoints 存放已放置的顶点
  * - currentPoint 跟踪鼠标当前位置（用于预览连线）
  * - drawPreview 直接绘制到 canvas（不创建临时 Shape）
@@ -121,7 +121,7 @@ export class PolygonTool implements IInteractionTool {
 
   /**
    * 绘制多边形预览（直接操作 canvas context）。
-   * 参考 useCanvas.ts drawPreview() 中 polygon 部分。
+   * 沿用桌面端旧画布实现 drawPreview() 的 polygon 部分。
    */
   drawPreview(ctx: CanvasRenderingContext2D, info: { scale: number }): void {
     const pts = this._points;
