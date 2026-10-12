@@ -70,7 +70,6 @@ import {
   userGroupOf,
   isUserGroup,
 } from '@viz-annotate/composables';
-import type { CursorImages } from '@viz-annotate/composables';
 import type {
   Annotation,
   DrawTool,
@@ -374,7 +373,8 @@ async function handlePredictRun(config: PredictConfig, prompt: string) {
     }
 
     // 将 PredictResult 转为 Annotation
-    // 严格按项目任务类型决定绘制何种几何，暂仅支持 detect / segment
+    // 严格按项目任务类型决定绘制何种几何：detect / segment / obb / pose 四种，
+    // 其余任务跳过并计数（skipped），不做「猜一个类型画上去」的兜底
     const task = store.config.task || 'detect';
     const annotations: Annotation[] = [];
     let skipped = 0;
@@ -681,16 +681,6 @@ watch(
   { deep: true },
 );
 
-/** 获取标注的颜色 */
-function getAnnotationColor(labelId: string): string {
-  return getLabel(labelId)?.color ?? '#89b4fa';
-}
-
-/** 获取标注的标签名称 */
-function getAnnotationLabelName(labelId: string): string {
-  return getLabel(labelId)?.name ?? '';
-}
-
 // ===================== 引擎初始化（Phase 1：渲染层替换） =====================
 
 registerDefaultTypes();
@@ -835,7 +825,7 @@ let engineShapeLayer: Layer | null = null;
 // ── shapeConfig 工厂：从当前 activeLabel 读取颜色 ──
 function makeShapeConfig() {
   return () => {
-    const color = getAnnotationColor(store.activeLabelId);
+    const color = store.getLabelColor(store.activeLabelId);
     return {
       fill: color + '14',
       stroke: color,
@@ -847,7 +837,7 @@ function makeShapeConfig() {
 /** 点工具专用 shapeConfig：与 _annotationToPoint 加载样式一致 */
 function makePointShapeConfig() {
   return () => {
-    const color = getAnnotationColor(store.activeLabelId);
+    const color = store.getLabelColor(store.activeLabelId);
     return {
       fill: color,
       stroke: '#ffffff',
@@ -1092,6 +1082,12 @@ function handleContainerReady(el: HTMLDivElement) {
       case 'ungroup': {
         // 子形状回到父容器，groupPathOf 找不到对应的用户组 → 各标注的 group_id 被清空/缩短
         _writeSceneToStore();
+        break;
+      }
+      case 'vertexSelect': {
+        // 画布上那个红色选中点 → 详情面板「跳转」的目标
+        const { shapeId, vertexIndex } = eventData.detail;
+        vertexSelection.value = shapeId ? { shapeId, vertexIndex } : null;
         break;
       }
       default:
@@ -1628,7 +1624,7 @@ function _kpPanelHoverEnabled(annId: string): boolean {
 }
 
 function _resolveHoveredKeypoint(world: { x: number; y: number } | null) {
-  const ann = selectedPoseAnnotation.value;
+  const ann = store.selectedPoseAnnotation;
   const s = engine.stage.value;
   if (!ann || !world || !s || !_kpCanvasHoverEnabled(ann.id)) {
     setHoveredKp(null);
@@ -1666,7 +1662,10 @@ function _trackKeypointHover() {
   kpHoverBoundStage = s;
   s.on('mousemove', onCanvasPointerMove);
   // 选中对象一变就收掉光晕：不等下一次 mousemove，否则切走之后残影会挂到下一次移动为止
-  kpHoverSelStop = watch(selectedPoseAnnotation, () => setHoveredKp(null));
+  kpHoverSelStop = watch(
+    () => store.selectedPoseAnnotation,
+    () => setHoveredKp(null),
+  );
 }
 
 let kpHoverBoundStage: unknown = null;
@@ -2073,7 +2072,6 @@ function handleKeyDown(e: KeyboardEvent) {
 
 const currentImageName = computed(() => store.images[store.currentImageIndex] || '');
 const annotationCount = computed(() => store.currentAnnotations.length);
-const selectedCount = computed(() => store.selectedAnnotationIds.size);
 
 /** 任务类型 → 对应的标注类型 */
 const TASK_ANNOTATION_TYPES: Record<string, string[]> = {
@@ -2115,29 +2113,6 @@ const exportTaskMismatchWarning = computed(() => {
   return warnings.join('\n');
 });
 
-/** 当前唯一选中的标注（多选或未选时返回 null，用于详情面板） */
-const selectedAnnotation = computed(() => {
-  if (store.selectedAnnotationIds.size !== 1) return null;
-  const id = [...store.selectedAnnotationIds][0];
-  return store.currentAnnotations.find(a => a.id === id) ?? null;
-});
-
-/** 当前选中的 pose 标注（仅 task=pose 且选中的是 pose 类型标注时） */
-const selectedPoseAnnotation = computed(() => {
-  if (store.config?.task !== 'pose') return null;
-  const ann = selectedAnnotation.value;
-  if (!ann || ann.annotation_type !== 'pose') return null;
-  return ann;
-});
-
-/** 选中 pose 标注所属 label 的关键点定义 */
-const selectedPoseLabelKeypoints = computed(() => {
-  const ann = selectedPoseAnnotation.value;
-  if (!ann) return [];
-  const label = getLabel(ann.label_id);
-  return label?.keypoint_defs ?? [];
-});
-
 /**
  * 关键点双向联动的唯一状态：画布悬浮 ↔ 列表悬浮共用一条。
  *
@@ -2157,6 +2132,28 @@ const hoveredKp = ref<HoveredKp | null>(null);
 type HoveredPoint = { annId: string; idx: number };
 const hoveredPoint = ref<HoveredPoint | null>(null);
 
+/**
+ * 画布上选中的顶点（那个红色高亮点），详情面板「跳转」用它当目标。
+ *
+ * 和 {@link hoveredPoint} 相反，这条是**画布 → 面板**。之所以允许：它不是 hover，
+ * 不会随鼠标移动回传，也不会自动滚动列表 —— 只在用户点「跳转」时才被读一次，
+ * 没有「列表自己乱跳」的反馈回路。
+ *
+ * 引擎侧的 `vertexSelect` 交互事件负责把它送出来（此前这个状态只活在
+ * `VertexEditor` 的字段里，外面看不见）。**保留 shapeId 是必须的**：换选中对象后
+ * 引擎里的选中点可能还挂在上一条标注上，直接用下标会跳到别的多边形的顶点去。
+ */
+const vertexSelection = ref<{ shapeId: string; vertexIndex: number } | null>(null);
+
+/** 已经按当前选中标注过滤过的下标：不属于这条标注就当没有 */
+const selectedVertexIndex = computed<number | null>(() => {
+  const sel = vertexSelection.value;
+  const ann = store.selectedAnnotation;
+  if (!sel || sel.vertexIndex < 0 || !ann) return null;
+  const shape = _findShapeById(sel.shapeId);
+  return shape?.getAttr('annotationId') === ann.id ? sel.vertexIndex : null;
+});
+
 /** 顶点行悬浮 → 画布光晕。`idx < 0` 或 `annId` 为空表示移出，收掉光晕。 */
 function setHoveredPointFromPanel(annId: string | null, idx = -1) {
   const next = annId && idx >= 0 ? { annId, idx } : null;
@@ -2168,7 +2165,10 @@ function setHoveredPointFromPanel(annId: string | null, idx = -1) {
 
 // 换了选中对象就收掉顶点光晕：DetailPanel 的行被卸载时不保证发 mouseleave，
 // 不收的话上一条标注的点会一直亮着
-watch(selectedAnnotation, () => setHoveredPointFromPanel(null));
+watch(
+  () => store.selectedAnnotation,
+  () => setHoveredPointFromPanel(null),
+);
 
 /**
  * 写入悬浮状态并**立即重绘**。
@@ -2197,7 +2197,7 @@ const hoveredKpIndex = computed(() =>
 
 /** 列表行悬浮 → 画布光晕（绘制在 postRender） */
 function setHoveredKpFromPanel(idx: number) {
-  const ann = selectedPoseAnnotation.value;
+  const ann = store.selectedPoseAnnotation;
   if (idx < 0 || !ann || !_kpPanelHoverEnabled(ann.id)) {
     setHoveredKp(null);
     return;
@@ -2264,7 +2264,7 @@ function _poseGroupOf(ann: Annotation | null | undefined): any {
 
 /** 切换指定关键点的可见性 (0→1→2→0) —— visibility 是三态，不能当布尔翻 */
 function toggleKeypointVisibility(kpIndex: number) {
-  const ann = selectedPoseAnnotation.value;
+  const ann = store.selectedPoseAnnotation;
   if (!ann?.keypoints?.[kpIndex]) return;
   const keypoints = ann.keypoints.map((k, i) =>
     i === kpIndex && k ? { ...k, visibility: ((k.visibility + 1) % 3) as 0 | 1 | 2 } : k,
@@ -2276,7 +2276,7 @@ function toggleKeypointVisibility(kpIndex: number) {
  * 从面板更新关键点坐标 —— 滚动调数值会连发，用合并键收成一步撤销。
  */
 function updateKeypointsCoords(keypoints: (KeypointInstance | null)[]) {
-  const ann = selectedPoseAnnotation.value;
+  const ann = store.selectedPoseAnnotation;
   if (!ann) return;
   patchAnnotation('keypoints', ann.id, { keypoints }, `${ann.id}:keypoints`);
 }
@@ -2288,7 +2288,7 @@ function updateKeypointsCoords(keypoints: (KeypointInstance | null)[]) {
  * 下标要继续对齐 keypoint_defs，截短会让后面读到的下标整体错位。
  */
 function handleDeleteKeypoint(kpIndex: number) {
-  const ann = selectedPoseAnnotation.value;
+  const ann = store.selectedPoseAnnotation;
   if (!ann?.keypoints) return;
   patchAnnotation(
     'delete-keypoint',
@@ -2301,7 +2301,7 @@ function handleDeleteKeypoint(kpIndex: number) {
 
 /** 进入关键点放置模式（从面板触发） */
 function enterKeypointPlacement() {
-  const group = _poseGroupOf(selectedPoseAnnotation.value);
+  const group = _poseGroupOf(store.selectedPoseAnnotation);
   const s = engine.stage.value;
   if (!group || !s || !poseTool) return;
   // 顺序要紧：setActiveTool 会调 onActivate() 清空编辑上下文，必须之后再 enterEditMode
@@ -2603,10 +2603,19 @@ function selectImage(index: number) {
   loadImage(index);
 }
 
-/** 更新标注坐标 */
-function handleUpdatePoints(id: string, points: { x: number; y: number }[]) {
-  // 拖数值会连发，合并成一步撤销
-  patchAnnotation('points', id, { points }, `${id}:points`);
+/**
+ * 更新标注坐标（面板写回）。
+ *
+ * @param coalesceKey 合并键：拖 stepper 会连发，同一个键合成**一步**撤销；
+ *   面板在失焦/Enter/Esc 时发 `endEdit` 关掉合并窗口，所以下一次编辑一定是新的一步。
+ */
+function handleUpdatePoints(id: string, points: { x: number; y: number }[], coalesceKey?: string) {
+  patchAnnotation('points', id, { points }, coalesceKey ?? `${id}:points`);
+}
+
+/** 面板一次编辑结束：关掉撤销合并窗口，避免两次独立编辑被并成一步 */
+function handleEndEdit() {
+  _endPatchCoalesce();
 }
 
 /** 更新标签 */
@@ -2993,23 +3002,10 @@ onUnmounted(() => {
           <PanelRenderer
             v-model:collapsed="collapsedPanels[pk]"
             :pk="pk"
-            :images="store.images"
-            :current-index="store.currentImageIndex"
-            :labels="store.config?.labels ?? []"
-            :active-label-id="store.activeLabelId"
-            :annotations="store.currentAnnotations"
-            :selected-ids="store.selectedAnnotationIds"
-            :get-annotation-color="getAnnotationColor"
-            :get-annotation-label-name="getAnnotationLabelName"
-            :clipboard-length="store.clipboard.length"
-            :selected-count="selectedCount"
-            :selected-annotation="selectedAnnotation"
-            :selected-pose-annotation="selectedPoseAnnotation"
-            :selected-pose-label-keypoints="selectedPoseLabelKeypoints"
             :hovered-kp-index="hoveredKpIndex"
             :placing="placing"
-            :task="store.config?.task ?? 'detect'"
-            :style="{ flex: panelFlex(pk, isPanelCollapsed(pk)) }"
+            :selected-vertex-index="selectedVertexIndex"
+            :style="{ flex: panelFlex(pk, isPanelCollapsed(pk), leftExpanded.length) }"
             @select="selectImage"
             @show-detail="handleShowDetail"
             @select-label="selectLabel"
@@ -3034,6 +3030,7 @@ onUnmounted(() => {
             @update-label="handleUpdateLabel"
             @delete-point="handleDeletePoint"
             @hover-point="setHoveredPointFromPanel"
+            @end-edit="handleEndEdit"
           />
           <div
             v-if="
@@ -3092,23 +3089,10 @@ onUnmounted(() => {
           <PanelRenderer
             v-model:collapsed="collapsedPanels[pk]"
             :pk="pk"
-            :images="store.images"
-            :current-index="store.currentImageIndex"
-            :labels="store.config?.labels ?? []"
-            :active-label-id="store.activeLabelId"
-            :annotations="store.currentAnnotations"
-            :selected-ids="store.selectedAnnotationIds"
-            :get-annotation-color="getAnnotationColor"
-            :get-annotation-label-name="getAnnotationLabelName"
-            :clipboard-length="store.clipboard.length"
-            :selected-count="selectedCount"
-            :selected-annotation="selectedAnnotation"
-            :selected-pose-annotation="selectedPoseAnnotation"
-            :selected-pose-label-keypoints="selectedPoseLabelKeypoints"
             :hovered-kp-index="hoveredKpIndex"
             :placing="placing"
-            :task="store.config?.task ?? 'detect'"
-            :style="{ flex: panelFlex(pk, isPanelCollapsed(pk)) }"
+            :selected-vertex-index="selectedVertexIndex"
+            :style="{ flex: panelFlex(pk, isPanelCollapsed(pk), rightExpanded.length) }"
             @select="selectImage"
             @show-detail="handleShowDetail"
             @select-label="selectLabel"
@@ -3133,6 +3117,7 @@ onUnmounted(() => {
             @update-label="handleUpdateLabel"
             @delete-point="handleDeletePoint"
             @hover-point="setHoveredPointFromPanel"
+            @end-edit="handleEndEdit"
           />
           <div
             v-if="
@@ -3158,9 +3143,9 @@ onUnmounted(() => {
       :image-count="store.images.length"
       :canvas-scale="engine.viewportState.value.scale"
       :annotation-count="annotationCount"
-      :selected-count="selectedCount"
+      :selected-count="store.selectedCount"
       :active-label-name="store.activeLabelName"
-      :active-label-color="getAnnotationColor(store.activeLabelId)"
+      :active-label-color="store.getLabelColor(store.activeLabelId)"
       :mouse-pos="mousePos"
       :fixed-settings="fixedDrawSettings"
       :left-panel-visible="leftPanelVisible"
@@ -3191,8 +3176,8 @@ onUnmounted(() => {
       v-model:visible="showPredictModal"
       :project-name="store.config?.name ?? ''"
       :image-dir="store.config?.image_dir ?? ''"
-      :task="store.config?.task ?? 'detect'"
-      :labels="store.config?.labels ?? []"
+      :task="store.task"
+      :labels="store.labels"
       @saved="handlePredictRun"
     />
 
@@ -3206,7 +3191,7 @@ onUnmounted(() => {
     <!-- Label search overlay -->
     <LabelSearchOverlay
       v-if="showLabelSearch"
-      :labels="store.config?.labels ?? []"
+      :labels="store.labels"
       :active-label-id="store.activeLabelId"
       @select="selectLabel"
       @close="showLabelSearch = false"
@@ -3219,7 +3204,7 @@ onUnmounted(() => {
       :annotations="detailImageRecord?.annotations ?? []"
       :image-width="detailImageRecord?.image_width ?? 0"
       :image-height="detailImageRecord?.image_height ?? 0"
-      :labels="store.config?.labels ?? []"
+      :labels="store.labels"
       @close="showDetailModal = false"
     />
   </div>
