@@ -98,6 +98,12 @@ export const useProjectStore = defineStore('project', () => {
     return label?.name ?? '';
   });
 
+  /** 项目标签列表；还没有配置时为空数组，调用方不必再写 `?? []` */
+  const labels = computed(() => config.value?.labels ?? []);
+
+  /** 任务类型；还没有配置时按 detect 处理，与绘图工具的默认值一致 */
+  const task = computed(() => config.value?.task ?? 'detect');
+
   /** 当前图片的标注记录（根据 currentImageIndex 查找） */
   const currentRecord = computed(() => {
     const filename = images.value[currentImageIndex.value];
@@ -108,6 +114,43 @@ export const useProjectStore = defineStore('project', () => {
   /** 当前图片的所有标注列表 */
   const currentAnnotations = computed(() => {
     return currentRecord.value?.annotations || [];
+  });
+
+  /** 当前选中的标注，按**标注列表顺序**排列（不是点选顺序） */
+  const selectedAnnotations = computed(() =>
+    currentAnnotations.value.filter(a => selectedAnnotationIds.value.has(a.id)),
+  );
+
+  /** 仅当恰好选中一条时返回它；多选与未选都是 null */
+  const selectedAnnotation = computed(() => {
+    const list = selectedAnnotations.value;
+    return list.length === 1 ? list[0]! : null;
+  });
+
+  /** 选中条数 */
+  const selectedCount = computed(() => selectedAnnotationIds.value.size);
+
+  /**
+   * 选中的 pose 标注。
+   *
+   * 仅在 `task === 'pose'` 且选中的确实是 pose 类型时才有值 ——
+   * 关键点面板靠它决定「显示谁」，两个条件缺一不可。
+   */
+  const selectedPoseAnnotation = computed(() => {
+    if (task.value !== 'pose') return null;
+    const ann = selectedAnnotation.value;
+    return ann && ann.annotation_type === 'pose' ? ann : null;
+  });
+
+  /**
+   * 选中 pose 的关键点定义。
+   *
+   * 取自该标注所属标签的 `keypoint_defs`；没有选中 pose 时为空数组。
+   */
+  const selectedPoseKeypoints = computed(() => {
+    const ann = selectedPoseAnnotation.value;
+    if (!ann) return [];
+    return config.value?.labels.find(l => l.id === ann.label_id)?.keypoint_defs ?? [];
   });
 
   /** 已标注的文件名集合 */
@@ -367,6 +410,16 @@ export const useProjectStore = defineStore('project', () => {
   /** 根据标签 ID 获取标签名称 */
   function getLabelName(labelId: string): string {
     return config.value?.labels.find(l => l.id === labelId)?.name ?? '';
+  }
+
+  /**
+   * 根据标签 ID 获取标签颜色。
+   *
+   * 查不到时给画布角标同款的默认色，面板和 `shapeConfig` 工厂共用一个口径 ——
+   * 两处各写一个 fallback 迟早会岔开。
+   */
+  function getLabelColor(labelId: string): string {
+    return config.value?.labels.find(l => l.id === labelId)?.color ?? '#89b4fa';
   }
 
   /** 更新标签颜色 */
@@ -855,6 +908,8 @@ export const useProjectStore = defineStore('project', () => {
 
   return {
     config,
+    labels,
+    task,
     records,
     currentImageIndex,
     images,
@@ -871,6 +926,11 @@ export const useProjectStore = defineStore('project', () => {
     resetBrowseState,
     currentRecord,
     currentAnnotations,
+    selectedAnnotations,
+    selectedAnnotation,
+    selectedCount,
+    selectedPoseAnnotation,
+    selectedPoseKeypoints,
     annotatedFilenames,
     filteredImageIndices,
     goToNextImage,
@@ -885,6 +945,7 @@ export const useProjectStore = defineStore('project', () => {
     addLabel,
     isLabelNameTaken,
     getLabelName,
+    getLabelColor,
     renameLabel,
     deleteLabel,
     updateLabelColor,

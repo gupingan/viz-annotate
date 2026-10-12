@@ -31,8 +31,6 @@ const toast = useToast();
 const { confirm } = useConfirm();
 
 const props = defineProps<{
-  activeLabelId: string;
-  labels: LabelDef[];
   /** 折叠状态 v-model:collapsed */
   collapsed?: boolean;
 }>();
@@ -46,7 +44,7 @@ const isCollapsed = computed({
   set: v => emit('update:collapsed', v),
 });
 
-const activeLabel = computed(() => props.labels.find(l => l.id === props.activeLabelId));
+const activeLabel = computed(() => store.labels.find(l => l.id === store.activeLabelId));
 const kptDefs = computed(() => activeLabel.value?.keypoint_defs ?? []);
 const skeleton = computed(() => activeLabel.value?.skeleton ?? []);
 
@@ -144,9 +142,11 @@ function remapSkel(origins: number[]): [number, number][] {
 
 /** 拖拽换序 */
 function reorderKeypoints(rows: KptRow[]) {
+  const label = activeLabel.value;
+  if (!label) return;
   const origins = rows.map(r => r.idx);
   store.updateKeypointDefs(
-    activeLabel.value.id,
+    label.id,
     rows.map(r => r.def),
     remapSkel(origins),
     origins,
@@ -161,10 +161,13 @@ async function removeKeypoint(idx: number) {
     confirmText: t('common.delete'),
   });
   if (!ok) return;
+  // 放在 await 之后取：确认框挂起期间标签可能已经不在了
+  const label = activeLabel.value;
+  if (!label) return;
   // 带上 origins：只删定义不删标注里的关键点，后面的坐标会整体上移一格
   const origins = kptDefs.value.map((_, i) => i).filter(i => i !== idx);
   store.updateKeypointDefs(
-    activeLabel.value.id,
+    label.id,
     kptDefs.value.filter((_, i) => i !== idx),
     remapSkel(origins),
     origins,

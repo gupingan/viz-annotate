@@ -2,7 +2,7 @@
 import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { CrosshairIcon, Trash2Icon } from '@lucide/vue';
-import type { Annotation, KeypointDef, KeypointInstance } from '@viz-annotate/types';
+import type { KeypointInstance } from '@viz-annotate/types';
 import {
   Badge,
   Button,
@@ -13,14 +13,14 @@ import {
   TooltipTrigger,
 } from '@viz-annotate/ui';
 import BasePanel from '@/components/shared/BasePanel.vue';
+import { useProjectStore } from '@/stores/project';
 
 const { t } = useI18n();
 
+/** 要看哪条 pose 的关键点，由 store 的选中态决定，不再由父组件透传 */
+const store = useProjectStore();
+
 const props = defineProps<{
-  /** 当前选中的 pose 标注（null 表示未选中任何 pose 标注） */
-  annotation: Annotation | null;
-  /** 项目关键点定义 */
-  keypointDefs: KeypointDef[];
   /** 是否正在关键点放置模式中 */
   placing?: boolean;
   /** 画布上正被悬浮的关键点下标（不属于当前选中姿态时为 null） */
@@ -43,9 +43,9 @@ const emit = defineEmits<{
 }>();
 
 /** keypoints[i] 对齐 keypoint_defs[i]，未放置的槽位是 null，可能中间有洞 */
-const kps = computed(() => props.annotation?.keypoints ?? []);
+const kps = computed(() => store.selectedPoseAnnotation?.keypoints ?? []);
 const placedCount = computed(() => kps.value.filter(Boolean).length);
-const allPlaced = computed(() => placedCount.value >= props.keypointDefs.length);
+const allPlaced = computed(() => placedCount.value >= store.selectedPoseKeypoints.length);
 
 /**
  * 画布悬浮 → 列表滚动定位。
@@ -81,8 +81,8 @@ function toggleVis(idx: number) {
 
 /** 修改指定关键点的单个坐标轴（只对已放置的槽位有意义） */
 function updateCoord(idx: number, axis: 'x' | 'y', value: number) {
-  if (!props.annotation?.keypoints) return;
-  const kps = props.annotation.keypoints.map((k, i) =>
+  if (!store.selectedPoseAnnotation?.keypoints) return;
+  const kps = store.selectedPoseAnnotation.keypoints.map((k, i) =>
     i === idx && k ? { ...k, [axis]: value } : k,
   );
   emit('updateKeypoints', kps);
@@ -93,12 +93,15 @@ function updateCoord(idx: number, axis: 'x' | 'y', value: number) {
   <BasePanel :title="t('pose.panel.title')" collapsible>
     <template #actions>
       <Badge variant="secondary" class="font-mono text-[11px]">
-        {{ placedCount }}/{{ keypointDefs.length }}
+        {{ placedCount }}/{{ store.selectedPoseKeypoints.length }}
       </Badge>
     </template>
 
     <!-- 未选中 pose 标注时的提示 -->
-    <div v-if="!annotation" class="px-2 py-4 text-center text-[11px] text-muted-foreground">
+    <div
+      v-if="!store.selectedPoseAnnotation"
+      class="px-2 py-4 text-center text-[11px] text-muted-foreground"
+    >
       {{ t('pose.panel.selectPose') }}
     </div>
 
@@ -107,7 +110,9 @@ function updateCoord(idx: number, axis: 'x' | 'y', value: number) {
       <div class="flex items-center gap-1 border-b border-border/30 px-2 py-1.5">
         <template v-if="placing">
           <span class="flex-1 animate-pulse text-[11px] text-primary">
-            {{ t('pose.panel.placing') }} ({{ placedCount }}/{{ keypointDefs.length }})
+            {{ t('pose.panel.placing') }} ({{ placedCount }}/{{
+              store.selectedPoseKeypoints.length
+            }})
           </span>
           <Button
             variant="ghost"
@@ -126,7 +131,9 @@ function updateCoord(idx: number, axis: 'x' | 'y', value: number) {
             @click="emit('enterPlacement')"
           >
             <CrosshairIcon class="size-3" />
-            {{ t('pose.panel.startPlacing') }} ({{ keypointDefs.length - placedCount }})
+            {{ t('pose.panel.startPlacing') }} ({{
+              store.selectedPoseKeypoints.length - placedCount
+            }})
           </Button>
         </template>
         <span v-else class="flex-1 text-[11px] text-muted-foreground">
@@ -137,7 +144,7 @@ function updateCoord(idx: number, axis: 'x' | 'y', value: number) {
       <!-- 关键点列表 -->
       <div class="flex flex-col">
         <div
-          v-for="(kp, idx) in keypointDefs"
+          v-for="(kp, idx) in store.selectedPoseKeypoints"
           :key="idx"
           :ref="el => bindRow(idx, el)"
           class="group flex items-center gap-2 border-b border-border/30 px-2 py-1.5 last:border-b-0 hover:bg-primary/15 hover:ring-1 hover:ring-inset hover:ring-primary/40"

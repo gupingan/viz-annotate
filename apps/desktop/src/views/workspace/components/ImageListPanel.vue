@@ -36,7 +36,6 @@ import { useProjectStore } from '@/stores/project';
 
 const { t } = useI18n();
 
-const props = defineProps<{ images: string[]; currentIndex: number }>();
 const emit = defineEmits<{
   select: [index: number];
   showDetail: [index: number];
@@ -69,7 +68,7 @@ const filterOptions = [
 
 const filterImages = computed(() =>
   store.filteredImageIndices.map(i => ({
-    filename: props.images[i]!,
+    filename: store.images[i]!,
     originalIndex: i,
   })),
 );
@@ -192,8 +191,8 @@ function bindListRef(el: unknown) {
  * 当前图片在**过滤后**列表里的行号；被过滤掉就是 -1。
  */
 const currentRowPos = computed(() => {
-  const idx = props.currentIndex;
-  if (idx < 0 || idx >= props.images.length) return -1;
+  const idx = store.currentImageIndex;
+  if (idx < 0 || idx >= store.images.length) return -1;
   return filterImages.value.findIndex(row => row.originalIndex === idx);
 });
 
@@ -211,7 +210,7 @@ function followCurrentRow() {
   if (pos < 0) {
     // 只有「列表还没加载完」才等下一次；被过滤掉了就放弃 ——
     // 过滤条件是用户自己设的，不该隔一会儿又跳过去打断他
-    if (props.images.length > 0) followPending.value = false;
+    if (store.images.length > 0) followPending.value = false;
     return;
   }
   followPending.value = false;
@@ -327,7 +326,7 @@ function handleSearchKeydown(e: KeyboardEvent) {
 }
 
 async function handleDeleteImage(index: number) {
-  const filename = props.images[index];
+  const filename = store.images[index];
   const confirmed = await confirm({
     title: t('workspace.imageList.deleteTitle'),
     message: t('workspace.imageList.deleteMsg', { filename }),
@@ -387,7 +386,7 @@ async function handleOpenInExplorer(filename: string) {
           t('workspace.imageList.hints.filter') + ' / ' + t('workspace.imageList.hints.total')
         "
       >
-        {{ filterImages.length }} / {{ images.length }}</Badge
+        {{ filterImages.length }} / {{ store.images.length }}</Badge
       >
       <TooltipProvider>
         <Tooltip>
@@ -419,7 +418,7 @@ async function handleOpenInExplorer(filename: string) {
             <Button
               variant="ghost"
               size="icon-sm"
-              :disabled="images.length === 0"
+              :disabled="store.images.length === 0"
               @click="handleLocateCurrent"
             >
               <LocateFixedIcon />
@@ -452,9 +451,9 @@ async function handleOpenInExplorer(filename: string) {
         v-bind="rowAttrs"
         class="group flex cursor-pointer select-none items-center gap-2 px-3 py-1.5 transition-all"
         :class="{
-          'border-r-2 border-r-primary bg-primary/10': originalIndex === currentIndex,
+          'border-r-2 border-r-primary bg-primary/10': originalIndex === store.currentImageIndex,
           'pointer-events-none opacity-50': deletingIndex === originalIndex,
-          'hover:bg-muted': originalIndex !== currentIndex,
+          'hover:bg-muted': originalIndex !== store.currentImageIndex,
         }"
         :data-filename="filename"
         :ref="el => bindThumbObserver(filename, el)"
@@ -476,7 +475,7 @@ async function handleOpenInExplorer(filename: string) {
         }}</span>
         <span
           class="max-w-[120px] flex-1 truncate text-[13px] text-secondary-foreground"
-          :class="{ 'text-foreground': originalIndex === currentIndex }"
+          :class="{ 'text-foreground': originalIndex === store.currentImageIndex }"
           :title="filename"
           >{{ filename }}</span
         >
@@ -502,7 +501,7 @@ async function handleOpenInExplorer(filename: string) {
         </div>
       </div>
       <div :style="{ height: `${padBottom}px` }" aria-hidden="true" />
-      <div v-if="images.length === 0" class="p-4 text-center text-xs text-muted-foreground">
+      <div v-if="store.images.length === 0" class="p-4 text-center text-xs text-muted-foreground">
         {{ t('workspace.imageList.noImages') }}
       </div>
     </div>

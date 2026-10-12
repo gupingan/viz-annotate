@@ -31,32 +31,25 @@ import RelabelModal from './RelabelModal.vue';
 
 const { t } = useI18n();
 
-const props = defineProps<{
-  annotations: Annotation[];
-  labels: LabelDef[];
-  selectedIds: Set<string>;
-  getAnnotationColor: (labelId: string) => string;
-  getAnnotationLabelName: (labelId: string) => string;
-  clipboardLength: number;
-  selectedCount: number;
-}>();
+const store = useProjectStore();
+const appStore = useAppStore();
+// 走 computed：重置所有会整体换掉 shortcuts 对象，缓存引用会显示旧键
+const shortcuts = computed(() => appStore.settings.shortcuts);
 
 /**
  * 标注列表虚拟滚动：只渲染视口里那一小截。
  *
  * 企业规模下几百上千条标注，全量 DOM 会让每次重渲染都把所有行的渲染函数跑一遍
  * （行内还有几何告警）。虚拟化把「渲染多少行」和「有多少行」解耦。
+ *
+ * **`store` 必须在 `useVirtualRange` 之前声明**：它内部的 `watch(rows, …)` 在 setup
+ * 里会立刻读一次列表来取旧值，也就是当场求值这个 computed。
  */
 const listRef = ref<HTMLElement | null>(null);
 const { rows, padTop, padBottom, onScroll, rowAttrs } = useVirtualRange(
   listRef,
-  computed(() => props.annotations),
+  computed(() => store.currentAnnotations),
 );
-
-const store = useProjectStore();
-const appStore = useAppStore();
-// 走 computed：重置所有会整体换掉 shortcuts 对象，缓存引用会显示旧键
-const shortcuts = computed(() => appStore.settings.shortcuts);
 
 const emit = defineEmits<{
   selectAnnotation: [id: string, e: MouseEvent];
@@ -75,15 +68,15 @@ const emit = defineEmits<{
 const showRelabel = ref(false);
 
 const hasUntrustedSelected = computed(() => {
-  for (const id of props.selectedIds) {
-    const ann = props.annotations.find(a => a.id === id);
+  for (const id of store.selectedAnnotationIds) {
+    const ann = store.currentAnnotations.find(a => a.id === id);
     if (ann?.from_predict) return true;
   }
   return false;
 });
 
 const firstSelectedLabelId = computed(() => {
-  const first = props.annotations.find(a => props.selectedIds.has(a.id));
+  const first = store.currentAnnotations.find(a => store.selectedAnnotationIds.has(a.id));
   return first?.label_id ?? '';
 });
 
@@ -136,7 +129,9 @@ function getAnnotationWarnings(ann: Annotation): string[] {
 <template>
   <BasePanel :title="t('workspace.annotations.title')" collapsible>
     <template #actions>
-      <Badge variant="secondary" class="font-mono text-[11px]">{{ annotations.length }}</Badge>
+      <Badge variant="secondary" class="font-mono text-[11px]">{{
+        store.currentAnnotations.length
+      }}</Badge>
     </template>
 
     <div ref="listRef" class="min-h-0 flex-1 overflow-y-auto py-1" @scroll="onScroll">
@@ -147,9 +142,9 @@ function getAnnotationWarnings(ann: Annotation): string[] {
         v-bind="rowAttrs"
         class="group flex cursor-pointer select-none items-center gap-1 px-3 py-1.5 text-[13px] transition-all"
         :class="{
-          'bg-primary/10': selectedIds.has(ann.id),
+          'bg-primary/10': store.selectedAnnotationIds.has(ann.id),
           'opacity-40': ann.hidden,
-          'hover:bg-muted': !selectedIds.has(ann.id),
+          'hover:bg-muted': !store.selectedAnnotationIds.has(ann.id),
         }"
         @click="emit('selectAnnotation', ann.id, $event)"
       >
@@ -182,7 +177,7 @@ function getAnnotationWarnings(ann: Annotation): string[] {
             <TooltipTrigger>
               <TriangleAlertIcon
                 class="size-3.5 shrink-0"
-                :style="{ color: getAnnotationColor(ann.label_id) }"
+                :style="{ color: store.getLabelColor(ann.label_id) }"
               />
             </TooltipTrigger>
             <TooltipContent side="left" class="max-w-[200px] flex-col items-start">
@@ -194,9 +189,9 @@ function getAnnotationWarnings(ann: Annotation): string[] {
         </TooltipProvider>
         <span
           class="mx-1 flex-1 truncate text-foreground"
-          :title="getAnnotationLabelName(ann.label_id)"
-          :style="{ color: getAnnotationColor(ann.label_id) }"
-          >{{ getAnnotationLabelName(ann.label_id) }}</span
+          :title="store.getLabelName(ann.label_id)"
+          :style="{ color: store.getLabelColor(ann.label_id) }"
+          >{{ store.getLabelName(ann.label_id) }}</span
         >
         <span
           class="max-w-[30%] truncate font-mono text-[10px] text-muted-foreground"
@@ -219,7 +214,10 @@ function getAnnotationWarnings(ann: Annotation): string[] {
         </Button>
       </div>
       <div :style="{ height: `${padBottom}px` }" aria-hidden="true" />
-      <div v-if="annotations.length === 0" class="p-4 text-center text-xs text-muted-foreground">
+      <div
+        v-if="store.currentAnnotations.length === 0"
+        class="p-4 text-center text-xs text-muted-foreground"
+      >
         {{ t('workspace.annotations.noAnnotations') }}
       </div>
     </div>
@@ -232,7 +230,7 @@ function getAnnotationWarnings(ann: Annotation): string[] {
               <Button
                 variant="outline"
                 size="icon-sm"
-                :disabled="selectedCount === 0"
+                :disabled="store.selectedCount === 0"
                 @click="emit('copy')"
                 ><ClipboardCopyIcon
               /></Button>
@@ -246,7 +244,7 @@ function getAnnotationWarnings(ann: Annotation): string[] {
               <Button
                 variant="outline"
                 size="icon-sm"
-                :disabled="clipboardLength === 0"
+                :disabled="store.clipboard.length === 0"
                 @click="emit('paste')"
                 ><ClipboardPasteIcon
               /></Button>
@@ -260,7 +258,7 @@ function getAnnotationWarnings(ann: Annotation): string[] {
               <Button
                 variant="outline"
                 size="icon-sm"
-                :disabled="selectedCount === 0"
+                :disabled="store.selectedCount === 0"
                 @click="emit('toggleLockSelected')"
                 ><LockIcon
               /></Button>
@@ -276,7 +274,7 @@ function getAnnotationWarnings(ann: Annotation): string[] {
               <Button
                 variant="outline"
                 size="icon-sm"
-                :disabled="selectedCount === 0"
+                :disabled="store.selectedCount === 0"
                 @click="emit('toggleVisibilitySelected')"
                 ><EyeIcon
               /></Button>
@@ -308,7 +306,7 @@ function getAnnotationWarnings(ann: Annotation): string[] {
               <Button
                 variant="outline"
                 size="icon-sm"
-                :disabled="selectedCount === 0"
+                :disabled="store.selectedCount === 0"
                 @click="emit('deleteSelected')"
                 ><Trash2Icon
               /></Button>
@@ -324,7 +322,7 @@ function getAnnotationWarnings(ann: Annotation): string[] {
               <Button
                 variant="outline"
                 size="icon-sm"
-                :disabled="selectedCount === 0"
+                :disabled="store.selectedCount === 0"
                 @click="showRelabel = true"
                 ><PencilIcon
               /></Button>
@@ -337,7 +335,7 @@ function getAnnotationWarnings(ann: Annotation): string[] {
 
     <RelabelModal
       :visible="showRelabel"
-      :labels="labels"
+      :labels="store.labels"
       :current-label-id="firstSelectedLabelId"
       @close="showRelabel = false"
       @select="emit('relabelSelected', $event)"

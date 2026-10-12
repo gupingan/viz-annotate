@@ -74,8 +74,14 @@ export function virtualScrollTop(
  * **要求行高固定**。行高不一致时滚动会跳，那种列表要换成按需测量的方案。
  * 行高不写死在业务里，而是量第一个渲染出来的行（标着 {@link virtualRowAttrs} 的那个）。
  *
+ * **滚动容器必须是块级容器，不要加 `flex`**：`padTop` / `padBottom` 两个占位 div
+ * 是空块，一旦成为 flex 子项就会被 `flex-shrink` 压没 —— 滚动条只剩视口那么长，
+ * 往下滚时 thumb 还会在两个位置之间来回跳。
+ *
  * @param scroller 滚动容器（通常是面板里那个 `overflow-y-auto` 的 div）
- * @param items   完整列表
+ * @param items   完整列表。**它会在 setup 里被立刻求值一次** —— 内部的
+ *   `watch(rows, …)` 要读旧值，所以传进来的 computed 必须当场就能算，
+ *   不能依赖尚未声明的绑定（会直接 TDZ 崩）。
  */
 export function useVirtualRange<T>(
   scroller: Ref<HTMLElement | null>,

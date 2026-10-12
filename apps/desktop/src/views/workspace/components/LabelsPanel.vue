@@ -3,17 +3,11 @@ import { ref, nextTick, watch, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { PlusIcon, PencilIcon, Trash2Icon } from '@lucide/vue';
 import { useConfirm } from '@viz-annotate/composables';
-import { Button, Badge, ColorPicker, Kbd } from '@viz-annotate/ui';
+import { Button, Badge, ColorPicker } from '@viz-annotate/ui';
 import { useProjectStore } from '@/stores/project';
 import BasePanel from '@/components/shared/BasePanel.vue';
 
 const { t } = useI18n();
-
-const props = defineProps<{
-  labels: { id: string; name: string; color: string; shortcut?: string }[];
-  activeLabelId: string;
-  getAnnotationColor: (labelId: string) => string;
-}>();
 
 const emit = defineEmits<{ selectLabel: [id: string] }>();
 
@@ -64,7 +58,7 @@ function scrollToLabelItem(labelId: string) {
 }
 
 watch(
-  () => props.activeLabelId,
+  () => store.activeLabelId,
   id => {
     if (!id) return;
     nextTick(() => {
@@ -94,7 +88,7 @@ function confirmRename(label: { id: string; name: string; color: string }) {
     editError.value = '';
     return;
   }
-  if (props.labels.some(l => l.id !== label.id && l.name === newName)) {
+  if (store.labels.some(l => l.id !== label.id && l.name === newName)) {
     editError.value = t('workspace.labels.nameExists', { name: newName });
     nextTick(() => editInputRef.value?.select());
     return;
@@ -135,7 +129,7 @@ function handleColorChange(label: { id: string }, color: string) {
 }
 
 function addNewLabel() {
-  const idx = props.labels.length;
+  const idx = store.labels.length;
   const newLabelId = crypto.randomUUID();
   const newLabelName = `label_${idx + 1}`;
   store.addLabel({
@@ -160,7 +154,7 @@ function addNewLabel() {
 <template>
   <BasePanel :title="t('workspace.labels.title')" collapsible>
     <template #actions>
-      <Badge variant="secondary" class="font-mono text-[11px]">{{ labels.length }}</Badge>
+      <Badge variant="secondary" class="font-mono text-[11px]">{{ store.labels.length }}</Badge>
       <Button
         variant="ghost"
         size="icon"
@@ -174,12 +168,12 @@ function addNewLabel() {
 
     <div class="min-h-0 flex-1 overflow-y-auto py-1" ref="labelListRef">
       <div
-        v-for="(label, index) in labels"
+        v-for="(label, index) in store.labels"
         :key="label.id"
         class="group relative flex cursor-pointer select-none items-center gap-2 px-3 py-1.5 transition-all"
         :class="{
-          'bg-primary/10': activeLabelId === label.id,
-          'hover:bg-muted': activeLabelId !== label.id && editingId !== label.id,
+          'bg-primary/10': store.activeLabelId === label.id,
+          'hover:bg-muted': store.activeLabelId !== label.id && editingId !== label.id,
         }"
         :ref="labelItemsRefFn(label.id)"
         @click="editingId !== label.id && emit('selectLabel', label.id)"
@@ -189,7 +183,7 @@ function addNewLabel() {
         }}</span>
 
         <ColorPicker
-          :model-value="label.color || getAnnotationColor(label.id)"
+          :model-value="label.color || store.getLabelColor(label.id)"
           size="sm"
           :show-input="false"
           :show-presets="false"
@@ -215,8 +209,9 @@ function addNewLabel() {
           </div>
         </template>
         <template v-else>
-          <span class="flex-1 truncate text-[13px] text-foreground" :title="label.name">{{ label.name }}</span>
-          <Kbd v-if="label.shortcut" class="text-[10px]">{{ label.shortcut }}</Kbd>
+          <span class="flex-1 truncate text-[13px] text-foreground" :title="label.name">{{
+            label.name
+          }}</span>
           <div
             class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100"
           >
@@ -239,7 +234,7 @@ function addNewLabel() {
           </div>
         </template>
       </div>
-      <div v-if="!labels.length" class="p-4 text-center text-xs text-muted-foreground">
+      <div v-if="!store.labels.length" class="p-4 text-center text-xs text-muted-foreground">
         {{ t('workspace.labels.noLabels') }}
       </div>
     </div>
