@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "aoci": {
-      "args": ["--repo", "D:/AppItems/Webfront/viz-annotate", "mcp"],
-      "command": "C:/Users/gupingan/.local/bin/aoci.exe"
-    }
-  }
-}
