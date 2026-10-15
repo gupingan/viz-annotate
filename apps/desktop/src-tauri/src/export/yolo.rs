@@ -1,5 +1,4 @@
 /// YOLO 格式导出逻辑。
-
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,16 +14,14 @@ use super::geometry;
 ///   ├── images/{train,val,test}/
 ///   └── labels/{train,val,test}/
 /// ```
-pub fn run(
-    app: &tauri::AppHandle,
-    project_name: &str,
-    output_path: &str,
-    train_ratio: f64,
-) -> Result<String, String> {
-    let (cfg, records) = super::helpers::load_project_data(app, project_name)?;
+pub fn run(project_name: &str, output_path: &str, train_ratio: f64) -> Result<String, String> {
+    let (cfg, records) = super::helpers::load_project_data(project_name)?;
+    super::helpers::ensure_unique_stems(&records,"YOLO", "txt")?;
 
     // Create export directory structure
-    let export_dir = std::env::temp_dir().join("viz-annotate-export").join(format!("{}_yolo", project_name));
+    let export_dir = std::env::temp_dir()
+        .join("viz-annotate-export")
+        .join(format!("{}_yolo", project_name));
     let dirs = [
         export_dir.join("images").join("train"),
         export_dir.join("images").join("val"),
@@ -64,7 +61,11 @@ pub fn run(
         yaml.push_str(&format!("  {}: {}\n", i, l.name));
     }
     // Pose-specific: kpt_shape and skeleton (from first label with keypoint_defs)
-    if let Some(label_with_kpts) = cfg.labels.iter().find(|l| l.keypoint_defs.as_ref().map_or(false, |k| !k.is_empty())) {
+    if let Some(label_with_kpts) = cfg
+        .labels
+        .iter()
+        .find(|l| l.keypoint_defs.as_ref().map_or(false, |k| !k.is_empty()))
+    {
         if let Some(ref kpt_defs) = label_with_kpts.keypoint_defs {
             yaml.push_str(&format!("\nkpt_shape: [{}, 3]\n", kpt_defs.len()));
             if let Some(ref skel) = label_with_kpts.skeleton {
@@ -155,9 +156,10 @@ pub fn run(
                             let cy = (by + bh / 2.0) / h_img;
                             let w = bw / w_img;
                             let h = bh / h_img;
-                            let mut parts = vec![
-                                format!("{} {:.6} {:.6} {:.6} {:.6}", class_id, cx, cy, w, h),
-                            ];
+                            let mut parts = vec![format!(
+                                "{} {:.6} {:.6} {:.6} {:.6}",
+                                class_id, cx, cy, w, h
+                            )];
                             if let Some(ref kps) = ann.keypoints {
                                 for kp in kps {
                                     // keypoints 存储的是像素坐标，需要归一化。

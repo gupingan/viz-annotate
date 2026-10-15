@@ -1,8 +1,9 @@
 mod commands;
 mod export;
-mod helpers;
 mod models;
 mod predict;
+mod versioned;
+mod stores;
 
 use predict::yolo_onnx::InferenceState;
 use tauri::Manager;

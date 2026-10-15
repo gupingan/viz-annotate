@@ -4,6 +4,11 @@
 /// 配置持久化到 `predict.json`。
 use serde::{Deserialize, Serialize};
 
+use crate::versioned::VersionedConfig;
+
+/// predict.json 的 schema 版本
+pub const CURRENT_PREDICT_CONFIG_VERSION: u32 = 1;
+
 /// 辅助标注配置（持久化到 `predict.json`）。
 ///
 /// 采用扁平结构 + provider 字段区分，便于序列化和前端绑定。
@@ -14,6 +19,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct PredictConfig {
+    /// schema 版本号
+    #[serde(default)]
+    pub version: u32,
     /// 推理提供者类型（`"yolo-onnx"` | `"vision-api"` | `"python-script"`）
     pub provider: String,
     // ---- ONNX ----
@@ -66,6 +74,7 @@ pub struct PredictConfig {
 impl Default for PredictConfig {
     fn default() -> Self {
         Self {
+            version: 0,
             provider: "yolo-onnx".to_string(),
             model_path: String::new(),
             input_size: 640,
@@ -87,6 +96,16 @@ impl Default for PredictConfig {
             python_code: String::new(),
             class_names: std::collections::HashMap::new(),
         }
+    }
+}
+
+impl VersionedConfig for PredictConfig {
+    const CURRENT: u32 = CURRENT_PREDICT_CONFIG_VERSION;
+    fn set_version(&mut self, v: u32) {
+        self.version = v;
+    }
+    fn migrate_step(_from: u32, _raw: &mut serde_json::Value) {
+        // empty
     }
 }
 

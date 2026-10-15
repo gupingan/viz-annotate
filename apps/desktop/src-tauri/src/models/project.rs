@@ -6,6 +6,13 @@
 /// 项目配置持久化到 `cfg.json`，标注记录持久化到 `records/` 目录（每张图片一个文件）。
 use serde::{Deserialize, Serialize};
 
+use crate::versioned::VersionedConfig;
+
+/// cfg.json 的 schema 版本
+pub const CURRENT_PROJECT_CONFIG_VERSION: u32 = 1;
+/// record/<image>.json 的 schema 版本
+pub const CURRENT_RECORD_VERSION: u32 = 1;
+
 // ======================== 项目配置 ========================
 
 /// 标注任务类型。
@@ -33,6 +40,9 @@ impl Default for Task {
 /// 项目配置（持久化到 `project_dir/cfg.json`）。
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ProjectConfig {
+    /// 配置 schema 版本
+    #[serde(default)]
+    pub version: u32,
     /// 项目名称
     pub name: String,
     /// 标注任务类型
@@ -55,6 +65,16 @@ pub struct ProjectConfig {
     /// 上次使用的绘图工具（用于恢复工作状态）
     #[serde(default)]
     pub last_active_draw_tool: Option<String>,
+}
+
+impl VersionedConfig for ProjectConfig {
+    const CURRENT: u32 = CURRENT_PROJECT_CONFIG_VERSION;
+    fn set_version(&mut self, v: u32) {
+        self.version = v;
+    }
+    fn migrate_step(_from: u32, _raw: &mut serde_json::Value) {
+        // empty
+    }
 }
 
 /// 标签定义。
@@ -94,6 +114,9 @@ pub struct KeypointDef {
 /// 单张图片的标注记录（持久化到 `project_dir/records/{stem}.json`）。
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AnnotationRecord {
+    /// schema 版本号
+    #[serde(default)]
+    pub version: u32,
     /// 图片文件名（不含路径）
     pub image_filename: String,
     /// 图片宽度（像素）
@@ -102,6 +125,16 @@ pub struct AnnotationRecord {
     pub image_height: u32,
     /// 该图片上的所有标注
     pub annotations: Vec<Annotation>,
+}
+
+impl VersionedConfig for AnnotationRecord {
+    const CURRENT: u32 = CURRENT_RECORD_VERSION;
+    fn set_version(&mut self, v: u32) {
+        self.version = v;
+    }
+    fn migrate_step(_from: u32, _raw: &mut serde_json::Value) {
+        // empty
+    }
 }
 
 /// 标注对象。
@@ -215,7 +248,10 @@ mod tests {
         assert_eq!(ann.group_id, None);
 
         let out = serde_json::to_string(&ann).unwrap();
-        assert!(!out.contains("group_id"), "未分组时不应写出 group_id: {out}");
+        assert!(
+            !out.contains("group_id"),
+            "未分组时不应写出 group_id: {out}"
+        );
     }
 
     /// 老项目 `cfg.json` 里没有这两个恢复字段，加字段必须带 `serde(default)`，
@@ -262,7 +298,10 @@ mod tests {
         let cfg: ProjectConfig = serde_json::from_str(json).unwrap();
         let out = serde_json::to_string(&cfg).unwrap();
         assert!(out.contains("last_active_image"), "文件名没写出去: {out}");
-        assert!(out.contains("last_active_draw_tool"), "绘图工具没写出去: {out}");
+        assert!(
+            out.contains("last_active_draw_tool"),
+            "绘图工具没写出去: {out}"
+        );
 
         let back: ProjectConfig = serde_json::from_str(&out).unwrap();
         assert_eq!(back.last_active_image.as_deref(), Some("b.jpg"));

@@ -1,3 +1,5 @@
+mod predict;
+mod project;
 /// 数据模型模块。
 ///
 /// 按业务领域拆分为三个子模块：
@@ -6,11 +8,8 @@
 /// - `predict`  — 辅助标注推理配置、推理结果
 ///
 /// 所有类型通过本模块统一 re-export，外部使用 `crate::models::*` 即可。
-
 mod settings;
-mod project;
-mod predict;
 
-pub use settings::*;
-pub use project::*;
 pub use predict::*;
+pub use project::*;
+pub use settings::*;

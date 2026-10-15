@@ -1,6 +1,5 @@
 use std::fs;
 
-
 /// 删除指定文件。
 ///
 /// # Arguments

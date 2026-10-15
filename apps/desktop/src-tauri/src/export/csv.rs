@@ -1,5 +1,4 @@
 /// CSV 格式导出逻辑。
-
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -27,14 +26,12 @@ fn csv_escape_field(s: &str) -> String {
 ///
 /// 列: image_filename, image_width, image_height, annotation_id, annotation_type,
 ///     label_name, label_id, points (JSON)
-pub fn run(
-    app: &tauri::AppHandle,
-    project_name: &str,
-    output_path: &str,
-) -> Result<String, String> {
-    let (cfg, records) = helpers::load_project_data(app, project_name)?;
+pub fn run(project_name: &str, output_path: &str) -> Result<String, String> {
+    let (cfg, records) = helpers::load_project_data(project_name)?;
 
-    let export_dir = std::env::temp_dir().join("viz-annotate-export").join(format!("{}_csv", project_name));
+    let export_dir = std::env::temp_dir()
+        .join("viz-annotate-export")
+        .join(format!("{}_csv", project_name));
     let images_dir = export_dir.join("images");
     fs::create_dir_all(&images_dir).map_err(|e| e.to_string())?;
 

@@ -1,5 +1,4 @@
 /// 纯几何计算工具函数。
-
 use crate::models::Point;
 
 /// 将 bbox clamp 到图片边界内 [0, 0, img_w, img_h]

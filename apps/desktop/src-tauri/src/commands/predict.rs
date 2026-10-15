@@ -5,14 +5,13 @@
 /// 2. 参数转换
 /// 3. 按 provider 分发到对应推理模块
 /// 4. 配置文件读写（predict.json）
-use crate::helpers::get_projects_dir;
-use crate::models::{PredictConfig, PredictResult};
-use crate::predict::yolo_onnx::{self, InferenceState};
 use ort::session::Session;
 use std::path::PathBuf;
 use tauri::State;
 
-const CONFIG_FILE: &str = "predict.json";
+use crate::models::{CURRENT_PREDICT_CONFIG_VERSION, PredictConfig, PredictResult};
+use crate::predict::yolo_onnx::{self, InferenceState};
+use crate::stores::{get_projects_dir, project_predict_path, read_predict_config};
 
 // ===================== 模型生命周期 =====================
 
@@ -242,7 +241,11 @@ pub async fn run_predict_with_config(
             &output,
             config.conf_threshold,
             config.iou_threshold,
-            orig_w, orig_h, scale, pad_x, pad_y,
+            orig_w,
+            orig_h,
+            scale,
+            pad_x,
+            pad_y,
         );
 
         let det_count = obb_dets.len();
@@ -256,10 +259,14 @@ pub async fn run_predict_with_config(
                     bbox: d.bbox,
                     polygon: vec![],
                     obb: vec![
-                        d.corners[0].0, d.corners[0].1,
-                        d.corners[1].0, d.corners[1].1,
-                        d.corners[2].0, d.corners[2].1,
-                        d.corners[3].0, d.corners[3].1,
+                        d.corners[0].0,
+                        d.corners[0].1,
+                        d.corners[1].0,
+                        d.corners[1].1,
+                        d.corners[2].0,
+                        d.corners[2].1,
+                        d.corners[3].0,
+                        d.corners[3].1,
                     ],
                     keypoints: vec![],
                 }
@@ -277,7 +284,7 @@ pub async fn run_predict_with_config(
 
         // 从 class_names 推断关键点数量：features = 4 + 1 + nk*3
         let features = if output.shape.len() == 3 {
-            output.shape[1].min(output.shape[2])  // 取较小维度作为特征数
+            output.shape[1].min(output.shape[2]) // 取较小维度作为特征数
         } else {
             0
         };
@@ -287,7 +294,11 @@ pub async fn run_predict_with_config(
             &output,
             config.conf_threshold,
             config.iou_threshold,
-            orig_w, orig_h, scale, pad_x, pad_y,
+            orig_w,
+            orig_h,
+            scale,
+            pad_x,
+            pad_y,
             nk,
         );
 
@@ -307,7 +318,10 @@ pub async fn run_predict_with_config(
             })
             .collect();
 
-        println!("[predict:pose] {} → {} detections (nk={})", image_path, det_count, nk);
+        println!(
+            "[predict:pose] {} → {} detections (nk={})",
+            image_path, det_count, nk
+        );
         return Ok(results);
     }
 
@@ -513,14 +527,11 @@ pub async fn ultralytics_list_completed_models(
 /// 加载项目的预测配置（predict.json）。文件不存在时返回默认值。
 /// 加载后自动填充缺失的默认值（如 Python 路径检测）。
 #[tauri::command]
-pub async fn load_predict_config(
-    app: tauri::AppHandle,
-    project_name: String,
-) -> Result<PredictConfig, String> {
-    let path = get_projects_dir(&app).join(&project_name).join(CONFIG_FILE);
+pub async fn load_predict_config(project_name: String) -> Result<PredictConfig, String> {
+    let projects_dir = get_projects_dir();
+    let path = project_predict_path(&projects_dir, &project_name);
     let mut config: PredictConfig = if path.exists() {
-        let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        serde_json::from_str(&content).map_err(|e| format!("Failed to parse predict.json: {e}"))?
+        read_predict_config(&path)?
     } else {
         PredictConfig::default()
     };
@@ -536,11 +547,12 @@ pub async fn load_predict_config(
 /// 保存项目的预测配置（predict.json）。
 #[tauri::command]
 pub async fn save_predict_config(
-    app: tauri::AppHandle,
     project_name: String,
-    config: PredictConfig,
+    mut config: PredictConfig,
 ) -> Result<(), String> {
-    let path = get_projects_dir(&app).join(&project_name).join(CONFIG_FILE);
+    config.version = CURRENT_PREDICT_CONFIG_VERSION;
+    let projects_dir = get_projects_dir();
+    let path = project_predict_path(&projects_dir, &project_name);
     let content = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
     std::fs::write(&path, content).map_err(|e| e.to_string())
 }

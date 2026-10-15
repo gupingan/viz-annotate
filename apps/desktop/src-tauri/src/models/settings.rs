@@ -6,8 +6,10 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-/// 当前设置文件格式版本号（用于迁移检测）
-pub const CURRENT_SETTINGS_VERSION: u32 = 2;
+use crate::versioned::{VersionedConfig, merge_missing_fields};
+
+/// settings.json 的 schema 版本
+pub const CURRENT_SETTINGS_VERSION: u32 = 1;
 
 // ======================== 工作区 — 画布绘制 ========================
 
@@ -345,7 +347,7 @@ impl Default for Locale {
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     /// 设置文件格式版本号（用于迁移）
-    #[serde(default = "default_version")]
+    #[serde(default)]
     pub version: u32,
     /// 数据存储根目录
     pub data_dir: String,
@@ -363,10 +365,6 @@ pub struct AppSettings {
     pub shortcuts: ShortcutConfig,
 }
 
-fn default_version() -> u32 {
-    0
-}
-
 impl Default for AppSettings {
     fn default() -> Self {
         let data_dir = dirs::data_dir()
@@ -375,7 +373,7 @@ impl Default for AppSettings {
             .to_string_lossy()
             .to_string();
         Self {
-            version: CURRENT_SETTINGS_VERSION,
+            version: 0,
             data_dir,
             theme: Theme::default(),
             color: "green".to_string(),
@@ -384,5 +382,19 @@ impl Default for AppSettings {
             workspace: WorkspaceSettings::default(),
             shortcuts: ShortcutConfig::default(),
         }
+    }
+}
+
+impl VersionedConfig for AppSettings {
+    const CURRENT: u32 = CURRENT_SETTINGS_VERSION;
+    fn set_version(&mut self, v: u32) {
+        self.version = v;
+    }
+    fn fill_defaults(raw: &mut serde_json::Value) {
+        let def = serde_json::to_value(AppSettings::default()).expect("AppSettings::default 必可序列化");
+        merge_missing_fields(raw, &def);
+    }
+    fn migrate_step(_from: u32, _raw: &mut serde_json::Value) {
+        // empty
     }
 }

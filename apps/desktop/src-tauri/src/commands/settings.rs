@@ -1,12 +1,12 @@
 use std::path::PathBuf;
 
-use crate::helpers::{load_settings, save_settings};
 use crate::models::AppSettings;
+use crate::stores::{PROJECTS_DIR, load_settings, save_settings};
 
 /// 获取当前应用设置（从 settings.json 加载）
 #[tauri::command]
-pub fn get_app_settings(app: tauri::AppHandle) -> Result<AppSettings, String> {
-    Ok(load_settings(&app))
+pub fn get_app_settings() -> Result<AppSettings, String> {
+    Ok(load_settings())
 }
 
 /// 获取默认设置（不读取文件，直接返回硬编码默认值）
@@ -17,8 +17,8 @@ pub fn get_default_settings() -> AppSettings {
 
 /// 保存应用设置到 settings.json
 #[tauri::command]
-pub fn save_app_settings(app: tauri::AppHandle, settings: AppSettings) -> Result<(), String> {
-    save_settings(&app, &settings)
+pub fn save_app_settings(settings: AppSettings) -> Result<(), String> {
+    save_settings(&settings)
 }
 
 /// 递归复制目录
@@ -30,8 +30,7 @@ fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> Result<(), Stri
         if ty.is_dir() {
             copy_dir_all(&entry.path(), &dst.join(entry.file_name()))?;
         } else {
-            std::fs::copy(entry.path(), dst.join(entry.file_name()))
-                .map_err(|e| e.to_string())?;
+            std::fs::copy(entry.path(), dst.join(entry.file_name())).map_err(|e| e.to_string())?;
         }
     }
     Ok(())
@@ -47,14 +46,14 @@ fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> Result<(), Stri
 /// # Arguments
 /// * `new_path` - 新的数据目录路径
 #[tauri::command]
-pub fn migrate_data_dir(app: tauri::AppHandle, new_path: String) -> Result<(), String> {
-    let old_settings = load_settings(&app);
+pub fn migrate_data_dir(new_path: String) -> Result<(), String> {
+    let old_settings = load_settings();
     let old_dir = PathBuf::from(&old_settings.data_dir);
     let new_dir = PathBuf::from(&new_path);
-    let new_projects = new_dir.join("projects");
+    let new_projects = new_dir.join(PROJECTS_DIR);
 
     if old_dir.exists() && old_dir != new_dir {
-        let old_projects = old_dir.join("projects");
+        let old_projects = old_dir.join(PROJECTS_DIR);
         if old_projects.exists() {
             // 原路径有 projects 目录，只迁移 projects 到新路径
             copy_dir_all(&old_projects, &new_projects)?;
@@ -75,7 +74,7 @@ pub fn migrate_data_dir(app: tauri::AppHandle, new_path: String) -> Result<(), S
         data_dir: new_path,
         ..old_settings
     };
-    save_settings(&app, &new_settings)?;
+    save_settings(&new_settings)?;
     Ok(())
 }
 

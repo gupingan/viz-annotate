@@ -1,5 +1,4 @@
 /// Pascal VOC XML 格式导出逻辑。
-
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -27,14 +26,13 @@ fn xml_escape(s: &str) -> String {
 ///
 /// 每个标注导出为 bndbox (xmin, ymin, xmax, ymax)。
 /// polygon 导出其 AABB 包围盒。
-pub fn run(
-    app: &tauri::AppHandle,
-    project_name: &str,
-    output_path: &str,
-) -> Result<String, String> {
-    let (cfg, records) = helpers::load_project_data(app, project_name)?;
+pub fn run(project_name: &str, output_path: &str) -> Result<String, String> {
+    let (cfg, records) = helpers::load_project_data(project_name)?;
+    helpers::ensure_unique_stems(&records, "Pascal VOC","xml")?;
 
-    let export_dir = std::env::temp_dir().join("viz-annotate-export").join(format!("{}_voc", project_name));
+    let export_dir = std::env::temp_dir()
+        .join("viz-annotate-export")
+        .join(format!("{}_voc", project_name));
     let ann_dir = export_dir.join("Annotations");
     let img_dir = export_dir.join("JPEGImages");
     fs::create_dir_all(&ann_dir).map_err(|e| e.to_string())?;
