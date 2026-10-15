@@ -14,6 +14,8 @@ export interface PredictResult {
 
 /** 辅助标注配置（持久化到 predict.json） */
 export interface PredictConfig {
+  /** 配置 schema 版本。0 = 版本化之前的老文件；由 Rust 侧维护，前端只读不写，因此构造时可不给 */
+  version?: number;
   /** 推理提供者类型 */
   provider: 'yolo-onnx' | 'vision-api' | 'ultralytics-api' | 'python-script';
   /** 模型文件路径（.onnx，yolo-onnx 专用） */

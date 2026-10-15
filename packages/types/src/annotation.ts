@@ -63,6 +63,8 @@ export interface Annotation {
 
 /** 单张图片的标注记录（持久化到 project_dir/records/{stem}.json） */
 export interface AnnotationRecord {
+  /** 配置 schema 版本。0 = 版本化之前的老文件；由 Rust 侧维护，前端只读不写，因此构造时可不给 */
+  version?: number;
   /** 图片文件名（不含路径） */
   image_filename: string;
   image_width: number;

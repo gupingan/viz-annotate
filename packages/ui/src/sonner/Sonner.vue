@@ -34,7 +34,7 @@ const props = defineProps<ToasterProps>();
       ...props.toastOptions,
       classes: {
         ...props.toastOptions?.classes,
-        toast: 'rounded-2xl',
+        toast: 'rounded-2xl whitespace-pre-line',
       },
     }"
   >

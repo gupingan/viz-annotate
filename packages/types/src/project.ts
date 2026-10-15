@@ -25,6 +25,8 @@ export interface LabelDef {
 }
 
 export interface ProjectConfig {
+  /** 配置 schema 版本。0 = 版本化之前的老文件；由 Rust 侧维护，前端只读不写，因此构造时可不给 */
+  version?: number;
   name: string;
   task: Task;
   labels: LabelDef[];
