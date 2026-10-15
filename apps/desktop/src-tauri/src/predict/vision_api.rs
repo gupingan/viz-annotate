@@ -89,12 +89,16 @@ pub async fn run_vision_inference(
     conf_threshold: f32,
 ) -> Result<Vec<PredictResult>, String> {
     // 1. 读取图片并获取尺寸（用于坐标转换）
-    let image_bytes = std::fs::read(image_path)
-        .map_err(|e| format!("Failed to read image: {e}"))?;
+    let image_bytes =
+        std::fs::read(image_path).map_err(|e| format!("Failed to read image: {e}"))?;
     let (img_w, img_h) = image::image_dimensions(image_path)
         .map_err(|e| format!("Failed to read image dimensions: {e}"))?;
     let b64 = base64::engine::general_purpose::STANDARD.encode(&image_bytes);
-    let mime = if image_path.ends_with(".png") { "image/png" } else { "image/jpeg" };
+    let mime = if image_path.ends_with(".png") {
+        "image/png"
+    } else {
+        "image/jpeg"
+    };
     let data_url = format!("data:{mime};base64,{b64}");
 
     // 2. 构造请求
@@ -137,12 +141,20 @@ pub async fn run_vision_inference(
         .map_err(|e| format!("Failed to read response: {e}"))?;
 
     if !status.is_success() {
-        return Err(format!("Vision API error ({}): {}", status, truncate(&resp_text, 500)));
+        return Err(format!(
+            "Vision API error ({}): {}",
+            status,
+            truncate(&resp_text, 500)
+        ));
     }
 
     // 4. 解析响应
-    let chat_resp: ChatResponse = serde_json::from_str(&resp_text)
-        .map_err(|e| format!("Failed to parse API response: {e}. Body: {}", truncate(&resp_text, 300)))?;
+    let chat_resp: ChatResponse = serde_json::from_str(&resp_text).map_err(|e| {
+        format!(
+            "Failed to parse API response: {e}. Body: {}",
+            truncate(&resp_text, 300)
+        )
+    })?;
 
     let content = chat_resp
         .choices
@@ -172,10 +184,18 @@ pub async fn run_vision_inference(
 /// - 分割：`{"polygon": [[x1,y1],[x2,y2],...], "label": "猫"}`
 ///
 /// 坐标归一化到 `[0, 1000]`，传入 `img_w` / `img_h` 后转换为像素坐标。
-fn parse_vision_response(content: &str, img_w: u32, img_h: u32) -> Result<Vec<PredictResult>, String> {
+fn parse_vision_response(
+    content: &str,
+    img_w: u32,
+    img_h: u32,
+) -> Result<Vec<PredictResult>, String> {
     let json_str = extract_json_array(content);
-    let raw: Vec<VisionDetection> = serde_json::from_str(&json_str)
-        .map_err(|e| format!("Failed to parse JSON: {e}. Extracted: {}", truncate(&json_str, 300)))?;
+    let raw: Vec<VisionDetection> = serde_json::from_str(&json_str).map_err(|e| {
+        format!(
+            "Failed to parse JSON: {e}. Extracted: {}",
+            truncate(&json_str, 300)
+        )
+    })?;
 
     let results = raw
         .into_iter()
@@ -187,14 +207,18 @@ fn parse_vision_response(content: &str, img_w: u32, img_h: u32) -> Result<Vec<Pr
 
             if !d.polygon.is_empty() && d.polygon.len() >= 3 {
                 // 分割格式：polygon 为主，bbox 从 polygon 推导
-                let poly: Vec<[f32; 2]> = d.polygon.iter().map(|p| {
-                    [p[0] / 1000.0 * wf, p.get(1).unwrap_or(&0.0) / 1000.0 * hf]
-                }).collect();
+                let poly: Vec<[f32; 2]> = d
+                    .polygon
+                    .iter()
+                    .map(|p| [p[0] / 1000.0 * wf, p.get(1).unwrap_or(&0.0) / 1000.0 * hf])
+                    .collect();
                 let (mut min_x, mut min_y) = (f32::MAX, f32::MAX);
                 let (mut max_x, mut max_y) = (f32::MIN, f32::MIN);
                 for &[x, y] in &poly {
-                    min_x = min_x.min(x); min_y = min_y.min(y);
-                    max_x = max_x.max(x); max_y = max_y.max(y);
+                    min_x = min_x.min(x);
+                    min_y = min_y.min(y);
+                    max_x = max_x.max(x);
+                    max_y = max_y.max(y);
                 }
                 PredictResult {
                     label_name,
@@ -238,7 +262,9 @@ fn extract_json_array(text: &str) -> String {
     if let Some(start) = text.find("```") {
         let after = &text[start + 3..];
         // 跳过语言标记行
-        let after = after.strip_prefix(|c: char| c.is_alphanumeric() || c == '\n').unwrap_or(after);
+        let after = after
+            .strip_prefix(|c: char| c.is_alphanumeric() || c == '\n')
+            .unwrap_or(after);
         if let Some(end) = after.find("```") {
             return after[..end].trim().to_string();
         }

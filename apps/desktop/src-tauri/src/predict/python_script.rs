@@ -100,10 +100,8 @@ pub fn run_python_script(
     let sdk_path = write_sdk()?;
 
     // 3. 构造标签列表 JSON
-    let labels_json = serde_json::to_string(
-        &config.class_names.values().collect::<Vec<_>>(),
-    )
-    .unwrap_or_else(|_| "[]".to_string());
+    let labels_json = serde_json::to_string(&config.class_names.values().collect::<Vec<_>>())
+        .unwrap_or_else(|_| "[]".to_string());
 
     // 4. 执行 Python 进程（PYTHONPATH 包含工作目录，使 viz_sdk 可 import）
     let python_owned = python.to_string();
@@ -131,8 +129,18 @@ pub fn run_python_script(
 
     if !output.status.success() {
         let code = output.status.code().unwrap_or(-1);
-        let tail: String = stderr.chars().rev().take(500).collect::<Vec<_>>().into_iter().rev().collect();
-        return Err(format!("Python 脚本退出码 {code} ({}): {tail}", python_owned));
+        let tail: String = stderr
+            .chars()
+            .rev()
+            .take(500)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        return Err(format!(
+            "Python 脚本退出码 {code} ({}): {tail}",
+            python_owned
+        ));
     }
 
     // 6. 从 stdout 中解析 sentinel 后的 JSON
@@ -152,7 +160,11 @@ pub fn get_default_python() -> String {
         vec!["python3", "python"]
     };
 
-    let find_cmd = if cfg!(target_os = "windows") { "where" } else { "which" };
+    let find_cmd = if cfg!(target_os = "windows") {
+        "where"
+    } else {
+        "which"
+    };
 
     for candidate in &candidates {
         if let Ok(output) = std::process::Command::new(find_cmd)
@@ -191,8 +203,7 @@ fn prepare_script(config: &PredictConfig) -> Result<(PathBuf, PathBuf), String> 
         let dir = sdk_dir();
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let path = dir.join("__inline_script__.py");
-        std::fs::write(&path, &config.python_code)
-            .map_err(|e| format!("写入临时脚本失败: {e}"))?;
+        std::fs::write(&path, &config.python_code).map_err(|e| format!("写入临时脚本失败: {e}"))?;
         Ok((path, dir))
     } else {
         let p = PathBuf::from(config.python_script.trim());
@@ -213,8 +224,7 @@ fn write_sdk() -> Result<PathBuf, String> {
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let sdk_path = dir.join(SDK_FILENAME);
     if !sdk_path.exists() || std::fs::read_to_string(&sdk_path).map_or(true, |c| c != SDK_SOURCE) {
-        std::fs::write(&sdk_path, SDK_SOURCE)
-            .map_err(|e| format!("写入 SDK 模块失败: {e}"))?;
+        std::fs::write(&sdk_path, SDK_SOURCE).map_err(|e| format!("写入 SDK 模块失败: {e}"))?;
     }
     Ok(dir)
 }
@@ -266,8 +276,7 @@ fn parse_output(stdout: &str) -> Result<Vec<PredictResult>, String> {
                 d.obb.clone()
             } else if d.obb.len() >= 5 {
                 // [cx, cy, w, h, angle] → 四角点
-                let (cx, cy, w, h, angle) =
-                    (d.obb[0], d.obb[1], d.obb[2], d.obb[3], d.obb[4]);
+                let (cx, cy, w, h, angle) = (d.obb[0], d.obb[1], d.obb[2], d.obb[3], d.obb[4]);
                 let (cos_a, sin_a) = (angle.cos(), angle.sin());
                 let (hw, hh) = (w / 2.0, h / 2.0);
                 let corners = [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)]
@@ -279,7 +288,8 @@ fn parse_output(stdout: &str) -> Result<Vec<PredictResult>, String> {
 
             // ---- polygon：标准化为 [[f32; 2]] ----
             let polygon: Vec<[f32; 2]> = if d.polygon.len() >= 3 {
-                d.polygon.iter()
+                d.polygon
+                    .iter()
                     .filter(|p| p.len() >= 2)
                     .map(|p| [p[0], p[1]])
                     .collect()
@@ -294,17 +304,21 @@ fn parse_output(stdout: &str) -> Result<Vec<PredictResult>, String> {
                 let (mut min_x, mut min_y) = (f32::MAX, f32::MAX);
                 let (mut max_x, mut max_y) = (f32::MIN, f32::MIN);
                 for &[x, y] in &polygon {
-                    min_x = min_x.min(x); min_y = min_y.min(y);
-                    max_x = max_x.max(x); max_y = max_y.max(y);
+                    min_x = min_x.min(x);
+                    min_y = min_y.min(y);
+                    max_x = max_x.max(x);
+                    max_y = max_y.max(y);
                 }
                 [min_x, min_y, max_x, max_y]
             } else if !obb.is_empty() {
                 let xs: Vec<f32> = obb.iter().step_by(2).copied().collect();
                 let ys: Vec<f32> = obb.iter().skip(1).step_by(2).copied().collect();
-                [xs.iter().copied().fold(f32::MAX, f32::min),
-                 ys.iter().copied().fold(f32::MAX, f32::min),
-                 xs.iter().copied().fold(f32::MIN, f32::max),
-                 ys.iter().copied().fold(f32::MIN, f32::max)]
+                [
+                    xs.iter().copied().fold(f32::MAX, f32::min),
+                    ys.iter().copied().fold(f32::MAX, f32::min),
+                    xs.iter().copied().fold(f32::MIN, f32::max),
+                    ys.iter().copied().fold(f32::MIN, f32::max),
+                ]
             } else {
                 [0.0, 0.0, 0.0, 0.0]
             };

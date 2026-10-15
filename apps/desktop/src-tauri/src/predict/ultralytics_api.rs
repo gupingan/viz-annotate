@@ -205,15 +205,19 @@ pub async fn run_ultralytics_inference(
     iou: f32,
     seg_simplify: f32,
 ) -> Result<Vec<PredictResult>, String> {
-    let image_bytes = std::fs::read(image_path)
-        .map_err(|e| format!("Failed to read image: {e}"))?;
+    let image_bytes =
+        std::fs::read(image_path).map_err(|e| format!("Failed to read image: {e}"))?;
 
     let filename = std::path::Path::new(image_path)
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "image.jpg".to_string());
 
-    let mime = if filename.ends_with(".png") { "image/png" } else { "image/jpeg" };
+    let mime = if filename.ends_with(".png") {
+        "image/png"
+    } else {
+        "image/jpeg"
+    };
 
     let file_part = reqwest::multipart::Part::bytes(image_bytes)
         .file_name(filename)
@@ -227,7 +231,10 @@ pub async fn run_ultralytics_inference(
         .text("imgsz", "640");
 
     // 剥离 ul:// 前缀
-    let clean_id = model_id.trim().strip_prefix("ul://").unwrap_or(model_id.trim());
+    let clean_id = model_id
+        .trim()
+        .strip_prefix("ul://")
+        .unwrap_or(model_id.trim());
 
     let url = if clean_id.starts_with("http") {
         format!("{}/predict", clean_id.trim_end_matches('/'))
@@ -250,26 +257,38 @@ pub async fn run_ultralytics_inference(
         .map_err(|e| format!("Ultralytics API request failed: {e}"))?;
 
     let status = resp.status();
-    let resp_text = resp.text().await.map_err(|e| format!("Read response failed: {e}"))?;
+    let resp_text = resp
+        .text()
+        .await
+        .map_err(|e| format!("Read response failed: {e}"))?;
 
     if !status.is_success() {
-        return Err(format!("Ultralytics API error ({}): {}", status, truncate(&resp_text, 500)));
+        return Err(format!(
+            "Ultralytics API error ({}): {}",
+            status,
+            truncate(&resp_text, 500)
+        ));
     }
 
-    let api_resp: PredictResponse = serde_json::from_str(&resp_text)
-        .map_err(|e| format!("Parse response failed: {e}. Body: {}", truncate(&resp_text, 300)))?;
+    let api_resp: PredictResponse = serde_json::from_str(&resp_text).map_err(|e| {
+        format!(
+            "Parse response failed: {e}. Body: {}",
+            truncate(&resp_text, 300)
+        )
+    })?;
 
     let mut results = Vec::new();
     for image in api_resp.images {
         // 检测坐标是否归一化 (0~1)：所有 box 坐标 ≤ 1.0 时视为归一化，需要乘以图像尺寸
-        let is_normalized = !image.results.is_empty() && image.results.iter().all(|det| {
-            det.box_.as_ref().map_or(false, |b| {
-                b["x1"].as_f64().unwrap_or(2.0) <= 1.0
-                    && b["y1"].as_f64().unwrap_or(2.0) <= 1.0
-                    && b["x2"].as_f64().unwrap_or(2.0) <= 1.0
-                    && b["y2"].as_f64().unwrap_or(2.0) <= 1.0
-            })
-        });
+        let is_normalized = !image.results.is_empty()
+            && image.results.iter().all(|det| {
+                det.box_.as_ref().map_or(false, |b| {
+                    b["x1"].as_f64().unwrap_or(2.0) <= 1.0
+                        && b["y1"].as_f64().unwrap_or(2.0) <= 1.0
+                        && b["x2"].as_f64().unwrap_or(2.0) <= 1.0
+                        && b["y2"].as_f64().unwrap_or(2.0) <= 1.0
+                })
+            });
         let (img_w, img_h) = if is_normalized && image.shape.len() >= 2 {
             (image.shape[0] as f32, image.shape[1] as f32)
         } else {
@@ -307,9 +326,13 @@ pub async fn run_ultralytics_inference(
                     ([x1, y1, x2, y2], vec![])
                 };
 
-                let polygon: Vec<[f32; 2]> = det.segments
+                let polygon: Vec<[f32; 2]> = det
+                    .segments
                     .map(|seg| {
-                        let pts: Vec<[f32; 2]> = seg.x.iter().zip(seg.y.iter())
+                        let pts: Vec<[f32; 2]> = seg
+                            .x
+                            .iter()
+                            .zip(seg.y.iter())
                             .map(|(&x, &y)| [x as f32 * img_w, y as f32 * img_h])
                             .collect();
                         if seg_simplify < 0.99 && pts.len() > 10 {
@@ -322,15 +345,18 @@ pub async fn run_ultralytics_inference(
                     .unwrap_or_default();
 
                 // Pose 关键点：归一化坐标 → 像素坐标，visible 保留原始置信度
-                let keypoints: Vec<[f32; 3]> = det.keypoints
+                let keypoints: Vec<[f32; 3]> = det
+                    .keypoints
                     .map(|kps| {
                         let n = kps.x.len().min(kps.y.len()).min(kps.visible.len());
                         (0..n)
-                            .map(|i| [
-                                kps.x[i] as f32 * img_w,
-                                kps.y[i] as f32 * img_h,
-                                kps.visible[i] as f32,
-                            ])
+                            .map(|i| {
+                                [
+                                    kps.x[i] as f32 * img_w,
+                                    kps.y[i] as f32 * img_h,
+                                    kps.visible[i] as f32,
+                                ]
+                            })
                             .collect()
                     })
                     .unwrap_or_default();
@@ -347,12 +373,21 @@ pub async fn run_ultralytics_inference(
         }
     }
 
-    println!("[ultralytics-api] {} → {} detections (model={})", image_path, results.len(), model_id);
+    println!(
+        "[ultralytics-api] {} → {} detections (model={})",
+        image_path,
+        results.len(),
+        model_id
+    );
     Ok(results)
 }
 
 fn truncate(s: &str, max: usize) -> String {
-    if s.len() <= max { s.to_string() } else { format!("{}...", &s[..max]) }
+    if s.len() <= max {
+        s.to_string()
+    } else {
+        format!("{}...", &s[..max])
+    }
 }
 
 /// Douglas-Peucker 线简化（[f32; 2] 版本）
@@ -388,7 +423,9 @@ fn pt_line_dist(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
     if len_sq < 1e-12 {
         return ((p[0] - a[0]).powi(2) + (p[1] - a[1]).powi(2)).sqrt();
     }
-    let t = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len_sq).max(0.0).min(1.0);
+    let t = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len_sq)
+        .max(0.0)
+        .min(1.0);
     let px = a[0] + t * dx;
     let py = a[1] + t * dy;
     ((p[0] - px).powi(2) + (p[1] - py).powi(2)).sqrt()

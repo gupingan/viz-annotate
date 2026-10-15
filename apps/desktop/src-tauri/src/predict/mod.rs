@@ -5,7 +5,6 @@
 /// - `vision_api` — 远程视觉大模型 API（OpenAI 兼容格式）
 /// - `python_script` — 用户自定义 Python 脚本（stdout sentinel 协议）
 /// - `ultralytics_api` — Ultralytics Cloud REST API
-
 pub mod python_script;
 pub mod ultralytics_api;
 pub mod vision_api;

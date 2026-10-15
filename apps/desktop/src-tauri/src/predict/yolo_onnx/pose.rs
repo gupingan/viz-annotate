@@ -8,8 +8,7 @@
 /// 2. 提取 keypoints 列
 /// 3. 关键点坐标 unletterbox 到原图
 /// 4. visibility_raw 保留原始置信度（0~1），由前端映射为 0/1/2
-
-use super::common::{transpose, unletterbox, RawOutput};
+use super::common::{RawOutput, transpose, unletterbox};
 
 /// Pose 检测结果
 pub struct PoseDetection {
@@ -129,18 +128,21 @@ pub fn yolo_pose_postprocess(
     }
 
     // 按索引提取保留的检测（用 drain 或直接构造，避免 remove 索引偏移）
-    keep_indices.into_iter().map(|i| {
-        let d = &dets[i];
-        PoseDetection {
-            x1: d.x1,
-            y1: d.y1,
-            x2: d.x2,
-            y2: d.y2,
-            confidence: d.confidence,
-            class_id: d.class_id,
-            keypoints: d.keypoints.clone(),
-        }
-    }).collect()
+    keep_indices
+        .into_iter()
+        .map(|i| {
+            let d = &dets[i];
+            PoseDetection {
+                x1: d.x1,
+                y1: d.y1,
+                x2: d.x2,
+                y2: d.y2,
+                confidence: d.confidence,
+                class_id: d.class_id,
+                keypoints: d.keypoints.clone(),
+            }
+        })
+        .collect()
 }
 
 fn bbox_iou(a: &PoseDetection, b: &PoseDetection) -> f32 {

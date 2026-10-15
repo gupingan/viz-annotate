@@ -29,7 +29,12 @@ fn test_bilinear_resize_f32() {
     assert!(dst[5] > 0.0 && dst[5] < 1.0, "dst[5]={}", dst[5]);
     // 所有值应在 [0, 1] 范围内（无外推）
     for (i, &v) in dst.iter().enumerate() {
-        assert!(v >= -1e-6 && v <= 1.0 + 1e-6, "dst[{}]={} out of [0,1]", i, v);
+        assert!(
+            v >= -1e-6 && v <= 1.0 + 1e-6,
+            "dst[{}]={} out of [0,1]",
+            i,
+            v
+        );
     }
 }
 
@@ -463,11 +468,17 @@ fn test_obb_postprocess() {
     for (i, d) in results.iter().enumerate() {
         println!(
             "  [{}] conf={:.4} cls={} corners=[{:.1},{:.1}] [{:.1},{:.1}] [{:.1},{:.1}] [{:.1},{:.1}]",
-            i, d.confidence, d.class_id,
-            d.corners[0].0, d.corners[0].1,
-            d.corners[1].0, d.corners[1].1,
-            d.corners[2].0, d.corners[2].1,
-            d.corners[3].0, d.corners[3].1,
+            i,
+            d.confidence,
+            d.class_id,
+            d.corners[0].0,
+            d.corners[0].1,
+            d.corners[1].0,
+            d.corners[1].1,
+            d.corners[2].0,
+            d.corners[2].1,
+            d.corners[3].0,
+            d.corners[3].1,
         );
     }
 

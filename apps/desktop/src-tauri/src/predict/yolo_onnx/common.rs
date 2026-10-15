@@ -2,7 +2,6 @@
 ///
 /// 提供 letterbox 预处理、NMS、IoU、插值、轮廓追踪、Douglas-Peucker 简化等基础能力，
 /// 供 detect / obb / segment 后处理模块共用。
-
 use image::DynamicImage;
 
 // ===================== 数据结构 =====================
@@ -78,10 +77,7 @@ pub fn unletterbox(
     _max_w: f32,
     _max_h: f32,
 ) -> (f32, f32) {
-    (
-        (x - pad_x) / scale,
-        (y - pad_y) / scale,
-    )
+    ((x - pad_x) / scale, (y - pad_y) / scale)
 }
 
 // ===================== 数学工具 =====================

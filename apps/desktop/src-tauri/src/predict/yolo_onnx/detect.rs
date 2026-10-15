@@ -2,8 +2,7 @@
 ///
 /// 支持 Post-NMS、YOLOv5 raw、YOLOv8/v11 raw 三种 tensor 格式，
 /// 自动识别布局并执行置信度过滤 + class-aware NMS。
-
-use super::common::{nms, transpose, Detection, RawOutput};
+use super::common::{Detection, RawOutput, nms, transpose};
 
 /// YOLO 输出 tensor 后处理：置信度过滤 + NMS。
 ///

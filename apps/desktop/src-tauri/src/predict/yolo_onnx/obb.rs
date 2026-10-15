@@ -3,8 +3,7 @@
 /// 支持 Post-NMS（[1,N,7]）和 raw tensor（[1,features,N]）两种格式，
 /// 自动检测角度是否已解码（YOLOv8/v11 已含 sigmoid vs YOLO26 raw logit）。
 /// NMS 使用多边形交集面积（Sutherland-Hodgman + Shoelace）计算旋转 IoU。
-
-use super::common::{sigmoid, transpose, unletterbox, RawOutput};
+use super::common::{RawOutput, sigmoid, transpose, unletterbox};
 
 // ===================== 数据结构 =====================
 
@@ -285,17 +284,14 @@ fn polygon_intersection_area(subject: &[(f32, f32); 4], clip: &[(f32, f32); 4]) 
 
             if curr_inside {
                 if !prev_inside {
-                    if let Some(intersection) =
-                        line_intersection(prev, curr, edge_start, edge_end)
+                    if let Some(intersection) = line_intersection(prev, curr, edge_start, edge_end)
                     {
                         poly.push(intersection);
                     }
                 }
                 poly.push(curr);
             } else if prev_inside {
-                if let Some(intersection) =
-                    line_intersection(prev, curr, edge_start, edge_end)
-                {
+                if let Some(intersection) = line_intersection(prev, curr, edge_start, edge_end) {
                     poly.push(intersection);
                 }
             }

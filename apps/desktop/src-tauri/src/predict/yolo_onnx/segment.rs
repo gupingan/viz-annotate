@@ -3,9 +3,8 @@
 /// 支持 Post-NMS+mask（[1,max_det,6+nm]）和 raw tensor 两种格式，
 /// 自动检测 mask/class 特征排序，生成多边形轮廓。
 /// mask 处理流程与 ultralytics 一致：crop → bilinear upsample → threshold → contour trace。
-
 use super::common::{
-    bilinear_resize_f32, douglas_peucker, iou, transpose, unletterbox, Detection, RawOutput,
+    Detection, RawOutput, bilinear_resize_f32, douglas_peucker, iou, transpose, unletterbox,
 };
 
 // ===================== 数据结构 =====================
