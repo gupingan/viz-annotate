@@ -102,3 +102,30 @@ Initialization, complete-index generation, Header generation, Entries generation
 
 Do not preload, guess, or reconstruct these specialized workflows. The relevant Guide, tool descriptions, model Prompt, and CLI help provide platform invocation, request format, batch limits, approval rules, index-format details, and recovery steps as needed.
 <!-- aoci:end -->
+
+## 注释
+
+注释写给读代码的人，不是写来自我解释的。短、准，只说代码本身看不出来的东西。
+
+- 公开项写文档注释，说清它是什么。自解释的不写。
+- 行内注释只讲「为什么这么写」——反直觉的取舍、外部约束、踩过的坑。代码在做什么，读代码就够。
+- 不复述签名。参数名已经说明的，不在文档里再讲一遍。
+- 一条注释只说一件事。文档注释说过的，行内不再重复。
+- 不写动机叙事。「用来……」「方便……」「免得用户……」「这样就不用……」删掉，只留约束本身。
+- 不用修辞、口语和拟人。「铁律」「坑」「砸给你」「怎么折腾」「说人话」「一并」这类不要出现。
+- 少用加粗和破折号插入语。要强调就单独成句。
+- 不以「注意：」「注意！」「需要注意的是」开头，直接说结论。
+- 不写「本函数」「该字段」「该方法」这类主语赘述。
+- 英文标识符在中文注释里保持原样，不翻译、不加引号。
+
+反例与正例：
+
+```rust
+// 反例：动机叙事 + 口语 + 复述
+/// 列出云端已有的项目名，也就是 base 目录下的子目录。
+///
+/// 用来回答「这个项目云端到底有没有」，免得用户对着空目录点拉取。
+
+// 正例
+/// 列出 base 下的子目录，即云端已有的项目名。
+```

@@ -26,9 +26,14 @@ import {
   formatDiagnostics,
   makeDebugAnnotations,
   makeDebugImages,
+  makeDebugRecords,
   isDebugId,
 } from '@viz-annotate/composables';
-import { installDebugConsole, type SeedAnnotationsOptions } from '@/lib/debugConsole';
+import {
+  installDebugConsole,
+  type SeedAnnotationsOptions,
+  type SeedRecordsOptions,
+} from '@/lib/debugConsole';
 import { useCanvasEngine, type RulerConfig } from '@viz-annotate/canvas-vue';
 import {
   BatchCommand,
@@ -2844,39 +2849,85 @@ function stopAutoReport() {
   diagTimer = null;
 }
 
-// ===================== 开发期调试数据（不落盘） =====================
+// ===================== 开发期调试数据 =====================
 
 /**
- * 往当前图片注入 n 条**临时**标注，用来快速造出规模复测（虚拟滚动、列表渲染…）。
+ * 往当前图片注入 n 条标注。
  *
- * 生成的标注带 `__dbg-` 前缀并被 store 标记为临时：落盘前一律剔除，
- * 所以怎么折腾都污染不了真实项目文件。
- *
- * @param count 注入多少条
- * @param options `types` 限定类型、`onCanvas:false` 只进列表不建形状、`seed` 复现同一批
+ * 默认生成临时数据：id 带 `__dbg-` 并被 store 标记，落盘前剔除。
+ * `options.persist = true` 则不加标记并立刻写盘。
  */
-function seedDebugAnnotations(count = 500, options: SeedAnnotationsOptions = {}): number {
+async function seedDebugAnnotations(
+  count = 500,
+  options: SeedAnnotationsOptions = {},
+): Promise<number> {
   const record = store.getCurrentRecordOrCreate();
   if (!record) return 0;
   const labels = store.config?.labels ?? [];
+  const persist = options.persist === true;
   const anns = makeDebugAnnotations({
     count,
     types: options.types,
     seed: options.seed,
     labels: labels.length ? labels : undefined,
+    // 落盘用的数据不能带 __dbg-，否则写盘前会被剔除
+    idPrefix: persist ? 'seed-' : undefined,
   });
   record.annotations.push(...anns);
-  store.markEphemeral(anns.map(a => a.id));
+  if (!persist) store.markEphemeral(anns.map(a => a.id));
   if (options.onCanvas === false) engine.stage.value?.batchDraw();
   else _syncAnnotationsToEngine();
-  console.info(`[viz-debug] 注入 ${anns.length} 条临时标注（不落盘）`);
+
+  if (persist) {
+    store.saveRecords();
+    await store.flushPendingSaves();
+    console.info(`[viz-debug] 注入 ${anns.length} 条标注，已写盘`);
+  } else {
+    console.info(`[viz-debug] 注入 ${anns.length} 条临时标注（不落盘）`);
+  }
   return anns.length;
 }
 
+/** 本会话已写入的调试记录数，用于让重复调用继续往后编号 */
+let debugRecordsWritten = 0;
+
 /**
- * 往图片列表注入 n 个**虚拟文件名**，用来测列表滚动。
+ * 往 `records/` 写 n 个记录文件。
  *
- * 不是真文件：缩略图会是空的、点开会加载失败。只给「纯前端表现」造规模。
+ * 图片名为虚拟名（`debug-img-` 开头），本地没有对应文件；记录本身会真的落盘。
+ */
+async function seedDebugRecords(count = 200, options: SeedRecordsOptions = {}): Promise<number> {
+  const name = store.config?.name;
+  if (!name) return 0;
+  const labels = store.config?.labels ?? [];
+  const from = options.from ?? debugRecordsWritten;
+  const records = makeDebugRecords({
+    count,
+    annotationsPerRecord: options.annotationsPerRecord,
+    types: options.types,
+    seed: options.seed,
+    from,
+    labels: labels.length ? labels : undefined,
+  });
+
+  let written = 0;
+  for (const record of records) {
+    try {
+      await tauri.saveCurrentRecord(name, record);
+      written++;
+    } catch (e) {
+      console.error(`[viz-debug] 写 ${record.image_filename} 失败:`, e);
+    }
+  }
+  debugRecordsWritten = from + written;
+  console.info(`[viz-debug] 写入 ${written}/${count} 条记录到 records/（真文件）`);
+  return written;
+}
+
+/**
+ * 往图片列表注入 n 个虚拟文件名。
+ *
+ * 不是真实文件，缩略图为空、打开会失败，只用于列表类的规模测试。
  */
 function seedDebugImages(count = 200): number {
   const start = store.images.filter(n => isDebugId(n)).length;
@@ -2886,7 +2937,7 @@ function seedDebugImages(count = 200): number {
   return names.length;
 }
 
-/** 清掉所有调试注入的数据 */
+/** 清掉临时数据 */
 function clearDebugData(): void {
   const record = store.currentRecord;
   const had = record ? record.annotations.filter(a => isDebugId(a.id)).length : 0;
@@ -2900,13 +2951,13 @@ function clearDebugData(): void {
   );
 }
 
-/** 当前有多少调试数据 */
+/** 当前有多少临时数据 */
 function debugDataStats() {
   const record = store.currentRecord;
   console.log({
     annotations: record ? record.annotations.filter(a => isDebugId(a.id)).length : 0,
     images: store.images.filter(n => isDebugId(n)).length,
-    note: '临时数据不落盘，__viz.clear() 可一次清掉',
+    note: '临时数据不落盘，__viz.clear() 可清掉；seedRecords 写的文件需自行删除',
   });
 }
 
@@ -2915,7 +2966,7 @@ let uninstallDebugConsole: (() => void) | null = null;
 
 onMounted(() => {
   if (!import.meta.env.DEV) return;
-  // 统一调试入口：性能体检 + 造规模数据，命令面见 @/lib/debugConsole
+  // 命令面见 @/lib/debugConsole
   uninstallDebugConsole = installDebugConsole({
     snapshot: collectDiagnostics,
     timings: () => diag.snapshot(),
@@ -2923,6 +2974,7 @@ onMounted(() => {
     startAutoReport,
     stopAutoReport,
     seedAnnotations: seedDebugAnnotations,
+    seedRecords: seedDebugRecords,
     seedImages: seedDebugImages,
     dataStats: debugDataStats,
     clearData: clearDebugData,

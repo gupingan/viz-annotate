@@ -16,7 +16,7 @@ use super::geometry;
 /// ```
 pub fn run(project_name: &str, output_path: &str, train_ratio: f64) -> Result<String, String> {
     let (cfg, records) = super::helpers::load_project_data(project_name)?;
-    super::helpers::ensure_unique_stems(&records,"YOLO", "txt")?;
+    super::helpers::ensure_unique_stems(&records, "YOLO", "txt")?;
 
     // Create export directory structure
     let export_dir = std::env::temp_dir()

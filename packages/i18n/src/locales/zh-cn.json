@@ -47,7 +47,25 @@
       "delete": "删除项目",
       "lastUsed": "上次使用：{date}",
       "created": "创建时间：{date}",
-      "labelCount": "{count} 个标签"
+      "labelCount": "{count} 个标签",
+      "pull": "从云端拉取"
+    },
+    "pull": {
+      "title": "从云端拉取「{name}」？",
+      "message": "云端内容会整体覆盖本地的标签与标注记录。图片目录等本机路径保持不变。",
+      "confirm": "拉取",
+      "done": "拉取完成，共 {count} 个文件。",
+      "partial": "部分文件拉取失败：",
+      "needsRelink": "这个项目还没有指定图片目录。",
+      "failed": "拉取失败：",
+      "busy": "正在从云端拉取，请稍候再打开。"
+    },
+    "import": {
+      "title": "从云端导入「{name}」？",
+      "message": "这台机器上还没有这个项目，会在本地新建。导入后还需要指定图片目录。",
+      "confirm": "导入",
+      "action": "从云端导入",
+      "importing": "正在导入…"
     },
     "recent": {
       "title": "最近项目",
@@ -86,6 +104,8 @@
       "projectNamePlaceholder": "项目名称",
       "imageDir": "图片目录",
       "selectFolder": "选择文件夹...",
+      "cloudSync": "参与云同步",
+      "cloudSyncHint": "打开后这台机器才会推送和拉取这个项目。只对本机生效。",
       "nameRequired": "项目名称不能为空",
       "folderRequired": "项目图片目录不能为空",
       "createdAt": "创建时间",
@@ -109,6 +129,9 @@
       "interaction": "交互设置",
       "shortcuts": "快捷键",
       "configureShortcuts": "配置快捷键",
+      "sync": "云同步",
+      "syncConnection": "连接配置",
+      "syncOptions": "同步内容",
       "advanced": "高级",
       "storagePath": "项目存储路径",
       "resetSettings": "重置设置"
@@ -234,6 +257,34 @@
       "resetAll": "重置全部设置",
       "resetAllHint": "将所有设置恢复为出厂默认值（保留数据目录位置）。",
       "resetAllBtn": "全部重置"
+    },
+    "sync": {
+      "provider": "同步方式",
+      "providerHint": "选择项目与标注要同步到哪种云端。",
+      "providerNone": "不同步",
+      "providerNoneHint": "数据只保存在本机。",
+      "providerWebdav": "WebDAV",
+      "endpoint": "服务器地址",
+      "endpointPlaceholder": "https://dav.example.com/dav/",
+      "username": "用户名",
+      "usernameHint": "留空表示匿名访问。",
+      "usernamePlaceholder": "可选",
+      "password": "密码",
+      "basePath": "远端路径",
+      "basePathHint": "服务器上的存放目录，相对上面的地址。建议单独开一个子目录，例如 /viz-annotate/。",
+      "basePathPlaceholder": "留空 = 服务器根目录",
+      "test": "连接测试",
+      "testBtn": "测试连接",
+      "testing": "正在连接…",
+      "testHint": "连一次远端目录，不会改动任何文件。",
+      "testOkTitle": "已连接",
+      "testOkDesc": "远端有 {count} 个条目。",
+      "testEmptyDesc": "远端目录为空。",
+      "testFailTitle": "连接失败",
+      "syncSettings": "同步应用设置",
+      "syncSettingsHint": "主题、语言、快捷键等偏好会跟着账号走。",
+      "neverSynced": "永不上传",
+      "neverSyncedHint": "WebDAV 凭据与数据目录永远留在本机，不会进入任何同步内容。"
     }
   },
   "workspace": {

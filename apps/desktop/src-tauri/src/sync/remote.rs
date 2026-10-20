@@ -1,0 +1,331 @@
+//! 本地结构与云端结构互转。
+//!
+//! 云端只放换台机器仍然成立的字段。本机路径由 `into_local` 从本地那份取回，
+//! 本地没有就留空，不填猜测值。
+
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::models::{LabelDef, PredictConfig, ProjectConfig, Task};
+
+/// `ProjectConfig` 中不上云的字段名。
+///
+/// `ProjectConfig` 增删字段时这里和 `ProjectConfigRemote` 一起改，有单测比对字段集合。
+/// P4 推送按这份清单剔除。
+#[allow(dead_code)]
+pub const LOCAL_ONLY_CFG_FIELDS: &[&str] = &[
+    "image_dir",
+    "last_active_label_id",
+    "last_active_image_index",
+    "last_active_image",
+    "last_active_draw_tool",
+    "cloud_sync",
+];
+
+/// `PredictConfig` 中不上云的字段名（都是路径，不是密钥）。
+/// 约束同 [`LOCAL_ONLY_CFG_FIELDS`]。
+#[allow(dead_code)]
+pub const LOCAL_ONLY_PREDICT_FIELDS: &[&str] =
+    &["model_path", "python_executable", "python_script"];
+
+/// `ProjectConfig` 的云端形态：去掉机器相关字段。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct ProjectConfigRemote {
+    #[serde(default)]
+    pub version: u32,
+    pub name: String,
+    pub task: Task,
+    pub labels: Vec<LabelDef>,
+    pub created_at: String,
+    pub last_used_at: Option<String>,
+}
+
+impl From<&ProjectConfig> for ProjectConfigRemote {
+    fn from(c: &ProjectConfig) -> Self {
+        Self {
+            version: c.version,
+            name: c.name.clone(),
+            task: c.task.clone(),
+            labels: c.labels.clone(),
+            created_at: c.created_at.clone(),
+            last_used_at: c.last_used_at.clone(),
+        }
+    }
+}
+
+impl ProjectConfigRemote {
+    /// 合回本地形态。
+    ///
+    /// 机器字段取自 `local`；`local` 为 `None` 时留空。
+    pub fn into_local(self, local: Option<&ProjectConfig>) -> ProjectConfig {
+        let (image_dir, label_id, idx, image, tool, cloud_sync) = match local {
+            Some(l) => (
+                l.image_dir.clone(),
+                l.last_active_label_id.clone(),
+                l.last_active_image_index,
+                l.last_active_image.clone(),
+                l.last_active_draw_tool.clone(),
+                l.cloud_sync,
+            ),
+            // 新建项目的默认值是 false，但这里不同：这是「从云端导入」，
+            // 这个项目本来就在云上，关掉它就再也拉不进来了
+            None => (String::new(), None, None, None, None, true),
+        };
+        ProjectConfig {
+            version: self.version,
+            name: self.name,
+            task: self.task,
+            labels: self.labels,
+            image_dir,
+            created_at: self.created_at,
+            last_used_at: self.last_used_at,
+            last_active_label_id: label_id,
+            last_active_image_index: idx,
+            last_active_image: image,
+            last_active_draw_tool: tool,
+            cloud_sync,
+        }
+    }
+}
+
+/// `PredictConfig` 的云端形态。
+///
+/// api_key、ultralytics_api_key 上云，可撤销；路径类字段不走，见
+/// [`LOCAL_ONLY_PREDICT_FIELDS`]。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct PredictConfigRemote {
+    #[serde(default)]
+    pub version: u32,
+    pub provider: String,
+    pub input_size: u32,
+    pub conf_threshold: f32,
+    pub iou_threshold: f32,
+    pub seg_simplify: f32,
+    pub label_mapping: HashMap<String, String>,
+    pub api_endpoint: String,
+    pub api_key: String,
+    pub vision_model: String,
+    pub vision_targets: String,
+    pub ultralytics_mode: String,
+    pub ultralytics_api_key: String,
+    pub ultralytics_model_id: String,
+    pub ultralytics_endpoint_url: String,
+    pub python_inline: bool,
+    pub python_code: String,
+    pub class_names: HashMap<String, String>,
+}
+
+impl From<&PredictConfig> for PredictConfigRemote {
+    fn from(c: &PredictConfig) -> Self {
+        Self {
+            version: c.version,
+            provider: c.provider.clone(),
+            input_size: c.input_size,
+            conf_threshold: c.conf_threshold,
+            iou_threshold: c.iou_threshold,
+            seg_simplify: c.seg_simplify,
+            label_mapping: c.label_mapping.clone(),
+            api_endpoint: c.api_endpoint.clone(),
+            api_key: c.api_key.clone(),
+            vision_model: c.vision_model.clone(),
+            vision_targets: c.vision_targets.clone(),
+            ultralytics_mode: c.ultralytics_mode.clone(),
+            ultralytics_api_key: c.ultralytics_api_key.clone(),
+            ultralytics_model_id: c.ultralytics_model_id.clone(),
+            ultralytics_endpoint_url: c.ultralytics_endpoint_url.clone(),
+            python_inline: c.python_inline,
+            python_code: c.python_code.clone(),
+            class_names: c.class_names.clone(),
+        }
+    }
+}
+
+impl PredictConfigRemote {
+    /// 合回本地形态，机器字段的取法同 [`ProjectConfigRemote::into_local`]。
+    pub fn into_local(self, local: Option<&PredictConfig>) -> PredictConfig {
+        let (model_path, python_exec, python_script) = match local {
+            Some(l) => (
+                l.model_path.clone(),
+                l.python_executable.clone(),
+                l.python_script.clone(),
+            ),
+            None => (String::new(), String::new(), String::new()),
+        };
+        PredictConfig {
+            version: self.version,
+            provider: self.provider,
+            model_path,
+            input_size: self.input_size,
+            conf_threshold: self.conf_threshold,
+            iou_threshold: self.iou_threshold,
+            seg_simplify: self.seg_simplify,
+            label_mapping: self.label_mapping,
+            api_endpoint: self.api_endpoint,
+            api_key: self.api_key,
+            vision_model: self.vision_model,
+            vision_targets: self.vision_targets,
+            ultralytics_mode: self.ultralytics_mode,
+            ultralytics_api_key: self.ultralytics_api_key,
+            ultralytics_model_id: self.ultralytics_model_id,
+            ultralytics_endpoint_url: self.ultralytics_endpoint_url,
+            python_executable: python_exec,
+            python_inline: self.python_inline,
+            python_script,
+            python_code: self.python_code,
+            class_names: self.class_names,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+    use crate::models::PredictConfig;
+
+    fn sample_local_cfg() -> ProjectConfig {
+        let label = LabelDef {
+            id: "cc-cc-test".to_string(),
+            name: "test".to_string(),
+            color: "#ffff00".to_string(),
+            keypoint_defs: Some(vec![]),
+            skeleton: Some(vec![]),
+        };
+        ProjectConfig {
+            version: 1,
+            name: "demo".into(),
+            task: Task::Detect,
+            labels: vec![label],
+            image_dir: r"D:\pics".into(),
+            created_at: "2026-01-01T00:00:00".into(),
+            last_used_at: Some("2026-01-02T00:00:00".into()),
+            last_active_label_id: Some("l1".into()),
+            last_active_image_index: Some(3),
+            last_active_image: Some("a.jpg".into()),
+            last_active_draw_tool: Some("rect".into()),
+            cloud_sync: true,
+        }
+    }
+
+    fn keys(v: &serde_json::Value) -> BTreeSet<String> {
+        v.as_object().unwrap().keys().cloned().collect()
+    }
+
+    #[test]
+    fn cfg_remote_covers_exactly_the_shared_fields() {
+        let local = sample_local_cfg();
+        let lk = keys(&serde_json::to_value(&local).unwrap());
+        let rk = keys(&serde_json::to_value(&ProjectConfigRemote::from(&local)).unwrap());
+
+        let mut missing: Vec<_> = lk.difference(&rk).cloned().collect();
+        missing.sort();
+        let mut expected: Vec<_> = LOCAL_ONLY_CFG_FIELDS.to_vec();
+        expected.sort_unstable();
+        assert_eq!(
+            missing, expected,
+            "ProjectConfig 字段变了，同步范围要跟着定"
+        );
+    }
+
+    #[test]
+    fn predict_remote_covers_exactly_the_shared_fields() {
+        let p = PredictConfig::default();
+        let lk = keys(&serde_json::to_value(&p).unwrap());
+        let rk = keys(&serde_json::to_value(&PredictConfigRemote::from(&p)).unwrap());
+
+        let mut missing: Vec<_> = lk.difference(&rk).cloned().collect();
+        missing.sort();
+        let mut expected: Vec<_> = LOCAL_ONLY_PREDICT_FIELDS.to_vec();
+        expected.sort_unstable();
+        assert_eq!(
+            missing, expected,
+            "PredictConfig 字段变了，同步范围要跟着定"
+        );
+    }
+
+    #[test]
+    fn predict_remote_keeps_keys_but_drops_paths() {
+        let mut p = PredictConfig::default();
+        p.api_key = "sk-secret".into();
+        p.model_path = r"D:\models\x.onnx".into();
+        let r = serde_json::to_value(&PredictConfigRemote::from(&p)).unwrap();
+        assert_eq!(r["api_key"], "sk-secret");
+        assert!(r.get("model_path").is_none());
+        assert!(r.get("python_executable").is_none());
+        assert!(r.get("python_script").is_none());
+    }
+
+    #[test]
+    fn cfg_round_trip_keeps_local_fields() {
+        let local = sample_local_cfg();
+        let back = ProjectConfigRemote::from(&local).into_local(Some(&local));
+        assert_eq!(back.image_dir, local.image_dir);
+        assert_eq!(back.last_active_image, local.last_active_image);
+        assert_eq!(back.labels, local.labels);
+        assert_eq!(back.name, local.name);
+    }
+
+    /// cloud_sync 只在本机生效，往返不能被云端改动
+    #[test]
+    fn cloud_sync_is_local_and_survives_round_trip() {
+        let mut local = sample_local_cfg();
+        local.cloud_sync = false;
+
+        let remote = serde_json::to_value(&ProjectConfigRemote::from(&local)).unwrap();
+        assert!(remote.get("cloud_sync").is_none());
+
+        let mut off = ProjectConfigRemote::from(&local).into_local(Some(&local));
+        assert!(!off.cloud_sync);
+
+        // 本地没有那份是导入场景，这里必须默认开，否则项目无法再次拉取
+        off = ProjectConfigRemote::from(&local).into_local(None);
+        assert!(off.cloud_sync);
+    }
+
+    #[test]
+    fn predict_round_trip_keeps_local_fields() {
+        let mut p = PredictConfig::default();
+        p.model_path = r"D:\models\x.onnx".into();
+        p.api_key = "sk-secret".into();
+        let back = PredictConfigRemote::from(&p).into_local(Some(&p));
+        assert_eq!(back.model_path, p.model_path);
+        assert_eq!(back.api_key, p.api_key);
+        assert_eq!(back.python_code, p.python_code);
+    }
+
+    /// 本地没有那份时机器字段留空
+    #[test]
+    fn into_local_without_local_leaves_machine_fields_empty() {
+        let local = sample_local_cfg();
+        let back = ProjectConfigRemote::from(&local).into_local(None);
+        assert_eq!(back.image_dir, "");
+        assert_eq!(back.last_active_label_id, None);
+        assert_eq!(back.last_active_image_index, None);
+        assert_eq!(back.last_active_image, None);
+        assert_eq!(back.last_active_draw_tool, None);
+        // 共享字段照常落地
+        assert_eq!(back.labels, local.labels);
+
+        let p = PredictConfigRemote::from(&PredictConfig::default()).into_local(None);
+        assert_eq!(p.model_path, "");
+        assert_eq!(p.python_executable, "");
+        assert_eq!(p.python_script, "");
+    }
+
+    /// 本地形态的 cfg 原样放上云也能读：多余字段忽略，机器字段仍以本地为准
+    #[test]
+    fn local_shaped_json_is_readable_as_remote() {
+        let local = sample_local_cfg();
+        let mut raw = serde_json::to_value(&local).unwrap();
+        // 远端路径不得覆盖本机的
+        raw["image_dir"] = serde_json::json!(r"D:\other-machine\pics");
+
+        let remote: ProjectConfigRemote = serde_json::from_value(raw).unwrap();
+        assert_eq!(remote.name, local.name);
+
+        let back = remote.into_local(Some(&local));
+        assert_eq!(back.image_dir, local.image_dir);
+    }
+}

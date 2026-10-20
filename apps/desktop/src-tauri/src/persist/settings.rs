@@ -1,18 +1,28 @@
+//! settings.json 的读写，以及数据根目录的解析。
+
 use std::fs;
 use std::path::PathBuf;
 
 use crate::models::{AppSettings, CURRENT_SETTINGS_VERSION};
 use crate::versioned::{VersionedConfig, adopt};
 
+use super::write_atomic;
+
 pub const PROJECTS_DIR: &str = "projects";
 
-/// 获取项目根目录路径，先读应用设置，走 adopt 通道
+/// 项目根目录 `<data_dir>/projects`。
+///
+/// 每次调用都重新读一遍 settings，不做缓存：`migrate_data_dir` 会在运行时改
+/// `data_dir`，缓存会指向旧目录。
 pub fn get_projects_dir() -> PathBuf {
     let settings = load_settings();
     PathBuf::from(&settings.data_dir).join(PROJECTS_DIR)
 }
 
-/// 获取设置文件路径（{dirs::data_dir()}/{viz-annotate}/config/settings.json）
+/// settings.json 的路径，即 `<dirs::data_dir()>/viz-annotate/config/settings.json`。
+///
+/// 从 `dirs::data_dir()` 推导，不读 `settings.data_dir`：换数据目录时设置文件
+/// 自己不跟着走，否则迁移完就找不到设置了。
 pub fn get_settings_path() -> PathBuf {
     let base = dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
@@ -20,11 +30,15 @@ pub fn get_settings_path() -> PathBuf {
     base.join("config").join("settings.json")
 }
 
-/// 加载应用设置。文件不存在则创建默认设置，版本过低则自动迁移。
+/// 读 settings.json。
+///
+/// 文件不存在就写一份默认值再返回。文件损坏或反序列化失败时退回默认值并打日志，
+/// 不阻塞启动。版本低于当前时迁移并回写一次。
 pub fn load_settings() -> AppSettings {
     let path = get_settings_path();
     if !path.exists() {
         let settings = AppSettings::default();
+        // 建默认文件失败不影响返回
         let _ = save_settings(&settings);
         return settings;
     }
@@ -53,13 +67,10 @@ pub fn load_settings() -> AppSettings {
     }
 }
 
-/// 保存应用设置到 settings.json
+/// 写 settings.json，版本号在这里盖章。
 pub fn save_settings(settings: &AppSettings) -> Result<(), String> {
     let mut settings = settings.clone();
     settings.version = CURRENT_SETTINGS_VERSION;
-    let path = get_settings_path();
-    let _ = fs::create_dir_all(path.parent().unwrap());
     let json = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-    fs::write(&path, json).map_err(|e| e.to_string())?;
-    Ok(())
+    write_atomic(&get_settings_path(), &json)
 }

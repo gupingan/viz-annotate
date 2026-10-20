@@ -2,8 +2,8 @@
 import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { SearchIcon, SettingsIcon, PlusIcon, FolderIcon } from '@lucide/vue';
-import { useConfirm } from '@viz-annotate/composables';
+import { SearchIcon, SettingsIcon, PlusIcon, FolderIcon, CloudIcon } from '@lucide/vue';
+import { useConfirm, useToast } from '@viz-annotate/composables';
 import type { ProjectConfig } from '@viz-annotate/types';
 import {
   Button,
@@ -30,6 +30,7 @@ import {
 } from '@viz-annotate/ui';
 import { tauri } from '@/api';
 import { useAppStore } from '@/stores/app';
+import { useProjectStore } from '@/stores/project';
 import TitleBar from '@/layouts/TitleBar.vue';
 import ProjectCard from './components/ProjectCard.vue';
 import CreateProjectModal from './components/CreateProjectModal.vue';
@@ -45,6 +46,7 @@ const createError = ref('');
 const showSettings = ref(false);
 const settingsProject = ref<ProjectConfig | null>(null);
 const { confirm } = useConfirm();
+const toast = useToast();
 
 const searchQuery = ref('');
 const sortBy = ref<'recent' | 'name' | 'created'>('recent');
@@ -97,10 +99,92 @@ async function loadProjects() {
   }
 }
 
-onMounted(loadProjects);
+/** 云端已有的项目名。进首页时异步查询，失败视为没有 */
+const remoteNames = ref<Set<string>>(new Set());
+
+/** 正在拉取的项目名，拉取期间禁止进入该项目 */
+const pulling = ref<Set<string>>(new Set());
+
+/** 云端有、本地没有的项目 */
+const remoteOnly = computed(() => {
+  const local = new Set(projects.value.map(p => p.name));
+  return [...remoteNames.value].filter(n => !local.has(n)).sort();
+});
+
+async function loadRemoteNames() {
+  if (appStore.settings.syncProvider === 'none') {
+    remoteNames.value = new Set();
+    return;
+  }
+  try {
+    remoteNames.value = new Set(await tauri.syncListRemoteProjects());
+  } catch (e) {
+    // 离线或配置错误都走这条，入口不出现
+    console.warn('Failed to list remote projects:', e);
+    remoteNames.value = new Set();
+  }
+}
+
+onMounted(async () => {
+  await loadProjects();
+  void loadRemoteNames();
+});
 
 function openProject(name: string) {
+  // 拉取期间本地文件正在改写
+  if (pulling.value.has(name)) {
+    toast.warning(t('home.pull.busy'));
+    return;
+  }
   router.push({ name: 'project', params: { name } });
+}
+
+/** 拉取与导入共用的落地流程 */
+async function runPull(name: string) {
+  pulling.value.add(name);
+  try {
+    // 工作区卸载时的 flush 未等待，这里再等一次，避免与拉取并发写同一个文件
+    await useProjectStore().flushPendingSaves();
+    const report = await tauri.syncPullProject(name);
+    if (report.errors.length > 0) {
+      toast.error(`${t('home.pull.partial')}\n${report.errors.join('\n')}`);
+    } else {
+      toast.success(t('home.pull.done', { count: report.pulled.length }));
+    }
+    if (report.needsRelink) toast.warning(t('home.pull.needsRelink'));
+  } catch (e) {
+    toast.error(`${t('home.pull.failed')}\n${String(e)}`);
+  } finally {
+    pulling.value.delete(name);
+    await loadProjects();
+    await loadRemoteNames();
+  }
+}
+
+/** 拉取会覆盖本地内容，先确认 */
+async function pullProject(event: MouseEvent, name: string) {
+  event.stopPropagation();
+  if (pulling.value.has(name)) return;
+  const ok = await confirm({
+    title: t('home.pull.title', { name }),
+    message: t('home.pull.message'),
+    confirmText: t('home.pull.confirm'),
+    danger: true,
+  });
+  if (!ok) return;
+  await runPull(name);
+}
+
+/** 导入云端项目，本地没有时即为新建 */
+async function importProject(name: string) {
+  if (pulling.value.has(name)) return;
+  const ok = await confirm({
+    title: t('home.import.title', { name }),
+    message: t('home.import.message'),
+    confirmText: t('home.import.confirm'),
+  });
+  if (!ok) return;
+  await runPull(name);
 }
 
 async function deleteProject(event: MouseEvent, name: string) {
@@ -247,12 +331,30 @@ async function handleSettingsSaved() {
             v-for="project in filteredProjects"
             :key="project.name"
             :project="project"
+            :pulling="pulling.has(project.name)"
+            :remote-available="project.cloud_sync && remoteNames.has(project.name)"
             @open="openProject"
             @delete="deleteProject"
             @settings="openProjectSettings"
+            @pull="pullProject"
           />
           <Card
-            class="flex cursor-pointer items-center justify-center border-dashed transition-all hover:border-primary hover:bg-primary/10"
+            v-for="name in remoteOnly"
+            :key="`remote-${name}`"
+            class="flex cursor-pointer items-center justify-center border border-dashed border-border ring-0 transition-all hover:border-primary hover:bg-primary/10"
+            :class="{ 'pointer-events-none opacity-60': pulling.has(name) }"
+            @click="importProject(name)"
+          >
+            <CardContent class="flex flex-col items-center gap-2 py-12 text-muted-foreground">
+              <CloudIcon class="size-6" />
+              <span class="text-sm font-medium text-foreground">{{ name }}</span>
+              <span class="text-xs">
+                {{ pulling.has(name) ? t('home.import.importing') : t('home.import.action') }}
+              </span>
+            </CardContent>
+          </Card>
+          <Card
+            class="flex cursor-pointer items-center justify-center border border-dashed border-border ring-0 transition-all hover:border-primary hover:bg-primary/10"
             @click="showModal = true"
           >
             <CardContent class="flex flex-col items-center gap-2 py-12 text-muted-foreground">

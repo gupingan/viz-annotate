@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { SettingsIcon, Trash2Icon, FolderIcon } from '@lucide/vue';
+import { CloudDownloadIcon, Loader2Icon, SettingsIcon, Trash2Icon, FolderIcon } from '@lucide/vue';
 import type { ProjectConfig } from '@viz-annotate/types';
 import {
   Button,
@@ -19,12 +19,17 @@ const { t } = useI18n();
 
 defineProps<{
   project: ProjectConfig;
+  /** 云端有同名项目时显示拉取按钮 */
+  remoteAvailable?: boolean;
+  /** 正在拉取，此时不允许打开项目 */
+  pulling?: boolean;
 }>();
 
 const emit = defineEmits<{
   open: [name: string];
   delete: [event: MouseEvent, name: string];
   settings: [event: MouseEvent, project: ProjectConfig];
+  pull: [event: MouseEvent, name: string];
 }>();
 
 function formatDate(iso: string): string {
@@ -56,6 +61,23 @@ function formatDate(iso: string): string {
         <div
           class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100"
         >
+          <TooltipProvider v-if="remoteAvailable">
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  class="text-muted-foreground hover:text-primary"
+                  :disabled="pulling"
+                  @click="emit('pull', $event, project.name)"
+                >
+                  <Loader2Icon v-if="pulling" class="animate-spin" />
+                  <CloudDownloadIcon v-else />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{{ t('home.card.pull') }}</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger as-child>
@@ -149,6 +171,7 @@ function formatDate(iso: string): string {
           variant="outline"
           size="sm"
           class="h-7 bg-primary/10 text-xs text-primary hover:bg-primary/20"
+          :disabled="pulling"
           @click.stop="emit('open', project.name)"
         >
           {{ t('common.open') }}

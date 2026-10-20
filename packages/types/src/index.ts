@@ -5,3 +5,4 @@ export * from './i18n';
 export * from './predict';
 export * from './project';
 export * from './settings';
+export * from './sync';

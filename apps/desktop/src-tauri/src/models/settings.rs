@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use crate::versioned::{VersionedConfig, merge_missing_fields};
 
 /// settings.json 的 schema 版本
-pub const CURRENT_SETTINGS_VERSION: u32 = 1;
+pub const CURRENT_SETTINGS_VERSION: u32 = 2;
 
 // ======================== 工作区 — 画布绘制 ========================
 
@@ -339,6 +339,45 @@ impl Default for Locale {
     }
 }
 
+// ======================== WebDav 设置 ========================
+
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SyncProvider {
+    /// 不同步
+    None,
+    /// WebDAV
+    WebDav,
+}
+
+impl Default for SyncProvider {
+    fn default() -> Self {
+        Self::None
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct WebDavSettings {
+    pub endpoint: String,
+    pub username: String,
+    pub password: String,
+    /// 远端根路径，例：/viz-annotate/
+    pub base_path: String,
+}
+
+impl Default for WebDavSettings {
+    fn default() -> Self {
+        Self {
+            endpoint: String::new(),
+            username: String::new(),
+            password: String::new(),
+            base_path: String::new(),
+        }
+    }
+}
+
 // ======================== 全局设置 ========================
 
 /// 应用全局设置（持久化到 `settings.json`）。
@@ -363,6 +402,12 @@ pub struct AppSettings {
     pub workspace: WorkspaceSettings,
     /// 快捷键
     pub shortcuts: ShortcutConfig,
+    /// 云同步方式
+    pub sync_provider: SyncProvider,
+    /// webdav 设置
+    pub webdav: WebDavSettings,
+    /// settings.json 同步，默认关闭
+    pub sync_settings: bool,
 }
 
 impl Default for AppSettings {
@@ -381,6 +426,9 @@ impl Default for AppSettings {
             show_recent_projects: true,
             workspace: WorkspaceSettings::default(),
             shortcuts: ShortcutConfig::default(),
+            sync_provider: SyncProvider::default(),
+            webdav: WebDavSettings::default(),
+            sync_settings: false,
         }
     }
 }
@@ -391,10 +439,53 @@ impl VersionedConfig for AppSettings {
         self.version = v;
     }
     fn fill_defaults(raw: &mut serde_json::Value) {
-        let def = serde_json::to_value(AppSettings::default()).expect("AppSettings::default 必可序列化");
+        let def =
+            serde_json::to_value(AppSettings::default()).expect("AppSettings::default 必可序列化");
         merge_missing_fields(raw, &def);
     }
-    fn migrate_step(_from: u32, _raw: &mut serde_json::Value) {
-        // empty
+    fn migrate_step(from: u32, raw: &mut serde_json::Value) {
+        if from == 1 {
+            // 迁移说明 v1 -> ~
+            // 1. 根据 webdav 中的 enabled 决定同步选项
+            // 2，移除 webdav 中的 enabled 键
+            let was_on = raw
+                .get("webdav")
+                .and_then(|w| w.get("enabled"))
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+
+            if was_on {
+                raw["syncProvider"] = serde_json::json!("webdav");
+            }
+
+            if let Some(w) = raw.get_mut("webdav").and_then(|w| w.as_object_mut()) {
+                w.remove("enabled");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::versioned::adopt;
+
+    #[test]
+    fn v1_webdav_enabled_folds_into_sync_provider() {
+        let raw = serde_json::json!({
+            "version": 1,
+            "webdav": { "enabled": true, "endpoint": "https://dav.example.com/dav/" }
+        });
+        let s: AppSettings = adopt(raw).unwrap();
+        assert_eq!(s.sync_provider, SyncProvider::WebDav);
+        assert_eq!(s.webdav.endpoint, "https://dav.example.com/dav/");
+        assert_eq!(s.version, CURRENT_SETTINGS_VERSION);
+    }
+
+    #[test]
+    fn v1_disabled_stays_none() {
+        let raw = serde_json::json!({ "version": 1, "webdav": { "enabled": false } });
+        let s: AppSettings = adopt(raw).unwrap();
+        assert_eq!(s.sync_provider, SyncProvider::None);
     }
 }

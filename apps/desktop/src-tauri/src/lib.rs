@@ -1,11 +1,12 @@
 mod commands;
 mod export;
+mod inference;
 mod models;
-mod predict;
+mod persist;
+mod sync;
 mod versioned;
-mod stores;
 
-use predict::yolo_onnx::InferenceState;
+use inference::yolo_onnx::InferenceState;
 use tauri::Manager;
 use tauri_plugin_prevent_default::Flags;
 
@@ -73,6 +74,9 @@ pub fn run() {
             commands::predict::ultralytics_list_projects,
             commands::predict::ultralytics_list_models,
             commands::predict::ultralytics_list_completed_models,
+            commands::sync::sync_test_connection,
+            commands::sync::sync_list_remote_projects,
+            commands::sync::sync_pull_project,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

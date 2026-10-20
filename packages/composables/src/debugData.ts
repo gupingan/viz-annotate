@@ -1,28 +1,26 @@
-import type { Annotation, KeypointInstance, LabelDef } from '@viz-annotate/types';
+import type { Annotation, AnnotationRecord, KeypointInstance, LabelDef } from '@viz-annotate/types';
 
 /**
- * debugData.ts — 调试用的临时数据生成器。
+ * 调试用的数据生成器。纯函数，不读写 store 与磁盘。
  *
- * 纯函数，不碰 store、不碰磁盘：调用方拿到一批 `Annotation` 之后自己决定放哪。
- * 用途是复测时**快速造出规模**（几百上千条标注、几百张图的列表），
- * 而不是去手工标几十张图。
+ * 数据分两种，由 id 前缀区分：
  *
- * 生成的数据都带 {@link DEBUG_ID_PREFIX}，宿主据此把它们标记成「临时」——
- * 落盘前一律剔除，所以再怎么折腾也污染不了真实项目文件。
+ * - 临时数据：id 带 {@link DEBUG_ID_PREFIX}，宿主据此标记，落盘前剔除。
+ * - 可落盘数据：{@link makeDebugRecords} 生成的记录，id 不带该前缀。
  */
 
-/** 调试数据的 id 前缀。识别、清除、落盘过滤都靠它 */
+/** 临时数据的 id 前缀 */
 export const DEBUG_ID_PREFIX = '__dbg-';
 
-/** 这条 id 是不是调试注入的临时数据 */
+/** 这条 id 是否为调试注入的临时数据 */
 export function isDebugId(id: string): boolean {
   return id.startsWith(DEBUG_ID_PREFIX);
 }
 
-/**
- * 可复现的伪随机数（mulberry32）。
- * 同一个 seed 产出同一批数据，复现问题时不用来回对数。
- */
+/** 可落盘记录的虚拟图片名前缀 */
+export const DEBUG_IMAGE_PREFIX = 'debug-img-';
+
+/** 可复现的伪随机数（mulberry32），同 seed 产出同一批数据 */
 function makeRandom(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -46,20 +44,26 @@ export const DEBUG_ANNOTATION_TYPES = [
 ] as const satisfies readonly Annotation['annotation_type'][];
 
 export interface DebugAnnotationOptions {
-  /** 生成多少条 */
+  /** 生成条数 */
   count: number;
-  /** 只造这些类型；不给就八种轮着来 */
+  /** 限定类型，缺省八种轮转 */
   types?: readonly Annotation['annotation_type'][];
-  /** 用哪些标签；不给就自造一个 */
+  /** 使用的标签，缺省自造一个 */
   labels?: readonly LabelDef[];
-  /** 随机种子，同种子产出同一批 */
+  /** 随机种子，同 seed 产出同一批 */
   seed?: number;
-  /** 想象中的画布尺寸，坐标都落在这里面 */
+  /** 想象中的画布尺寸，坐标落在其中 */
   width?: number;
   height?: number;
+  /**
+   * 标注 id 前缀，默认 {@link DEBUG_ID_PREFIX}。
+   *
+   * 落盘用时传入不含 `__dbg-` 且记录内唯一的前缀，避免不同记录的 id 冲突。
+   */
+  idPrefix?: string;
 }
 
-/** 生成一批临时标注。**不入 store、不落盘**，由调用方安置 */
+/** 生成一批标注，不写 store 与磁盘。 */
 export function makeDebugAnnotations(options: DebugAnnotationOptions): Annotation[] {
   const {
     count,
@@ -68,13 +72,14 @@ export function makeDebugAnnotations(options: DebugAnnotationOptions): Annotatio
     seed = 1,
     width = 1920,
     height = 1080,
+    idPrefix = DEBUG_ID_PREFIX,
   } = options;
   if (types.length === 0) return [];
 
   const rand = makeRandom(seed);
   const out: Annotation[] = [];
   for (let i = 0; i < count; i++) {
-    const id = `${DEBUG_ID_PREFIX}ann-${i}`;
+    const id = `${idPrefix}ann-${i}`;
     const label = labels[Math.floor(rand() * labels.length)]!;
     const x = rand() * (width - 120);
     const y = rand() * (height - 120);
@@ -93,7 +98,7 @@ export function makeDebugAnnotations(options: DebugAnnotationOptions): Annotatio
   return out;
 }
 
-/** 每种类型各给一份几何，好让列表渲染的分支都跑一遍 */
+/** 每种类型各给一份几何，覆盖列表渲染的各个分支 */
 function shape(
   type: Annotation['annotation_type'],
   rand: () => number,
@@ -111,7 +116,7 @@ function shape(
         annotation_type: type,
         points: [pt(x, y), pt(x + w, y + h / 2), pt(x + w / 2, y + h)],
       };
-    // 工具变体与 obb 共用四角点几何：给两个点的话 annotationToShape 建不出 OBB
+    // 工具变体与 obb 共用四角点几何，两个点建不出 OBB
     case 'obb':
     case 'fixed_obb':
     case 'line_obb':
@@ -134,7 +139,7 @@ function shape(
         points: [pt(x + w / 2, y + h / 2), pt(x + w, y + h / 2), pt(x + w / 2, y + h)],
       };
     default: {
-      // pose：bbox 两点 + 稀疏关键点（留洞，正好覆盖空槽位的渲染分支）
+      // pose：bbox 两点 + 稀疏关键点（含空槽位）
       const keypoints: (KeypointInstance | null)[] = [];
       for (let k = 0; k < 5; k++) {
         keypoints.push(
@@ -151,15 +156,75 @@ function shape(
 }
 
 /**
- * 生成一批临时图片文件名。
+ * 生成一批虚拟图片文件名。
  *
- * **不是真的文件**：缩略图会是空的、点开会加载失败。它是给「图片列表滚动」
- * 这类**纯前端表现**造规模用的，别用它测加载。
+ * 不是真实文件，缩略图为空、打开会失败，只用于列表类的规模测试。
  */
 export function makeDebugImages(count: number, from = 0): string[] {
   const out: string[] = [];
   for (let i = 0; i < count; i++) {
     out.push(`${DEBUG_ID_PREFIX}${String(from + i).padStart(4, '0')}.jpg`);
+  }
+  return out;
+}
+
+export interface DebugRecordOptions {
+  /** 生成多少条记录 */
+  count: number;
+  /** 每条记录里的标注数，默认 10 */
+  annotationsPerRecord?: number;
+  /** 图片编号起点 */
+  from?: number;
+  /** 使用的标签，缺省自造一个 */
+  labels?: readonly LabelDef[];
+  /** 随机种子，同 seed 产出同一批 */
+  seed?: number;
+  /** 想象中的图片尺寸 */
+  width?: number;
+  height?: number;
+  /** 限定标注类型 */
+  types?: readonly Annotation['annotation_type'][];
+}
+
+/**
+ * 生成 n 条可落盘的记录。
+ *
+ * 与 {@link makeDebugAnnotations} 的区别在于标注 id 不带 `__dbg-`，
+ * 因此不会在写盘前被剔除。图片名为虚拟名（{@link DEBUG_IMAGE_PREFIX} 开头），
+ * 仅作记录的键，本地没有对应文件。
+ */
+export function makeDebugRecords(options: DebugRecordOptions): AnnotationRecord[] {
+  const {
+    count,
+    annotationsPerRecord = 10,
+    from = 0,
+    labels = [{ id: 'debug-label', name: 'debug', color: '#89b4fa' }],
+    seed = 1,
+    width = 1920,
+    height = 1080,
+    types,
+  } = options;
+
+  const out: AnnotationRecord[] = [];
+  for (let i = 0; i < count; i++) {
+    const n = from + i;
+    const image_filename = `${DEBUG_IMAGE_PREFIX}${String(n).padStart(4, '0')}.jpg`;
+    out.push({
+      image_filename,
+      image_width: width,
+      image_height: height,
+      annotations: makeDebugAnnotations({
+        count: annotationsPerRecord,
+        types,
+        labels,
+        // 每条记录换种子，内容各不相同
+        seed: (seed + n) >>> 0,
+        width,
+        height,
+        // id 挂上图片名以保证项目内唯一，且不能带 __dbg-
+        idPrefix: `${image_filename}#`,
+      }),
+    });
   }
   return out;
 }

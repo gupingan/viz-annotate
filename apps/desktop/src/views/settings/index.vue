@@ -17,6 +17,7 @@ import TitleBar from '@/layouts/TitleBar.vue';
 import GeneralSection from './components/GeneralSection.vue';
 import WorkspaceSection from './components/WorkspaceSection.vue';
 import ShortcutsSection from './components/ShortcutsSection.vue';
+import SyncSection from './components/SyncSection.vue';
 import AdvancedSection from './components/AdvancedSection.vue';
 
 const { t } = useI18n();
@@ -122,6 +123,7 @@ function goBack() {
           <GeneralSection />
           <WorkspaceSection />
           <ShortcutsSection />
+          <SyncSection />
           <AdvancedSection />
           <div class="h-32"></div>
           <div

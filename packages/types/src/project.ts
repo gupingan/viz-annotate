@@ -47,4 +47,10 @@ export interface ProjectConfig {
   last_active_image?: string;
   /** 上次使用的绘图工具（用于恢复工作状态） */
   last_active_draw_tool?: string;
+  /**
+   * 本机是否参与云同步。默认关闭。
+   *
+   * 只在本机生效，不随配置上云：关闭状态无法通过同步传播。
+   */
+  cloud_sync: boolean;
 }

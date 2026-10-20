@@ -2,9 +2,9 @@ use serde::Serialize;
 use std::fs;
 
 use crate::models::{AnnotationRecord, CURRENT_PROJECT_CONFIG_VERSION, ProjectConfig};
-use crate::stores::{
+use crate::persist::{
     CFG_FILE, get_projects_dir, project_cfg_path, project_records_dir, read_project_config,
-    read_record, record_filename, write_record,
+    read_record, record_filename, write_project_config, write_record,
 };
 
 /// 项目名即目录名：拒绝空串、路径分隔符和上跳
@@ -86,11 +86,9 @@ pub fn save_project_config(name: String, mut config: ProjectConfig) -> Result<()
     validate_project_name(&name)?;
     let projects_dir = get_projects_dir();
     let cfg_path = project_cfg_path(&projects_dir, &name);
-    config.version = CURRENT_PROJECT_CONFIG_VERSION;
+    // 项目名即目录名，以目录为准
     config.name = name;
-    let json = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    fs::write(&cfg_path, json).map_err(|e| e.to_string())?;
-    Ok(())
+    write_project_config(&cfg_path, config)
 }
 
 /// 重命名项目（更新 cfg.json 中的 name 字段 + 重命名目录）

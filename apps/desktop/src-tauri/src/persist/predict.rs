@@ -1,25 +1,35 @@
+//! 项目目录下的 predict.json 的读写。
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::models::PredictConfig;
+use crate::models::{CURRENT_PREDICT_CONFIG_VERSION, PredictConfig};
 use crate::versioned::adopt;
+
+use super::write_atomic;
 
 pub const PREDICT_CONFIG_FILE: &str = "predict.json";
 
-/// 项目 predict 配置文件路径
 pub fn project_predict_path(projects_dir: &Path, name: &str) -> PathBuf {
     projects_dir.join(name).join(PREDICT_CONFIG_FILE)
 }
 
-/// 把 predict.json 原始文本解析成客户端 schema
+/// 把 predict.json 的文本解析成 `PredictConfig`，走 `adopt` 补默认值和迁移。
 pub fn parse_predict_config(content: &str) -> Result<PredictConfig, String> {
     let raw = serde_json::from_str::<serde_json::Value>(content)
         .map_err(|e| format!("[predict] invalid JSON: {e}"))?;
     adopt::<PredictConfig>(raw)
 }
 
-/// 路径已知时用该函数
+/// 从路径读 predict.json。已有文本时用 [`parse_predict_config`]。
 pub fn read_predict_config(path: &Path) -> Result<PredictConfig, String> {
     let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
     parse_predict_config(&content)
+}
+
+/// 写 predict.json，版本号在这里盖章。
+pub fn write_predict_config(path: &Path, mut config: PredictConfig) -> Result<(), String> {
+    config.version = CURRENT_PREDICT_CONFIG_VERSION;
+    let content = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
+    write_atomic(path, &content)
 }

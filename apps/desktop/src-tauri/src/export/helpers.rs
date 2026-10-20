@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::models::{AnnotationRecord, ProjectConfig};
-use crate::stores::{
+use crate::persist::{
     get_projects_dir, project_cfg_path, project_records_dir, read_project_config, read_record,
 };
 

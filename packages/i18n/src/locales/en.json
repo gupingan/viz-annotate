@@ -47,7 +47,25 @@
       "delete": "Delete project",
       "lastUsed": "Last used: {date}",
       "created": "Created: {date}",
-      "labelCount": "{count} label | {count} labels"
+      "labelCount": "{count} label | {count} labels",
+      "pull": "Pull from cloud"
+    },
+    "pull": {
+      "title": "Pull \"{name}\" from cloud?",
+      "message": "Cloud content will overwrite local labels and annotation records. Local paths such as the image folder stay unchanged.",
+      "confirm": "Pull",
+      "done": "Pulled {count} files.",
+      "partial": "Some files failed to pull:",
+      "needsRelink": "This project has no image folder set on this machine.",
+      "failed": "Pull failed:",
+      "busy": "Pulling from cloud, try again once it finishes."
+    },
+    "import": {
+      "title": "Import \"{name}\" from cloud?",
+      "message": "This machine has no such project yet, so it will be created locally. You will need to set an image folder afterwards.",
+      "confirm": "Import",
+      "action": "Import from cloud",
+      "importing": "Importing…"
     },
     "recent": {
       "title": "Recent Projects",
@@ -86,6 +104,8 @@
       "projectNamePlaceholder": "Project name",
       "imageDir": "Image Directory",
       "selectFolder": "Select a folder...",
+      "cloudSync": "Sync this project",
+      "cloudSyncHint": "Turn on so this machine pushes and pulls this project. Applies to this machine only.",
       "nameRequired": "Project name cannot be empty",
       "folderRequired": "Project folder cannot be empty",
       "createdAt": "Created",
@@ -109,6 +129,9 @@
       "interaction": "Interaction",
       "shortcuts": "Keyboard Shortcuts",
       "configureShortcuts": "Configure Shortcuts",
+      "sync": "Cloud Sync",
+      "syncConnection": "Connection",
+      "syncOptions": "What Syncs",
       "advanced": "Advanced",
       "storagePath": "Storage Path",
       "resetSettings": "Reset Settings"
@@ -234,6 +257,34 @@
       "resetAll": "Reset All Settings",
       "resetAllHint": "Restore all settings to factory defaults (preserves data directory location).",
       "resetAllBtn": "Reset All"
+    },
+    "sync": {
+      "provider": "Sync method",
+      "providerHint": "Where projects and annotations are pushed to.",
+      "providerNone": "No cloud sync",
+      "providerNoneHint": "Data stays on this machine.",
+      "providerWebdav": "WebDAV",
+      "endpoint": "Server URL",
+      "endpointPlaceholder": "https://dav.example.com/dav/",
+      "username": "Username",
+      "usernameHint": "Leave empty for anonymous access.",
+      "usernamePlaceholder": "Optional",
+      "password": "Password",
+      "basePath": "Remote path",
+      "basePathHint": "Storage folder on the server, relative to the URL above. Use a dedicated subfolder, e.g. /viz-annotate/.",
+      "basePathPlaceholder": "Empty = server root",
+      "test": "Connection Test",
+      "testBtn": "Test Connection",
+      "testing": "Connecting…",
+      "testHint": "Lists the remote folder once. Nothing is modified.",
+      "testOkTitle": "Connected",
+      "testOkDesc": "{count} entries found.",
+      "testEmptyDesc": "Remote folder is empty.",
+      "testFailTitle": "Connection failed",
+      "syncSettings": "Sync app settings",
+      "syncSettingsHint": "Theme, language, shortcuts and other preferences follow the account.",
+      "neverSynced": "Never uploaded",
+      "neverSyncedHint": "WebDAV credentials and the data directory always stay on this machine."
     }
   },
   "workspace": {

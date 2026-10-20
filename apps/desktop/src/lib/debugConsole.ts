@@ -6,25 +6,41 @@ import {
 } from '@viz-annotate/composables';
 
 /**
- * debugConsole.ts — 开发期调试控制台（**统一入口**）。
+ * 开发期调试控制台，挂在 `window.__viz` 上，`__viz.help()` 列出全部命令。
  *
- * 性能体检与「造规模数据」共用一个 `window.__viz`，`__viz.help()` 列出全部命令。
+ * 这一层只定义命令面，实现由宿主注入：采样要读 store 与场景图，造数据要写 store，
+ * 这些都在 workspace 里。纯计算部分在 `@viz-annotate/composables`。
  *
- * 这一层只负责「有哪些命令、怎么解释、怎么装上/卸下」；真正干活的由宿主注入 ——
- * 采样要读 store 与场景图、造数据要写 store，那些都长在 workspace 里。
- * 纯计算的部分在 `@viz-annotate/composables`（`diagnostics` / `debugData`）。
- *
- * 只在 `import.meta.env.DEV` 下安装，不进 release 包。
+ * 只在 `import.meta.env.DEV` 下安装。
  */
 
-/** 注入临时标注的可选项 */
+/** 注入标注的可选项 */
 export interface SeedAnnotationsOptions {
-  /** 只造这些类型；不给就八种轮着来 */
+  /** 限定类型，缺省八种轮转 */
   types?: readonly Annotation['annotation_type'][];
-  /** 是否同时建画布形状，默认 true；只测列表就传 false */
+  /** 是否同时建画布形状，默认 true；只测列表时传 false */
   onCanvas?: boolean;
-  /** 随机种子，同种子产出同一批 */
+  /** 随机种子，同 seed 产出同一批 */
   seed?: number;
+  /**
+   * 写进 `records/`，默认 false。
+   *
+   * 默认生成临时数据（id 带 `__dbg-`），落盘前会被剔除。
+   * 传 true 则不加临时标记并立刻写盘。
+   */
+  persist?: boolean;
+}
+
+/** 生成真记录文件的可选项 */
+export interface SeedRecordsOptions {
+  /** 每条记录里的标注数，默认 10 */
+  annotationsPerRecord?: number;
+  /** 图片编号起点 */
+  from?: number;
+  /** 随机种子 */
+  seed?: number;
+  /** 限定标注类型 */
+  types?: readonly Annotation['annotation_type'][];
 }
 
 /** 宿主提供的干活函数（workspace 里实现） */
@@ -38,13 +54,15 @@ export interface DebugHost {
   /** 周期打印报表 */
   startAutoReport(ms: number): void;
   stopAutoReport(): void;
-  /** 往当前图注入临时标注，返回实际条数 */
-  seedAnnotations(count: number, options?: SeedAnnotationsOptions): number;
+  /** 往当前图注入标注，返回实际条数 */
+  seedAnnotations(count: number, options?: SeedAnnotationsOptions): Promise<number>;
+  /** 往 records/ 写 n 个记录文件，返回写盘条数 */
+  seedRecords(count: number, options?: SeedRecordsOptions): Promise<number>;
   /** 往列表注入虚拟图片名，返回实际条数 */
   seedImages(count: number): number;
-  /** 当前有多少调试数据 */
+  /** 当前有多少临时数据 */
   dataStats(): void;
-  /** 清掉全部调试数据 */
+  /** 清掉临时数据 */
   clearData(): void;
 }
 
@@ -52,7 +70,7 @@ export interface DebugHost {
 export interface DebugConsoleApi {
   /** 打印命令说明 */
   help(): void;
-  /** 内存分项 + 路径计时，一整份 */
+  /** 内存分项与路径计时 */
   report(): void;
   /** 只看路径计时（表格） */
   timings(): void;
@@ -62,13 +80,15 @@ export interface DebugConsoleApi {
   start(ms?: number): void;
   /** 停止周期打印 */
   stop(): void;
-  /** 往当前图注入临时标注（默认 500 条，八种类型轮着来） */
-  seedAnnotations(count?: number, options?: SeedAnnotationsOptions): number;
-  /** 往列表注入虚拟图片名（默认 200 个，不是真文件） */
+  /** 往当前图注入标注（默认 500 条） */
+  seedAnnotations(count?: number, options?: SeedAnnotationsOptions): Promise<number>;
+  /** 往 records/ 写一批记录文件（默认 200 条） */
+  seedRecords(count?: number, options?: SeedRecordsOptions): Promise<number>;
+  /** 注入虚拟图片名（默认 200 个） */
   seedImages(count?: number): number;
-  /** 现在有多少调试数据 */
+  /** 当前有多少临时数据 */
   dataStats(): void;
-  /** 清掉全部调试数据 */
+  /** 清掉临时数据 */
   clear(): void;
 }
 
@@ -82,11 +102,15 @@ const COMMANDS: ReadonlyArray<{ usage: string; desc: string }> = [
   { usage: '__viz.stop()', desc: '停止周期打印' },
   {
     usage: '__viz.seedAnnotations(n?, opts?)',
-    desc: '注入临时标注；opts.types 限定类型，opts.onCanvas=false 只进列表，opts.seed 复现',
+    desc: '注入标注；opts.persist=true 真写盘，opts.types 限定类型，opts.seed 复现',
   },
-  { usage: '__viz.seedImages(n?)', desc: '注入虚拟图片名（不是真文件，只测列表）' },
-  { usage: '__viz.dataStats()', desc: '现在有多少调试数据' },
-  { usage: '__viz.clear()', desc: '清掉全部调试数据（临时数据本来也不落盘）' },
+  {
+    usage: '__viz.seedRecords(n?, opts?)',
+    desc: '往 records/ 写 n 个记录文件（图片名为虚拟名）',
+  },
+  { usage: '__viz.seedImages(n?)', desc: '注入虚拟图片名（不是真实文件）' },
+  { usage: '__viz.dataStats()', desc: '当前有多少临时数据' },
+  { usage: '__viz.clear()', desc: '清掉临时数据，seedRecords 写的文件需自行删除' },
 ];
 
 /** 控制台对象挂在哪个全局名下 */
@@ -106,7 +130,8 @@ export function installDebugConsole(host: DebugHost): () => void {
         '[viz-debug] 开发期调试控制台（只在 dev 构建里存在）',
         ...COMMANDS.map(c => `  ${c.usage.padEnd(width)}  ${c.desc}`),
         '',
-        '  临时数据带 __dbg- 前缀，落盘前一律剔除 —— 再怎么折腾都污染不了项目文件。',
+        '  临时数据带 __dbg- 前缀，落盘前剔除。',
+        '  seedAnnotations({persist:true}) 与 seedRecords 写入真实文件，需自行清理。',
       ];
       console.log(lines.join('\n'));
     },
@@ -116,6 +141,7 @@ export function installDebugConsole(host: DebugHost): () => void {
     start: (ms = 30_000) => host.startAutoReport(ms),
     stop: () => host.stopAutoReport(),
     seedAnnotations: (count = 500, options) => host.seedAnnotations(count, options),
+    seedRecords: (count = 200, options) => host.seedRecords(count, options),
     seedImages: (count = 200) => host.seedImages(count),
     dataStats: () => host.dataStats(),
     clear: () => host.clearData(),

@@ -17,6 +17,7 @@ import {
   Button,
   Input,
   Label,
+  Switch,
   ToggleGroup,
   ToggleGroupItem,
   Tooltip,
@@ -39,6 +40,7 @@ const editName = ref('');
 const editTask = ref<Task>('detect');
 const editImageDir = ref('');
 const editLabels = ref<LabelDef[]>([]);
+const editCloudSync = ref(false);
 const saving = ref(false);
 const nameError = ref('');
 const otherError = ref('');
@@ -80,6 +82,7 @@ watch(
       editTask.value = props.project.task || 'detect';
       editImageDir.value = props.project.image_dir;
       editLabels.value = JSON.parse(JSON.stringify(props.project.labels));
+      editCloudSync.value = props.project.cloud_sync ?? false;
       nameError.value = '';
     }
   },
@@ -91,6 +94,7 @@ const hasChanges = computed(() => {
     editName.value !== props.project.name ||
     editTask.value !== (props.project.task || 'detect') ||
     editImageDir.value !== props.project.image_dir ||
+    editCloudSync.value !== (props.project.cloud_sync ?? false) ||
     JSON.stringify(editLabels.value) !== JSON.stringify(props.project.labels)
   );
 });
@@ -135,6 +139,7 @@ async function handleSave() {
       task: editTask.value,
       image_dir: editImageDir.value,
       labels: editLabels.value,
+      cloud_sync: editCloudSync.value,
     };
     await tauri.saveProjectConfig(trimmedName, updated);
     emit('saved', updated);
@@ -208,6 +213,15 @@ async function handleSave() {
               />
               <FileButton directory @change="v => (editImageDir = v as string)" />
             </div>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex flex-col gap-0.5">
+              <Label>{{ t('home.projectSettings.cloudSync') }}</Label>
+              <span class="text-[11px] text-muted-foreground">
+                {{ t('home.projectSettings.cloudSyncHint') }}
+              </span>
+            </div>
+            <Switch v-model="editCloudSync" class="shrink-0" />
           </div>
           <div class="flex flex-col gap-1.5">
             <Label>{{ t('common.labels') }}</Label>

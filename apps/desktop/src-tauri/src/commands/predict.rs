@@ -9,9 +9,11 @@ use ort::session::Session;
 use std::path::PathBuf;
 use tauri::State;
 
-use crate::models::{CURRENT_PREDICT_CONFIG_VERSION, PredictConfig, PredictResult};
-use crate::predict::yolo_onnx::{self, InferenceState};
-use crate::stores::{get_projects_dir, project_predict_path, read_predict_config};
+use crate::inference::yolo_onnx::{self, InferenceState};
+use crate::models::{PredictConfig, PredictResult};
+use crate::persist::{
+    get_projects_dir, project_predict_path, read_predict_config, write_predict_config,
+};
 
 // ===================== 模型生命周期 =====================
 
@@ -134,7 +136,7 @@ pub async fn run_predict_with_config(
                 .replace("仅检测", "检测")
         };
 
-        let mut results = crate::predict::vision_api::run_vision_inference(
+        let mut results = crate::inference::vision_api::run_vision_inference(
             &image_path,
             endpoint,
             api_key,
@@ -160,7 +162,7 @@ pub async fn run_predict_with_config(
             let img = image_path.clone();
             let dir = project_dir.clone();
             tauri::async_runtime::spawn_blocking(move || {
-                crate::predict::python_script::run_python_script(&img, &dir, &cfg)
+                crate::inference::python_script::run_python_script(&img, &dir, &cfg)
             })
             .await
             .map_err(|e| format!("Python 脚本执行失败: {e}"))??
@@ -188,7 +190,7 @@ pub async fn run_predict_with_config(
             return Err("Ultralytics API 配置不完整：需要 api_key 和 model_id".to_string());
         }
 
-        let mut results = crate::predict::ultralytics_api::run_ultralytics_inference(
+        let mut results = crate::inference::ultralytics_api::run_ultralytics_inference(
             &image_path,
             api_key,
             model_id,
@@ -492,7 +494,7 @@ pub async fn load_class_names_from_model(
 /// 前端在加载配置时调用，用于填充 `python_executable` 的默认值。
 #[tauri::command]
 pub async fn get_default_python() -> Result<String, String> {
-    Ok(crate::predict::python_script::get_default_python())
+    Ok(crate::inference::python_script::get_default_python())
 }
 
 // ===================== Ultralytics API 浏览 =====================
@@ -501,8 +503,8 @@ pub async fn get_default_python() -> Result<String, String> {
 #[tauri::command]
 pub async fn ultralytics_list_projects(
     api_key: String,
-) -> Result<Vec<crate::predict::ultralytics_api::UlProject>, String> {
-    crate::predict::ultralytics_api::list_projects(&api_key).await
+) -> Result<Vec<crate::inference::ultralytics_api::UlProject>, String> {
+    crate::inference::ultralytics_api::list_projects(&api_key).await
 }
 
 /// 获取 Ultralytics 平台指定项目下的模型列表。
@@ -510,16 +512,16 @@ pub async fn ultralytics_list_projects(
 pub async fn ultralytics_list_models(
     api_key: String,
     project_id: String,
-) -> Result<Vec<crate::predict::ultralytics_api::UlModel>, String> {
-    crate::predict::ultralytics_api::list_models(&api_key, &project_id).await
+) -> Result<Vec<crate::inference::ultralytics_api::UlModel>, String> {
+    crate::inference::ultralytics_api::list_models(&api_key, &project_id).await
 }
 
 /// 获取 Ultralytics 平台所有已完成的模型列表（跨项目）。
 #[tauri::command]
 pub async fn ultralytics_list_completed_models(
     api_key: String,
-) -> Result<Vec<crate::predict::ultralytics_api::UlModel>, String> {
-    crate::predict::ultralytics_api::list_completed_models(&api_key).await
+) -> Result<Vec<crate::inference::ultralytics_api::UlModel>, String> {
+    crate::inference::ultralytics_api::list_completed_models(&api_key).await
 }
 
 // ===================== 配置持久化 =====================
@@ -538,7 +540,7 @@ pub async fn load_predict_config(project_name: String) -> Result<PredictConfig, 
 
     // 自动检测 Python 路径（仅为空时）
     if config.python_executable.is_empty() {
-        config.python_executable = crate::predict::python_script::get_default_python();
+        config.python_executable = crate::inference::python_script::get_default_python();
     }
 
     Ok(config)
@@ -548,11 +550,9 @@ pub async fn load_predict_config(project_name: String) -> Result<PredictConfig, 
 #[tauri::command]
 pub async fn save_predict_config(
     project_name: String,
-    mut config: PredictConfig,
+    config: PredictConfig,
 ) -> Result<(), String> {
-    config.version = CURRENT_PREDICT_CONFIG_VERSION;
     let projects_dir = get_projects_dir();
     let path = project_predict_path(&projects_dir, &project_name);
-    let content = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    std::fs::write(&path, content).map_err(|e| e.to_string())
+    write_predict_config(&path, config)
 }

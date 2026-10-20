@@ -50,6 +50,14 @@ export const defaultSettings: AppSettings = {
     escape: 'Escape',
     trustSelected: 't',
   },
+  syncProvider: 'none',
+  webdav: {
+    endpoint: '',
+    username: '',
+    password: '',
+    basePath: '',
+  },
+  syncSettings: false,
 };
 
 /** 从 Rust 侧获取默认设置配置 */

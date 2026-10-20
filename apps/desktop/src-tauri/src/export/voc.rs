@@ -28,7 +28,7 @@ fn xml_escape(s: &str) -> String {
 /// polygon 导出其 AABB 包围盒。
 pub fn run(project_name: &str, output_path: &str) -> Result<String, String> {
     let (cfg, records) = helpers::load_project_data(project_name)?;
-    helpers::ensure_unique_stems(&records, "Pascal VOC","xml")?;
+    helpers::ensure_unique_stems(&records, "Pascal VOC", "xml")?;
 
     let export_dir = std::env::temp_dir()
         .join("viz-annotate-export")

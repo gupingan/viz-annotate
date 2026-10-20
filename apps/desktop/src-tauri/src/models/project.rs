@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::versioned::VersionedConfig;
 
 /// cfg.json 的 schema 版本
-pub const CURRENT_PROJECT_CONFIG_VERSION: u32 = 1;
+pub const CURRENT_PROJECT_CONFIG_VERSION: u32 = 2;
 /// record/<image>.json 的 schema 版本
 pub const CURRENT_RECORD_VERSION: u32 = 1;
 
@@ -65,6 +65,15 @@ pub struct ProjectConfig {
     /// 上次使用的绘图工具（用于恢复工作状态）
     #[serde(default)]
     pub last_active_draw_tool: Option<String>,
+    /// 本机是否参与云同步。默认关闭。
+    ///
+    /// 只在本机生效，不随配置上云：关闭状态无法通过同步传播。
+    #[serde(default = "default_cloud_sync")]
+    pub cloud_sync: bool,
+}
+
+fn default_cloud_sync() -> bool {
+    false
 }
 
 impl VersionedConfig for ProjectConfig {
@@ -72,13 +81,19 @@ impl VersionedConfig for ProjectConfig {
     fn set_version(&mut self, v: u32) {
         self.version = v;
     }
-    fn migrate_step(_from: u32, _raw: &mut serde_json::Value) {
-        // empty
+    fn migrate_step(from: u32, raw: &mut serde_json::Value) {
+        if from == 1 {
+            // v1 没有 cloud_sync，补 false
+            if let Some(obj) = raw.as_object_mut() {
+                obj.entry("cloud_sync".to_string())
+                    .or_insert(serde_json::json!(false));
+            }
+        }
     }
 }
 
 /// 标签定义。
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 pub struct LabelDef {
     /// 标签唯一 ID
     pub id: String,
@@ -95,7 +110,7 @@ pub struct LabelDef {
 }
 
 /// 关键点定义（姿态估计用）。
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 pub struct KeypointDef {
     /// 关键点名称（如 "nose", "left_eye"）
     pub name: String,

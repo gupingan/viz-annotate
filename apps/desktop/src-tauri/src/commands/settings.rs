@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use crate::models::AppSettings;
-use crate::stores::{PROJECTS_DIR, load_settings, save_settings};
+use crate::persist::{PROJECTS_DIR, load_settings, save_settings};
 
 /// 获取当前应用设置（从 settings.json 加载）
 #[tauri::command]

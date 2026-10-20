@@ -1,0 +1,494 @@
+//! WebDAV 传输层。只搬字节、只做协议，不做同步编排。
+//!
+//! PROPFIND 响应的命名空间前缀各家不同（`d:` / `D:` / 无前缀），
+//! 一律按 local-name 匹配，不写死前缀。
+//!
+//! 实现 [`RemoteStore`]，href 到相对路径的换算关在本模块内。
+
+use std::time::Duration;
+
+use futures_util::future::BoxFuture;
+use quick_xml::events::Event;
+use quick_xml::reader::Reader;
+use reqwest::Method;
+
+use super::store::{RemoteEntry, RemoteStore};
+
+const PROPFIND_BODY: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<D:propfind xmlns:D="DAV:">
+  <D:prop><D:resourcetype/><D:getetag/><D:getcontentlength/></D:prop>
+</D:propfind>"#;
+
+/// PROPFIND 响应里的原始条目，`href` 是服务器绝对路径。
+#[derive(Debug, Clone, PartialEq)]
+struct PropfindEntry {
+    href: String,
+    is_dir: bool,
+    etag: Option<String>,
+    content_length: Option<u64>,
+}
+
+pub struct WebDavClient {
+    base: reqwest::Url,
+    auth: Option<(String, String)>,
+    http: reqwest::Client,
+}
+
+impl WebDavClient {
+    pub fn new(
+        endpoint: &str,
+        username: &str,
+        password: &str,
+        base_path: &str,
+    ) -> Result<Self, String> {
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(30))
+            .connect_timeout(Duration::from_secs(10))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let base = join_base(endpoint, base_path)?;
+        let auth = if username.is_empty() {
+            None
+        } else {
+            Some((username.to_string(), password.to_string()))
+        };
+        Ok(Self { base, auth, http })
+    }
+
+    /// 把相对路径解析成完整 URL。`path` 来自 `SyncTarget.remote`。
+    fn url_for(&self, path: &str) -> Result<reqwest::Url, String> {
+        let rel = path.trim_start_matches('/');
+        if rel.is_empty() {
+            Ok(self.base.clone())
+        } else {
+            self.base.join(rel).map_err(|e| e.to_string())
+        }
+    }
+
+    /// PROPFIND Depth:1，返回原始条目（href 是服务器绝对路径）。
+    async fn propfind(&self, path: &str) -> Result<Vec<PropfindEntry>, String> {
+        let url = self.url_for(path)?;
+        // 报错给出解析后的绝对地址。path 是相对路径，根目录传的是空串
+        let target = url.to_string();
+
+        let mut req = self
+            .http
+            .request(
+                Method::from_bytes(b"PROPFIND").expect("PROPFIND 是合法方法"),
+                url,
+            )
+            .header("Depth", "1")
+            .header("Content-Type", "application/xml; charset=utf-8")
+            .body(PROPFIND_BODY.to_string());
+
+        if let Some((u, p)) = &self.auth {
+            req = req.basic_auth(u, Some(p));
+        }
+
+        let resp = req.send().await.map_err(|e| format!("请求失败: {}", e))?;
+        if !resp.status().is_success() {
+            return Err(error_from(resp, &target, "PROPFIND").await);
+        }
+
+        let body = resp.text().await.map_err(|e| e.to_string())?;
+        parse_propfind(&body)
+    }
+
+    /// GET 一个远端文件，返回 (内容, etag)。
+    ///
+    /// etag 供 P4 的 If-Match 使用，服务器未返回时为 `None`。
+    async fn fetch(&self, path: &str) -> Result<(String, Option<String>), String> {
+        let url = self.url_for(path)?;
+        let target = url.to_string();
+
+        let mut req = self.http.get(url);
+        if let Some((u, p)) = &self.auth {
+            req = req.basic_auth(u, Some(p));
+        }
+
+        let resp = req.send().await.map_err(|e| format!("请求失败: {}", e))?;
+        if !resp.status().is_success() {
+            return Err(error_from(resp, &target, "GET").await);
+        }
+
+        let etag = resp
+            .headers()
+            .get(reqwest::header::ETAG)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+
+        let body = resp.text().await.map_err(|e| e.to_string())?;
+        Ok((body, etag))
+    }
+
+    /// 把 PROPFIND 返回的 href 还原成 `SyncTarget.remote` 的写法。
+    ///
+    /// href 是服务器绝对路径且可能被 percent 编码，两层都要还原，
+    /// 否则带空格或中文的文件名对不上。
+    fn rel_of(&self, href: &str) -> Option<String> {
+        let path = href.split(['?', '#']).next().unwrap_or(href);
+        let path = percent_decode(path);
+        let base = percent_decode(self.base.path());
+        let rel = path.strip_prefix(base.as_str())?.trim_end_matches('/');
+        if rel.is_empty() {
+            None
+        } else {
+            Some(rel.to_string())
+        }
+    }
+}
+
+impl RemoteStore for WebDavClient {
+    fn list<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
+        Box::pin(async move {
+            let entries = self.propfind(dir).await?;
+            Ok(entries
+                .into_iter()
+                // 目录自身换不出相对路径，也不算子项，这里滤掉
+                .filter_map(|e| {
+                    let path = self.rel_of(&e.href)?;
+                    Some(RemoteEntry {
+                        path,
+                        is_dir: e.is_dir,
+                        etag: e.etag,
+                        content_length: e.content_length,
+                    })
+                })
+                .collect())
+        })
+    }
+
+    fn get<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(String, Option<String>), String>> {
+        Box::pin(async move { self.fetch(path).await })
+    }
+}
+
+/// 把 endpoint 与 base_path 合成远端根。
+///
+/// `Url::join` 按引用解析而非拼路径：`join("/viz-annotate/")` 会吃掉
+/// `https://host/dav/` 的整段路径，`join("https://evil/x/")` 直接换掉 host。
+/// base_path 先归一成相对段，join 之后再校验结果仍在 endpoint 之下。
+fn join_base(endpoint: &str, base_path: &str) -> Result<reqwest::Url, String> {
+    let mut u = reqwest::Url::parse(endpoint).map_err(|e| format!("服务器地址无效: {e}"))?;
+    // 保证以 / 结尾，Url::join 才是相对拼接而不是把最后一段当文件吃掉
+    if !u.path().ends_with('/') {
+        u.set_path(&format!("{}/", u.path()));
+    }
+    let root = u.clone();
+
+    // 反斜杠归一成 /：Windows 下 \ 易混入，而 WHATWG 会把它当 /，
+    // `\foo` 于是成为绝对路径，绕过 trim_matches('/') 吃掉 endpoint 前缀
+    let rel = base_path.trim().replace('\\', "/");
+    let rel = rel.trim_matches('/');
+    if !rel.is_empty() {
+        // Url::join 不修改 self，返回新 Url
+        u = u.join(rel).map_err(|e| e.to_string())?;
+    }
+
+    // 结果必须仍在 endpoint 之下：绝对 URL 换 host、`..` 逃出前缀都会破坏它
+    if u.scheme() != root.scheme()
+        || u.host_str() != root.host_str()
+        || !u.path().starts_with(root.path())
+    {
+        return Err("远端路径必须是服务器地址下的相对路径，例如 /viz-annotate/".to_string());
+    }
+
+    // join 之后再补一次尾斜杠：后续 url_for 才是相对拼接
+    if !u.path().ends_with('/') {
+        u.set_path(&format!("{}/", u.path()));
+    }
+    Ok(u)
+}
+
+/// 把非 2xx 响应翻译成用户可见的错误。只在失败路径调用，会消费 resp。
+async fn error_from(resp: reqwest::Response, target: &str, method: &str) -> String {
+    match resp.status().as_u16() {
+        401 => "认证失败：用户名或密码不正确".to_string(),
+        404 => format!("远端路径不存在：{target}"),
+        405 => format!("服务器不支持 {method}"),
+        s => {
+            let body = resp.text().await.unwrap_or_default();
+            let body = truncate(&body, 300);
+            // 有些服务器只回状态码不回 body
+            if body.is_empty() {
+                format!("WebDAV 返回 {s}")
+            } else {
+                format!("WebDAV 返回 {s}: {body}")
+            }
+        }
+    }
+}
+
+fn truncate(s: &str, max: usize) -> &str {
+    if s.len() <= max { s } else { &s[..max] }
+}
+
+/// 正在收集的文本字段
+#[derive(Clone, Copy)]
+enum Field {
+    Href,
+    Etag,
+    Length,
+}
+
+/// 解析函数
+fn parse_propfind(xml: &str) -> Result<Vec<PropfindEntry>, String> {
+    let mut reader = Reader::from_str(xml);
+    // 去掉标签之间的换行空白，否则会被当成 Text 事件
+    reader.config_mut().trim_text(true);
+
+    let mut out = Vec::new();
+    let mut cur: Option<PropfindEntry> = None;
+    let mut field: Option<Field> = None;
+
+    loop {
+        match reader.read_event() {
+            // 开标签：进入某个字段
+            Ok(Event::Start(t)) => match t.local_name().as_ref() {
+                b"response" => {
+                    cur = Some(PropfindEntry {
+                        href: String::new(),
+                        is_dir: false,
+                        etag: None,
+                        content_length: None,
+                    })
+                }
+                b"collection" => {
+                    if let Some(e) = cur.as_mut() {
+                        e.is_dir = true
+                    }
+                }
+                b"href" => field = Some(Field::Href),
+                b"getetag" => field = Some(Field::Etag),
+                b"getcontentlength" => field = Some(Field::Length),
+                _ => {}
+            },
+
+            // 自闭合标签：<D:collection/> 走这里，不是 Start
+            Ok(Event::Empty(t)) => {
+                if t.local_name().as_ref() == b"collection" {
+                    if let Some(e) = cur.as_mut() {
+                        e.is_dir = true;
+                    }
+                }
+            }
+
+            // 文本：按当前所在的字段填进 cur
+            Ok(Event::Text(t)) => {
+                let (Some(f), Some(e)) = (field, cur.as_mut()) else {
+                    continue;
+                };
+                let s = t
+                    .unescape()
+                    .map_err(|err| format!("PROPFIND 文本解码失败: {err}"))?
+                    .into_owned();
+                match f {
+                    Field::Href => e.href = s,
+                    Field::Etag => e.etag = Some(s),
+                    Field::Length => e.content_length = s.parse().ok(),
+                }
+            }
+
+            // 闭标签：出字段或出 response
+            Ok(Event::End(t)) => match t.local_name().as_ref() {
+                b"response" => {
+                    if let Some(e) = cur.take() {
+                        if !e.href.is_empty() {
+                            out.push(e);
+                        }
+                    }
+                }
+                b"href" | b"getetag" | b"getcontentlength" => field = None,
+                _ => {}
+            },
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(format!("PROPFIND 响应解析失败: {e}")),
+            _ => {}
+        }
+    }
+    Ok(out)
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// percent-decode。按字节处理，`+` 不转空格（路径中它是字面量）。
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let (Some(hi), Some(lo)) = (hex_val(b[i + 1]), hex_val(b[i + 2])) {
+                out.push(hi * 16 + lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| s.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(p: &str) -> String {
+        format!(
+            r#"<?xml version="1.0" encoding="utf-8"?>
+<{p}multistatus {ns}>
+  <{p}response>
+    <{p}href>/dav/demo/</{p}href>
+    <{p}propstat><{p}prop>
+      <{p}resourcetype><{p}collection/></{p}resourcetype>
+    </{p}prop></{p}propstat>
+  </{p}response>
+  <{p}response>
+    <{p}href>/dav/demo/cfg.json</{p}href>
+    <{p}propstat><{p}prop>
+      <{p}resourcetype/>
+      <{p}getetag>"abc"</{p}getetag>
+      <{p}getcontentlength>42</{p}getcontentlength>
+    </{p}prop></{p}propstat>
+  </{p}response>
+</{p}multistatus>"#,
+            p = if p.is_empty() {
+                String::new()
+            } else {
+                format!("{p}:")
+            },
+            ns = if p.is_empty() {
+                String::new()
+            } else {
+                format!("xmlns:{p}=\"DAV:\"")
+            },
+        )
+    }
+
+    #[test]
+    fn parses_regardless_of_namespace_prefix() {
+        for prefix in ["D", "d", ""] {
+            let entries = parse_propfind(&sample(prefix))
+                .unwrap_or_else(|e| panic!("前缀 {prefix:?} 解析失败: {e}"));
+
+            assert_eq!(entries.len(), 2, "前缀 {prefix:?}");
+            assert_eq!(entries[0].href, "/dav/demo/", "前缀 {prefix:?}");
+            assert!(
+                entries[0].is_dir,
+                "前缀 {prefix:?}: <collection/> 必须被识别成目录"
+            );
+            assert!(!entries[1].is_dir, "前缀 {prefix:?}");
+            assert_eq!(
+                entries[1].etag.as_deref(),
+                Some("\"abc\""),
+                "前缀 {prefix:?}"
+            );
+            assert_eq!(entries[1].content_length, Some(42), "前缀 {prefix:?}");
+        }
+    }
+
+    #[test]
+    fn rejects_malformed_xml() {
+        assert!(parse_propfind("<not-closed").is_err());
+    }
+
+    /// rel_of 相对 base 而非项目目录。
+    ///
+    /// 曾拿它的结果与 `RECORDS_DIR` 比较，实际返回「项目/records」，
+    /// 使 records 那一层 PROPFIND 从未发出。
+    #[test]
+    fn rel_of_is_relative_to_base_not_to_project() {
+        let c = WebDavClient::new("http://127.0.0.1:5244/dav", "", "", "/viz-annotate/").unwrap();
+        assert_eq!(
+            c.rel_of("/dav/viz-annotate/demo-webdav/records/")
+                .as_deref(),
+            Some("demo-webdav/records")
+        );
+        assert_eq!(
+            c.rel_of("/dav/viz-annotate/demo-webdav/records/a.jpg.json")
+                .as_deref(),
+            Some("demo-webdav/records/a.jpg.json")
+        );
+        // base 自身返回 None，调用方据此跳过
+        assert_eq!(c.rel_of("/dav/viz-annotate/"), None);
+        // 编码过的名字要还原
+        assert_eq!(
+            c.rel_of("/dav/viz-annotate/demo/a%20b.png.json").as_deref(),
+            Some("demo/a b.png.json")
+        );
+    }
+
+    #[test]
+    fn join_base_keeps_endpoint_subpath() {
+        // Url::join 会吃掉 endpoint 的路径前缀
+        let u = join_base("https://host/dav", "/viz-annotate/").unwrap();
+        assert_eq!(u.as_str(), "https://host/dav/viz-annotate/");
+    }
+
+    #[test]
+    fn join_base_accepts_every_slash_style() {
+        // 斜杠写全、写半、多写几个都解析到同一目录
+        for bp in [
+            "viz-annotate",
+            "/viz-annotate",
+            "viz-annotate/",
+            "/viz-annotate/",
+            "///viz-annotate///",
+        ] {
+            let u = join_base("https://host/dav", bp).unwrap();
+            assert_eq!(u.as_str(), "https://host/dav/viz-annotate/", "{bp:?}");
+        }
+    }
+
+    #[test]
+    fn join_base_blank_means_root() {
+        for bp in ["", "/", "///"] {
+            let u = join_base("https://host/dav/", bp).unwrap();
+            assert_eq!(u.as_str(), "https://host/dav/", "{bp:?}");
+        }
+    }
+
+    #[test]
+    fn join_base_normalizes_backslashes() {
+        // Windows 下的反斜杠不能吃掉 endpoint 的路径前缀
+        let u = join_base("https://host/dav/", "\\viz-annotate\\").unwrap();
+        assert_eq!(u.as_str(), "https://host/dav/viz-annotate/");
+    }
+
+    #[test]
+    fn join_base_rejects_inputs_that_rewrite_the_base() {
+        // 绝对 URL 换 host、`..` 逃出前缀、scheme 换协议，都必须报错
+        for bp in [
+            "https://evil.example/x/",
+            "../other/",
+            "viz/../..",
+            "foo:bar/",
+        ] {
+            assert!(
+                join_base("https://host/dav/", bp).is_err(),
+                "{bp:?} 必须被拒"
+            );
+        }
+    }
+
+    #[test]
+    fn join_base_allows_internal_dot_segments() {
+        // 目录内的 . 与 .. 归一后仍在 endpoint 之下，属正常写法
+        let u = join_base("https://host/dav/", "viz/../viz-annotate/").unwrap();
+        assert_eq!(u.as_str(), "https://host/dav/viz-annotate/");
+    }
+
+    #[test]
+    fn join_base_survives_missing_trailing_slash() {
+        let u = join_base("https://host/dav/", "viz-annotate").unwrap();
+        assert_eq!(u.as_str(), "https://host/dav/viz-annotate/");
+    }
+}

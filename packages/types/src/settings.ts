@@ -1,5 +1,8 @@
 import type { Lang } from './i18n';
 
+/** 云同步方式 */
+export type SyncProvider = 'none' | 'webdav';
+
 /** 快捷键配置 */
 export interface ShortcutConfig {
   // 图片导航
@@ -112,6 +115,16 @@ export interface WorkspaceSettings {
  * 应用全局设置（持久化到 settings.json）
  * 与 Rust 侧 AppSettings 结构镜像
  */
+/** WebDAV 连接配置。凭据只在本机，任何同步路径都不得序列化它。 */
+export interface WebDavSettings {
+  /** 服务器地址，如 https://dav.example.com/dav/ */
+  endpoint: string;
+  username: string;
+  password: string;
+  /** 远端根路径，如 /viz-annotate/ */
+  basePath: string;
+}
+
 export interface AppSettings {
   version: number;
   dataDir: string;
@@ -121,4 +134,8 @@ export interface AppSettings {
   showRecentProjects: boolean;
   workspace: WorkspaceSettings;
   shortcuts: ShortcutConfig;
+  syncProvider: SyncProvider;
+  webdav: WebDavSettings;
+  /** settings.json 自身要不要跟着同步（默认关） */
+  syncSettings: boolean;
 }

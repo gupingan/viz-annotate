@@ -81,6 +81,22 @@ const sections: SettingsSections[] = [
     ],
   },
   {
+    id: 'sync',
+    titleKey: 'settings.sidebar.sync',
+    cards: [
+      {
+        id: 'sync-connection',
+        titleKey: 'settings.sidebar.syncConnection',
+        searchKey: 'cloud sync webdav server endpoint url username password remote path test connection',
+      },
+      {
+        id: 'sync-options',
+        titleKey: 'settings.sidebar.syncOptions',
+        searchKey: 'sync settings preferences theme language shortcuts credential privacy',
+      },
+    ],
+  },
+  {
     id: 'advanced',
     titleKey: 'settings.sidebar.advanced',
     cards: [

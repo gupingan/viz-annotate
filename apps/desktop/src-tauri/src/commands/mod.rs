@@ -10,3 +10,5 @@ pub mod predict;
 pub mod project;
 /// 应用设置命令（读取、保存、迁移）
 pub mod settings;
+/// 云同步命令
+pub mod sync;
