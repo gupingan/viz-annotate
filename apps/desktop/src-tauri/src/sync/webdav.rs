@@ -3,7 +3,7 @@
 //! PROPFIND 响应的命名空间前缀各家不同（`d:` / `D:` / 无前缀），
 //! 一律按 local-name 匹配，不写死前缀。
 //!
-//! 实现 [`RemoteStore`]，href 到相对路径的换算关在本模块内。
+//! 实现 [`RemoteStore`]。href 与相对路径的换算只在这一层做。
 
 use std::time::Duration;
 
@@ -11,6 +11,8 @@ use futures_util::future::BoxFuture;
 use quick_xml::events::Event;
 use quick_xml::reader::Reader;
 use reqwest::Method;
+
+use crate::sync::store::PutOutcome;
 
 use super::store::{RemoteEntry, RemoteStore};
 
@@ -94,9 +96,37 @@ impl WebDavClient {
         parse_propfind(&body)
     }
 
-    /// GET 一个远端文件，返回 (内容, etag)。
+    /// `path` 在不在。
     ///
-    /// etag 供 P4 的 If-Match 使用，服务器未返回时为 `None`。
+    /// 与 `list` 同一份 PROPFIND：有的服务对 Depth 0 回 207、对 Depth 1 回 404，
+    /// 两个判据不一致的话，会先说「有」、接着列不出来。
+    /// 404 算不在，其余错误照报，认证失败不该被当成「没有」。
+    async fn probe(&self, path: &str) -> Result<bool, String> {
+        let url = self.url_for(path)?;
+        let target = url.to_string();
+
+        let mut req = self
+            .http
+            .request(
+                Method::from_bytes(b"PROPFIND").expect("PROPFIND 是合法方法"),
+                url,
+            )
+            .header("Depth", "1")
+            .header("Content-Type", "application/xml; charset=utf-8")
+            .body(PROPFIND_BODY.to_string());
+        if let Some((u, p)) = &self.auth {
+            req = req.basic_auth(u, Some(p));
+        }
+
+        let resp = req.send().await.map_err(|e| format!("请求失败: {e}"))?;
+        match resp.status().as_u16() {
+            404 => Ok(false),
+            s if (200..300).contains(&s) => Ok(true),
+            _ => Err(error_from(resp, &target, "PROPFIND").await),
+        }
+    }
+
+    /// GET 一个远端文件，返回 (内容, 版本令牌)。服务器未给令牌时为 `None`。
     async fn fetch(&self, path: &str) -> Result<(String, Option<String>), String> {
         let url = self.url_for(path)?;
         let target = url.to_string();
@@ -136,6 +166,97 @@ impl WebDavClient {
             Some(rel.to_string())
         }
     }
+
+    /// PUT 一个文件。
+    async fn store(
+        &self,
+        path: &str,
+        body: &str,
+        expected: Option<&str>,
+    ) -> Result<PutOutcome, String> {
+        let url = self.url_for(path)?;
+        let target = url.to_string();
+
+        let mut req = self.http.put(url).body(body.to_string());
+        if let Some((u, p)) = &self.auth {
+            req = req.basic_auth(u, Some(p));
+        }
+        // etag 原样回传。WebDAV 的值带引号，再包一层就对不上了
+        if let Some(etag) = expected {
+            req = req.header("If-Match", etag);
+        }
+
+        let resp = req.send().await.map_err(|e| format!("请求失败: {e}"))?;
+        if resp.status().as_u16() == 412 {
+            return Ok(PutOutcome::Conflict);
+        }
+        if !resp.status().is_success() {
+            return Err(error_from(resp, &target, "PUT").await);
+        }
+        Ok(PutOutcome::Written {
+            etag: etag_of(&resp),
+        })
+    }
+
+    /// MKCOL 建一层集合。405 表示已存在或这个地址不许建。
+    async fn mkcol(&self, dir: &str) -> Result<(), String> {
+        let url = self.url_for(&format!("{}/", dir.trim_end_matches('/')))?;
+        let target = url.to_string();
+
+        let mut req = self
+            .http
+            .request(Method::from_bytes(b"MKCOL").expect("MKCOL 是合法方法"), url);
+        if let Some((u, p)) = &self.auth {
+            req = req.basic_auth(u, Some(p));
+        }
+
+        let resp = req.send().await.map_err(|e| format!("请求失败: {e}"))?;
+        if resp.status().is_success() || resp.status().as_u16() == 405 {
+            return Ok(());
+        }
+        Err(error_from(resp, &target, "MKCOL").await)
+    }
+
+    /// 确保集合存在，缺的上级一起建。
+    ///
+    /// 从 base 一层层往下走，每一层都可能从来没建过。建不出来不报错：
+    /// 有的服务不认 MKCOL，得靠写入时自动补上级，那条路照样走得通。
+    async fn ensure_collection(&self, dir: &str) -> Result<(), String> {
+        let rel = dir.trim_matches('/');
+        let mut level = String::new();
+        let _ = self.mkcol(&level).await;
+        for seg in rel.split('/').filter(|s| !s.is_empty()) {
+            if !level.is_empty() {
+                level.push('/');
+            }
+            level.push_str(seg);
+            let _ = self.mkcol(&level).await;
+        }
+        Ok(())
+    }
+
+    /// DELETE 删掉一个对象：集合连同其中的全部内容，文件只删它自己。
+    ///
+    /// RFC 4918 里对集合的 DELETE 是递归的，一条就够。
+    async fn remove(&self, path: &str) -> Result<(), String> {
+        let url = self.url_for(path)?;
+        let target = url.to_string();
+
+        let mut req = self.http.delete(url);
+        if let Some((u, p)) = &self.auth {
+            req = req.basic_auth(u, Some(p));
+        }
+
+        let resp = req.send().await.map_err(|e| format!("请求失败: {e}"))?;
+        // 已经不在了也算删成功
+        if resp.status().as_u16() == 404 {
+            return Ok(());
+        }
+        if !resp.status().is_success() {
+            return Err(error_from(resp, &target, "DELETE").await);
+        }
+        Ok(())
+    }
 }
 
 impl RemoteStore for WebDavClient {
@@ -160,6 +281,27 @@ impl RemoteStore for WebDavClient {
 
     fn get<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(String, Option<String>), String>> {
         Box::pin(async move { self.fetch(path).await })
+    }
+
+    fn put<'a>(
+        &'a self,
+        path: &'a str,
+        body: &'a str,
+        expected: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<PutOutcome, String>> {
+        Box::pin(async move { self.store(path, body, expected).await })
+    }
+
+    fn ensure_dir<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<(), String>> {
+        Box::pin(async move { self.ensure_collection(dir).await })
+    }
+
+    fn exists<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<bool, String>> {
+        Box::pin(async move { self.probe(path).await })
+    }
+
+    fn remove<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(), String>> {
+        Box::pin(async move { self.remove(path).await })
     }
 }
 
@@ -205,7 +347,8 @@ async fn error_from(resp: reqwest::Response, target: &str, method: &str) -> Stri
     match resp.status().as_u16() {
         401 => "认证失败：用户名或密码不正确".to_string(),
         404 => format!("远端路径不存在：{target}"),
-        405 => format!("服务器不支持 {method}"),
+        // 不带地址：调用方已经报了是哪个文件，带上就每条都不一样，没法归并
+        405 => format!("{method} 被拒：这个地址不可写或不存在"),
         s => {
             let body = resp.text().await.unwrap_or_default();
             let body = truncate(&body, 300);
@@ -231,7 +374,6 @@ enum Field {
     Length,
 }
 
-/// 解析函数
 fn parse_propfind(xml: &str) -> Result<Vec<PropfindEntry>, String> {
     let mut reader = Reader::from_str(xml);
     // 去掉标签之间的换行空白，否则会被当成 Text 事件
@@ -335,6 +477,14 @@ fn percent_decode(s: &str) -> String {
         i += 1;
     }
     String::from_utf8(out).unwrap_or_else(|_| s.to_string())
+}
+
+/// 取响应里的版本令牌。PROPFIND 的 `getetag` 与 PUT 的 `ETag` 都原样存，不剥引号。
+fn etag_of(resp: &reqwest::Response) -> Option<String> {
+    resp.headers()
+        .get(reqwest::header::ETAG)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string)
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import { tauri } from '@/api';
 import {
+  useConfirm,
   useImagePreload,
   usePanelResize,
   useToast,
@@ -82,6 +83,7 @@ import type {
   PredictConfig,
   ExportFormat,
   KeypointInstance,
+  SyncConflictItem,
 } from '@viz-annotate/types';
 import { Button } from '@viz-annotate/ui';
 import { useProjectStore } from '@/stores/project';
@@ -161,6 +163,7 @@ const tools = computed(() => {
 });
 
 const toast = useToast();
+const { confirm } = useConfirm();
 
 // ── 业务命令的落地函数（写 store + 同步画布） ──
 
@@ -694,7 +697,7 @@ registerDefaultTypes();
  * 快捷键归属 —— 同一个动作不允许在两份状态上各做一遍。
  *
  * InputManager 和 window 各挂着一份 keydown，两边都不 stopPropagation。
- * 真正的坑是「一次按键、两份状态」：Ctrl+C 曾经同时写 store.clipboard 和引擎的
+ * 真正的问题是「一次按键、两份状态」：Ctrl+C 曾经同时写 store.clipboard 和引擎的
  * ClipboardManager，粘贴时画布上多出幽灵标注。所以按**状态归属**划分：
  * store 持有的动作一律 disable 掉引擎那份，画布持有的动作才交给引擎；
  * 用户能改的键再从设置流回引擎的 combo。
@@ -1406,7 +1409,7 @@ function _syncAnnotationToEngine(annId: string) {
  * 画出当前悬浮关键点的光晕。
  *
  * 只在 postRender 叠加一层，不改节点本身 —— 改 radius/描边会写进场景，
- * 撤销合并时会被当成几何变更一并写回 store。
+ * 撤销合并时会被当成几何变更写回 store。
  */
 function _drawKeypointGlow(ctx: CanvasRenderingContext2D, scale: number) {
   const hk = hoveredKp.value;
@@ -1483,7 +1486,7 @@ function _shapeToAnnotation(shape: any): Annotation | null {
  *
  * 撤销栈里的命令持有形状对象 —— `MoveShapeCommand` 存的就是那条 Shape 的点，
  * `AddShapeCommand` 存的是那条 Shape 本身。切图时把形状销毁，等于把那张图的
- * 撤销历史一并作废：切回去按 Ctrl+Z，命令改的是一批已经摘下来的节点，什么都不发生。
+ * 撤销历史同时作废：切回去按 Ctrl+Z，命令改的是一批已经摘下来的节点，什么都不发生。
  * 寄存而不是销毁，命令手上的对象就一直是活的。
  */
 const parkedShapes = new Map<string, any[]>();
@@ -1731,7 +1734,7 @@ function _syncAnnotationsToEngine() {
 
 /**
  * store → 引擎：用户通过快捷键/面板切换工具时，同步到引擎 ToolManager
- * 固定尺寸工具顺带把当前预设一并下发（setActive(name, config) 内部会调 setConfig）。
+ * 固定尺寸工具顺带把当前预设一起下发（setActive(name, config) 内部会调 setConfig）。
  */
 watch(
   () => store.activeDrawTool,
@@ -2484,6 +2487,102 @@ function goBack() {
 function handleShowDetail(index: number) {
   detailImageIndex.value = index;
   showDetailModal.value = true;
+}
+
+/** 图片详情弹窗里这张图的冲突副本 */
+const detailConflicts = computed(() =>
+  store.conflictsOf(store.images[detailImageIndex.value] ?? ''),
+);
+
+async function handleRestoreConflict(item: SyncConflictItem) {
+  try {
+    await store.restoreConflict(item);
+    if (item.kind === 'record') {
+      const filename = item.imageFilename ?? '';
+      // 写回的是磁盘上的标注，画布上那份要整个重建
+      if (store.images[store.currentImageIndex] === filename) {
+        rebuildAnnotationsOnCanvas();
+      }
+      clearUndoOf(filename);
+    }
+    toast.success(t('workspace.imageDetail.conflictRestored'));
+  } catch (e) {
+    toast.error(`${t('workspace.imageDetail.conflictFailed')}\n${String(e)}`);
+  }
+}
+
+async function handleDeleteConflict(item: SyncConflictItem) {
+  try {
+    await store.deleteConflict(item.relativePath);
+    toast.success(t('workspace.imageDetail.conflictDeleted'));
+  } catch (e) {
+    toast.error(`${t('workspace.imageDetail.conflictFailed')}\n${String(e)}`);
+  }
+}
+
+async function handleDeleteConflicts(paths: string[]) {
+  try {
+    await store.deleteConflicts(paths);
+    toast.success(t('workspace.imageDetail.conflictDeleted'));
+  } catch (e) {
+    toast.error(`${t('workspace.imageDetail.conflictFailed')}\n${String(e)}`);
+  }
+}
+
+async function handleClearConflicts() {
+  const ok = await confirm({
+    title: t('common.checkList.clearAll'),
+    message: t('workspace.imageDetail.clearAllMsg'),
+    confirmText: t('common.delete'),
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await store.clearConflicts();
+    toast.success(t('workspace.imageDetail.conflictCleared'));
+  } catch (e) {
+    toast.error(`${t('workspace.imageDetail.conflictFailed')}\n${String(e)}`);
+  }
+}
+
+/** 清掉某张图的撤销历史。记录被整体换掉后，旧命令指向的已经不是现在这份 */
+function clearUndoOf(filename: string) {
+  const idx = store.images.indexOf(filename);
+  if (idx === -1) return;
+  // 只有当前文档的 clear 会刷新 canUndo / canRedo
+  if (idx === store.currentImageIndex) undo.clear();
+  else undo.managerAt(idx).clear();
+}
+
+/**
+ * 记录被整体换掉后重建画布上的形状。
+ *
+ * 不能只调 `_syncAnnotationsToEngine`：冲突副本是同一份记录的旧快照，标注 id 大多没变，
+ * 那里的「引擎里已经有就跳过」会把换掉之前的几何留在画布上。
+ */
+function rebuildAnnotationsOnCanvas() {
+  const s = engine.stage.value;
+  const layer = engineShapeLayer;
+  if (!s || !layer) return;
+
+  // 这次不是翻图，寄存的形状已经过期；留着的话下次切图再回来还会被挂回去
+  parkedShapes.delete(store.images[store.currentImageIndex] ?? '');
+  for (const node of layer.getChildren().filter((c: any) => c.name?.() !== 'background')) {
+    node.remove();
+  }
+
+  const labels = store.config?.labels ?? [];
+  const pending: any[] = [];
+  for (const ann of store.currentAnnotations) {
+    const shape = annotationToShape(ann, labels);
+    if (shape) pending.push(shape);
+  }
+  attachShapes(layer, pending);
+
+  const sel = s.getSelectionManager();
+  sel?.exitEditMode();
+  sel?.clearSelection();
+  s.batchDraw();
 }
 
 /**
@@ -3257,7 +3356,12 @@ onUnmounted(() => {
       :image-width="detailImageRecord?.image_width ?? 0"
       :image-height="detailImageRecord?.image_height ?? 0"
       :labels="store.labels"
+      :conflicts="detailConflicts"
       @close="showDetailModal = false"
+      @restore="handleRestoreConflict"
+      @delete="handleDeleteConflict"
+      @delete-many="handleDeleteConflicts"
+      @clear-all="handleClearConflicts"
     />
   </div>
 </template>

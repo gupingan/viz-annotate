@@ -17,7 +17,9 @@
 //!
 //! `remote`、`targets`、`state` 不含网络代码，可脱离 Tauri 单测。
 
+pub mod conflicts;
 pub mod pull;
+pub mod push;
 pub mod remote;
 pub mod state;
 pub mod store;

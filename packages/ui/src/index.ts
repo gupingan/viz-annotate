@@ -16,6 +16,7 @@ export * from './dropdown-menu';
 export * from './alert-dialog';
 export * from './command';
 export * from './switch';
+export * from './checkbox';
 export * from './slider';
 export * from './toggle';
 export * from './toggle-group';

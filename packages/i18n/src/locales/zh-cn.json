@@ -3,8 +3,16 @@
     "ok": "确定",
     "cancel": "取消",
     "close": "关闭",
+    "loading": "加载中…",
     "confirm": "确认",
     "delete": "删除",
+    "restore": "恢复",
+    "checkList": {
+      "selectAll": "全选",
+      "selected": "已选 {count} 项",
+      "deleteSelected": "删除选中 ({count})",
+      "clearAll": "清空全部"
+    },
     "save": "保存",
     "search": "搜索",
     "reset": "重置",
@@ -43,12 +51,16 @@
       "created": "创建时间"
     },
     "card": {
+      "menu": "更多操作",
       "settings": "项目设置",
       "delete": "删除项目",
       "lastUsed": "上次使用：{date}",
       "created": "创建时间：{date}",
       "labelCount": "{count} 个标签",
-      "pull": "从云端拉取"
+      "push": "推送到云端",
+      "pull": "从云端拉取",
+      "cloudSync": "已开启云同步",
+      "conflicts": "冲突副本 ({count})"
     },
     "pull": {
       "title": "从云端拉取「{name}」？",
@@ -57,8 +69,60 @@
       "done": "拉取完成，共 {count} 个文件。",
       "partial": "部分文件拉取失败：",
       "needsRelink": "这个项目还没有指定图片目录。",
-      "failed": "拉取失败：",
-      "busy": "正在从云端拉取，请稍候再打开。"
+      "failed": "拉取失败："
+    },
+    "push": {
+      "title": "推送「{name}」到云端？",
+      "message": "本地内容会覆盖云端已有文件。远端被改过的文件覆盖前会存为 .conflict 副本，不会丢。",
+      "confirm": "推送",
+      "done": "推送完成，共 {count} 个文件。",
+      "overwritten": "{count} 个文件覆盖了云端不同版本，旧版已存为 .conflict 副本。",
+      "partial": "部分文件推送失败：",
+      "failed": "推送失败：",
+      "unchanged": "另有 {count} 个文件与云端一致，未上传。"
+    },
+    "sync": {
+      "busy": "正在同步，请稍候再打开。",
+      "sameError": "{count} 个文件：{reason}",
+      "moreErrors": "…另有 {count} 类"
+    },
+    "batch": {
+      "title": "项目管理",
+      "pushAll": "一键推送",
+      "pullAll": "一键拉取",
+      "refresh": "刷新列表",
+      "pushTitle": "推送 {count} 个项目到云端？",
+      "pushMessage": "本地内容会覆盖云端已有文件。远端被改过的文件覆盖前会存为 .conflict 副本，不会丢。",
+      "pullTitle": "从云端拉取 {count} 个项目？",
+      "pullMessage": "云端内容会整体覆盖本地的标签与标注记录。图片目录等本机路径保持不变。",
+      "working": "正在同步 {done}/{total}",
+      "pushDone": "一键推送完成：{ok}/{total} 个项目，{count} 个文件。",
+      "pullDone": "一键拉取完成：{ok}/{total} 个项目，{count} 个文件。",
+      "noPush": "没有开启云同步的项目。",
+      "noPull": "云端没有可拉取的项目。",
+      "failed": "失败明细：",
+      "refreshed": "列表已刷新。"
+    },
+    "conflicts": {
+      "title": "「{project}」的冲突副本",
+      "empty": "没有冲突副本。",
+      "groupConfig": "项目配置",
+      "groupPredict": "预测配置",
+      "groupRecords": "标注记录",
+      "createdAt": "产生于 {date}",
+      "clearAll": "清空全部",
+      "clearAllMsg": "「{project}」的全部冲突副本会被删除，无法恢复。",
+      "cleared": "已清空 {count} 个副本。",
+      "failed": "操作失败："
+    },
+    "deleteRemote": {
+      "title": "删除云端的「{name}」？",
+      "message": "云端的项目配置与标注记录会被删除，无法恢复。",
+      "confirm": "删除云端",
+      "keep": "保留云端",
+      "action": "删除云端项目",
+      "done": "已删除云端的「{name}」。",
+      "failed": "删除云端失败："
     },
     "import": {
       "title": "从云端导入「{name}」？",
@@ -106,10 +170,21 @@
       "selectFolder": "选择文件夹...",
       "cloudSync": "参与云同步",
       "cloudSyncHint": "打开后这台机器才会推送和拉取这个项目。只对本机生效。",
+      "syncPredict": "同步预测配置",
+      "syncPredictHint": "把 predict.json 一并同步，里面含 API 密钥。仅在开启云同步后生效。",
       "nameRequired": "项目名称不能为空",
       "folderRequired": "项目图片目录不能为空",
       "createdAt": "创建时间",
-      "lastUsedAt": "上次使用"
+      "lastUsedAt": "上次使用",
+      "dropPredict": {
+        "action": "删除云端的 predict.json",
+        "title": "删除云端的 predict.json？",
+        "message": "云端还留着一份预测配置，里面含 API 密钥。关掉同步不会自动删它。",
+        "confirm": "删除云端",
+        "keep": "保留",
+        "done": "已删除云端的 predict.json。",
+        "failed": "删除云端的 predict.json 失败："
+      }
     }
   },
   "settings": {
@@ -280,6 +355,7 @@
       "testOkTitle": "已连接",
       "testOkDesc": "远端有 {count} 个条目。",
       "testEmptyDesc": "远端目录为空。",
+      "testRootMissingDesc": "远端目录 {path} 还不存在，推送时会尝试创建。若推送失败，说明这里不许新建（例如 AList 的存储根目录），请先在服务端建好。",
       "testFailTitle": "连接失败",
       "syncSettings": "同步应用设置",
       "syncSettingsHint": "主题、语言、快捷键等偏好会跟着账号走。",
@@ -351,6 +427,7 @@
       "search": "搜索图片",
       "locate": "定位到当前图片",
       "openInExplorer": "在资源管理器中打开",
+      "hasConflict": "这张图有冲突副本，点缩略图查看",
       "noImages": "未找到图片",
       "thumbnails": "缩略图 {done}/{total}",
       "filter": {
@@ -512,7 +589,13 @@
       "labels": "标签",
       "types": "类型",
       "annotations": "个标注",
-      "noAnnotations": "此图片无标注"
+      "noAnnotations": "此图片无标注",
+      "conflicts": "冲突副本",
+      "conflictRestored": "已恢复该副本。",
+      "conflictDeleted": "已删除该副本。",
+      "conflictCleared": "已清空全部冲突副本。",
+      "clearAllMsg": "这张图的全部冲突副本会被删除，无法恢复。",
+      "conflictFailed": "操作失败："
     },
     "labelSearch": {
       "searchLabels": "搜索标签...",

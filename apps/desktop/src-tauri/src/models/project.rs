@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::versioned::VersionedConfig;
 
 /// cfg.json 的 schema 版本
-pub const CURRENT_PROJECT_CONFIG_VERSION: u32 = 2;
+pub const CURRENT_PROJECT_CONFIG_VERSION: u32 = 3;
 /// record/<image>.json 的 schema 版本
 pub const CURRENT_RECORD_VERSION: u32 = 1;
 
@@ -43,7 +43,12 @@ pub struct ProjectConfig {
     /// 配置 schema 版本
     #[serde(default)]
     pub version: u32,
-    /// 项目名称
+    /// 项目名，即目录名。
+    ///
+    /// 读的时候由 [`crate::persist::read_project_config`] 按路径补，不落盘：
+    /// 写由 [`crate::persist::write_project_config`] 把它从文件里摘掉，
+    /// 存在文件里就会与目录各说各话。
+    #[serde(default)]
     pub name: String,
     /// 标注任务类型
     pub task: Task,
@@ -70,6 +75,11 @@ pub struct ProjectConfig {
     /// 只在本机生效，不随配置上云：关闭状态无法通过同步传播。
     #[serde(default = "default_cloud_sync")]
     pub cloud_sync: bool,
+    /// predict.json 参不参与云同步。默认关闭，且以 `cloud_sync` 为前提。
+    ///
+    /// 同样只在本机生效。
+    #[serde(default)]
+    pub sync_predict: bool,
 }
 
 fn default_cloud_sync() -> bool {
@@ -89,6 +99,7 @@ impl VersionedConfig for ProjectConfig {
                     .or_insert(serde_json::json!(false));
             }
         }
+        // v2 没有 sync_predict，#[serde(default)] 补 false，无需迁移
     }
 }
 

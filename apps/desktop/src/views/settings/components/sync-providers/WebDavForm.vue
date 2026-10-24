@@ -44,6 +44,8 @@ type TestState = 'idle' | 'testing' | 'ok' | 'error';
 const testState = ref<TestState>('idle');
 /** 远端条目数，只在 ok 时有意义 */
 const testCount = ref(0);
+/** 远端根目录还没建，只在 ok 时有意义 */
+const testRootMissing = ref(false);
 /** 后端错误原文，可能多行 */
 const testError = ref('');
 
@@ -51,8 +53,9 @@ async function testConnection() {
   testState.value = 'testing';
   testError.value = '';
   try {
-    const entries = await tauri.syncTestConnection();
-    testCount.value = entries.length;
+    const result = await tauri.syncTestConnection();
+    testCount.value = result.entries.length;
+    testRootMissing.value = result.rootMissing;
     testState.value = 'ok';
   } catch (e) {
     testError.value = String(e);
@@ -71,6 +74,9 @@ const testTitle = computed(() => {
 /** 明细（AlertDescription），多行文案靠 whitespace-pre-line 换行 */
 const testDetail = computed(() => {
   if (testState.value === 'ok') {
+    if (testRootMissing.value) {
+      return t('settings.sync.testRootMissingDesc', { path: webdav.value.basePath });
+    }
     return testCount.value > 0
       ? t('settings.sync.testOkDesc', { count: testCount.value })
       : t('settings.sync.testEmptyDesc');

@@ -8,6 +8,17 @@ use crate::persist::{
     project_records_dir, read_project_config, record_filename,
 };
 
+/// 远端放项目清单的那一层目录。
+///
+/// 与本地的 `projects/` 同名：同一个 base 里还会放 settings 之类的东西，
+/// 不跟项目混在一起。
+pub const REMOTE_PROJECTS_DIR: &str = "projects";
+
+/// 项目在远端的目录，如 `projects/demo`。
+pub fn remote_project_dir(project: &str) -> String {
+    format!("{REMOTE_PROJECTS_DIR}/{project}")
+}
+
 /// 一个同步目标对应的文件类型。
 #[derive(Debug, Clone, PartialEq)]
 pub enum SyncKind {
@@ -38,6 +49,15 @@ pub fn is_sync_enabled(projects_dir: &Path, project: &str) -> bool {
         .unwrap_or(true)
 }
 
+/// 项目的 predict.json 是否参与云同步。以 [`is_sync_enabled`] 为前提。
+///
+/// 与它一样，本地没有该项目时放行，那是导入路径。
+pub fn is_predict_sync_enabled(projects_dir: &Path, project: &str) -> bool {
+    read_project_config(&project_cfg_path(projects_dir, project))
+        .map(|c| c.sync_predict)
+        .unwrap_or(true)
+}
+
 /// 枚举本地参与同步的文件。
 ///
 /// 逐个确认而非递归遍历目录，因此 `.sync-state.json` 与冲突副本
@@ -53,12 +73,13 @@ pub fn sync_targets(
     }
 
     let mut out = vec![];
+    let remote_dir = remote_project_dir(project);
 
     let cfg = project_cfg_path(projects_dir, project);
     if cfg.exists() {
         out.push(SyncTarget {
             local: cfg,
-            remote: format!("{project}/{CFG_FILE}"),
+            remote: format!("{remote_dir}/{CFG_FILE}"),
             kind: SyncKind::Config,
         });
     }
@@ -68,7 +89,7 @@ pub fn sync_targets(
         if predict.exists() {
             out.push(SyncTarget {
                 local: predict,
-                remote: format!("{project}/{PREDICT_CONFIG_FILE}"),
+                remote: format!("{remote_dir}/{PREDICT_CONFIG_FILE}"),
                 kind: SyncKind::Predict,
             });
         }
@@ -97,7 +118,7 @@ pub fn sync_targets(
             }
             out.push(SyncTarget {
                 local: path,
-                remote: format!("{project}/{RECORDS_DIR}/{file_name}"),
+                remote: format!("{remote_dir}/{RECORDS_DIR}/{file_name}"),
                 kind: SyncKind::Record { image_filename },
             });
         }
@@ -111,7 +132,8 @@ pub fn sync_targets(
 /// 只认 cfg.json、predict.json、records/<image>.json 三种写法，其余返回 `None`，
 /// 台账与冲突副本因此被排除。两者的对应关系由单测比对。
 pub fn remote_target(projects_dir: &Path, remote: &str) -> Option<SyncTarget> {
-    let (project, rest) = remote.split_once('/')?;
+    let rest_all = remote.strip_prefix(&format!("{REMOTE_PROJECTS_DIR}/"))?;
+    let (project, rest) = rest_all.split_once('/')?;
     if project.is_empty() {
         return None;
     }
@@ -171,8 +193,9 @@ mod tests {
             last_active_image: None,
             last_active_draw_tool: None,
             cloud_sync,
+            sync_predict: false,
         };
-        write_project_config(&project_cfg_path(dir, project), cfg).unwrap();
+        write_project_config(&project_cfg_path(dir, project), &cfg).unwrap();
     }
 
     #[test]
@@ -187,7 +210,7 @@ mod tests {
 
         let t = sync_targets(&dir, "demo", false).unwrap();
         let remotes: Vec<_> = t.iter().map(|x| x.remote.as_str()).collect();
-        assert_eq!(remotes, vec!["demo/cfg.json", "demo/records/a.jpg.json"]);
+        assert_eq!(remotes, vec!["projects/demo/cfg.json", "projects/demo/records/a.jpg.json"]);
 
         let cfg = t
             .iter()
@@ -215,7 +238,7 @@ mod tests {
 
         let t = sync_targets(&dir, "demo", true).unwrap();
         let remotes: Vec<_> = t.iter().map(|x| x.remote.as_str()).collect();
-        assert_eq!(remotes, vec!["demo/records/a.jpg.json"]);
+        assert_eq!(remotes, vec!["projects/demo/records/a.jpg.json"]);
     }
 
     /// 未开云同步时一个文件都不进清单
@@ -272,11 +295,11 @@ mod tests {
     fn remote_target_rejects_non_targets() {
         let dir = scratch_dir("reject");
         for bad in [
-            "demo/.sync-state.json",
-            "demo/cfg.json.conflict-1719000000",
-            "demo/records/a.png.json.conflict-1",
-            "demo/records/not-a-record",
-            "demo/other/thing.json",
+            "projects/demo/.sync-state.json",
+            "projects/demo/cfg.json.conflict-1719000000",
+            "projects/demo/records/a.png.json.conflict-1",
+            "projects/demo/records/not-a-record",
+            "projects/demo/other/thing.json",
             "cfg.json",
         ] {
             assert!(remote_target(&dir, bad).is_none(), "{bad} 不是同步目标");

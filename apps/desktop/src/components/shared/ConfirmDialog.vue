@@ -17,7 +17,11 @@ const { visible, options, handleConfirm, handleCancel } = useConfirm();
 
 <template>
   <Dialog :open="visible" @update:open="handleCancel">
-    <DialogContent class="z-[100] sm:max-w-xs">
+    <!--
+      确认框会被各种弹窗二次调起，层级必须压过它们。
+      弹窗默认 z-50，叠在弹窗上的用 z-[100]，这里留 z-[300] 给最上层。
+    -->
+    <DialogContent class="z-[300] sm:max-w-xs">
       <DialogHeader>
         <DialogTitle>{{ options.title || t('common.confirm') }}</DialogTitle>
         <DialogDescription class="whitespace-pre-line">{{ options.message }}</DialogDescription>

@@ -53,4 +53,6 @@ export interface ProjectConfig {
    * 只在本机生效，不随配置上云：关闭状态无法通过同步传播。
    */
   cloud_sync: boolean;
+  /** predict.json 参不参与云同步。默认关闭，且以 cloud_sync 为前提 */
+  sync_predict: boolean;
 }

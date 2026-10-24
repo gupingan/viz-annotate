@@ -1,18 +1,26 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { Annotation, LabelDef } from '@viz-annotate/types';
+import type { Annotation, LabelDef, SyncConflictItem } from '@viz-annotate/types';
 import {
+  Button,
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
 } from '@viz-annotate/ui';
+import CheckList from '@/components/shared/CheckList.vue';
 import { Icon, type IconName } from '@/components/icons';
 
 const { t } = useI18n();
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{
+  close: [];
+  restore: [item: SyncConflictItem];
+  delete: [item: SyncConflictItem];
+  deleteMany: [paths: string[]];
+  clearAll: [];
+}>();
 
 const props = defineProps<{
   visible: boolean;
@@ -21,7 +29,25 @@ const props = defineProps<{
   imageWidth: number;
   imageHeight: number;
   labels: LabelDef[];
+  /** 这张图的冲突副本 */
+  conflicts?: SyncConflictItem[];
 }>();
+
+/** 勾选中的副本，批量操作用 */
+const selected = ref<string[]>([]);
+
+function conflictKey(item: SyncConflictItem) {
+  return item.relativePath;
+}
+
+// 副本恢复或删除后就没了，勾选状态跟着收
+watch(
+  () => props.conflicts,
+  list => {
+    const alive = new Set((list ?? []).map(c => c.relativePath));
+    selected.value = selected.value.filter(k => alive.has(k));
+  },
+);
 
 const labelStats = computed(() => {
   const counts: Record<string, number> = {};
@@ -61,6 +87,10 @@ const typeStats = computed(() => {
     }))
     .sort((a, b) => b.count - a.count);
 });
+
+function formatDate(ts: number): string {
+  return new Date(ts * 1000).toLocaleString();
+}
 </script>
 
 <template>
@@ -145,6 +175,49 @@ const typeStats = computed(() => {
           class="py-6 text-center text-[13px] text-muted-foreground"
         >
           {{ t('workspace.imageDetail.noAnnotations') }}
+        </div>
+
+        <!-- 冲突副本：定高，超出在这里滚 -->
+        <div v-if="conflicts && conflicts.length > 0" class="flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {{ t('workspace.imageDetail.conflicts') }}
+            </div>
+            <span class="font-mono text-[11px] text-muted-foreground">{{ conflicts.length }}</span>
+          </div>
+          <CheckList
+            v-model:selected="selected"
+            :items="conflicts"
+            :key-of="conflictKey"
+            class="h-[176px]"
+          >
+            <template #row="{ item }">
+              <span class="truncate font-mono text-[11px] text-muted-foreground">
+                {{ formatDate(item.createdAt) }}
+              </span>
+            </template>
+            <template #actions="{ item }">
+              <Button size="xs" variant="outline" @click="emit('restore', item)">
+                {{ t('common.restore') }}
+              </Button>
+              <Button size="xs" variant="ghost" @click="emit('delete', item)">
+                {{ t('common.delete') }}
+              </Button>
+            </template>
+            <template #footer>
+              <Button
+                size="xs"
+                variant="destructive"
+                :disabled="selected.length === 0"
+                @click="emit('deleteMany', selected)"
+              >
+                {{ t('common.checkList.deleteSelected', { count: selected.length }) }}
+              </Button>
+              <Button size="xs" variant="outline" @click="emit('clearAll')">
+                {{ t('common.checkList.clearAll') }}
+              </Button>
+            </template>
+          </CheckList>
         </div>
       </div>
     </DialogContent>

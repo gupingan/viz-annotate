@@ -947,7 +947,7 @@ function insertSdkTemplate() {
 
   <!-- Class Names Editor sub-dialog -->
   <Dialog :open="showClassEditor" @update:open="showClassEditor = false">
-    <DialogContent class="sm:max-w-[440px]">
+    <DialogContent class="z-[100] sm:max-w-[440px]">
       <DialogHeader>
         <DialogTitle>{{ t('predict.classNamesEditor') }}</DialogTitle>
         <DialogDescription class="sr-only">{{ t('predict.classNamesEditor') }}</DialogDescription>

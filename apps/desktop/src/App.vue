@@ -13,6 +13,10 @@ const route = useRoute();
     不加 key 会复用实例，把上一个项目的形状寄存、撤销栈、缩略图缓存一起带过去。
   -->
   <router-view :key="route.fullPath" />
-  <Toaster />
+  <!--
+    消息贴在下边中间：右下角是项目管理悬浮按钮，弹在右下会被它压住。
+    这里也是安卓 snackbar 的老规矩 —— 有 FAB 就别占它的角。
+  -->
+  <Toaster position="bottom-center" :offset="24" />
   <ConfirmDialog />
 </template>

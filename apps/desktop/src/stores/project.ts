@@ -9,6 +9,7 @@ import type {
   Point,
   LabelDef,
   KeypointDef,
+  SyncConflictItem,
 } from '@viz-annotate/types';
 
 /** 预设调色板（12 色，视觉区分度高） */
@@ -230,6 +231,7 @@ export const useProjectStore = defineStore('project', () => {
     resetBrowseState();
     config.value = await tauri.getProjectConfig(name);
     records.value = await tauri.getProjectRecords(name);
+    await reloadConflicts();
     if (config.value) {
       images.value = await tauri.listImagesInDir(config.value.image_dir);
       if (config.value.labels.length > 0) {
@@ -284,7 +286,7 @@ export const useProjectStore = defineStore('project', () => {
   // 拖拽数值是**逐帧**改字段的，以前每帧都走一次 IPC + 整条记录序列化 + 文件写。
   // 这里合并：同一张图在窗口内的连续改动只写最后一次。
   //
-  // **注意**：任何要让 Rust 侧读写记录的命令（导出、改名/删除标签、重读记录）之前，
+  // 任何要让 Rust 侧读写记录的命令（导出、改名/删除标签、重读记录）之前，
   // 必须先 {@link flushPendingSaves}。否则那边读到的是旧数据，更糟的是我们这份旧记录
   // 会把它在磁盘上的改动盖掉 —— 例如删除标签时，把本该一起删掉的标注又写回去。
   const pendingSaves = new Map<string, AnnotationRecord>();
@@ -379,7 +381,7 @@ export const useProjectStore = defineStore('project', () => {
   /** 重命名标签并更新颜色 */
   async function renameLabel(labelId: string, newName: string, newColor: string) {
     if (!config.value) return;
-    // Rust 会顺带改磁盘上的记录，先把待写盘的落掉，免得旧记录把它的改动盖回去
+    // Rust 会顺带改磁盘上的记录。待写盘的不清掉，旧记录会把它的改动盖回去
     await flushPendingSaves();
     config.value = await tauri.renameLabel(config.value.name, labelId, newName, newColor);
   }
@@ -816,6 +818,82 @@ export const useProjectStore = defineStore('project', () => {
     selectedAnnotationIds.value.clear();
   }
 
+  // ── 冲突副本 ──
+
+  /** 本项目的冲突副本，由推送覆盖前留底产生 */
+  const conflicts = ref<SyncConflictItem[]>([]);
+
+  /** 有冲突副本的图片文件名，缩略图据此打标记 */
+  const conflictImages = computed(
+    () => new Set(conflicts.value.map(c => c.imageFilename).filter((n): n is string => !!n)),
+  );
+
+  /** 某张图的冲突副本 */
+  function conflictsOf(filename: string): SyncConflictItem[] {
+    return conflicts.value.filter(c => c.imageFilename === filename);
+  }
+
+  /** 重查冲突副本。读不到就当作没有，不影响项目本身 */
+  async function reloadConflicts() {
+    const name = config.value?.name;
+    if (!name) return;
+    try {
+      conflicts.value = await tauri.syncListConflicts(name);
+    } catch {
+      conflicts.value = [];
+    }
+  }
+
+  /** 把副本写回正主，并把内存里那份重读 */
+  async function restoreConflict(item: SyncConflictItem) {
+    const name = config.value?.name;
+    if (!name) return;
+    await flushPendingSaves();
+    await tauri.syncRestoreConflict(name, item.relativePath);
+    if (item.kind === 'record') {
+      await reloadRecords();
+    } else {
+      // 配置类副本写回的是 cfg 与 predict，内存里那份也要更新
+      config.value = await tauri.getProjectConfig(name);
+    }
+    await reloadConflicts();
+  }
+
+  /** 删掉一个副本 */
+  async function deleteConflict(relativePath: string) {
+    const name = config.value?.name;
+    if (!name) return;
+    await tauri.syncDeleteConflict(name, relativePath);
+    await reloadConflicts();
+  }
+
+  /** 删掉一批副本 */
+  async function deleteConflicts(relativePaths: string[]) {
+    const name = config.value?.name;
+    if (!name) return;
+    for (const path of relativePaths) {
+      await tauri.syncDeleteConflict(name, path);
+    }
+    await reloadConflicts();
+  }
+
+  /** 删掉全部副本 */
+  async function clearConflicts() {
+    const name = config.value?.name;
+    if (!name) return;
+    await tauri.syncClearConflicts(name);
+    await reloadConflicts();
+  }
+
+  /** 从磁盘重读标注记录，不重列图片 */
+  async function reloadRecords() {
+    if (!config.value) return;
+    // 接下来要从磁盘重读记录，先把待写盘的落掉，否则读回来的是旧的
+    await flushPendingSaves();
+    records.value = await tauri.getProjectRecords(config.value.name);
+    selectedAnnotationIds.value.clear();
+  }
+
   /**
    * 删除指定图片及其标注记录
    * @param index - 要删除的图片索引
@@ -970,7 +1048,16 @@ export const useProjectStore = defineStore('project', () => {
     nextImage,
     prevImage,
     reloadImages,
+    reloadRecords,
     deleteImage,
+    conflicts,
+    conflictImages,
+    conflictsOf,
+    reloadConflicts,
+    restoreConflict,
+    deleteConflict,
+    deleteConflicts,
+    clearConflicts,
     isImageAnnotated,
     clearSearchQuery,
     toggleSearch,

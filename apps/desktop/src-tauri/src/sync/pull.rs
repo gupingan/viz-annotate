@@ -16,7 +16,9 @@ use crate::persist::{
 use super::remote::{PredictConfigRemote, ProjectConfigRemote};
 use super::state::{SyncState, SyncStateEntry};
 use super::store::RemoteStore;
-use super::targets::{SyncKind, SyncTarget, is_sync_enabled, remote_target};
+use super::targets::{
+    REMOTE_PROJECTS_DIR, SyncKind, SyncTarget, is_sync_enabled, remote_project_dir, remote_target,
+};
 
 /// 同时在飞的下载数，避免被服务器限流。
 const MAX_INFLIGHT: usize = 4;
@@ -37,14 +39,20 @@ pub struct PullReport {
     pub errors: Vec<String>,
 }
 
-/// 列出 base 下的子目录，即云端已有的项目名。
+/// 列出 `projects/` 下的子目录，即云端已有的项目名。
+///
+/// 这一层还没有就是还没有项目，不算错。
 pub async fn list_remote_projects(client: &dyn RemoteStore) -> Result<Vec<String>, String> {
+    if !client.exists(REMOTE_PROJECTS_DIR).await? {
+        return Ok(vec![]);
+    }
+    let prefix = format!("{REMOTE_PROJECTS_DIR}/");
     let mut names: Vec<String> = client
-        .list("")
+        .list(REMOTE_PROJECTS_DIR)
         .await?
         .into_iter()
         .filter(|e| e.is_dir)
-        .map(|e| e.path)
+        .filter_map(|e| e.path.strip_prefix(prefix.as_str()).map(str::to_string))
         .collect();
     names.sort();
     Ok(names)
@@ -71,10 +79,11 @@ pub async fn pull_project(
     let mut report = PullReport::default();
 
     // 只列两层：项目根和 records/。
-    // path 相对 base，records 目录得到的是「项目/records」而不是「records」。
-    let records_rel = format!("{project}/{RECORDS_DIR}");
+    // path 相对 base，records 目录得到的是「projects/项目/records」。
+    let remote_dir = remote_project_dir(project);
+    let records_rel = format!("{remote_dir}/{RECORDS_DIR}");
     let mut items: Vec<(String, Option<String>)> = Vec::new();
-    let root_entries = client.list(project).await?;
+    let root_entries = client.list(&remote_dir).await?;
     let has_records = root_entries
         .iter()
         .any(|e| e.is_dir && e.path == records_rel);
@@ -82,7 +91,7 @@ pub async fn pull_project(
         items.push((e.path, e.etag));
     }
     if has_records {
-        for e in client.list(&format!("{project}/{RECORDS_DIR}")).await? {
+        for e in client.list(&records_rel).await? {
             items.push((e.path, e.etag));
         }
     }
@@ -156,7 +165,7 @@ async fn pull_one(
             // 项目名以目录名为准
             cfg.name = project.to_string();
             let needs_relink = cfg.image_dir.is_empty();
-            write_project_config(&target.local, cfg)?;
+            write_project_config(&target.local, &cfg)?;
             Ok(needs_relink)
         }
         SyncKind::Predict => {
@@ -192,7 +201,7 @@ mod tests {
 
     use super::*;
     use crate::persist::{project_cfg_path, project_records_dir};
-    use crate::sync::store::RemoteEntry;
+    use crate::sync::store::{PutOutcome, RemoteEntry};
 
     /// 每条测试独立目录，测试并行跑会互相删文件
     fn scratch_dir(tag: &str) -> PathBuf {
@@ -262,6 +271,35 @@ mod tests {
                     .ok_or_else(|| format!("远端路径不存在：{path}"))
             })
         }
+
+        fn put<'a>(
+            &'a self,
+            _path: &'a str,
+            _body: &'a str,
+            _expected: Option<&'a str>,
+        ) -> BoxFuture<'a, Result<PutOutcome, String>> {
+            Box::pin(async move { Err("FakeStore 只读".to_string()) })
+        }
+
+        fn ensure_dir<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<(), String>> {
+            Box::pin(async move { Ok(()) })
+        }
+
+        fn exists<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<bool, String>> {
+            Box::pin(async move {
+                if path.is_empty() {
+                    return Ok(!self.files.is_empty());
+                }
+                Ok(self
+                    .files
+                    .keys()
+                    .any(|k| k == path || k.starts_with(&format!("{path}/"))))
+            })
+        }
+
+        fn remove<'a>(&'a self, _path: &'a str) -> BoxFuture<'a, Result<(), String>> {
+            Box::pin(async move { Err("FakeStore 只读".to_string()) })
+        }
     }
 
     #[test]
@@ -269,16 +307,16 @@ mod tests {
         let dir = scratch_dir("anystore");
         let mut files = HashMap::new();
         files.insert(
-            "demo/cfg.json".to_string(),
+            "projects/demo/cfg.json".to_string(),
             r#"{"name":"demo","task":"detect","labels":[],"created_at":"2026-01-01T00:00:00"}"#
                 .to_string(),
         );
         files.insert(
-            "demo/records/a.jpg.json".to_string(),
+            "projects/demo/records/a.jpg.json".to_string(),
             r#"{"image_filename":"a.jpg","image_width":1,"image_height":1,"annotations":[]}"#
                 .to_string(),
         );
-        files.insert("demo/.sync-state.json".to_string(), "{}".to_string());
+        files.insert("projects/demo/.sync-state.json".to_string(), "{}".to_string());
         let store = FakeStore { files };
 
         let report =
@@ -286,13 +324,13 @@ mod tests {
 
         assert_eq!(
             report.pulled,
-            vec!["demo/cfg.json", "demo/records/a.jpg.json"]
+            vec!["projects/demo/cfg.json", "projects/demo/records/a.jpg.json"]
         );
         assert!(report.errors.is_empty(), "{:?}", report.errors);
         assert!(
             report
                 .skipped
-                .contains(&"demo/.sync-state.json".to_string())
+                .contains(&"projects/demo/.sync-state.json".to_string())
         );
         assert!(report.needs_relink, "本地没有图片目录");
         assert!(project_cfg_path(&dir, "demo").exists());
@@ -322,14 +360,14 @@ mod tests {
     fn pull_creates_no_dir_when_nothing_written() {
         let dir = scratch_dir("nowrite");
         let mut files = HashMap::new();
-        files.insert("demo/notes.txt".to_string(), "x".to_string());
+        files.insert("projects/demo/notes.txt".to_string(), "x".to_string());
         let store = FakeStore { files };
 
         let report =
             tauri::async_runtime::block_on(pull_project(&store, &dir, "demo", true)).unwrap();
 
         assert!(report.pulled.is_empty());
-        assert_eq!(report.skipped, vec!["demo/notes.txt"]);
+        assert_eq!(report.skipped, vec!["projects/demo/notes.txt"]);
         assert!(!dir.join("demo").exists(), "不该留下空的项目目录");
     }
 }

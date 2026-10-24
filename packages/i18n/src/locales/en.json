@@ -3,8 +3,16 @@
     "ok": "OK",
     "cancel": "Cancel",
     "close": "Close",
+    "loading": "Loading…",
     "confirm": "Confirm",
     "delete": "Delete",
+    "restore": "Restore",
+    "checkList": {
+      "selectAll": "Select all",
+      "selected": "{count} selected",
+      "deleteSelected": "Delete selected ({count})",
+      "clearAll": "Clear all"
+    },
     "save": "Save",
     "search": "Search",
     "reset": "Reset",
@@ -43,12 +51,16 @@
       "created": "Created"
     },
     "card": {
+      "menu": "More actions",
       "settings": "Project settings",
       "delete": "Delete project",
       "lastUsed": "Last used: {date}",
       "created": "Created: {date}",
       "labelCount": "{count} label | {count} labels",
-      "pull": "Pull from cloud"
+      "push": "Push to cloud",
+      "pull": "Pull from cloud",
+      "cloudSync": "Cloud sync on",
+      "conflicts": "Conflict copies ({count})"
     },
     "pull": {
       "title": "Pull \"{name}\" from cloud?",
@@ -57,8 +69,60 @@
       "done": "Pulled {count} files.",
       "partial": "Some files failed to pull:",
       "needsRelink": "This project has no image folder set on this machine.",
-      "failed": "Pull failed:",
-      "busy": "Pulling from cloud, try again once it finishes."
+      "failed": "Pull failed:"
+    },
+    "push": {
+      "title": "Push \"{name}\" to cloud?",
+      "message": "Local content will overwrite files already on the cloud. Remote versions that changed are saved as a .conflict copy first, so nothing is lost.",
+      "confirm": "Push",
+      "done": "Pushed {count} files.",
+      "overwritten": "{count} files replaced a different cloud version; the old ones were saved as .conflict copies.",
+      "partial": "Some files failed to push:",
+      "failed": "Push failed:",
+      "unchanged": "{count} files already matched the cloud and were left alone."
+    },
+    "sync": {
+      "busy": "Sync in progress, try again once it finishes.",
+      "sameError": "{count} files: {reason}",
+      "moreErrors": "…and {count} more kinds"
+    },
+    "batch": {
+      "title": "Project actions",
+      "pushAll": "Push all",
+      "pullAll": "Pull all",
+      "refresh": "Refresh list",
+      "pushTitle": "Push {count} projects to the cloud?",
+      "pushMessage": "Local content will overwrite files already on the cloud. Remote versions that changed are saved as a .conflict copy first, so nothing is lost.",
+      "pullTitle": "Pull {count} projects from the cloud?",
+      "pullMessage": "Cloud content will overwrite local labels and annotation records. Local paths such as the image folder stay unchanged.",
+      "working": "Syncing {done}/{total}",
+      "pushDone": "Pushed {count} files across {ok}/{total} projects.",
+      "pullDone": "Pulled {count} files across {ok}/{total} projects.",
+      "noPush": "No project has cloud sync on.",
+      "noPull": "Nothing to pull from the cloud.",
+      "failed": "Failures:",
+      "refreshed": "List refreshed."
+    },
+    "conflicts": {
+      "title": "Conflict copies for \"{project}\"",
+      "empty": "No conflict copies.",
+      "groupConfig": "Project config",
+      "groupPredict": "Prediction config",
+      "groupRecords": "Annotation records",
+      "createdAt": "Created {date}",
+      "clearAll": "Clear all",
+      "clearAllMsg": "Every conflict copy of \"{project}\" will be deleted. This cannot be undone.",
+      "cleared": "Cleared {count} copies.",
+      "failed": "Operation failed:"
+    },
+    "deleteRemote": {
+      "title": "Delete \"{name}\" from the cloud?",
+      "message": "The project config and annotation records on the cloud will be deleted. This cannot be undone.",
+      "confirm": "Delete cloud copy",
+      "keep": "Keep cloud copy",
+      "action": "Delete cloud project",
+      "done": "Deleted \"{name}\" from the cloud.",
+      "failed": "Failed to delete from the cloud:"
     },
     "import": {
       "title": "Import \"{name}\" from cloud?",
@@ -106,10 +170,21 @@
       "selectFolder": "Select a folder...",
       "cloudSync": "Sync this project",
       "cloudSyncHint": "Turn on so this machine pushes and pulls this project. Applies to this machine only.",
+      "syncPredict": "Sync prediction config",
+      "syncPredictHint": "Sync predict.json as well; it carries API keys. Only takes effect with cloud sync on.",
       "nameRequired": "Project name cannot be empty",
       "folderRequired": "Project folder cannot be empty",
       "createdAt": "Created",
-      "lastUsedAt": "Last used"
+      "lastUsedAt": "Last used",
+      "dropPredict": {
+        "action": "Delete predict.json from the cloud",
+        "title": "Delete predict.json from the cloud?",
+        "message": "The cloud still holds a prediction config with API keys. Turning sync off does not remove it.",
+        "confirm": "Delete cloud copy",
+        "keep": "Keep it",
+        "done": "Deleted predict.json from the cloud.",
+        "failed": "Failed to delete predict.json from the cloud:"
+      }
     }
   },
   "settings": {
@@ -280,7 +355,7 @@
       "testOkTitle": "Connected",
       "testOkDesc": "{count} entries found.",
       "testEmptyDesc": "Remote folder is empty.",
-      "testFailTitle": "Connection failed",
+      "testRootMissingDesc": "The remote folder {path} does not exist yet; the first push will try to create it. If the push fails, this spot cannot be created (an AList storage root, for example) and has to exist on the server first.",      "testFailTitle": "Connection failed",
       "syncSettings": "Sync app settings",
       "syncSettingsHint": "Theme, language, shortcuts and other preferences follow the account.",
       "neverSynced": "Never uploaded",
@@ -351,6 +426,7 @@
       "search": "Search images",
       "locate": "Locate current image",
       "openInExplorer": "Open in file explorer",
+      "hasConflict": "This image has conflict copies; click the thumbnail to view",
       "noImages": "No images found",
       "thumbnails": "Thumbs {done}/{total}",
       "filter": {
@@ -512,7 +588,13 @@
       "labels": "Labels",
       "types": "Types",
       "annotations": "annotations",
-      "noAnnotations": "No annotations on this image"
+      "noAnnotations": "No annotations on this image",
+      "conflicts": "Conflict copies",
+      "conflictRestored": "Conflict copy restored.",
+      "conflictDeleted": "Conflict copy deleted.",
+      "conflictCleared": "All conflict copies cleared.",
+      "clearAllMsg": "Every conflict copy of this image will be deleted. This cannot be undone.",
+      "conflictFailed": "Operation failed:"
     },
     "labelSearch": {
       "searchLabels": "Search labels...",

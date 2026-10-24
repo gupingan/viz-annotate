@@ -1,36 +1,51 @@
 <script setup lang="ts">
+import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { CloudDownloadIcon, Loader2Icon, SettingsIcon, Trash2Icon, FolderIcon } from '@lucide/vue';
+import { CloudIcon, FolderIcon, Loader2Icon, MoreHorizontalIcon } from '@lucide/vue';
 import type { ProjectConfig } from '@viz-annotate/types';
 import {
+  Badge,
   Button,
   Card,
   CardContent,
   CardHeader,
   CardTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-  Badge,
 } from '@viz-annotate/ui';
 
 const { t } = useI18n();
 
 defineProps<{
   project: ProjectConfig;
-  /** 云端有同名项目时显示拉取按钮 */
+  /** 同步总开关没开时，推送与拉取不出现在菜单里 */
+  syncOn?: boolean;
+  /** 云端有同名项目，才显示「从云端拉取」 */
   remoteAvailable?: boolean;
-  /** 正在拉取，此时不允许打开项目 */
-  pulling?: boolean;
+  /** 正在同步，此时不允许打开项目 */
+  busy?: boolean;
+  /** 冲突副本数量，为 0 时不出菜单项 */
+  conflictCount?: number;
 }>();
 
 const emit = defineEmits<{
   open: [name: string];
   delete: [event: MouseEvent, name: string];
   settings: [event: MouseEvent, project: ProjectConfig];
+  conflicts: [event: MouseEvent, name: string];
+  push: [event: MouseEvent, name: string];
   pull: [event: MouseEvent, name: string];
 }>();
+
+/** 菜单开合。右键卡片任意处也会打开它 */
+const menuOpen = ref(false);
 
 function formatDate(iso: string): string {
   if (!iso) return '';
@@ -52,62 +67,67 @@ function formatDate(iso: string): string {
   <Card
     class="group cursor-pointer transition-all hover:-translate-y-px hover:border-primary/30 hover:shadow-lg"
     @click="emit('open', project.name)"
+    @contextmenu.prevent.stop="menuOpen = true"
   >
     <CardHeader class="pb-3">
       <div class="flex items-start justify-between gap-2">
-        <CardTitle class="break-words text-base font-semibold">
-          {{ project.name }}
+        <CardTitle class="flex items-start gap-1.5 text-base font-semibold">
+          <TooltipProvider v-if="project.cloud_sync">
+            <Tooltip>
+              <TooltipTrigger>
+                <CloudIcon class="mt-1 size-3.5 shrink-0 text-primary/70" />
+              </TooltipTrigger>
+              <TooltipContent>{{ t('home.card.cloudSync') }}</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+          <span class="min-w-0 break-words">{{ project.name }}</span>
         </CardTitle>
         <div
           class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100"
         >
-          <TooltipProvider v-if="remoteAvailable">
-            <Tooltip>
-              <TooltipTrigger as-child>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  class="text-muted-foreground hover:text-primary"
-                  :disabled="pulling"
-                  @click="emit('pull', $event, project.name)"
-                >
-                  <Loader2Icon v-if="pulling" class="animate-spin" />
-                  <CloudDownloadIcon v-else />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{{ t('home.card.pull') }}</TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger as-child>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  class="text-muted-foreground hover:text-foreground"
-                  @click="emit('settings', $event, project)"
-                >
-                  <SettingsIcon />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{{ t('home.card.settings') }}</TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger as-child>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  class="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                  @click="emit('delete', $event, project.name)"
-                >
-                  <Trash2Icon />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{{ t('home.card.delete') }}</TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
+          <DropdownMenu v-model:open="menuOpen">
+            <DropdownMenuTrigger as-child>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                class="text-muted-foreground hover:text-foreground"
+                :title="t('home.card.menu')"
+                @click.stop
+              >
+                <Loader2Icon v-if="busy" class="animate-spin" />
+                <MoreHorizontalIcon v-else />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" class="w-44">
+              <DropdownMenuItem
+                v-if="syncOn && project.cloud_sync"
+                :disabled="busy"
+                @click="emit('push', $event, project.name)"
+              >
+                {{ t('home.card.push') }}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                v-if="syncOn && project.cloud_sync && remoteAvailable"
+                :disabled="busy"
+                @click="emit('pull', $event, project.name)"
+              >
+                {{ t('home.card.pull') }}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator v-if="syncOn && project.cloud_sync" />
+              <DropdownMenuItem @click="emit('settings', $event, project)">
+                {{ t('home.card.settings') }}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                v-if="conflictCount"
+                @click="emit('conflicts', $event, project.name)"
+              >
+                {{ t('home.card.conflicts', { count: conflictCount }) }}
+              </DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" @click="emit('delete', $event, project.name)">
+                {{ t('home.card.delete') }}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
     </CardHeader>
@@ -171,7 +191,7 @@ function formatDate(iso: string): string {
           variant="outline"
           size="sm"
           class="h-7 bg-primary/10 text-xs text-primary hover:bg-primary/20"
-          :disabled="pulling"
+          :disabled="busy"
           @click.stop="emit('open', project.name)"
         >
           {{ t('common.open') }}

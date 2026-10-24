@@ -15,12 +15,14 @@ use crate::models::{LabelDef, PredictConfig, ProjectConfig, Task};
 /// P4 推送按这份清单剔除。
 #[allow(dead_code)]
 pub const LOCAL_ONLY_CFG_FIELDS: &[&str] = &[
+    "name",
     "image_dir",
     "last_active_label_id",
     "last_active_image_index",
     "last_active_image",
     "last_active_draw_tool",
     "cloud_sync",
+    "sync_predict",
 ];
 
 /// `PredictConfig` 中不上云的字段名（都是路径，不是密钥）。
@@ -30,11 +32,12 @@ pub const LOCAL_ONLY_PREDICT_FIELDS: &[&str] =
     &["model_path", "python_executable", "python_script"];
 
 /// `ProjectConfig` 的云端形态：去掉机器相关字段。
+///
+/// 没有 `name`：远端路径 `projects/<项目>/` 已经说明了它是谁。
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ProjectConfigRemote {
     #[serde(default)]
     pub version: u32,
-    pub name: String,
     pub task: Task,
     pub labels: Vec<LabelDef>,
     pub created_at: String,
@@ -45,7 +48,6 @@ impl From<&ProjectConfig> for ProjectConfigRemote {
     fn from(c: &ProjectConfig) -> Self {
         Self {
             version: c.version,
-            name: c.name.clone(),
             task: c.task.clone(),
             labels: c.labels.clone(),
             created_at: c.created_at.clone(),
@@ -58,8 +60,9 @@ impl ProjectConfigRemote {
     /// 合回本地形态。
     ///
     /// 机器字段取自 `local`；`local` 为 `None` 时留空。
+    /// `name` 留空，项目名由目录给，见 `persist::read_project_config`。
     pub fn into_local(self, local: Option<&ProjectConfig>) -> ProjectConfig {
-        let (image_dir, label_id, idx, image, tool, cloud_sync) = match local {
+        let (image_dir, label_id, idx, image, tool, cloud_sync, sync_predict) = match local {
             Some(l) => (
                 l.image_dir.clone(),
                 l.last_active_label_id.clone(),
@@ -67,14 +70,15 @@ impl ProjectConfigRemote {
                 l.last_active_image.clone(),
                 l.last_active_draw_tool.clone(),
                 l.cloud_sync,
+                l.sync_predict,
             ),
             // 新建项目的默认值是 false，但这里不同：这是「从云端导入」，
             // 这个项目本来就在云上，关掉它就再也拉不进来了
-            None => (String::new(), None, None, None, None, true),
+            None => (String::new(), None, None, None, None, true, true),
         };
         ProjectConfig {
             version: self.version,
-            name: self.name,
+            name: String::new(),
             task: self.task,
             labels: self.labels,
             image_dir,
@@ -85,6 +89,7 @@ impl ProjectConfigRemote {
             last_active_image: image,
             last_active_draw_tool: tool,
             cloud_sync,
+            sync_predict,
         }
     }
 }
@@ -206,6 +211,7 @@ mod tests {
             last_active_image: Some("a.jpg".into()),
             last_active_draw_tool: Some("rect".into()),
             cloud_sync: true,
+            sync_predict: false,
         }
     }
 
@@ -264,7 +270,7 @@ mod tests {
         assert_eq!(back.image_dir, local.image_dir);
         assert_eq!(back.last_active_image, local.last_active_image);
         assert_eq!(back.labels, local.labels);
-        assert_eq!(back.name, local.name);
+        assert_eq!(back.name, "", "项目名不上云，落盘前由目录补");
     }
 
     /// cloud_sync 只在本机生效，往返不能被云端改动
@@ -322,8 +328,8 @@ mod tests {
         // 远端路径不得覆盖本机的
         raw["image_dir"] = serde_json::json!(r"D:\other-machine\pics");
 
+        // 本地形态多出来的 name 等字段被忽略
         let remote: ProjectConfigRemote = serde_json::from_value(raw).unwrap();
-        assert_eq!(remote.name, local.name);
 
         let back = remote.into_local(Some(&local));
         assert_eq!(back.image_dir, local.image_dir);

@@ -135,7 +135,7 @@ function handleSave() {
 
 <template>
   <Dialog :open="visible" @update:open="emit('update:visible', $event)">
-    <DialogContent class="flex max-h-[85vh] flex-col sm:max-w-[820px]">
+    <DialogContent class="z-[100] flex max-h-[85vh] flex-col sm:max-w-[820px]">
       <DialogHeader>
         <DialogTitle class="flex items-center gap-2">
           <span class="size-3 rounded-full" :style="{ background: labelColor }" />

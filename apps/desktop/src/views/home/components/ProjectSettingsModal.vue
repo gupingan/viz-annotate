@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { Trash2Icon } from '@lucide/vue';
 import { tauri } from '@/api';
 import type { ProjectConfig, LabelDef, Task } from '@viz-annotate/types';
-import { useConfirm } from '@viz-annotate/composables';
+import { useConfirm, useToast } from '@viz-annotate/composables';
+import { useAppStore } from '@/stores/app';
 import LabelEditor from '@/components/shared/LabelEditor.vue';
 import KeypointEditDialog from '@/views/workspace/components/KeypointEditDialog.vue';
 import FileButton from '@/components/shared/FileButton.vue';
@@ -28,6 +30,8 @@ import {
 
 const { t } = useI18n();
 const { confirm } = useConfirm();
+const toast = useToast();
+const appStore = useAppStore();
 
 const props = defineProps<{
   visible: boolean;
@@ -41,6 +45,7 @@ const editTask = ref<Task>('detect');
 const editImageDir = ref('');
 const editLabels = ref<LabelDef[]>([]);
 const editCloudSync = ref(false);
+const editSyncPredict = ref(false);
 const saving = ref(false);
 const nameError = ref('');
 const otherError = ref('');
@@ -83,10 +88,15 @@ watch(
       editImageDir.value = props.project.image_dir;
       editLabels.value = JSON.parse(JSON.stringify(props.project.labels));
       editCloudSync.value = props.project.cloud_sync ?? false;
+      editSyncPredict.value = props.project.sync_predict ?? false;
       nameError.value = '';
+      void refreshRemotePredict();
     }
   },
 );
+
+// 项目同步一关，云端那份就与本机无关，删除按钮不显示
+watch(editCloudSync, () => void refreshRemotePredict());
 
 const hasChanges = computed(() => {
   if (!props.project) return false;
@@ -95,6 +105,7 @@ const hasChanges = computed(() => {
     editTask.value !== (props.project.task || 'detect') ||
     editImageDir.value !== props.project.image_dir ||
     editCloudSync.value !== (props.project.cloud_sync ?? false) ||
+    editSyncPredict.value !== (props.project.sync_predict ?? false) ||
     JSON.stringify(editLabels.value) !== JSON.stringify(props.project.labels)
   );
 });
@@ -105,6 +116,43 @@ function nameExists() {
   return props.existingNames.some(n => n.toLowerCase() === trimmed && n !== props.project?.name);
 }
 
+/** 云端那份 predict.json 在不在。只有同步链路都开着才有意义 */
+const remotePredict = ref(false);
+const droppingPredict = ref(false);
+
+async function refreshRemotePredict() {
+  remotePredict.value = false;
+  const name = props.project?.name;
+  if (!name || appStore.settings.syncProvider === 'none') return;
+  if (!editCloudSync.value || !(props.project?.sync_predict ?? false)) return;
+  try {
+    remotePredict.value = await tauri.syncRemoteHasPredict(name);
+  } catch {
+    remotePredict.value = false;
+  }
+}
+
+async function dropRemotePredict() {
+  const name = props.project?.name;
+  if (!name) return;
+  const ok = await confirm({
+    title: t('home.projectSettings.dropPredict.title'),
+    message: t('home.projectSettings.dropPredict.message'),
+    confirmText: t('home.projectSettings.dropPredict.confirm'),
+    cancelText: t('home.projectSettings.dropPredict.keep'),
+    danger: true,
+  });
+  if (!ok) return;
+  droppingPredict.value = true;
+  try {
+    await tauri.syncDeleteRemotePredict(name);
+    remotePredict.value = false;
+    toast.success(t('home.projectSettings.dropPredict.done'));
+  } catch (e) {
+    toast.error(`${t('home.projectSettings.dropPredict.failed')}\n${String(e)}`);
+  }
+  droppingPredict.value = false;
+}
 async function handleSave() {
   if (!props.project) return;
   nameError.value = '';
@@ -140,6 +188,7 @@ async function handleSave() {
       image_dir: editImageDir.value,
       labels: editLabels.value,
       cloud_sync: editCloudSync.value,
+      sync_predict: editSyncPredict.value,
     };
     await tauri.saveProjectConfig(trimmedName, updated);
     emit('saved', updated);
@@ -222,6 +271,28 @@ async function handleSave() {
               </span>
             </div>
             <Switch v-model="editCloudSync" class="shrink-0" />
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex flex-col gap-0.5">
+              <Label>{{ t('home.projectSettings.syncPredict') }}</Label>
+              <span class="text-[11px] text-muted-foreground">
+                {{ t('home.projectSettings.syncPredictHint') }}
+              </span>
+            </div>
+            <div class="flex shrink-0 items-center gap-4">
+              <Button
+                v-if="remotePredict"
+                variant="ghost"
+                size="icon-sm"
+                class="text-muted-foreground hover:text-destructive"
+                :title="t('home.projectSettings.dropPredict.action')"
+                :disabled="droppingPredict"
+                @click="dropRemotePredict"
+              >
+                <Trash2Icon />
+              </Button>
+              <Switch v-model="editSyncPredict" />
+            </div>
           </div>
           <div class="flex flex-col gap-1.5">
             <Label>{{ t('common.labels') }}</Label>

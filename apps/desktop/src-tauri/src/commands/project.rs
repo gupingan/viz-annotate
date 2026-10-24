@@ -1,14 +1,14 @@
 use serde::Serialize;
 use std::fs;
 
-use crate::models::{AnnotationRecord, CURRENT_PROJECT_CONFIG_VERSION, ProjectConfig};
+use crate::models::{AnnotationRecord, ProjectConfig};
 use crate::persist::{
     CFG_FILE, get_projects_dir, project_cfg_path, project_records_dir, read_project_config,
     read_record, record_filename, write_project_config, write_record,
 };
 
 /// 项目名即目录名：拒绝空串、路径分隔符和上跳
-fn validate_project_name(name: &str) -> Result<&str, String> {
+pub(crate) fn validate_project_name(name: &str) -> Result<&str, String> {
     let is_all_dots = !name.is_empty() && name.chars().all(|c| c == '.');
     if name.trim().is_empty()
         || name.contains(['/', '\\'])
@@ -41,10 +41,8 @@ pub fn list_projects() -> Result<Vec<ProjectConfig>, String> {
 
 /// 创建新项目
 #[tauri::command]
-pub fn create_project(mut config: ProjectConfig) -> Result<(), String> {
+pub fn create_project(config: ProjectConfig) -> Result<(), String> {
     validate_project_name(&config.name)?;
-    config.version = CURRENT_PROJECT_CONFIG_VERSION;
-    // 构建项目目录
     let projects_dir = get_projects_dir();
     let project_dir = projects_dir.join(&config.name);
     if project_dir.exists() {
@@ -52,11 +50,7 @@ pub fn create_project(mut config: ProjectConfig) -> Result<(), String> {
     }
     let records_dir = project_records_dir(&projects_dir, &config.name);
     fs::create_dir_all(records_dir).map_err(|e| e.to_string())?;
-    let cfg_path = project_cfg_path(&projects_dir, &config.name);
-    // 序列化项目配置并写入
-    let json = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    fs::write(&cfg_path, json).map_err(|e| e.to_string())?;
-    Ok(())
+    write_project_config(&project_cfg_path(&projects_dir, &config.name), &config)
 }
 
 /// 删除项目（递归删除项目目录）
@@ -88,13 +82,12 @@ pub fn save_project_config(name: String, mut config: ProjectConfig) -> Result<()
     let cfg_path = project_cfg_path(&projects_dir, &name);
     // 项目名即目录名，以目录为准
     config.name = name;
-    write_project_config(&cfg_path, config)
+    write_project_config(&cfg_path, &config)
 }
 
-/// 重命名项目（更新 cfg.json 中的 name 字段 + 重命名目录）
+/// 重命名项目目录。项目名即目录名，cfg.json 里没有名字可改
 #[tauri::command]
 pub fn rename_project(old_name: String, new_name: String) -> Result<(), String> {
-    // 验证项目名、旧路径、新路径存在性
     validate_project_name(&old_name)?;
     validate_project_name(&new_name)?;
 
@@ -107,21 +100,7 @@ pub fn rename_project(old_name: String, new_name: String) -> Result<(), String> 
     if new_dir.exists() && !old_name.eq_ignore_ascii_case(&new_name) {
         return Err(format!("Project '{}' already exists", new_name));
     }
-    // 将旧路径文件中的项目名更新+版本号盖章
-    let old_cfg_path = project_cfg_path(&projects_dir, &old_name);
-    let mut config = read_project_config(&old_cfg_path)?;
-    config.version = CURRENT_PROJECT_CONFIG_VERSION;
-    config.name = new_name;
-    let json = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-
-    // 重命名项目目录并写入路径
-    fs::rename(&old_dir, &new_dir).map_err(|e| e.to_string())?;
-    let cfg_path = project_cfg_path(&projects_dir, &config.name);
-    if let Err(e) = fs::write(&cfg_path, json) {
-        let _ = fs::rename(&new_dir, &old_dir); // 回滚
-        return Err(e.to_string());
-    }
-    Ok(())
+    fs::rename(&old_dir, &new_dir).map_err(|e| e.to_string())
 }
 
 /// 更新项目的 last_used_at 时间戳
@@ -132,10 +111,7 @@ pub fn touch_project(name: String) -> Result<(), String> {
     let cfg_path = project_cfg_path(&projects_dir, &name);
     let mut config = read_project_config(&cfg_path)?;
     config.last_used_at = Some(chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string());
-    config.version = CURRENT_PROJECT_CONFIG_VERSION;
-    let json = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    fs::write(&cfg_path, json).map_err(|e| e.to_string())?;
-    Ok(())
+    write_project_config(&cfg_path, &config)
 }
 
 /// 获取项目的标注记录列表（从 records/ 目录逐文件读取）
@@ -194,7 +170,6 @@ pub fn rename_label(
     let projects_dir = get_projects_dir();
     let cfg_path = project_cfg_path(&projects_dir, &project_name);
     let mut config = read_project_config(&cfg_path)?;
-    config.version = CURRENT_PROJECT_CONFIG_VERSION;
 
     let label = config
         .labels
@@ -204,19 +179,11 @@ pub fn rename_label(
     label.name = new_name;
     label.color = new_color;
 
-    let cfg_json = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    fs::write(&cfg_path, cfg_json).map_err(|e| e.to_string())?;
-
+    write_project_config(&cfg_path, &config)?;
     Ok(config)
 }
 
 /// 删除标签。可选同时删除该标签下的所有标注。
-///
-/// # Arguments
-/// * `delete_annotations` - 是否同时删除关联标注
-///
-/// # Returns
-/// 返回更新后的项目配置和受影响的标注数量
 #[tauri::command]
 pub fn delete_label(
     project_name: String,
@@ -228,7 +195,6 @@ pub fn delete_label(
     let projects_dir = get_projects_dir();
     let cfg_path = project_cfg_path(&projects_dir, &project_name);
     let mut config = read_project_config(&cfg_path)?;
-    config.version = CURRENT_PROJECT_CONFIG_VERSION;
 
     let before = config.labels.len();
     config.labels.retain(|l| l.id != label_id);
@@ -263,8 +229,7 @@ pub fn delete_label(
         }
     }
 
-    let cfg_json = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    fs::write(&cfg_path, cfg_json).map_err(|e| e.to_string())?;
+    write_project_config(&cfg_path, &config)?;
 
     Ok(LabelMutationResult {
         config,

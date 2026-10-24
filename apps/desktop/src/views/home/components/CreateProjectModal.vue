@@ -83,6 +83,7 @@ function emptyProject(): ProjectConfig {
     last_active_image_index: 0,
     // 默认不上云
     cloud_sync: false,
+    sync_predict: false,
   };
 }
 
@@ -186,6 +187,15 @@ function handleCreate() {
               </span>
             </div>
             <Switch v-model="project.cloud_sync" class="shrink-0" />
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex flex-col gap-0.5">
+              <Label>{{ t('home.projectSettings.syncPredict') }}</Label>
+              <span class="text-[11px] text-muted-foreground">
+                {{ t('home.projectSettings.syncPredictHint') }}
+              </span>
+            </div>
+            <Switch v-model="project.sync_predict" class="shrink-0" />
           </div>
           <div class="flex flex-col gap-1.5">
             <Label>{{ t('common.labels') }}</Label>

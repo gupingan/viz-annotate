@@ -8,6 +8,7 @@ import {
   FolderIcon,
   Trash2Icon,
   LocateFixedIcon,
+  TriangleAlertIcon,
 } from '@lucide/vue';
 import { open } from '@tauri-apps/plugin-dialog';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
@@ -460,7 +461,7 @@ async function handleOpenInExplorer(filename: string) {
         @click="emit('select', originalIndex)"
       >
         <div
-          class="flex h-[27px] w-9 shrink-0 items-center justify-center overflow-hidden rounded-sm"
+          class="relative flex h-[27px] w-9 shrink-0 items-center justify-center overflow-hidden rounded-sm"
           @click.stop="emit('showDetail', originalIndex)"
         >
           <img
@@ -469,6 +470,14 @@ async function handleOpenInExplorer(filename: string) {
             class="h-full w-full object-cover"
           />
           <span v-else class="h-full w-full bg-muted" />
+          <!-- 有冲突副本就蒙一脚，只为区分，不抢视线 -->
+          <span
+            v-if="store.conflictImages.has(filename)"
+            class="absolute right-0 top-0 flex size-[11px] items-center justify-center rounded-bl-[3px] bg-black/50 text-amber-300"
+            :title="t('workspace.imageList.hasConflict')"
+          >
+            <TriangleAlertIcon :size="8" />
+          </span>
         </div>
         <span class="min-w-[10px] text-right font-mono text-[11px] text-muted-foreground">{{
           index + 1

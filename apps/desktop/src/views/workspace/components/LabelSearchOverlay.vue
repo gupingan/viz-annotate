@@ -60,7 +60,7 @@ onMounted(() => {
 
 <template>
   <div
-    class="fixed inset-0 z-[1000] flex items-start justify-center bg-black/50 pt-20"
+    class="fixed inset-0 z-[200] flex items-start justify-center bg-black/50 pt-20"
     @mousedown.self="emit('close')"
   >
     <div
