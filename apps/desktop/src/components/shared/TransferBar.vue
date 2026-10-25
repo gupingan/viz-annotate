@@ -18,7 +18,7 @@ onMounted(() => {
 });
 
 watch(
-  () => transfer.lastDone,
+  () => transfer.finished.at(-1),
   done => {
     if (!done) return;
     const summary = t('home.cloud.transferDone', {
@@ -35,7 +35,6 @@ watch(
     } else {
       toast.success(summary);
     }
-    transfer.dismissDone();
   },
 );
 

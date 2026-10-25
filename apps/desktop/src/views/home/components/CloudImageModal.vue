@@ -82,6 +82,13 @@ const notice = computed(() => {
 
 const job = computed(() => transfer.jobOf(project.value));
 
+/** 列表框里的占位文字，加载中与空态共用同一个格子 */
+const listStatus = computed(() => {
+  if (loading.value) return t('common.loading');
+  if (images.value.length === 0) return t('home.cloud.empty');
+  return t('home.cloud.noResults');
+});
+
 watch(
   project,
   v => {
@@ -97,11 +104,10 @@ watch(
 
 /** 传输收尾后刷新一次，列表要反映刚传完的东西。汇总由全局的进度条去报 */
 watch(
-  () => job.value?.done,
+  () => transfer.finished.at(-1),
   done => {
-    if (!done) return;
+    if (!done || done.project !== project.value) return;
     void reload();
-    transfer.drop(done.jobId);
   },
 );
 
@@ -183,6 +189,12 @@ function joinLocal(dir: string, name: string): string {
 
 function baseName(path: string): string {
   return path.split(/[/\\]/).pop() ?? '';
+}
+
+/** 搜索框按 ESC 就清空并脱手，不用伸手去点清除图标 */
+function clearSearch(e: KeyboardEvent) {
+  query.value = '';
+  (e.target as HTMLInputElement | null)?.blur();
 }
 
 /** 往上追加一批源文件，同名的先问一遍 */
@@ -446,7 +458,7 @@ function formatDate(ts: number | null): string {
         <Button
           size="sm"
           variant="outline"
-          :disabled="busy || !hasLocalDir || downloadMissing.length === 0"
+          :disabled="busy || !hasLocalDir"
           @click="handleDownloadMissing"
         >
           {{ t('home.cloud.downloadMissing') }}
@@ -472,81 +484,84 @@ function formatDate(ts: number | null): string {
         </Button>
       </div>
 
-      <Input v-model="query" :placeholder="t('home.cloud.searchPlaceholder')" class="h-8 text-xs" />
+      <Input
+        v-model="query"
+        :placeholder="t('home.cloud.searchPlaceholder')"
+        class="h-8 text-xs"
+        @keydown.esc="clearSearch"
+      />
 
-      <p v-if="loading" class="text-xs text-muted-foreground">{{ t('common.loading') }}</p>
-      <p v-else-if="images.length === 0" class="text-xs text-muted-foreground">
-        {{ t('home.cloud.empty') }}
-      </p>
-      <p v-else-if="filtered.length === 0" class="text-xs text-muted-foreground">
-        {{ t('home.cloud.noResults') }}
-      </p>
-
-      <CheckList
-        v-else
-        v-model:selected="selected"
-        :items="filtered"
-        :key-of="(i: CloudImage) => i.name"
-        :row-height="48"
-        :disabled="busy"
-        class="h-[320px]"
-      >
-        <template #row="{ item }">
-          <div class="flex min-w-0 flex-col gap-0.5">
-            <span class="truncate font-mono text-xs">{{ item.name }}</span>
-            <span class="flex items-center gap-2 text-[11px] text-muted-foreground">
-              <span class="font-mono">{{ formatBytes(item.size) }}</span>
-              <span>{{ formatDate(item.modified) }}</span>
-              <span
-                v-if="!item.isImage"
-                class="rounded bg-muted px-1 text-[10px] text-muted-foreground"
-              >
-                {{ t('home.cloud.nonImage') }}
+      <!-- 定高，且刷新时留着旧列表：整块换掉会闪一下 -->
+      <div class="h-[320px]">
+        <CheckList
+          v-if="filtered.length > 0"
+          v-model:selected="selected"
+          :items="filtered"
+          :key-of="(i: CloudImage) => i.name"
+          :row-height="48"
+          :disabled="busy"
+          class="h-full"
+        >
+          <template #row="{ item }">
+            <div class="flex min-w-0 flex-col gap-0.5">
+              <span class="truncate font-mono text-xs">{{ item.name }}</span>
+              <span class="flex items-center gap-2 text-[11px] text-muted-foreground">
+                <span class="font-mono">{{ formatBytes(item.size) }}</span>
+                <span>{{ formatDate(item.modified) }}</span>
+                <span
+                  v-if="!item.isImage"
+                  class="rounded bg-muted px-1 text-[10px] text-muted-foreground"
+                >
+                  {{ t('home.cloud.nonImage') }}
+                </span>
+                <span
+                  class="rounded px-1 text-[10px]"
+                  :class="{
+                    'bg-muted text-muted-foreground': localState(item) === 'none',
+                    'bg-primary/15 text-primary': localState(item) === 'same',
+                    'bg-amber-500/15 text-amber-600': localState(item) === 'diff',
+                  }"
+                >
+                  {{
+                    t(
+                      localState(item) === 'none'
+                        ? 'home.cloud.stateOnly'
+                        : localState(item) === 'same'
+                          ? 'home.cloud.stateSame'
+                          : 'home.cloud.stateDiff',
+                    )
+                  }}
+                </span>
               </span>
-              <span
-                class="rounded px-1 text-[10px]"
-                :class="{
-                  'bg-muted text-muted-foreground': localState(item) === 'none',
-                  'bg-primary/15 text-primary': localState(item) === 'same',
-                  'bg-amber-500/15 text-amber-600': localState(item) === 'diff',
-                }"
-              >
-                {{
-                  t(
-                    localState(item) === 'none'
-                      ? 'home.cloud.stateOnly'
-                      : localState(item) === 'same'
-                        ? 'home.cloud.stateSame'
-                        : 'home.cloud.stateDiff',
-                  )
-                }}
-              </span>
-            </span>
-          </div>
-        </template>
-        <template #actions="{ item }">
-          <Button
-            size="xs"
-            variant="outline"
-            :disabled="busy || !hasLocalDir"
-            @click="handleDownloadOne(item)"
-          >
-            {{ t('home.cloud.download') }}
-          </Button>
-          <Button size="xs" variant="ghost" :disabled="busy" @click="handleRename(item)">
-            {{ t('home.cloud.rename') }}
-          </Button>
-          <Button
-            size="xs"
-            variant="ghost"
-            class="text-muted-foreground hover:text-destructive"
-            :disabled="busy"
-            @click="handleDelete([item])"
-          >
-            {{ t('home.cloud.delete') }}
-          </Button>
-        </template>
-      </CheckList>
+            </div>
+          </template>
+          <template #actions="{ item }">
+            <Button
+              size="xs"
+              variant="outline"
+              :disabled="busy || !hasLocalDir"
+              @click="handleDownloadOne(item)"
+            >
+              {{ t('home.cloud.download') }}
+            </Button>
+            <Button size="xs" variant="ghost" :disabled="busy" @click="handleRename(item)">
+              {{ t('home.cloud.rename') }}
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              class="text-muted-foreground hover:text-destructive"
+              :disabled="busy"
+              @click="handleDelete([item])"
+            >
+              {{ t('home.cloud.delete') }}
+            </Button>
+          </template>
+        </CheckList>
+        <div v-else class="flex h-full items-center justify-center rounded-md border">
+          <p class="text-xs text-muted-foreground">{{ listStatus }}</p>
+        </div>
+      </div>
 
       <!-- 传输进度。关掉弹窗任务照跑，顶部还有一条全局的 -->
       <div v-if="job" class="flex flex-col gap-1.5 rounded-md border px-3 py-2">
@@ -581,7 +596,6 @@ function formatDate(ts: number | null): string {
             · {{ t('home.cloud.transferEta', { time: formatTime(job.progress?.eta ?? null) }) }}
           </span>
           <Button
-            v-if="!job.done"
             size="xs"
             variant="ghost"
             class="text-muted-foreground hover:text-destructive"

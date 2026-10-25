@@ -20,6 +20,8 @@ const emit = defineEmits<{
   delete: [item: SyncConflictItem];
   deleteMany: [paths: string[]];
   clearAll: [];
+  /** 重查这张图的冲突副本 */
+  refresh: [];
 }>();
 
 const props = defineProps<{
@@ -46,6 +48,14 @@ watch(
   list => {
     const alive = new Set((list ?? []).map(c => c.relativePath));
     selected.value = selected.value.filter(k => alive.has(k));
+  },
+);
+
+// 打开时重查一次：副本是磁盘上的文件，在别处也能动
+watch(
+  () => props.visible,
+  v => {
+    if (v) emit('refresh');
   },
 );
 
@@ -177,15 +187,19 @@ function formatDate(ts: number): string {
           {{ t('workspace.imageDetail.noAnnotations') }}
         </div>
 
-        <!-- 冲突副本：定高，超出在这里滚 -->
-        <div v-if="conflicts && conflicts.length > 0" class="flex flex-col gap-2">
+        <!-- 冲突副本：定高，超出在这里滚。没有也要留着标题行，否则没法手动重查 -->
+        <div class="flex flex-col gap-2">
           <div class="flex items-center justify-between">
             <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               {{ t('workspace.imageDetail.conflicts') }}
+              <span class="font-mono font-normal">{{ conflicts?.length ?? 0 }}</span>
             </div>
-            <span class="font-mono text-[11px] text-muted-foreground">{{ conflicts.length }}</span>
+            <Button size="xs" variant="ghost" @click="emit('refresh')">
+              {{ t('common.refresh') }}
+            </Button>
           </div>
           <CheckList
+            v-if="conflicts && conflicts.length > 0"
             v-model:selected="selected"
             :items="conflicts"
             :key-of="conflictKey"
@@ -218,6 +232,9 @@ function formatDate(ts: number): string {
               </Button>
             </template>
           </CheckList>
+          <p v-else class="text-[11px] text-muted-foreground">
+            {{ t('workspace.imageDetail.noConflicts') }}
+          </p>
         </div>
       </div>
     </DialogContent>

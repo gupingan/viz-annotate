@@ -3362,6 +3362,7 @@ onUnmounted(() => {
       @delete="handleDeleteConflict"
       @delete-many="handleDeleteConflicts"
       @clear-all="handleClearConflicts"
+      @refresh="() => store.reloadConflicts()"
     />
   </div>
 </template>

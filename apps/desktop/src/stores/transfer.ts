@@ -9,7 +9,7 @@ import type {
   TransferProgress,
 } from '@viz-annotate/types';
 
-/** 一个任务在前端的镜像 */
+/** 一个在跑的任务在前端的镜像 */
 export interface TransferJobView {
   id: string;
   project: string;
@@ -17,7 +17,6 @@ export interface TransferJobView {
   progress: TransferProgress | null;
   /** 文件名 → 下场 */
   items: Record<string, TransferItemState>;
-  done: TransferDone | null;
 }
 
 /**
@@ -27,13 +26,19 @@ export interface TransferJobView {
  * 全局而不是弹窗里，顶部进度条与云管理弹窗读的是同一份。
  */
 export const useTransferStore = defineStore('transfer', () => {
+  /** 在跑的任务，按任务号索引。收尾即摘掉 */
   const jobs = ref<Record<string, TransferJobView>>({});
 
   /** 云管理弹窗要开给哪个项目，空串即关着 */
   const openFor = ref('');
 
-  /** 刚收尾的任务，弹一次汇总就清掉。挂在全局，弹窗关着也要报 */
-  const lastDone = ref<TransferDone | null>(null);
+  /**
+   * 已收尾的任务，只追加。
+   *
+   * 消费方盯 `finished.at(-1)` 的身份变化，不读 `job.done`：收尾那一刻任务会从
+   * `jobs` 里摘掉，盯 job 的人正好错过。
+   */
+  const finished = ref<TransferDone[]>([]);
 
   let listening = false;
 
@@ -44,22 +49,17 @@ export const useTransferStore = defineStore('transfer', () => {
 
     await listen<TransferProgress>('transfer-progress', e => {
       const job = jobs.value[e.payload.jobId];
-      if (!job) return;
-      job.progress = e.payload;
+      if (job) job.progress = e.payload;
     });
 
     await listen<TransferItemEvent>('transfer-item', e => {
       const job = jobs.value[e.payload.jobId];
-      if (!job) return;
-      job.items[e.payload.name] = e.payload.state;
+      if (job) job.items[e.payload.name] = e.payload.state;
     });
 
     await listen<TransferDone>('transfer-done', e => {
-      const job = jobs.value[e.payload.jobId];
-      if (!job) return;
-      job.done = e.payload;
-      job.progress = null;
-      lastDone.value = e.payload;
+      delete jobs.value[e.payload.jobId];
+      finished.value = [...finished.value, e.payload];
     });
   }
 
@@ -67,33 +67,22 @@ export const useTransferStore = defineStore('transfer', () => {
   function begin(id: string, project: string, direction: TransferDirection, names: string[]): void {
     const items: Record<string, TransferItemState> = {};
     for (const name of names) items[name] = { kind: 'pending' };
-    // 上一批收尾的在这里让位，不然镜像会一路堆下去
-    for (const key of Object.keys(jobs.value)) {
-      if (jobs.value[key]?.done) delete jobs.value[key];
-    }
-    jobs.value[id] = { id, project, direction, progress: null, items, done: null };
+    if (finished.value.length > 50) finished.value = finished.value.slice(-50);
+    jobs.value[id] = { id, project, direction, progress: null, items };
   }
 
   /** 换上后端给的现状。弹窗重开时用它把进度条补回原样 */
   function adopt(project: string, id: string, direction: TransferDirection): void {
     if (jobs.value[id]) return;
-    jobs.value[id] = { id, project, direction, progress: null, items: {}, done: null };
+    jobs.value[id] = { id, project, direction, progress: null, items: {} };
   }
 
   function drop(id: string): void {
     delete jobs.value[id];
   }
 
-  /** 汇总报过就清掉 */
-  function dismissDone(): void {
-    lastDone.value = null;
-  }
-
-  /** 还在跑的任务 */
-  const active = computed(() => Object.values(jobs.value).filter(j => !j.done));
-
-  /** 跑完还没被清掉的任务，弹窗用它显示汇总 */
-  const settled = computed(() => Object.values(jobs.value).filter(j => j.done));
+  /** 在跑的任务 */
+  const active = computed(() => Object.values(jobs.value));
 
   function jobOf(project: string): TransferJobView | undefined {
     return Object.values(jobs.value).find(j => j.project === project);
@@ -119,15 +108,13 @@ export const useTransferStore = defineStore('transfer', () => {
   return {
     jobs,
     openFor,
-    lastDone,
+    finished,
     active,
-    settled,
     overall,
     init,
     begin,
     adopt,
     drop,
-    dismissDone,
     jobOf,
   };
 });
