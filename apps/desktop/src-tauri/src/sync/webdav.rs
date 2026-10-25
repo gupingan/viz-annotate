@@ -5,21 +5,30 @@
 //!
 //! 实现 [`RemoteStore`]。href 与相对路径的换算只在这一层做。
 
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
+use futures_util::Stream;
 use futures_util::future::BoxFuture;
+use futures_util::stream::StreamExt;
 use quick_xml::events::Event;
 use quick_xml::reader::Reader;
 use reqwest::Method;
 
-use crate::sync::store::PutOutcome;
+use crate::sync::store::{GetSink, PutProgress, TransferOutcome};
 
-use super::store::{RemoteEntry, RemoteStore};
+use super::store::{PutOutcome, RemoteEntry, RemoteStore};
 
 const PROPFIND_BODY: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <D:propfind xmlns:D="DAV:">
-  <D:prop><D:resourcetype/><D:getetag/><D:getcontentlength/></D:prop>
+  <D:prop><D:resourcetype/><D:getetag/><D:getcontentlength/><D:getlastmodified/></D:prop>
 </D:propfind>"#;
+
+/// 请求体分段的大小。段太小则进度回调刷屏，太大则取消要等很久
+const PUT_CHUNK: usize = 256 * 1024;
 
 /// PROPFIND 响应里的原始条目，`href` 是服务器绝对路径。
 #[derive(Debug, Clone, PartialEq)]
@@ -28,12 +37,17 @@ struct PropfindEntry {
     is_dir: bool,
     etag: Option<String>,
     content_length: Option<u64>,
+    modified: Option<u64>,
 }
 
 pub struct WebDavClient {
     base: reqwest::Url,
     auth: Option<(String, String)>,
+    /// 控制面：PROPFIND、GET 小文件、DELETE、MKCOL。带总超时，挂死的请求会自己失败
     http: reqwest::Client,
+    /// 字节传输面：图片可能上百 MB，总超时会把它整个掐掉。
+    /// 挂死的连接由读超时兜住，每次读之间重置
+    bulk: reqwest::Client,
 }
 
 impl WebDavClient {
@@ -48,13 +62,23 @@ impl WebDavClient {
             .connect_timeout(Duration::from_secs(10))
             .build()
             .map_err(|e| e.to_string())?;
+        let bulk = reqwest::Client::builder()
+            .read_timeout(Duration::from_secs(60))
+            .connect_timeout(Duration::from_secs(10))
+            .build()
+            .map_err(|e| e.to_string())?;
         let base = join_base(endpoint, base_path)?;
         let auth = if username.is_empty() {
             None
         } else {
             Some((username.to_string(), password.to_string()))
         };
-        Ok(Self { base, auth, http })
+        Ok(Self {
+            base,
+            auth,
+            http,
+            bulk,
+        })
     }
 
     /// 把相对路径解析成完整 URL。`path` 来自 `SyncTarget.remote`。
@@ -198,6 +222,86 @@ impl WebDavClient {
         })
     }
 
+    /// PUT 一个二进制文件，逐段发出并回报进度。
+    ///
+    /// 走 `bulk` 那个 client：总超时会把大文件整个掐掉。
+    async fn store_bytes(
+        &self,
+        path: &str,
+        body: &[u8],
+        progress: PutProgress,
+    ) -> Result<TransferOutcome<PutOutcome>, String> {
+        let url = self.url_for(path)?;
+        let target = url.to_string();
+
+        // 中止是流里的中断错误，reqwest 只会把它揉进请求失败。
+        // 记下回调说要停这件事，才分得出「被中止」和「真的出错」
+        let aborted = Arc::new(AtomicBool::new(false));
+        let flag = aborted.clone();
+        let watched: PutProgress = Arc::new(move |done, total| {
+            let keep = progress(done, total);
+            if !keep {
+                flag.store(true, Ordering::Relaxed);
+            }
+            keep
+        });
+
+        let mut req = self
+            .bulk
+            .put(url)
+            .body(reqwest::Body::wrap_stream(ChunkStream::new(
+                Arc::new(body.to_vec()),
+                watched,
+            )));
+        if let Some((u, p)) = &self.auth {
+            req = req.basic_auth(u, Some(p));
+        }
+
+        let resp = match req.send().await {
+            Ok(r) => r,
+            Err(_) if aborted.load(Ordering::Relaxed) => return Ok(TransferOutcome::Aborted),
+            Err(e) => return Err(format!("请求失败: {e}")),
+        };
+        if !resp.status().is_success() {
+            return Err(error_from(resp, &target, "PUT").await);
+        }
+        Ok(TransferOutcome::Done(PutOutcome::Written {
+            etag: etag_of(&resp),
+        }))
+    }
+
+    /// GET 一个文件并逐段交给 `sink`，返回版本令牌。
+    ///
+    /// 整文件进内存再落盘会让大图多占一份内存，这里边收边写。
+    async fn fetch_into(
+        &self,
+        path: &str,
+        sink: GetSink<'_>,
+    ) -> Result<TransferOutcome<Option<String>>, String> {
+        let url = self.url_for(path)?;
+        let target = url.to_string();
+
+        let mut req = self.bulk.get(url);
+        if let Some((u, p)) = &self.auth {
+            req = req.basic_auth(u, Some(p));
+        }
+
+        let resp = req.send().await.map_err(|e| format!("请求失败: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(error_from(resp, &target, "GET").await);
+        }
+        let etag = etag_of(&resp);
+
+        let mut stream = resp.bytes_stream();
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|e| format!("下载中断: {e}"))?;
+            if !sink(&chunk) {
+                return Ok(TransferOutcome::Aborted);
+            }
+        }
+        Ok(TransferOutcome::Done(etag))
+    }
+
     /// MKCOL 建一层集合。405 表示已存在或这个地址不许建。
     async fn mkcol(&self, dir: &str) -> Result<(), String> {
         let url = self.url_for(&format!("{}/", dir.trim_end_matches('/')))?;
@@ -259,6 +363,47 @@ impl WebDavClient {
     }
 }
 
+/// 把内存里的字节切成段喂给请求体，每段发出前回报一次进度。
+///
+/// 一次性把整个 body 交给 reqwest 就没有任何进度可报，
+/// 分段之外顺带承担中止：回调返回 false 时以中断错误掐掉这次请求。
+struct ChunkStream {
+    data: Arc<Vec<u8>>,
+    offset: usize,
+    progress: PutProgress,
+}
+
+impl ChunkStream {
+    fn new(data: Arc<Vec<u8>>, progress: PutProgress) -> Self {
+        Self {
+            data,
+            offset: 0,
+            progress,
+        }
+    }
+}
+
+impl Stream for ChunkStream {
+    type Item = Result<Vec<u8>, std::io::Error>;
+
+    fn poll_next(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = &mut *self;
+        if this.offset >= this.data.len() {
+            return Poll::Ready(None);
+        }
+        let end = (this.offset + PUT_CHUNK).min(this.data.len());
+        let chunk = this.data[this.offset..end].to_vec();
+        this.offset = end;
+        if !(this.progress)(this.offset as u64, this.data.len() as u64) {
+            return Poll::Ready(Some(Err(std::io::Error::new(
+                std::io::ErrorKind::Interrupted,
+                "上传已中止",
+            ))));
+        }
+        Poll::Ready(Some(Ok(chunk)))
+    }
+}
+
 impl RemoteStore for WebDavClient {
     fn list<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
         Box::pin(async move {
@@ -273,6 +418,7 @@ impl RemoteStore for WebDavClient {
                         is_dir: e.is_dir,
                         etag: e.etag,
                         content_length: e.content_length,
+                        modified: e.modified,
                     })
                 })
                 .collect())
@@ -283,6 +429,14 @@ impl RemoteStore for WebDavClient {
         Box::pin(async move { self.fetch(path).await })
     }
 
+    fn get_into<'a>(
+        &'a self,
+        path: &'a str,
+        sink: GetSink<'a>,
+    ) -> BoxFuture<'a, Result<TransferOutcome<Option<String>>, String>> {
+        Box::pin(async move { self.fetch_into(path, sink).await })
+    }
+
     fn put<'a>(
         &'a self,
         path: &'a str,
@@ -290,6 +444,15 @@ impl RemoteStore for WebDavClient {
         expected: Option<&'a str>,
     ) -> BoxFuture<'a, Result<PutOutcome, String>> {
         Box::pin(async move { self.store(path, body, expected).await })
+    }
+
+    fn put_bytes<'a>(
+        &'a self,
+        path: &'a str,
+        body: &'a [u8],
+        progress: PutProgress,
+    ) -> BoxFuture<'a, Result<TransferOutcome<PutOutcome>, String>> {
+        Box::pin(async move { self.store_bytes(path, body, progress).await })
     }
 
     fn ensure_dir<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<(), String>> {
@@ -372,6 +535,25 @@ enum Field {
     Href,
     Etag,
     Length,
+    Modified,
+}
+
+/// 把 PROPFIND 的日期解析成秒级时间戳。
+///
+/// RFC 4918 只说给 HTTP-date，实际见过 RFC 2822 与 ISO 8601 两种写法。
+/// 解析不出来就留空，列表少一列时间不影响同步。
+fn parse_http_date(s: &str) -> Option<u64> {
+    let s = s.trim();
+    if let Ok(dt) = chrono::DateTime::parse_from_rfc2822(s) {
+        return Some(dt.timestamp().max(0) as u64);
+    }
+    if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(s) {
+        return Some(dt.timestamp().max(0) as u64);
+    }
+    let naive = s.strip_suffix(" GMT").unwrap_or(s);
+    chrono::NaiveDateTime::parse_from_str(naive, "%a, %d %b %Y %H:%M:%S")
+        .ok()
+        .map(|dt| dt.and_utc().timestamp().max(0) as u64)
 }
 
 fn parse_propfind(xml: &str) -> Result<Vec<PropfindEntry>, String> {
@@ -393,6 +575,7 @@ fn parse_propfind(xml: &str) -> Result<Vec<PropfindEntry>, String> {
                         is_dir: false,
                         etag: None,
                         content_length: None,
+                        modified: None,
                     })
                 }
                 b"collection" => {
@@ -403,6 +586,7 @@ fn parse_propfind(xml: &str) -> Result<Vec<PropfindEntry>, String> {
                 b"href" => field = Some(Field::Href),
                 b"getetag" => field = Some(Field::Etag),
                 b"getcontentlength" => field = Some(Field::Length),
+                b"getlastmodified" => field = Some(Field::Modified),
                 _ => {}
             },
 
@@ -428,6 +612,7 @@ fn parse_propfind(xml: &str) -> Result<Vec<PropfindEntry>, String> {
                     Field::Href => e.href = s,
                     Field::Etag => e.etag = Some(s),
                     Field::Length => e.content_length = s.parse().ok(),
+                    Field::Modified => e.modified = parse_http_date(&s),
                 }
             }
 
@@ -440,7 +625,7 @@ fn parse_propfind(xml: &str) -> Result<Vec<PropfindEntry>, String> {
                         }
                     }
                 }
-                b"href" | b"getetag" | b"getcontentlength" => field = None,
+                b"href" | b"getetag" | b"getcontentlength" | b"getlastmodified" => field = None,
                 _ => {}
             },
             Ok(Event::Eof) => break,
@@ -507,6 +692,7 @@ mod tests {
       <{p}resourcetype/>
       <{p}getetag>"abc"</{p}getetag>
       <{p}getcontentlength>42</{p}getcontentlength>
+      <{p}getlastmodified>Thu, 01 Jan 1970 00:00:10 GMT</{p}getlastmodified>
     </{p}prop></{p}propstat>
   </{p}response>
 </{p}multistatus>"#,
@@ -542,12 +728,26 @@ mod tests {
                 "前缀 {prefix:?}"
             );
             assert_eq!(entries[1].content_length, Some(42), "前缀 {prefix:?}");
+            assert_eq!(entries[1].modified, Some(10), "前缀 {prefix:?}");
         }
     }
 
     #[test]
     fn rejects_malformed_xml() {
         assert!(parse_propfind("<not-closed").is_err());
+    }
+
+    /// 三种写法解析到同一个时刻：HTTP-date、RFC 2822 的数字时区、ISO 8601
+    #[test]
+    fn parse_http_date_accepts_the_writing_seen_in_the_wild() {
+        for s in [
+            "Thu, 01 Jan 1970 00:00:10 GMT",
+            "Thu, 01 Jan 1970 00:00:10 +0000",
+            "1970-01-01T00:00:10Z",
+        ] {
+            assert_eq!(parse_http_date(s), Some(10), "{s}");
+        }
+        assert_eq!(parse_http_date("not a date"), None);
     }
 
     /// rel_of 相对 base 而非项目目录。

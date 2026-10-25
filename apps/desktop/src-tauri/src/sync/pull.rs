@@ -201,7 +201,7 @@ mod tests {
 
     use super::*;
     use crate::persist::{project_cfg_path, project_records_dir};
-    use crate::sync::store::{PutOutcome, RemoteEntry};
+    use crate::sync::store::{GetSink, PutOutcome, PutProgress, RemoteEntry, TransferOutcome};
 
     /// 每条测试独立目录，测试并行跑会互相删文件
     fn scratch_dir(tag: &str) -> PathBuf {
@@ -239,6 +239,7 @@ mod tests {
                             is_dir: false,
                             etag: Some("v1".into()),
                             content_length: None,
+                            modified: None,
                         }),
                     }
                 }
@@ -253,6 +254,7 @@ mod tests {
                         is_dir: true,
                         etag: None,
                         content_length: None,
+                        modified: None,
                     })
                     .collect();
                 out.extend(files);
@@ -272,12 +274,38 @@ mod tests {
             })
         }
 
+        fn get_into<'a>(
+            &'a self,
+            path: &'a str,
+            sink: GetSink<'a>,
+        ) -> BoxFuture<'a, Result<TransferOutcome<Option<String>>, String>> {
+            Box::pin(async move {
+                let body = self
+                    .files
+                    .get(path)
+                    .ok_or_else(|| format!("远端路径不存在：{path}"))?;
+                if !sink(body.as_bytes()) {
+                    return Ok(TransferOutcome::Aborted);
+                }
+                Ok(TransferOutcome::Done(Some("v1".to_string())))
+            })
+        }
+
         fn put<'a>(
             &'a self,
             _path: &'a str,
             _body: &'a str,
             _expected: Option<&'a str>,
         ) -> BoxFuture<'a, Result<PutOutcome, String>> {
+            Box::pin(async move { Err("FakeStore 只读".to_string()) })
+        }
+
+        fn put_bytes<'a>(
+            &'a self,
+            _path: &'a str,
+            _body: &'a [u8],
+            _progress: PutProgress,
+        ) -> BoxFuture<'a, Result<TransferOutcome<PutOutcome>, String>> {
             Box::pin(async move { Err("FakeStore 只读".to_string()) })
         }
 

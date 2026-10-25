@@ -1,7 +1,8 @@
 <script setup lang="ts" generic="T">
 import type { HTMLAttributes } from 'vue';
-import { computed } from 'vue';
+import { computed, ref, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useVirtualRange } from '@viz-annotate/composables';
 import { Checkbox } from '@viz-annotate/ui';
 import { cn } from '@viz-annotate/utils';
 
@@ -10,6 +11,8 @@ import { cn } from '@viz-annotate/utils';
  *
  * 点行即选中/取消，行首是勾选框，行尾放单条操作；顶部是全选与已选计数，
  * 底部留给批量操作。定高由外面给（传个高度类），超出的在列表里滚。
+ *
+ * 行按虚拟窗口渲染，DOM 行数与条数无关。行高固定，`rowHeight` 要包得住行内容。
  */
 const { t } = useI18n();
 
@@ -20,10 +23,20 @@ const props = defineProps<{
   /** 取项的稳定标识 */
   keyOf: (item: T) => string;
   disabled?: boolean;
+  /** 行高，虚拟滚动按它算窗口 */
+  rowHeight?: number;
   class?: HTMLAttributes['class'];
 }>();
 
 const emit = defineEmits<{ 'update:selected': [keys: string[]] }>();
+
+const rowHeight = computed(() => props.rowHeight ?? 40);
+
+const scroller = ref<HTMLElement | null>(null);
+const { rows, padTop, padBottom, onScroll, rowAttrs } = useVirtualRange(
+  scroller,
+  toRef(props, 'items'),
+);
 
 const selectedSet = computed(() => new Set(props.selected));
 
@@ -64,35 +77,41 @@ function toggleAll() {
       <span class="text-[11px] text-muted-foreground">
         {{ t('common.checkList.selected', { count: selected.length }) }}
       </span>
+      <slot name="header" />
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto p-1.5">
+    <!-- 滚动容器保持块级：两个占位 div 是空块，一旦成 flex 子项会被压没 -->
+    <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto px-1.5" @scroll="onScroll">
+      <div :style="{ height: `${padTop}px` }" />
       <div
-        v-for="item in items"
-        :key="keyOf(item)"
-        class="flex cursor-pointer items-center gap-2 rounded-sm border-l-2 px-2 py-1.5 transition-colors"
+        v-for="row in rows"
+        :key="keyOf(row.item)"
+        v-bind="rowAttrs"
+        class="flex cursor-pointer items-center gap-2 border-l-2 px-2 transition-colors"
         :class="
-          selectedSet.has(keyOf(item))
+          selectedSet.has(keyOf(row.item))
             ? 'border-l-primary bg-primary/10'
             : 'border-l-transparent hover:bg-muted'
         "
-        @click="toggle(item)"
+        :style="{ height: `${rowHeight}px` }"
+        @click="toggle(row.item)"
       >
         <div @click.stop>
           <Checkbox
-            :model-value="selectedSet.has(keyOf(item))"
+            :model-value="selectedSet.has(keyOf(row.item))"
             :disabled="disabled"
             tabindex="-1"
-            @update:model-value="toggle(item)"
+            @update:model-value="toggle(row.item)"
           />
         </div>
         <div class="min-w-0 flex-1">
-          <slot name="row" :item="item" />
+          <slot name="row" :item="row.item" />
         </div>
         <div class="flex shrink-0 items-center gap-1" @click.stop>
-          <slot name="actions" :item="item" />
+          <slot name="actions" :item="row.item" />
         </div>
       </div>
+      <div :style="{ height: `${padBottom}px` }" />
     </div>
 
     <div v-if="$slots.footer" class="flex items-center gap-2 border-t bg-muted/40 px-2.5 py-1.5">

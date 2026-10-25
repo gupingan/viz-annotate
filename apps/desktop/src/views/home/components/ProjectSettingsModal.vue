@@ -6,6 +6,7 @@ import { tauri } from '@/api';
 import type { ProjectConfig, LabelDef, Task } from '@viz-annotate/types';
 import { useConfirm, useToast } from '@viz-annotate/composables';
 import { useAppStore } from '@/stores/app';
+import { useTransferStore } from '@/stores/transfer';
 import LabelEditor from '@/components/shared/LabelEditor.vue';
 import KeypointEditDialog from '@/views/workspace/components/KeypointEditDialog.vue';
 import FileButton from '@/components/shared/FileButton.vue';
@@ -32,6 +33,7 @@ const { t } = useI18n();
 const { confirm } = useConfirm();
 const toast = useToast();
 const appStore = useAppStore();
+const transfer = useTransferStore();
 
 const props = defineProps<{
   visible: boolean;
@@ -114,6 +116,19 @@ function nameExists() {
   if (!props.existingNames) return false;
   const trimmed = editName.value.trim().toLowerCase();
   return props.existingNames.some(n => n.toLowerCase() === trimmed && n !== props.project?.name);
+}
+
+/** 云管理的入口：总开关开着，且这个项目的云同步是存盘开着的 */
+const canManageCloudImages = computed(
+  () =>
+    appStore.settings.syncProvider !== 'none' &&
+    editCloudSync.value &&
+    (props.project?.cloud_sync ?? false),
+);
+
+function openCloudImages() {
+  const name = props.project?.name;
+  if (name) transfer.openFor = name;
 }
 
 /** 云端那份 predict.json 在不在。只有同步链路都开着才有意义 */
@@ -261,6 +276,16 @@ async function handleSave() {
                 class="h-8 min-w-0 flex-1 text-xs"
               />
               <FileButton directory @change="v => (editImageDir = v as string)" />
+              <Button
+                v-if="canManageCloudImages"
+                variant="outline"
+                size="sm"
+                class="h-8 whitespace-nowrap text-xs"
+                :title="t('home.projectSettings.cloudImagesHint')"
+                @click="openCloudImages"
+              >
+                {{ t('home.projectSettings.cloudImages') }}
+              </Button>
             </div>
           </div>
           <div class="flex items-center justify-between gap-3">

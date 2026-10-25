@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
 import { Toaster } from '@viz-annotate/ui';
+import CloudImageModal from '@/views/home/components/CloudImageModal.vue';
 import ConfirmDialog from '@/components/shared/ConfirmDialog.vue';
+import TransferBar from '@/components/shared/TransferBar.vue';
 import 'vue-sonner/style.css';
 
 const route = useRoute();
@@ -18,5 +20,9 @@ const route = useRoute();
     这里也是安卓 snackbar 的老规矩 —— 有 FAB 就别占它的角。
   -->
   <Toaster position="bottom-center" :offset="24" />
+  <!-- 传输是后台任务，进度与云图管理都挂在全局，切页面不能跟着走 -->
+  <TransferBar />
+  <CloudImageModal />
+  <!-- 确认框排在最后：层级相同或更高时靠后挂载压住别人 -->
   <ConfirmDialog />
 </template>

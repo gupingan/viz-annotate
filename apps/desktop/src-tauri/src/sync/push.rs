@@ -286,7 +286,7 @@ mod tests {
     use super::*;
     use crate::models::{CURRENT_PROJECT_CONFIG_VERSION, ProjectConfig, Task};
     use crate::persist::{project_cfg_path, write_project_config};
-    use crate::sync::store::RemoteEntry;
+    use crate::sync::store::{GetSink, PutProgress, RemoteEntry, TransferOutcome};
 
     /// 每条测试独立目录，测试并行跑会互相删文件
     fn scratch_dir(tag: &str) -> PathBuf {
@@ -342,7 +342,7 @@ mod tests {
 
     #[derive(Default)]
     struct State {
-        files: HashMap<String, String>,
+        files: HashMap<String, Vec<u8>>,
         etags: HashMap<String, String>,
         dirs: BTreeSet<String>,
     }
@@ -380,12 +380,17 @@ mod tests {
         /// 预置一份远端内容
         fn seed(&self, path: &str, body: &str, etag: &str) {
             let mut s = self.state.lock().unwrap();
-            s.files.insert(path.to_string(), body.to_string());
+            s.files.insert(path.to_string(), body.as_bytes().to_vec());
             s.etags.insert(path.to_string(), etag.to_string());
         }
 
         fn body(&self, path: &str) -> Option<String> {
-            self.state.lock().unwrap().files.get(path).cloned()
+            self.state
+                .lock()
+                .unwrap()
+                .files
+                .get(path)
+                .and_then(|v| String::from_utf8(v.clone()).ok())
         }
 
         /// 确保目录存在，缺的上级一起建
@@ -425,6 +430,7 @@ mod tests {
                         is_dir: false,
                         etag: s.etags.get(key).cloned(),
                         content_length: None,
+                        modified: None,
                     }),
                 }
             }
@@ -438,16 +444,19 @@ mod tests {
                 is_dir: true,
                 etag: None,
                 content_length: None,
+                modified: None,
             }));
             Ok(files)
         }
 
         fn get_sync(&self, path: &str) -> Result<(String, Option<String>), String> {
             let s = self.state.lock().unwrap();
-            s.files
+            let bytes = s
+                .files
                 .get(path)
-                .map(|b| (b.clone(), s.etags.get(path).cloned()))
-                .ok_or_else(|| format!("远端路径不存在：{path}"))
+                .ok_or_else(|| format!("远端路径不存在：{path}"))?;
+            let text = String::from_utf8(bytes.clone()).map_err(|e| e.to_string())?;
+            Ok((text, s.etags.get(path).cloned()))
         }
 
         fn put_sync(
@@ -469,7 +478,7 @@ mod tests {
             let mut seq = self.seq.lock().unwrap();
             *seq += 1;
             let etag = format!("v{seq}");
-            s.files.insert(path.to_string(), body.to_string());
+            s.files.insert(path.to_string(), body.as_bytes().to_vec());
             s.etags.insert(path.to_string(), etag.clone());
             let reported = if self.omit_etag.load(Ordering::Relaxed) {
                 None
@@ -492,6 +501,28 @@ mod tests {
             Box::pin(async move { self.get_sync(path) })
         }
 
+        fn get_into<'a>(
+            &'a self,
+            path: &'a str,
+            sink: GetSink<'a>,
+        ) -> BoxFuture<'a, Result<TransferOutcome<Option<String>>, String>> {
+            Box::pin(async move {
+                let (bytes, etag) = {
+                    let s = self.state.lock().unwrap();
+                    let b = s
+                        .files
+                        .get(path)
+                        .ok_or_else(|| format!("远端路径不存在：{path}"))?;
+                    (b.clone(), s.etags.get(path).cloned())
+                };
+                if sink(&bytes) {
+                    Ok(TransferOutcome::Done(etag))
+                } else {
+                    Ok(TransferOutcome::Aborted)
+                }
+            })
+        }
+
         fn put<'a>(
             &'a self,
             path: &'a str,
@@ -499,6 +530,28 @@ mod tests {
             expected: Option<&'a str>,
         ) -> BoxFuture<'a, Result<PutOutcome, String>> {
             Box::pin(async move { self.put_sync(path, body, expected) })
+        }
+
+        fn put_bytes<'a>(
+            &'a self,
+            path: &'a str,
+            body: &'a [u8],
+            progress: PutProgress,
+        ) -> BoxFuture<'a, Result<TransferOutcome<PutOutcome>, String>> {
+            Box::pin(async move {
+                if !progress(body.len() as u64, body.len() as u64) {
+                    return Ok(TransferOutcome::Aborted);
+                }
+                let mut s = self.state.lock().unwrap();
+                let mut seq = self.seq.lock().unwrap();
+                *seq += 1;
+                let etag = format!("v{seq}");
+                s.files.insert(path.to_string(), body.to_vec());
+                s.etags.insert(path.to_string(), etag.clone());
+                Ok(TransferOutcome::Done(PutOutcome::Written {
+                    etag: Some(etag),
+                }))
+            })
         }
 
         fn ensure_dir<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<(), String>> {

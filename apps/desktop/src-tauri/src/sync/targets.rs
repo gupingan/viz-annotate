@@ -19,6 +19,16 @@ pub fn remote_project_dir(project: &str) -> String {
     format!("{REMOTE_PROJECTS_DIR}/{project}")
 }
 
+/// 远端放项目图片的那一层目录。
+pub const REMOTE_IMAGES_DIR: &str = "images";
+
+/// 项目图片在远端的目录，如 `projects/demo/images`。
+///
+/// 图片不进推送与拉取的清单，只由云管理单独搬。
+pub fn remote_images_dir(project: &str) -> String {
+    format!("{}/{REMOTE_IMAGES_DIR}", remote_project_dir(project))
+}
+
 /// 一个同步目标对应的文件类型。
 #[derive(Debug, Clone, PartialEq)]
 pub enum SyncKind {

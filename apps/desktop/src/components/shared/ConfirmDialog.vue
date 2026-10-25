@@ -19,7 +19,8 @@ const { visible, options, handleConfirm, handleCancel } = useConfirm();
   <Dialog :open="visible" @update:open="handleCancel">
     <!--
       确认框会被各种弹窗二次调起，层级必须压过它们。
-      弹窗默认 z-50，叠在弹窗上的用 z-[100]，这里留 z-[300] 给最上层。
+      弹窗默认 z-50，叠在弹窗上的用 z-[100]，云管理 z-[200]，它自己带的
+      选择框 z-[250]，这里 z-[300] 留给最上层。
     -->
     <DialogContent class="z-[300] sm:max-w-xs">
       <DialogHeader>

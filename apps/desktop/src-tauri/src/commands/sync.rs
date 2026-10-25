@@ -1,30 +1,26 @@
 //! 云同步的 IPC 边界。
 
-use crate::models::{AppSettings, SyncProvider};
-use crate::persist::{PREDICT_CONFIG_FILE, get_projects_dir, load_settings};
+use tauri::AppHandle;
+
+use crate::persist::{
+    PREDICT_CONFIG_FILE, get_projects_dir, load_settings, project_cfg_path, read_project_config,
+};
 use crate::sync::PullReport;
-use crate::sync::RemoteStore;
+use crate::sync::client_for;
 use crate::sync::conflicts::{self, ConflictItem};
+use crate::sync::images::{self, CloudImageList};
 use crate::sync::pull::{list_remote_projects, pull_project};
 use crate::sync::push::{PushReport, push_project};
-use crate::sync::targets::{is_predict_sync_enabled, remote_project_dir};
-use crate::sync::webdav::WebDavClient;
+use crate::sync::targets::{is_predict_sync_enabled, is_sync_enabled, remote_project_dir};
+use crate::sync::transfer::{self, DuplicatePolicy, JobSummary};
 
 use super::project::validate_project_name;
 
-/// 按当前同步方式造客户端。
-///
-/// 不写 `_ =>` 分支，新增同步方式时编译器会指出漏改的位置。
-fn client_for(s: &AppSettings) -> Result<Box<dyn RemoteStore>, String> {
-    match s.sync_provider {
-        SyncProvider::None => Err("未启用云同步".to_string()),
-        SyncProvider::WebDav => Ok(Box::new(WebDavClient::new(
-            &s.webdav.endpoint,
-            &s.webdav.username,
-            &s.webdav.password,
-            &s.webdav.base_path,
-        )?)),
-    }
+/// 扫本地图盘是阻塞 IO，丢到阻塞线程池。async worker 一旦被占住，后续 IPC 都排不上队。
+async fn scan_local(image_dir: String) -> Result<images::LocalScan, String> {
+    tauri::async_runtime::spawn_blocking(move || images::scan_local(&image_dir))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// 测试连接的结果。
@@ -154,4 +150,97 @@ pub async fn sync_delete_conflict(project: String, relative_path: String) -> Res
 pub async fn sync_clear_conflicts(project: String) -> Result<usize, String> {
     validate_project_name(&project)?;
     conflicts::clear(&get_projects_dir().join(&project))
+}
+
+/// 云管理的准入。图片备份是云同步的一部分，闸没开就不该碰。
+fn require_cloud_sync(project: &str) -> Result<(), String> {
+    if is_sync_enabled(&get_projects_dir(), project) {
+        Ok(())
+    } else {
+        Err(format!("项目「{project}」未开启云同步"))
+    }
+}
+
+/// 云管理弹窗一次要的现状：云端图片、本地缺失、图片目录状态。
+#[tauri::command]
+pub async fn sync_cloud_images(project: String) -> Result<CloudImageList, String> {
+    validate_project_name(&project)?;
+    require_cloud_sync(&project)?;
+    let config = read_project_config(&project_cfg_path(&get_projects_dir(), &project))?;
+    let local = scan_local(config.image_dir).await?;
+    let client = client_for(&load_settings())?;
+    images::list_images(client.as_ref(), &project, &local).await
+}
+
+/// 改一个云端图片的名字。只改云端，本地那份与标注记录不动。
+#[tauri::command]
+pub async fn sync_rename_cloud_image(project: String, from: String, to: String) -> Result<(), String> {
+    validate_project_name(&project)?;
+    require_cloud_sync(&project)?;
+    images::validate_image_name(&to)?;
+    if from == to {
+        return Ok(());
+    }
+    let client = client_for(&load_settings())?;
+    images::rename_image(client.as_ref(), &project, &from, &to).await
+}
+
+/// 删掉若干云端图片，返回条数。本地那份不动。
+#[tauri::command]
+pub async fn sync_delete_cloud_images(project: String, names: Vec<String>) -> Result<usize, String> {
+    validate_project_name(&project)?;
+    require_cloud_sync(&project)?;
+    for name in &names {
+        images::validate_image_name(name)?;
+    }
+    let client = client_for(&load_settings())?;
+    images::remove_images(client.as_ref(), &project, &names).await
+}
+
+/// 清空云端图片，返回清掉的条数。本地那份不动。
+#[tauri::command]
+pub async fn sync_clear_cloud_images(project: String) -> Result<usize, String> {
+    validate_project_name(&project)?;
+    require_cloud_sync(&project)?;
+    let client = client_for(&load_settings())?;
+    images::clear_images(client.as_ref(), &project).await
+}
+
+/// 开一个上传任务，立刻返回任务号。进度与结果走事件。
+#[tauri::command]
+pub async fn sync_start_upload(
+    app: AppHandle,
+    project: String,
+    sources: Vec<String>,
+    policy: DuplicatePolicy,
+) -> Result<String, String> {
+    validate_project_name(&project)?;
+    require_cloud_sync(&project)?;
+    transfer::start_upload(app, &project, sources, policy).await
+}
+
+/// 开一个下载任务，立刻返回任务号。进度与结果走事件。
+#[tauri::command]
+pub async fn sync_start_download(
+    app: AppHandle,
+    project: String,
+    names: Vec<String>,
+    policy: DuplicatePolicy,
+) -> Result<String, String> {
+    validate_project_name(&project)?;
+    require_cloud_sync(&project)?;
+    transfer::start_download(app, &project, names, policy).await
+}
+
+/// 让一个任务停下。跑着的那条传完当前这段就收手。
+#[tauri::command]
+pub async fn sync_cancel_transfer(job_id: String) -> Result<bool, String> {
+    Ok(transfer::cancel(&job_id))
+}
+
+/// 一个项目的任务概况。弹窗重开时拿它把进度条补回原样。
+#[tauri::command]
+pub async fn sync_transfer_jobs(project: String) -> Result<Vec<JobSummary>, String> {
+    validate_project_name(&project)?;
+    Ok(transfer::jobs_of(&project))
 }

@@ -46,3 +46,108 @@ export interface SyncPushReport {
   /** 每项形如 `远端路径: 原因` */
   errors: string[];
 }
+
+/** 同名文件怎么处理 */
+export type CloudDuplicatePolicy = 'skip' | 'overwrite';
+
+/** 同名对话框的五条路。「始终」那两条在本次传输内一直有效 */
+export type CloudDuplicateDecision = 'cancel' | 'skip' | 'overwrite' | 'skipAll' | 'overwriteAll';
+
+/** 传输方向 */
+export type TransferDirection = 'upload' | 'download';
+
+/** 一条的下场 */
+export type TransferItemState =
+  | { kind: 'pending' }
+  | { kind: 'running' }
+  | { kind: 'done' }
+  | { kind: 'skipped' }
+  | { kind: 'cancelled' }
+  | { kind: 'failed'; message: string };
+
+/** 本地图盘的一个文件 */
+export interface LocalImage {
+  name: string;
+  size: number;
+}
+
+/** 本地图盘的状态 */
+export interface LocalImageDir {
+  /** 项目还没选图片目录 */
+  unset: boolean;
+  path: string;
+  /** 选了但目录不在 */
+  exists: boolean;
+}
+
+/** 云管理列表的一行 */
+export interface CloudImage {
+  name: string;
+  size: number;
+  /** 云端最后修改时间，秒级时间戳 */
+  modified: number | null;
+  /** 扩展名认得出是图片。杂物也列出来，否则永远清不掉 */
+  isImage: boolean;
+  /** 本地图盘那份的字节数，没有就为空 */
+  localSize: number | null;
+}
+
+/** 云管理弹窗一次要的全部现状 */
+export interface CloudImageList {
+  /** 云端图片目录还不存在 */
+  dirMissing: boolean;
+  images: CloudImage[];
+  /** 本地有、云端没有的文件 */
+  localOnly: LocalImage[];
+  localDir: LocalImageDir;
+}
+
+/** 传输进度。约每 200ms 一条 */
+export interface TransferProgress {
+  jobId: string;
+  project: string;
+  direction: TransferDirection;
+  files: number;
+  filesTotal: number;
+  bytes: number;
+  bytesTotal: number;
+  /** 正在传的文件名，没有就为空 */
+  current: string;
+  /** 平均每秒字节 */
+  speed: number;
+  /** 剩余秒数，估不出来就为空 */
+  eta: number | null;
+}
+
+/** 一条的下场变了 */
+export interface TransferItemEvent {
+  jobId: string;
+  name: string;
+  state: TransferItemState;
+}
+
+/** 整个任务跑完了 */
+export interface TransferDone {
+  jobId: string;
+  project: string;
+  direction: TransferDirection;
+  done: number;
+  skipped: number;
+  /** 每项形如 `文件名: 原因` */
+  failed: string[];
+  cancelled: boolean;
+}
+
+/** 任务概况 */
+export interface TransferJobSummary {
+  id: string;
+  project: string;
+  direction: TransferDirection;
+  files: number;
+  filesTotal: number;
+  bytes: number;
+  bytesTotal: number;
+  current: string;
+  cancelled: boolean;
+  finished: boolean;
+}

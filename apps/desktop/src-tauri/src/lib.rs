@@ -25,7 +25,7 @@ pub fn run() {
         .with_flags(Flags::all())
         .build();
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(prevent)
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -35,6 +35,14 @@ pub fn run() {
             }
         }))
         .manage(InferenceState::new())
+        .setup(|_app| {
+            // 上次被强行杀掉时留下的 `.part` 没人认领，起来先清一次
+            let projects_dir = persist::get_projects_dir();
+            tauri::async_runtime::spawn_blocking(move || {
+                sync::transfer::cleanup_partials(&projects_dir);
+            });
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::settings::get_app_settings,
             commands::settings::get_default_settings,
@@ -85,7 +93,22 @@ pub fn run() {
             commands::sync::sync_restore_conflict,
             commands::sync::sync_delete_conflict,
             commands::sync::sync_clear_conflicts,
+            commands::sync::sync_cloud_images,
+            commands::sync::sync_rename_cloud_image,
+            commands::sync::sync_delete_cloud_images,
+            commands::sync::sync_clear_cloud_images,
+            commands::sync::sync_start_upload,
+            commands::sync::sync_start_download,
+            commands::sync::sync_cancel_transfer,
+            commands::sync::sync_transfer_jobs,
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("error while running tauri application");
+
+    app.run(|_handle, event| {
+        // 退出前让在跑的传输收手，远端不留半截文件
+        if matches!(event, tauri::RunEvent::Exit) {
+            sync::transfer::cancel_all();
+        }
+    });
 }
