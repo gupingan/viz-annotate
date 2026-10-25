@@ -2,7 +2,7 @@
 //!
 //! 逐个字节的搬运在 `transfer`，这里只看整个目录。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -160,6 +160,57 @@ pub async fn list_images(
     })
 }
 
+/// 传输前的对账：这批名字在本地与云端各自是什么情况。
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Presence {
+    /// 本地已有的，文件名 → 字节数
+    pub local: HashMap<String, u64>,
+    /// 云端已有的文件名
+    pub remote: Vec<String>,
+}
+
+/// 按盘上与远端的现状对账，不看调用方那份可能已经陈旧的列表。
+///
+/// 同名判定直接决定要不要覆盖，拿陈旧列表算会漏判成「没有同名」，
+/// 于是静默覆盖掉本地那份。
+pub async fn presence(
+    client: &dyn RemoteStore,
+    project: &str,
+    local: &LocalScan,
+    names: &[String],
+) -> Result<Presence, String> {
+    let want: HashSet<&str> = names.iter().map(String::as_str).collect();
+
+    let mut local_out = HashMap::new();
+    for name in &want {
+        if let Some(size) = local.files.get(*name) {
+            local_out.insert((*name).to_string(), *size);
+        }
+    }
+
+    let mut remote = Vec::new();
+    let dir = remote_images_dir(project);
+    if client.exists(&dir).await? {
+        for e in client.list(&dir).await? {
+            if e.is_dir {
+                continue;
+            }
+            if let Some(name) = e.path.rsplit('/').next() {
+                if want.contains(name) {
+                    remote.push(name.to_string());
+                }
+            }
+        }
+    }
+    remote.sort();
+
+    Ok(Presence {
+        local: local_out,
+        remote,
+    })
+}
+
 /// 改一个云端图片的名字。目标已存在时由调用方决定要不要覆盖。
 pub async fn rename_image(
     client: &dyn RemoteStore,
@@ -248,7 +299,74 @@ pub fn validate_image_name(name: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    use futures_util::future::BoxFuture;
+
     use super::*;
+    use crate::sync::store::{GetSink, PutOutcome, RemoteEntry, TransferOutcome};
+
+    /// 只会列目录的假远端，够 `presence` 用
+    struct ListOnly(Vec<RemoteEntry>);
+
+    impl RemoteStore for ListOnly {
+        fn list<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
+            Box::pin(async move { Ok(self.0.clone()) })
+        }
+
+        fn get<'a>(
+            &'a self,
+            path: &'a str,
+        ) -> BoxFuture<'a, Result<(String, Option<String>), String>> {
+            Box::pin(async move { Err(format!("远端路径不存在：{path}")) })
+        }
+
+        fn get_into<'a>(
+            &'a self,
+            path: &'a str,
+            _sink: GetSink<'a>,
+        ) -> BoxFuture<'a, Result<TransferOutcome<Option<String>>, String>> {
+            Box::pin(async move { Err(format!("远端路径不存在：{path}")) })
+        }
+
+        fn put<'a>(
+            &'a self,
+            _path: &'a str,
+            _body: &'a str,
+            _expected: Option<&'a str>,
+        ) -> BoxFuture<'a, Result<PutOutcome, String>> {
+            Box::pin(async move { Err("ListOnly 只读".to_string()) })
+        }
+
+        fn put_bytes<'a>(
+            &'a self,
+            _path: &'a str,
+            _body: &'a [u8],
+            _progress: PutProgress,
+        ) -> BoxFuture<'a, Result<TransferOutcome<PutOutcome>, String>> {
+            Box::pin(async move { Err("ListOnly 只读".to_string()) })
+        }
+
+        fn ensure_dir<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<(), String>> {
+            Box::pin(async move { Ok(()) })
+        }
+
+        fn exists<'a>(&'a self, _path: &'a str) -> BoxFuture<'a, Result<bool, String>> {
+            Box::pin(async move { Ok(true) })
+        }
+
+        fn remove<'a>(&'a self, _path: &'a str) -> BoxFuture<'a, Result<(), String>> {
+            Box::pin(async move { Ok(()) })
+        }
+    }
+
+    fn entry(name: &str) -> RemoteEntry {
+        RemoteEntry {
+            path: format!("projects/demo/images/{name}"),
+            is_dir: false,
+            etag: None,
+            content_length: Some(1),
+            modified: None,
+        }
+    }
 
     /// 本地图片列表的判据要与云端一致，两头都按扩展名认
     #[test]
@@ -258,6 +376,36 @@ mod tests {
         assert!(is_image_filename("dir/c.webp"));
         assert!(!is_image_filename("a.jpg.json"));
         assert!(!is_image_filename("noext"));
+    }
+
+    /// 同名判定按盘上与远端的现状算，两头都要报出来
+    #[test]
+    fn presence_reports_both_sides_from_their_own_source() {
+        let mut files = HashMap::new();
+        files.insert("a.txt".to_string(), 7u64);
+        files.insert("b.png".to_string(), 9u64);
+        let local = LocalScan {
+            dir: LocalImageDir {
+                unset: false,
+                path: r"D:\pics".into(),
+                exists: true,
+            },
+            files,
+        };
+        let store = ListOnly(vec![entry("a.txt"), entry("c.png")]);
+        let names = vec![
+            "a.txt".to_string(),
+            "b.png".to_string(),
+            "c.png".to_string(),
+            "d.png".to_string(),
+        ];
+
+        let p = tauri::async_runtime::block_on(presence(&store, "demo", &local, &names)).unwrap();
+
+        assert_eq!(p.local.get("a.txt"), Some(&7), "本地盘上有就该报");
+        assert_eq!(p.local.get("b.png"), Some(&9));
+        assert!(p.local.get("c.png").is_none(), "本地没有就不该报");
+        assert_eq!(p.remote, vec!["a.txt", "c.png"], "云端只报它有的那些");
     }
 
     /// 传输中的半成品不能混进列表

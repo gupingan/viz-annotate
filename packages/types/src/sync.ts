@@ -53,6 +53,14 @@ export type CloudDuplicatePolicy = 'skip' | 'overwrite';
 /** 同名对话框的五条路。「始终」那两条在本次传输内一直有效 */
 export type CloudDuplicateDecision = 'cancel' | 'skip' | 'overwrite' | 'skipAll' | 'overwriteAll';
 
+/** 传输前的对账：这批名字在本地与云端各自是什么情况 */
+export interface TransferPresence {
+  /** 本地已有的，文件名 → 字节数 */
+  local: Record<string, number>;
+  /** 云端已有的文件名 */
+  remote: string[];
+}
+
 /** 传输方向 */
 export type TransferDirection = 'upload' | 'download';
 

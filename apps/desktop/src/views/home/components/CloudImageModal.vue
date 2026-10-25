@@ -197,12 +197,33 @@ function clearSearch(e: KeyboardEvent) {
   (e.target as HTMLInputElement | null)?.blur();
 }
 
+/**
+ * 传输前对账，按点下去那一刻的盘上与远端算。
+ *
+ * 界面那份列表可能已经陈旧，拿它判同名会漏判成「没有同名」，于是静默
+ * 覆盖掉本地那份。连不上就当整批取消。
+ */
+async function preflight(names: string[]) {
+  try {
+    return await tauri.syncTransferPresence(project.value, names);
+  } catch (e) {
+    toast.error(String(e));
+    return null;
+  }
+}
+
 /** 往上追加一批源文件，同名的先问一遍 */
 async function startUpload(sources: string[], policy: CloudDuplicatePolicy, quiet: boolean) {
   if (sources.length === 0) return;
   const names = sources.map(baseName);
-  const existing = new Set(images.value.map(i => i.name));
-  const conflicts = names.filter(n => existing.has(n));
+
+  let conflicts: string[] = [];
+  if (!quiet) {
+    const presence = await preflight(names);
+    if (!presence) return;
+    const remote = new Set(presence.remote);
+    conflicts = names.filter(n => remote.has(n));
+  }
 
   let finalPolicy = policy;
   let keep = sources;
@@ -233,8 +254,13 @@ async function startUpload(sources: string[], policy: CloudDuplicatePolicy, quie
 /** 往下拉一批，本地已有的先问一遍 */
 async function startDownload(names: string[], quiet: boolean) {
   if (names.length === 0 || !hasLocalDir.value) return;
-  const hasLocal = new Set(images.value.filter(i => i.localSize !== null).map(i => i.name));
-  const conflicts = names.filter(n => hasLocal.has(n));
+
+  let conflicts: string[] = [];
+  if (!quiet) {
+    const presence = await preflight(names);
+    if (!presence) return;
+    conflicts = names.filter(n => n in presence.local);
+  }
 
   let finalPolicy: CloudDuplicatePolicy = quiet ? 'skip' : 'overwrite';
   let keep = names;

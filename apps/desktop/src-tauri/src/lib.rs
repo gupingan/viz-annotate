@@ -94,6 +94,7 @@ pub fn run() {
             commands::sync::sync_delete_conflict,
             commands::sync::sync_clear_conflicts,
             commands::sync::sync_cloud_images,
+            commands::sync::sync_transfer_presence,
             commands::sync::sync_rename_cloud_image,
             commands::sync::sync_delete_cloud_images,
             commands::sync::sync_clear_cloud_images,

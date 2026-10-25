@@ -172,6 +172,22 @@ pub async fn sync_cloud_images(project: String) -> Result<CloudImageList, String
     images::list_images(client.as_ref(), &project, &local).await
 }
 
+/// 传输前对账：这批名字里本地已有与云端已有的各是哪些。
+///
+/// 同名判定要按盘上与远端的现状算，不能用前端那份可能已经陈旧的列表。
+#[tauri::command]
+pub async fn sync_transfer_presence(
+    project: String,
+    names: Vec<String>,
+) -> Result<images::Presence, String> {
+    validate_project_name(&project)?;
+    require_cloud_sync(&project)?;
+    let config = read_project_config(&project_cfg_path(&get_projects_dir(), &project))?;
+    let local = scan_local(config.image_dir).await?;
+    let client = client_for(&load_settings())?;
+    images::presence(client.as_ref(), &project, &local, &names).await
+}
+
 /// 改一个云端图片的名字。只改云端，本地那份与标注记录不动。
 #[tauri::command]
 pub async fn sync_rename_cloud_image(project: String, from: String, to: String) -> Result<(), String> {
