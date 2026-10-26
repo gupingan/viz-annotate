@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-10-26T07:56:18Z",
+  "updated_at": "2026-10-26T11:00:32Z",
   "files": {
     ".changeset/config.json": {
       "sha256": "ea7faf0a08a3d5a96bceadc511459dbe891a8b5fa5c6288f87d8765c444d73c2",
@@ -92,9 +92,9 @@
       "normalized_sha256": "903efb6a1786ba1b63626cf7eebc77fbdab8f1a8f3412d75aef1066269319134"
     },
     "aoci.code.txt": {
-      "sha256": "e9c549c1b20e5da28adfab8e9872dc012a1e9fbd9f0477051ce5f36c4789334b",
+      "sha256": "63576a140ab3bcf54d02d4cc7f7d62f078c6e4ed6411856229126c8c019963d5",
       "size": 258960,
-      "normalized_sha256": "e9c549c1b20e5da28adfab8e9872dc012a1e9fbd9f0477051ce5f36c4789334b"
+      "normalized_sha256": "63576a140ab3bcf54d02d4cc7f7d62f078c6e4ed6411856229126c8c019963d5"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -816,14 +816,14 @@
       "normalized_sha256": "560230ae12cfd5b16de66ff24053c800aea666a7b8d4e4dd8cd4774c2dbf98c9"
     },
     "apps/desktop/src/views/home/components/ProjectSettingsModal.vue": {
-      "sha256": "8acb71c7dd312869d23fc1a62831137434c14584ec2d0d7ee0b58933d0396691",
-      "size": 12315,
-      "normalized_sha256": "8acb71c7dd312869d23fc1a62831137434c14584ec2d0d7ee0b58933d0396691"
+      "sha256": "d91624d20db772b3f3474551e5fee787af5c5551534ffb73df4eb95581aeda25",
+      "size": 12635,
+      "normalized_sha256": "d91624d20db772b3f3474551e5fee787af5c5551534ffb73df4eb95581aeda25"
     },
     "apps/desktop/src/views/home/index.vue": {
-      "sha256": "90adc31bc8cfd595307d0a0ed2c5b5b334bf2cca69db00988d21f8bbe399cabe",
-      "size": 21023,
-      "normalized_sha256": "90adc31bc8cfd595307d0a0ed2c5b5b334bf2cca69db00988d21f8bbe399cabe"
+      "sha256": "07e08e9b58991bb90a18a7c35759a7d093bcf47c3e5b4f6a95111c4c5582f866",
+      "size": 21159,
+      "normalized_sha256": "07e08e9b58991bb90a18a7c35759a7d093bcf47c3e5b4f6a95111c4c5582f866"
     },
     "apps/desktop/src/views/settings/components/AdvancedSection.vue": {
       "role": "index",
@@ -2164,14 +2164,14 @@
       "normalized_sha256": "6bd930aa15514a74b941e0fef1b001c4151b65e661caf2ffa88ffbe1bc96877f"
     },
     "packages/i18n/src/locales/en.json": {
-      "sha256": "118a902092881f21ba01e2299de8e7f278e86a598cf8e58778a194bae1d4ee4c",
-      "size": 32792,
-      "normalized_sha256": "118a902092881f21ba01e2299de8e7f278e86a598cf8e58778a194bae1d4ee4c"
+      "sha256": "387d15a016095c4263d96ea1493cee9373afde824d9ac66093854715003bfdbb",
+      "size": 32816,
+      "normalized_sha256": "387d15a016095c4263d96ea1493cee9373afde824d9ac66093854715003bfdbb"
     },
     "packages/i18n/src/locales/zh-cn.json": {
-      "sha256": "749a14030c53aa8eef4ab5cb9aa760f41416336efd0f79c8f0fb1fbb401aedf6",
-      "size": 32209,
-      "normalized_sha256": "749a14030c53aa8eef4ab5cb9aa760f41416336efd0f79c8f0fb1fbb401aedf6"
+      "sha256": "839a2e3a2ea90ecc96c689ad82a1f018dfdcd852ab159e8c455f23edba0a35c8",
+      "size": 32240,
+      "normalized_sha256": "839a2e3a2ea90ecc96c689ad82a1f018dfdcd852ab159e8c455f23edba0a35c8"
     },
     "packages/i18n/tsconfig.json": {
       "role": "index",
