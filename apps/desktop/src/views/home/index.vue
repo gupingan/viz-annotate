@@ -457,8 +457,9 @@ function openProjectSettings(event: MouseEvent, project: ProjectConfig) {
   showSettings.value = true;
 }
 
-async function handleSettingsSaved() {
-  showSettings.value = false;
+async function handleSettingsSaved(config: ProjectConfig) {
+  // 弹窗不关，得换成存盘后的那一份，否则改了名还拿旧名字去判同名、开云管理
+  settingsProject.value = config;
   await loadProjects();
 }
 </script>

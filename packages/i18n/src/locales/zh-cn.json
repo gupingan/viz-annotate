@@ -227,6 +227,7 @@
     },
     "projectSettings": {
       "title": "项目设置",
+      "saved": "保存成功",
       "projectName": "项目名称",
       "projectNamePlaceholder": "项目名称",
       "imageDir": "图片目录",

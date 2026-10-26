@@ -171,6 +171,7 @@ async function dropRemotePredict() {
 async function handleSave() {
   if (!props.project) return;
   nameError.value = '';
+  otherError.value = '';
   const trimmedName = editName.value.trim();
   if (!trimmedName) {
     nameError.value = t('home.projectSettings.nameRequired');
@@ -201,13 +202,17 @@ async function handleSave() {
       name: trimmedName,
       task: editTask.value,
       image_dir: editImageDir.value,
-      labels: editLabels.value,
+      // 深拷一份：弹窗不关，共用一份数组就再也比不出标签改动
+      labels: JSON.parse(JSON.stringify(editLabels.value)),
       cloud_sync: editCloudSync.value,
       sync_predict: editSyncPredict.value,
     };
     await tauri.saveProjectConfig(trimmedName, updated);
+    // 名字收过尾，回填一次，否则弹窗不关就一直显示还有改动
+    editName.value = trimmedName;
     emit('saved', updated);
-    emit('close');
+    // 保存不关弹窗
+    toast.success(t('home.projectSettings.saved'));
   } catch (e) {
     otherError.value = String(e);
   }

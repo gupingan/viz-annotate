@@ -227,6 +227,7 @@
     },
     "projectSettings": {
       "title": "Project Settings",
+      "saved": "Saved",
       "projectName": "Project Name",
       "projectNamePlaceholder": "Project name",
       "imageDir": "Image Directory",
