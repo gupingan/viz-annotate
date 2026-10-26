@@ -214,6 +214,7 @@
       "dupDownloadWarning": "图片文件名是标注记录的外键。覆盖后 {name} 的标注会对到另一张图上。",
       "transferUploading": "正在上传",
       "transferDownloading": "正在下载",
+      "transferStarting": "准备中",
       "transferSettling": "收尾中",
       "transferSpeed": "{speed}/s",
       "transferEta": "剩余 {time}",
@@ -221,7 +222,8 @@
       "transferDone": "传输完成：成功 {done}，跳过 {skipped}，失败 {failed}",
       "transferCancelled": "传输已取消：成功 {done}，失败 {failed}",
       "barLabel": "传输中 {count}",
-      "barHint": "打开云管理"
+      "barHint": "打开云管理",
+      "barJobs": "在跑的传输"
     },
     "projectSettings": {
       "title": "项目设置",

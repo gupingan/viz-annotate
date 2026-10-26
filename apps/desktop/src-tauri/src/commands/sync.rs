@@ -1,5 +1,7 @@
 //! 云同步的 IPC 边界。
 
+use std::collections::HashMap;
+
 use tauri::AppHandle;
 
 use crate::persist::{
@@ -172,20 +174,31 @@ pub async fn sync_cloud_images(project: String) -> Result<CloudImageList, String
     images::list_images(client.as_ref(), &project, &local).await
 }
 
-/// 传输前对账：这批名字里本地已有与云端已有的各是哪些。
+/// 传输前对账，本地侧：这批名字里盘上已有的各是多大。
 ///
-/// 同名判定要按盘上与远端的现状算，不能用前端那份可能已经陈旧的列表。
+/// 只读盘，一次网络请求都不发。
 #[tauri::command]
-pub async fn sync_transfer_presence(
+pub async fn sync_local_presence(
     project: String,
     names: Vec<String>,
-) -> Result<images::Presence, String> {
+) -> Result<HashMap<String, u64>, String> {
     validate_project_name(&project)?;
     require_cloud_sync(&project)?;
     let config = read_project_config(&project_cfg_path(&get_projects_dir(), &project))?;
     let local = scan_local(config.image_dir).await?;
+    Ok(images::local_presence(&local, &names))
+}
+
+/// 传输前对账，云端侧：这批名字里远端已有的是哪些。
+#[tauri::command]
+pub async fn sync_remote_presence(
+    project: String,
+    names: Vec<String>,
+) -> Result<Vec<String>, String> {
+    validate_project_name(&project)?;
+    require_cloud_sync(&project)?;
     let client = client_for(&load_settings())?;
-    images::presence(client.as_ref(), &project, &local, &names).await
+    images::remote_presence(client.as_ref(), &project, &names).await
 }
 
 /// 改一个云端图片的名字。只改云端，本地那份与标注记录不动。
@@ -254,7 +267,7 @@ pub async fn sync_cancel_transfer(job_id: String) -> Result<bool, String> {
     Ok(transfer::cancel(&job_id))
 }
 
-/// 一个项目的任务概况。弹窗重开时拿它把进度条补回原样。
+/// 一个项目的在跑任务。弹窗重开时拿它把进度条补回原样。
 #[tauri::command]
 pub async fn sync_transfer_jobs(project: String) -> Result<Vec<JobSummary>, String> {
     validate_project_name(&project)?;

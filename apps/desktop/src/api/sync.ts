@@ -7,7 +7,6 @@ import type {
   SyncPullReport,
   SyncPushReport,
   TransferJobSummary,
-  TransferPresence,
 } from '@viz-annotate/types';
 
 const api = {
@@ -53,9 +52,13 @@ const api = {
   /** 云管理弹窗一次要的现状：云端图片、本地缺失、图片目录状态 */
   syncCloudImages: (project: string) => invoke<CloudImageList>('sync_cloud_images', { project }),
 
-  /** 传输前对账：这批名字里本地已有与云端已有的各是哪些 */
-  syncTransferPresence: (project: string, names: string[]) =>
-    invoke<TransferPresence>('sync_transfer_presence', { project, names }),
+  /** 传输前对账，本地侧：这批名字里盘上已有的各是多大 */
+  syncLocalPresence: (project: string, names: string[]) =>
+    invoke<Record<string, number>>('sync_local_presence', { project, names }),
+
+  /** 传输前对账，云端侧：这批名字里远端已有的是哪些 */
+  syncRemotePresence: (project: string, names: string[]) =>
+    invoke<string[]>('sync_remote_presence', { project, names }),
 
   /** 改一个云端图片的名字，只改云端 */
   syncRenameCloudImage: (project: string, from: string, to: string) =>

@@ -30,9 +30,9 @@ const CONCURRENCY: usize = 2;
 const EMIT_INTERVAL: Duration = Duration::from_millis(200);
 
 /// 临时：每搬满这么多字节停一拍，好让进度条与取消能被看见。观察完把 delay 改回 0。
-const DEBUG_STEP_BYTES: u64 = 1024 * 1024;
+const DEBUG_STEP_BYTES: u64 = 256 * 1024;
 /// 临时：见 [`DEBUG_STEP_BYTES`]。改回 0 即完全不拖慢。
-const DEBUG_STEP_DELAY_MS: u64 = 250;
+const DEBUG_STEP_DELAY_MS: u64 = 1000;
 
 /// 临时调试节流：跨过一个步进才停，上传下载因此节奏一致。
 fn debug_step(last: &AtomicU64, done: u64) {
@@ -239,13 +239,13 @@ pub struct JobSummary {
     pub finished: bool,
 }
 
-/// 一个项目的任务概况，最多一个在跑。
+/// 一个项目的在跑任务，最多一个。收尾的不再报出去。
 pub fn jobs_of(project: &str) -> Vec<JobSummary> {
     JOBS
         .lock()
         .unwrap()
         .values()
-        .filter(|j| j.project == project)
+        .filter(|j| j.project == project && !j.finished.load(Ordering::Relaxed))
         .map(|j| j.summary())
         .collect()
 }
@@ -687,6 +687,8 @@ fn finish(app: &AppHandle, job: &Job, fatal: Option<String>) {
     if job.finished.swap(true, Ordering::Relaxed) {
         return;
     }
+    // 留在表里就会被下一次 jobs_of 报成在跑，前端的进度条因此收不回去
+    JOBS.lock().unwrap().remove(&job.id);
 
     let mut failed = job.failures();
     if let Some(e) = fatal {
@@ -782,6 +784,22 @@ mod tests {
         assert!(cancel(&job.id));
         assert!(job.cancel.load(Ordering::Relaxed));
         assert!(!cancel("no-such-job"));
+    }
+
+    /// 收尾的任务不能再被报成在跑，否则前端进度条收不回去
+    #[test]
+    fn finished_jobs_are_not_reported() {
+        let job = register(
+            "viz-finished",
+            Direction::Upload,
+            PathBuf::new(),
+            vec![item("a", false)],
+        )
+        .unwrap();
+        assert_eq!(jobs_of("viz-finished").len(), 1, "在跑的要报出去");
+
+        job.finished.store(true, Ordering::Relaxed);
+        assert!(jobs_of("viz-finished").is_empty(), "收尾的不该再报");
     }
 
     /// 强行杀掉进程留下的半成品，下次起来清掉

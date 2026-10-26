@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pictureDir } from '@tauri-apps/api/path';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { useI18n } from 'vue-i18n';
 import { computed, ref, watch } from 'vue';
@@ -118,7 +119,7 @@ async function reload() {
     list.value = await tauri.syncCloudImages(project.value);
     // 后端只回名字与大小，弹窗重开时任务进度另取一份
     for (const j of await tauri.syncTransferJobs(project.value)) {
-      transfer.adopt(project.value, j.id, j.direction);
+      if (!j.finished) transfer.adopt(project.value, j.id, j.direction);
     }
     selected.value = selected.value.filter(name => images.value.some(i => i.name === name));
   } catch (e) {
@@ -191,21 +192,24 @@ function baseName(path: string): string {
   return path.split(/[/\\]/).pop() ?? '';
 }
 
-/** 搜索框按 ESC 就清空并脱手，不用伸手去点清除图标 */
-function clearSearch(e: KeyboardEvent) {
-  query.value = '';
-  (e.target as HTMLInputElement | null)?.blur();
-}
-
 /**
  * 传输前对账，按点下去那一刻的盘上与远端算。
  *
  * 界面那份列表可能已经陈旧，拿它判同名会漏判成「没有同名」，于是静默
- * 覆盖掉本地那份。连不上就当整批取消。
+ * 覆盖掉本地那份。连不上就当整批取消。两侧分开问：下载只读盘，上传才走网络。
  */
-async function preflight(names: string[]) {
+async function preflightLocal(names: string[]) {
   try {
-    return await tauri.syncTransferPresence(project.value, names);
+    return await tauri.syncLocalPresence(project.value, names);
+  } catch (e) {
+    toast.error(String(e));
+    return null;
+  }
+}
+
+async function preflightRemote(names: string[]) {
+  try {
+    return new Set(await tauri.syncRemotePresence(project.value, names));
   } catch (e) {
     toast.error(String(e));
     return null;
@@ -219,9 +223,8 @@ async function startUpload(sources: string[], policy: CloudDuplicatePolicy, quie
 
   let conflicts: string[] = [];
   if (!quiet) {
-    const presence = await preflight(names);
-    if (!presence) return;
-    const remote = new Set(presence.remote);
+    const remote = await preflightRemote(names);
+    if (!remote) return;
     conflicts = names.filter(n => remote.has(n));
   }
 
@@ -257,9 +260,9 @@ async function startDownload(names: string[], quiet: boolean) {
 
   let conflicts: string[] = [];
   if (!quiet) {
-    const presence = await preflight(names);
-    if (!presence) return;
-    conflicts = names.filter(n => n in presence.local);
+    const local = await preflightLocal(names);
+    if (!local) return;
+    conflicts = names.filter(n => n in local);
   }
 
   let finalPolicy: CloudDuplicatePolicy = quiet ? 'skip' : 'overwrite';
@@ -297,9 +300,21 @@ async function startDownload(names: string[], quiet: boolean) {
   }
 }
 
+/** 上传对话框的起点：项目图片目录还在就用它，不在才退回系统图片目录 */
+async function uploadStartDir(): Promise<string | undefined> {
+  const dir = localDir.value;
+  if (dir && !dir.unset && dir.exists) return dir.path;
+  try {
+    return await pictureDir();
+  } catch {
+    return undefined;
+  }
+}
+
 async function handleUpload() {
   const files = await openDialog({
     multiple: true,
+    defaultPath: await uploadStartDir(),
     filters: [
       { name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp', 'tiff', 'tif', 'gif'] },
     ],
@@ -510,12 +525,7 @@ function formatDate(ts: number | null): string {
         </Button>
       </div>
 
-      <Input
-        v-model="query"
-        :placeholder="t('home.cloud.searchPlaceholder')"
-        class="h-8 text-xs"
-        @keydown.esc="clearSearch"
-      />
+      <Input v-model="query" :placeholder="t('home.cloud.searchPlaceholder')" class="h-8 text-xs" />
 
       <!-- 定高，且刷新时留着旧列表：整块换掉会闪一下 -->
       <div class="h-[320px]">
@@ -599,7 +609,11 @@ function formatDate(ts: number | null): string {
                 : t('home.cloud.transferDownloading')
             }}
             <span class="text-muted-foreground">
-              {{ job.progress?.current || t('home.cloud.transferSettling') }}
+              {{
+                job.progress
+                  ? job.progress.current || t('home.cloud.transferSettling')
+                  : t('home.cloud.transferStarting')
+              }}
             </span>
           </span>
           <span class="shrink-0 font-mono text-[11px] text-muted-foreground">

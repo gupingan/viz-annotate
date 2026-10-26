@@ -214,6 +214,7 @@
       "dupDownloadWarning": "Image file names are the key of annotation records. Replacing makes the annotations of {name} point at a different image.",
       "transferUploading": "Uploading",
       "transferDownloading": "Downloading",
+      "transferStarting": "Preparing",
       "transferSettling": "Finishing",
       "transferSpeed": "{speed}/s",
       "transferEta": "{time} left",
@@ -221,7 +222,8 @@
       "transferDone": "Transfer finished: {done} done, {skipped} skipped, {failed} failed",
       "transferCancelled": "Transfer cancelled: {done} done, {failed} failed",
       "barLabel": "Transferring {count}",
-      "barHint": "Open cloud images"
+      "barHint": "Open cloud images",
+      "barJobs": "Running transfers"
     },
     "projectSettings": {
       "title": "Project Settings",

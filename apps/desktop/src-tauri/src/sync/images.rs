@@ -160,36 +160,26 @@ pub async fn list_images(
     })
 }
 
-/// 传输前的对账：这批名字在本地与云端各自是什么情况。
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Presence {
-    /// 本地已有的，文件名 → 字节数
-    pub local: HashMap<String, u64>,
-    /// 云端已有的文件名
-    pub remote: Vec<String>,
+/// 这批名字里本地已有的，文件名 → 字节数。
+///
+/// 同名判定直接决定要不要覆盖，判据取盘上现状，不取界面上那份可能已经陈旧的列表。
+/// 本地只读盘、云端才走网络，所以两侧各有一个入口，不需要的一侧一次请求都不发。
+pub fn local_presence(local: &LocalScan, names: &[String]) -> HashMap<String, u64> {
+    names
+        .iter()
+        .filter_map(|name| local.files.get(name).map(|size| (name.clone(), *size)))
+        .collect()
 }
 
-/// 按盘上与远端的现状对账，不看调用方那份可能已经陈旧的列表。
-///
-/// 同名判定直接决定要不要覆盖，拿陈旧列表算会漏判成「没有同名」，
-/// 于是静默覆盖掉本地那份。
-pub async fn presence(
+/// 这批名字里云端已有的，按名字排序。目录还没建出来时是空的。
+pub async fn remote_presence(
     client: &dyn RemoteStore,
     project: &str,
-    local: &LocalScan,
     names: &[String],
-) -> Result<Presence, String> {
+) -> Result<Vec<String>, String> {
     let want: HashSet<&str> = names.iter().map(String::as_str).collect();
 
-    let mut local_out = HashMap::new();
-    for name in &want {
-        if let Some(size) = local.files.get(*name) {
-            local_out.insert((*name).to_string(), *size);
-        }
-    }
-
-    let mut remote = Vec::new();
+    let mut out = Vec::new();
     let dir = remote_images_dir(project);
     if client.exists(&dir).await? {
         for e in client.list(&dir).await? {
@@ -198,17 +188,13 @@ pub async fn presence(
             }
             if let Some(name) = e.path.rsplit('/').next() {
                 if want.contains(name) {
-                    remote.push(name.to_string());
+                    out.push(name.to_string());
                 }
             }
         }
     }
-    remote.sort();
-
-    Ok(Presence {
-        local: local_out,
-        remote,
-    })
+    out.sort();
+    Ok(out)
 }
 
 /// 改一个云端图片的名字。目标已存在时由调用方决定要不要覆盖。
@@ -378,9 +364,9 @@ mod tests {
         assert!(!is_image_filename("noext"));
     }
 
-    /// 同名判定按盘上与远端的现状算，两头都要报出来
+    /// 同名判定按盘上的现状算，本地已有的要报出字节数
     #[test]
-    fn presence_reports_both_sides_from_their_own_source() {
+    fn local_presence_reads_the_disk_snapshot() {
         let mut files = HashMap::new();
         files.insert("a.txt".to_string(), 7u64);
         files.insert("b.png".to_string(), 9u64);
@@ -392,6 +378,22 @@ mod tests {
             },
             files,
         };
+        let names = vec![
+            "a.txt".to_string(),
+            "b.png".to_string(),
+            "c.png".to_string(),
+        ];
+
+        let got = local_presence(&local, &names);
+
+        assert_eq!(got.get("a.txt"), Some(&7), "本地盘上有就该报");
+        assert_eq!(got.get("b.png"), Some(&9));
+        assert!(got.get("c.png").is_none(), "本地没有就不该报");
+    }
+
+    /// 云端侧只报远端真有的那些，不掺本地的名单
+    #[test]
+    fn remote_presence_reads_the_remote_listing() {
         let store = ListOnly(vec![entry("a.txt"), entry("c.png")]);
         let names = vec![
             "a.txt".to_string(),
@@ -400,12 +402,9 @@ mod tests {
             "d.png".to_string(),
         ];
 
-        let p = tauri::async_runtime::block_on(presence(&store, "demo", &local, &names)).unwrap();
+        let got = tauri::async_runtime::block_on(remote_presence(&store, "demo", &names)).unwrap();
 
-        assert_eq!(p.local.get("a.txt"), Some(&7), "本地盘上有就该报");
-        assert_eq!(p.local.get("b.png"), Some(&9));
-        assert!(p.local.get("c.png").is_none(), "本地没有就不该报");
-        assert_eq!(p.remote, vec!["a.txt", "c.png"], "云端只报它有的那些");
+        assert_eq!(got, vec!["a.txt", "c.png"], "云端只报它有的那些");
     }
 
     /// 传输中的半成品不能混进列表

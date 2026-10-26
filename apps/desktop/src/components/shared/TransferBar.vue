@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from '@viz-annotate/composables';
+import type { TransferDirection } from '@viz-annotate/types';
 import { useTransferStore } from '@/stores/transfer';
 
 /**
@@ -12,6 +13,9 @@ import { useTransferStore } from '@/stores/transfer';
 const { t } = useI18n();
 const toast = useToast();
 const transfer = useTransferStore();
+
+/** 多项目同时传输时列出它们的面板 */
+const panel = ref(false);
 
 onMounted(() => {
   void transfer.init();
@@ -38,6 +42,14 @@ watch(
   },
 );
 
+// 没得可挑就收起来，否则下次开任务它会自己弹回来
+watch(
+  () => transfer.active.length,
+  n => {
+    if (n === 0) panel.value = false;
+  },
+);
+
 const overall = computed(() => transfer.overall);
 
 const percent = computed(() => {
@@ -46,10 +58,30 @@ const percent = computed(() => {
   return Math.min(100, (o.bytes / o.bytesTotal) * 100);
 });
 
-/** 多个任务时角标打开最早那个 */
-function openJob() {
-  const first = transfer.active[0];
-  if (first) transfer.openFor = first.project;
+/**
+ * 点角标。只有一个在跑时不必挑，多个才列出来选。
+ */
+function onBadgeClick() {
+  const list = transfer.active;
+  if (list.length === 1) {
+    const only = list[0];
+    if (only) transfer.openFor = only.project;
+    return;
+  }
+  panel.value = !panel.value;
+}
+
+function openProject(project: string) {
+  panel.value = false;
+  transfer.openFor = project;
+}
+
+function directionLabel(d: TransferDirection): string {
+  return d === 'upload' ? t('home.cloud.transferUploading') : t('home.cloud.transferDownloading');
+}
+
+function jobPercent(done: number, total: number): number {
+  return total > 0 ? Math.min(100, (done / total) * 100) : 0;
 }
 
 function formatBytes(n: number): string {
@@ -73,7 +105,7 @@ function formatBytes(n: number): string {
       type="button"
       class="fixed right-3 top-11 z-[45] flex items-center gap-2 rounded-full border bg-card px-2.5 py-1 text-[11px] text-muted-foreground shadow-sm hover:bg-muted"
       :title="t('home.cloud.barHint')"
-      @click="openJob"
+      @click="onBadgeClick"
     >
       <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
       {{ t('home.cloud.barLabel', { count: overall.count }) }}
@@ -82,5 +114,45 @@ function formatBytes(n: number): string {
         {{ formatBytes(overall.bytesTotal) }}
       </span>
     </button>
+
+    <!-- 多项目时的选单。角标 z-[45]，垫片压在它下面，点角标才收得掉 -->
+    <template v-if="panel && transfer.active.length > 0">
+      <div class="fixed inset-0 z-[44]" @click="panel = false" />
+      <div
+        class="fixed right-3 top-[3.15rem] z-[46] flex w-[19rem] flex-col gap-1 rounded-md border bg-card p-1 shadow-md"
+      >
+        <p class="px-2 py-1 text-[11px] text-muted-foreground">
+          {{ t('home.cloud.barJobs') }}
+        </p>
+        <button
+          v-for="j in transfer.active"
+          :key="j.id"
+          type="button"
+          class="flex flex-col gap-1 rounded-sm px-2 py-1.5 text-left hover:bg-muted"
+          :title="t('home.cloud.barHint')"
+          @click="openProject(j.project)"
+        >
+          <span class="flex items-center justify-between gap-2 text-xs">
+            <span class="truncate font-medium">{{ j.project }}</span>
+            <span class="shrink-0 text-[11px] text-muted-foreground">
+              {{ directionLabel(j.direction) }}
+            </span>
+          </span>
+          <span class="h-1 overflow-hidden rounded-full bg-muted">
+            <span
+              class="block h-full rounded-full bg-primary transition-[width] duration-200"
+              :style="{
+                width: `${jobPercent(j.progress?.bytes ?? 0, j.progress?.bytesTotal ?? 0)}%`,
+              }"
+            />
+          </span>
+          <span class="font-mono text-[10px] text-muted-foreground">
+            {{ j.progress?.files ?? 0 }} / {{ j.progress?.filesTotal ?? 0 }} ·
+            {{ formatBytes(j.progress?.bytes ?? 0) }} /
+            {{ formatBytes(j.progress?.bytesTotal ?? 0) }}
+          </span>
+        </button>
+      </div>
+    </template>
   </template>
 </template>
