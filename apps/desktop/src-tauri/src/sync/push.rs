@@ -575,6 +575,10 @@ mod tests {
                 Ok(())
             })
         }
+
+        fn rename<'a>(&'a self, _from: &'a str, _to: &'a str) -> BoxFuture<'a, Result<(), String>> {
+            Box::pin(async move { Err("FakeStore 不支持改名".to_string()) })
+        }
     }
 
     /// 上云的只能是云端形态，机器字段在序列化那一步就该没了

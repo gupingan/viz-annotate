@@ -87,6 +87,11 @@ pub trait RemoteStore: Send + Sync {
     /// 删掉 `path` 这个对象：是集合就连同其中的全部内容，是文件就只删它。
     /// 目标不存在视为成功。
     fn remove<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(), String>>;
+
+    /// 把 `from` 改名为 `to`，集合连同其中的全部内容一起走。
+    ///
+    /// 目标已存在时按失败算，不做静默覆盖。
+    fn rename<'a>(&'a self, from: &'a str, to: &'a str) -> BoxFuture<'a, Result<(), String>>;
 }
 
 /// 写入结果。

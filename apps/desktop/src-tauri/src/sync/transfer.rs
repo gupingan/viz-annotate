@@ -266,6 +266,21 @@ pub fn cancel_all() {
     }
 }
 
+/// 退出前收尾：先让在跑的传输散掉句柄，再把半成品扫掉。
+///
+/// Windows 上句柄没散掉就删不掉 `.part`，所以先等任务自己收尾。等不到也照扫，
+/// 剩下的由下次启动的 [`cleanup_partials`] 兜住。
+pub fn shutdown() {
+    cancel_all();
+    for _ in 0..100 {
+        if JOBS.lock().unwrap().is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    cleanup_partials(&get_projects_dir());
+}
+
 /// 清掉图片目录里没走完的半成品，返回删除条数。应用启动时调一次。
 ///
 /// 强行杀掉进程会把 `.part` 留在盘上，之后没人认领它。

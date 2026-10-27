@@ -36,11 +36,10 @@ pub fn run() {
         }))
         .manage(InferenceState::new())
         .setup(|_app| {
-            // 上次被强行杀掉时留下的 `.part` 没人认领，起来先清一次
+            // 上次被强行杀掉时留下的 `.part` 没人认领，起来先清一次。
+            // 同步做：丢给线程池就可能比用户打开目录还晚
             let projects_dir = persist::get_projects_dir();
-            tauri::async_runtime::spawn_blocking(move || {
-                sync::transfer::cleanup_partials(&projects_dir);
-            });
+            sync::transfer::cleanup_partials(&projects_dir);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -108,9 +107,9 @@ pub fn run() {
         .expect("error while running tauri application");
 
     app.run(|_handle, event| {
-        // 退出前让在跑的传输收手，远端不留半截文件
+        // 退出前让在跑的传输收手，顺手把半成品扫掉，远端与盘上都不留垃圾
         if matches!(event, tauri::RunEvent::Exit) {
-            sync::transfer::cancel_all();
+            sync::transfer::shutdown();
         }
     });
 }

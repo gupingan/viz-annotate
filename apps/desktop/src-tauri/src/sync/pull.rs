@@ -328,6 +328,10 @@ mod tests {
         fn remove<'a>(&'a self, _path: &'a str) -> BoxFuture<'a, Result<(), String>> {
             Box::pin(async move { Err("FakeStore 只读".to_string()) })
         }
+
+        fn rename<'a>(&'a self, _from: &'a str, _to: &'a str) -> BoxFuture<'a, Result<(), String>> {
+            Box::pin(async move { Err("FakeStore 只读".to_string()) })
+        }
     }
 
     #[test]

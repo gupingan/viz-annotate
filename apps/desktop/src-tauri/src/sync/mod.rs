@@ -35,6 +35,7 @@ pub mod transfer;
 pub mod webdav;
 
 use crate::models::{AppSettings, SyncProvider};
+use crate::persist::load_settings;
 
 pub use pull::PullReport;
 pub use store::RemoteStore;
@@ -53,4 +54,24 @@ pub fn client_for(s: &AppSettings) -> Result<Box<dyn RemoteStore>, String> {
             &s.webdav.base_path,
         )?)),
     }
+}
+
+/// 把项目在云端的目录从 `old` 改成 `new`。总开关关着或云端没有旧目录就不动。
+///
+/// 只改本地会留下一个对不上的旧目录，下次拉取还会把旧名的项目拉回来。
+pub async fn rename_remote_project(old: &str, new: &str) -> Result<(), String> {
+    let s = load_settings();
+    if s.sync_provider == SyncProvider::None {
+        return Ok(());
+    }
+    let client = client_for(&s)?;
+    let from = targets::remote_project_dir(old);
+    if !client.exists(&from).await? {
+        return Ok(());
+    }
+    let to = targets::remote_project_dir(new);
+    if client.exists(&to).await? {
+        return Err(format!("云端已有「{new}」，先处理那边再改名"));
+    }
+    client.rename(&from, &to).await
 }

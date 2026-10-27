@@ -6,6 +6,9 @@ use crate::persist::{
     CFG_FILE, get_projects_dir, project_cfg_path, project_records_dir, read_project_config,
     read_record, record_filename, write_project_config, write_record,
 };
+use crate::sync::rename_remote_project;
+use crate::sync::state::SyncState;
+use crate::sync::targets::{is_sync_enabled, remote_project_dir};
 
 /// 项目名即目录名：拒绝空串、路径分隔符和上跳
 pub(crate) fn validate_project_name(name: &str) -> Result<&str, String> {
@@ -87,9 +90,12 @@ pub fn save_project_config(name: String, mut config: ProjectConfig) -> Result<()
 
 /// 重命名项目目录。项目名即目录名，cfg.json 里没有名字可改
 #[tauri::command]
-pub fn rename_project(old_name: String, new_name: String) -> Result<(), String> {
+pub async fn rename_project(old_name: String, new_name: String) -> Result<(), String> {
     validate_project_name(&old_name)?;
     validate_project_name(&new_name)?;
+    if old_name == new_name {
+        return Ok(());
+    }
 
     let projects_dir = get_projects_dir();
     let old_dir = projects_dir.join(&old_name);
@@ -100,7 +106,26 @@ pub fn rename_project(old_name: String, new_name: String) -> Result<(), String> 
     if new_dir.exists() && !old_name.eq_ignore_ascii_case(&new_name) {
         return Err(format!("Project '{}' already exists", new_name));
     }
-    fs::rename(&old_dir, &new_dir).map_err(|e| e.to_string())
+    // 云端那份目录要跟着走，只改本地会留下一个对不上的旧目录
+    let cloud = is_sync_enabled(&projects_dir, &old_name);
+
+    fs::rename(&old_dir, &new_dir).map_err(|e| e.to_string())?;
+    if cloud {
+        if let Err(e) = rename_remote_project(&old_name, &new_name).await {
+            // 云端没改成，本地也退回原名，两边都不动
+            let _ = fs::rename(&new_dir, &old_dir);
+            return Err(e);
+        }
+        // 台账键的是远端路径，不跟着换下次推送就全当没同步过
+        if let Ok(mut ledger) = SyncState::load(&new_dir) {
+            ledger.retarget(
+                &remote_project_dir(&old_name),
+                &remote_project_dir(&new_name),
+            );
+            let _ = ledger.save(&new_dir);
+        }
+    }
+    Ok(())
 }
 
 /// 更新项目的 last_used_at 时间戳
