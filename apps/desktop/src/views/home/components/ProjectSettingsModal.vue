@@ -194,9 +194,17 @@ async function handleSave() {
   }
 
   saving.value = true;
-  try {
-    if (trimmedName !== props.project.name)
+  // 改名的失败出在名字上，报到名字框下面；配置写失败才留在页脚
+  if (trimmedName !== props.project.name) {
+    try {
       await tauri.renameProject(props.project.name, trimmedName);
+    } catch (e) {
+      nameError.value = String(e);
+      saving.value = false;
+      return;
+    }
+  }
+  try {
     const updated: ProjectConfig = {
       ...props.project,
       name: trimmedName,

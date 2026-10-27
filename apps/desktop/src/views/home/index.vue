@@ -367,11 +367,18 @@ async function runBatch(kind: 'push' | 'pull') {
   }
 }
 
-/** 重查本地项目、云端项目与冲突副本数量 */
-async function refreshList() {
+/** 重查本地项目、云端项目与冲突副本数量。
+ *
+ * 三份要一起换：只换一半就会出现本地与云端对不上的待导入卡片。
+ */
+async function reloadAll() {
   await loadProjects();
   await loadRemoteNames();
   await loadConflictCounts();
+}
+
+async function refreshList() {
+  await reloadAll();
   toast.success(t('home.batch.refreshed'));
 }
 /** 云端有没有这个项目，决定删除本地时要不要追问删云端 */
@@ -458,9 +465,10 @@ function openProjectSettings(event: MouseEvent, project: ProjectConfig) {
 }
 
 async function handleSettingsSaved(config: ProjectConfig) {
-  // 弹窗不关，得换成存盘后的那一份，否则改了名还拿旧名字去判同名、开云管理
+  // 换成存盘后的那一份，否则改了名还拿旧名字去判同名、开云管理
   settingsProject.value = config;
-  await loadProjects();
+  // 改名会搬走云端目录，只刷本地会留下一张对不上的待导入卡片
+  await reloadAll();
 }
 </script>
 
