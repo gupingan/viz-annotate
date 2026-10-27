@@ -16,7 +16,7 @@ const router = createRouter({
       component: () => import('@/views/home/index.vue'),
     },
     {
-      path: '/project/:name',
+      path: '/project/:id',
       name: 'project',
       component: () => import('@/views/workspace/index.vue'),
     },

@@ -39,16 +39,17 @@ struct KeypointExport {
 ///
 /// 输出结构：
 /// ```text
-/// {project_name}_json/
+/// {project_id}_json/
 ///   ├── annotations.json
 ///   └── images/
 /// ```
-pub fn run(project_name: &str, output_path: &str) -> Result<String, String> {
-    let (cfg, records) = helpers::load_project_data(project_name)?;
+pub fn run(project_id: &str, output_path: &str) -> Result<String, String> {
+    let (cfg, records) = helpers::load_project_data(project_id)?;
+    let stem = cfg.name.clone();
 
     let export_dir = std::env::temp_dir()
         .join("viz-annotate-export")
-        .join(format!("{}_json", project_name));
+        .join(format!("{}_json", stem));
     let images_dir = export_dir.join("images");
     fs::create_dir_all(&images_dir).map_err(|e| e.to_string())?;
 
@@ -108,7 +109,7 @@ pub fn run(project_name: &str, output_path: &str) -> Result<String, String> {
     helpers::copy_images(&records, &cfg.image_dir, &images_dir)?;
 
     // Create zip
-    let zip_path = PathBuf::from(output_path).join(format!("{}_json.zip", project_name));
+    let zip_path = PathBuf::from(output_path).join(format!("{}_json.zip", stem));
     let zip_file = fs::File::create(&zip_path).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipWriter::new(zip_file);
     let options =

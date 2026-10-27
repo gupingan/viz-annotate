@@ -189,6 +189,7 @@ mod tests {
     fn write_local_cfg(project_dir: &Path, name: &str, image_dir: &str) {
         let cfg = ProjectConfig {
             version: CURRENT_PROJECT_CONFIG_VERSION,
+            id: name.to_string(),
             name: name.to_string(),
             task: Task::Detect,
             labels: vec![],
@@ -218,17 +219,17 @@ mod tests {
 
     #[test]
     fn list_finds_copies_in_root_and_records() {
-        let project = new_project("list");
-        let records = project.join(RECORDS_DIR);
+        let project_id = new_project("list");
+        let records = project_id.join(RECORDS_DIR);
         fs::create_dir_all(&records).unwrap();
-        write_copy(&project, "cfg.json.conflict-20", "{}");
-        write_copy(&project, "predict.json.conflict-10", "{}");
+        write_copy(&project_id, "cfg.json.conflict-20", "{}");
+        write_copy(&project_id, "predict.json.conflict-10", "{}");
         write_copy(&records, "a.jpg.json.conflict-30", "{}");
         // 正牌文件与无关文件都不算副本
-        write_copy(&project, "cfg.json", "{}");
-        write_copy(&project, "notes.txt", "");
+        write_copy(&project_id, "cfg.json", "{}");
+        write_copy(&project_id, "notes.txt", "");
 
-        let items = list_conflicts(&project).unwrap();
+        let items = list_conflicts(&project_id).unwrap();
         let paths: Vec<_> = items.iter().map(|i| i.relative_path.as_str()).collect();
         assert_eq!(
             paths,
@@ -249,35 +250,35 @@ mod tests {
     /// 恢复要把云端那份写回正主，且本机字段不能被带走
     #[test]
     fn restore_keeps_machine_fields_and_deletes_the_copy() {
-        let project = new_project("restore");
-        write_local_cfg(&project, "demo", r"D:\pics");
+        let project_id = new_project("restore");
+        write_local_cfg(&project_id, "demo", r"D:\pics");
         write_copy(
-            &project,
+            &project_id,
             "cfg.json.conflict-20",
             r#"{"name":"demo","task":"detect","labels":[],"created_at":"2026-01-01"}"#,
         );
 
-        restore(&project, "cfg.json.conflict-20").unwrap();
+        restore(&project_id, "cfg.json.conflict-20").unwrap();
 
-        let back = read_project_config(&project.join(CFG_FILE)).unwrap();
+        let back = read_project_config(&project_id.join(CFG_FILE)).unwrap();
         assert_eq!(back.image_dir, r"D:\pics", "本机路径不能被副本带走");
         assert!(back.cloud_sync);
-        assert!(!project.join("cfg.json.conflict-20").exists(), "副本要删掉");
+        assert!(!project_id.join("cfg.json.conflict-20").exists(), "副本要删掉");
     }
 
     #[test]
     fn delete_and_clear_remove_copies() {
-        let project = new_project("clear");
-        let records = project.join(RECORDS_DIR);
+        let project_id = new_project("clear");
+        let records = project_id.join(RECORDS_DIR);
         fs::create_dir_all(&records).unwrap();
-        write_copy(&project, "cfg.json.conflict-20", "{}");
+        write_copy(&project_id, "cfg.json.conflict-20", "{}");
         write_copy(&records, "a.jpg.json.conflict-30", "{}");
 
-        delete(&project, "cfg.json.conflict-20").unwrap();
-        assert_eq!(list_conflicts(&project).unwrap().len(), 1);
+        delete(&project_id, "cfg.json.conflict-20").unwrap();
+        assert_eq!(list_conflicts(&project_id).unwrap().len(), 1);
 
-        assert_eq!(clear(&project).unwrap(), 1);
-        assert!(list_conflicts(&project).unwrap().is_empty());
+        assert_eq!(clear(&project_id).unwrap(), 1);
+        assert!(list_conflicts(&project_id).unwrap().is_empty());
     }
 
     /// 调用方给的路径只允许项目目录下的单个副本文件

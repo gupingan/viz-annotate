@@ -9,8 +9,8 @@ use futures_util::stream::{self, StreamExt};
 use serde::Serialize;
 
 use crate::persist::{
-    RECORDS_DIR, parse_record, read_predict_config, read_project_config, write_predict_config,
-    write_project_config, write_record,
+    CFG_FILE, RECORDS_DIR, parse_record, read_predict_config, read_project_config,
+    write_predict_config, write_project_config, write_record,
 };
 
 use super::remote::{PredictConfigRemote, ProjectConfigRemote};
@@ -39,23 +39,54 @@ pub struct PullReport {
     pub errors: Vec<String>,
 }
 
-/// 列出 `projects/` 下的子目录，即云端已有的项目名。
+/// 云端的一个项目。目录名是 ID，显示名去那份 cfg.json 里读。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteProject {
+    pub id: String,
+    pub name: String,
+}
+
+/// 列出 `projects/` 下的子目录，即云端已有的项目。
 ///
 /// 这一层还没有就是还没有项目，不算错。
-pub async fn list_remote_projects(client: &dyn RemoteStore) -> Result<Vec<String>, String> {
+pub async fn list_remote_projects(client: &dyn RemoteStore) -> Result<Vec<RemoteProject>, String> {
     if !client.exists(REMOTE_PROJECTS_DIR).await? {
         return Ok(vec![]);
     }
     let prefix = format!("{REMOTE_PROJECTS_DIR}/");
-    let mut names: Vec<String> = client
+    let mut ids: Vec<String> = client
         .list(REMOTE_PROJECTS_DIR)
         .await?
         .into_iter()
         .filter(|e| e.is_dir)
         .filter_map(|e| e.path.strip_prefix(prefix.as_str()).map(str::to_string))
         .collect();
-    names.sort();
-    Ok(names)
+    ids.sort();
+
+    let mut out = Vec::with_capacity(ids.len());
+    for id in ids {
+        let name = remote_project_name(client, &id).await;
+        out.push(RemoteProject { id, name });
+    }
+    Ok(out)
+}
+
+/// 云端那份 cfg.json 里的项目名。读不出来就退回 ID，列表总得有个字可显示。
+async fn remote_project_name(client: &dyn RemoteStore, id: &str) -> String {
+    let path = format!("{}/{CFG_FILE}", remote_project_dir(id));
+    let Ok((body, _)) = client.get(&path).await else {
+        return id.to_string();
+    };
+    serde_json::from_str::<serde_json::Value>(&body)
+        .ok()
+        .and_then(|v| {
+            v.get("name")
+                .and_then(|n| n.as_str())
+                .map(str::to_string)
+                .filter(|n| !n.is_empty())
+        })
+        .unwrap_or_else(|| id.to_string())
 }
 
 /// 把一个项目的远端内容拉回本地。
@@ -65,22 +96,22 @@ pub async fn list_remote_projects(client: &dyn RemoteStore) -> Result<Vec<String
 pub async fn pull_project(
     client: &dyn RemoteStore,
     projects_dir: &Path,
-    project: &str,
+    project_id: &str,
     include_predict: bool,
 ) -> Result<PullReport, String> {
-    if !is_sync_enabled(projects_dir, project) {
-        return Err(format!("项目「{project}」未开启云同步"));
+    if !is_sync_enabled(projects_dir, project_id) {
+        return Err(format!("项目「{project_id}」未开启云同步"));
     }
 
     // 不在这里建项目目录：文件写入与台账都会自建父目录，
     // 提前建会让「远端没有这个项目」的拉取在本地留下一个空目录
-    let project_dir = projects_dir.join(project);
+    let project_dir = projects_dir.join(project_id);
     let mut state = SyncState::load(&project_dir)?;
     let mut report = PullReport::default();
 
     // 只列两层：项目根和 records/。
     // path 相对 base，records 目录得到的是「projects/项目/records」。
-    let remote_dir = remote_project_dir(project);
+    let remote_dir = remote_project_dir(project_id);
     let records_rel = format!("{remote_dir}/{RECORDS_DIR}");
     let mut items: Vec<(String, Option<String>)> = Vec::new();
     let root_entries = client.list(&remote_dir).await?;
@@ -114,7 +145,7 @@ pub async fn pull_project(
     let results: Vec<(String, Option<String>, Result<bool, String>)> = stream::iter(jobs)
         .map(|(target, etag)| async move {
             let rel = target.remote.clone();
-            let r = pull_one(client, project, &target).await;
+            let r = pull_one(client, project_id, &target).await;
             (rel, etag, r)
         })
         .buffer_unordered(MAX_INFLIGHT)
@@ -151,7 +182,7 @@ pub async fn pull_project(
 /// 拉取单个目标并落地，返回本机是否缺少图片目录。
 async fn pull_one(
     client: &dyn RemoteStore,
-    project: &str,
+    project_id: &str,
     target: &SyncTarget,
 ) -> Result<bool, String> {
     let (body, _etag) = client.get(&target.remote).await?;
@@ -163,7 +194,7 @@ async fn pull_one(
             let local = read_project_config(&target.local).ok();
             let mut cfg = remote.into_local(local.as_ref());
             // 项目名以目录名为准
-            cfg.name = project.to_string();
+            cfg.name = project_id.to_string();
             let needs_relink = cfg.image_dir.is_empty();
             write_project_config(&target.local, &cfg)?;
             Ok(needs_relink)
@@ -329,9 +360,6 @@ mod tests {
             Box::pin(async move { Err("FakeStore 只读".to_string()) })
         }
 
-        fn rename<'a>(&'a self, _from: &'a str, _to: &'a str) -> BoxFuture<'a, Result<(), String>> {
-            Box::pin(async move { Err("FakeStore 只读".to_string()) })
-        }
     }
 
     #[test]

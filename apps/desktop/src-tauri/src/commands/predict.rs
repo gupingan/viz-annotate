@@ -529,9 +529,9 @@ pub async fn ultralytics_list_completed_models(
 /// 加载项目的预测配置（predict.json）。文件不存在时返回默认值。
 /// 加载后自动填充缺失的默认值（如 Python 路径检测）。
 #[tauri::command]
-pub async fn load_predict_config(project_name: String) -> Result<PredictConfig, String> {
+pub async fn load_predict_config(project_id: String) -> Result<PredictConfig, String> {
     let projects_dir = get_projects_dir();
-    let path = project_predict_path(&projects_dir, &project_name);
+    let path = project_predict_path(&projects_dir, &project_id);
     let mut config: PredictConfig = if path.exists() {
         read_predict_config(&path)?
     } else {
@@ -549,10 +549,10 @@ pub async fn load_predict_config(project_name: String) -> Result<PredictConfig, 
 /// 保存项目的预测配置（predict.json）。
 #[tauri::command]
 pub async fn save_predict_config(
-    project_name: String,
+    project_id: String,
     config: PredictConfig,
 ) -> Result<(), String> {
     let projects_dir = get_projects_dir();
-    let path = project_predict_path(&projects_dir, &project_name);
+    let path = project_predict_path(&projects_dir, &project_id);
     write_predict_config(&path, config)
 }

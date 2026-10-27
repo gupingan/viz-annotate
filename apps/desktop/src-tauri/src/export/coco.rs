@@ -72,16 +72,17 @@ struct CocoCategory {
 ///
 /// 输出结构：
 /// ```text
-/// {project_name}_coco/
+/// {project_id}_coco/
 ///   ├── annotations.json
 ///   └── images/
 /// ```
-pub fn run(project_name: &str, output_path: &str) -> Result<String, String> {
-    let (cfg, records) = helpers::load_project_data(project_name)?;
+pub fn run(project_id: &str, output_path: &str) -> Result<String, String> {
+    let (cfg, records) = helpers::load_project_data(project_id)?;
+    let stem = cfg.name.clone();
 
     let export_dir = std::env::temp_dir()
         .join("viz-annotate-export")
-        .join(format!("{}_coco", project_name));
+        .join(format!("{}_coco", stem));
     let images_dir = export_dir.join("images");
     fs::create_dir_all(&images_dir).map_err(|e| e.to_string())?;
 
@@ -240,7 +241,7 @@ pub fn run(project_name: &str, output_path: &str) -> Result<String, String> {
     let now = chrono::Utc::now();
     let dataset = CocoDataset {
         info: CocoInfo {
-            description: format!("{} - Exported by viz-annotate", project_name),
+            description: format!("{} - Exported by viz-annotate", stem),
             version: "1.0".to_string(),
             year: now.format("%Y").to_string(),
             date_created: now.format("%Y-%m-%d %H:%M:%S").to_string(),
@@ -256,7 +257,7 @@ pub fn run(project_name: &str, output_path: &str) -> Result<String, String> {
     helpers::copy_images(&records, &cfg.image_dir, &images_dir)?;
 
     // Create zip
-    let zip_path = PathBuf::from(output_path).join(format!("{}_coco.zip", project_name));
+    let zip_path = PathBuf::from(output_path).join(format!("{}_coco.zip", stem));
     let zip_file = fs::File::create(&zip_path).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipWriter::new(zip_file);
     let options =

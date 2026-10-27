@@ -1778,11 +1778,11 @@ watch(
  * 所以 loadImage 的 index 就是上次那张。
  */
 async function loadProject() {
-  const name = route.params.name as string;
+  const projectId = route.params.id as string;
   loading.value = true;
   try {
-    await tauri.touchProject(name);
-    const restore = await store.loadProject(name);
+    await tauri.touchProject(projectId);
+    const restore = await store.loadProject(projectId);
     projectLoaded.value = true;
     // 记忆里那张图被外部删掉了：如实说一声，别让用户以为是自己记错了
     if (restore.missingImage) {
@@ -2452,22 +2452,22 @@ async function handleExport() {
     // 导出在 Rust 侧从磁盘读记录：待写盘的先落掉，否则导出去的不是最新标注
     await store.flushPendingSaves();
     const outputDir = outputPath.replace(/[/\\][^/\\]+$/, '');
-    const name = store.config.name;
+    const projectId = store.config.id;
     switch (selectedFormat.value) {
       case 'yolo':
-        await tauri.exportYolo(name, outputDir, trainRatio.value);
+        await tauri.exportYolo(projectId, outputDir, trainRatio.value);
         break;
       case 'coco':
-        await tauri.exportCoco(name, outputDir);
+        await tauri.exportCoco(projectId, outputDir);
         break;
       case 'voc':
-        await tauri.exportVoc(name, outputDir);
+        await tauri.exportVoc(projectId, outputDir);
         break;
       case 'csv':
-        await tauri.exportCsv(name, outputDir);
+        await tauri.exportCsv(projectId, outputDir);
         break;
       case 'json':
-        await tauri.exportJson(name, outputDir);
+        await tauri.exportJson(projectId, outputDir);
         break;
     }
     toast.success(t('workspace.exportComplete'));
@@ -2996,7 +2996,7 @@ let debugRecordsWritten = 0;
  * 图片名为虚拟名（`debug-img-` 开头），本地没有对应文件；记录本身会真的落盘。
  */
 async function seedDebugRecords(count = 200, options: SeedRecordsOptions = {}): Promise<number> {
-  const name = store.config?.name;
+  const name = store.config?.id;
   if (!name) return 0;
   const labels = store.config?.labels ?? [];
   const from = options.from ?? debugRecordsWritten;
@@ -3325,7 +3325,7 @@ onUnmounted(() => {
     <!-- Predict config modal -->
     <PredictConfigModal
       v-model:visible="showPredictModal"
-      :project-name="store.config?.name ?? ''"
+      :project-id="store.config?.name ?? ''"
       :image-dir="store.config?.image_dir ?? ''"
       :task="store.task"
       :labels="store.labels"

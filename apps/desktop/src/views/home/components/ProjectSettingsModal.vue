@@ -38,7 +38,6 @@ const transfer = useTransferStore();
 const props = defineProps<{
   visible: boolean;
   project: ProjectConfig | null;
-  existingNames?: string[];
 }>();
 const emit = defineEmits<{ close: []; saved: [config: ProjectConfig] }>();
 
@@ -111,11 +110,7 @@ const hasChanges = computed(() => {
   );
 });
 
-function nameExists() {
-  if (!props.existingNames) return false;
-  const trimmed = editName.value.trim().toLowerCase();
-  return props.existingNames.some(n => n.toLowerCase() === trimmed && n !== props.project?.name);
-}
+/** 名字允许重名，只挡空白 */
 
 /** 云管理的入口：总开关开着，且这个项目的云同步是存盘开着的 */
 const canManageCloudImages = computed(
@@ -126,8 +121,8 @@ const canManageCloudImages = computed(
 );
 
 function openCloudImages() {
-  const name = props.project?.name;
-  if (name) transfer.openFor = name;
+  const p = props.project;
+  if (p) transfer.openFor = { id: p.id, name: p.name };
 }
 
 /** 云端那份 predict.json 在不在。只有同步链路都开着才有意义 */
@@ -136,19 +131,19 @@ const droppingPredict = ref(false);
 
 async function refreshRemotePredict() {
   remotePredict.value = false;
-  const name = props.project?.name;
-  if (!name || appStore.settings.syncProvider === 'none') return;
+  const id = props.project?.id;
+  if (!id || appStore.settings.syncProvider === 'none') return;
   if (!editCloudSync.value || !(props.project?.sync_predict ?? false)) return;
   try {
-    remotePredict.value = await tauri.syncRemoteHasPredict(name);
+    remotePredict.value = await tauri.syncRemoteHasPredict(id);
   } catch {
     remotePredict.value = false;
   }
 }
 
 async function dropRemotePredict() {
-  const name = props.project?.name;
-  if (!name) return;
+  const id = props.project?.id;
+  if (!id) return;
   const ok = await confirm({
     title: t('home.projectSettings.dropPredict.title'),
     message: t('home.projectSettings.dropPredict.message'),
@@ -159,7 +154,7 @@ async function dropRemotePredict() {
   if (!ok) return;
   droppingPredict.value = true;
   try {
-    await tauri.syncDeleteRemotePredict(name);
+    await tauri.syncDeleteRemotePredict(id);
     remotePredict.value = false;
     toast.success(t('home.projectSettings.dropPredict.done'));
   } catch (e) {
@@ -175,11 +170,6 @@ async function handleSave() {
     nameError.value = t('home.projectSettings.nameRequired');
     return;
   }
-  if (nameExists()) {
-    nameError.value = t('home.create.nameExists');
-    return;
-  }
-
   // Warn if task type changed
   const taskChanged = editTask.value !== (props.project.task || 'detect');
   if (taskChanged) {
@@ -192,16 +182,6 @@ async function handleSave() {
   }
 
   saving.value = true;
-  // 改名的失败出在名字上，报到名字框下面
-  if (trimmedName !== props.project.name) {
-    try {
-      await tauri.renameProject(props.project.name, trimmedName);
-    } catch (e) {
-      nameError.value = String(e);
-      saving.value = false;
-      return;
-    }
-  }
   try {
     const updated: ProjectConfig = {
       ...props.project,
@@ -213,7 +193,7 @@ async function handleSave() {
       cloud_sync: editCloudSync.value,
       sync_predict: editSyncPredict.value,
     };
-    await tauri.saveProjectConfig(trimmedName, updated);
+    await tauri.saveProjectConfig(props.project.id, updated);
     // 名字收过尾，回填一次，否则弹窗不关就一直显示还有改动
     editName.value = trimmedName;
     emit('saved', updated);

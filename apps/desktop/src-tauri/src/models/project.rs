@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::versioned::VersionedConfig;
 
 /// cfg.json 的 schema 版本
-pub const CURRENT_PROJECT_CONFIG_VERSION: u32 = 3;
+pub const CURRENT_PROJECT_CONFIG_VERSION: u32 = 4;
 /// record/<image>.json 的 schema 版本
 pub const CURRENT_RECORD_VERSION: u32 = 1;
 
@@ -43,11 +43,12 @@ pub struct ProjectConfig {
     /// 配置 schema 版本
     #[serde(default)]
     pub version: u32,
-    /// 项目名，即目录名。
+    /// 项目 ID，即目录名。落盘后不再变，增删改查一律用它
+    #[serde(default)]
+    pub id: String,
+    /// 项目显示名，允许重名。
     ///
-    /// 读的时候由 [`crate::persist::read_project_config`] 按路径补，不落盘：
-    /// 写由 [`crate::persist::write_project_config`] 把它从文件里摘掉，
-    /// 存在文件里就会与目录各说各话。
+    /// 只是标签：改它不碰目录，也不碰云端。身份看 [`Self::id`]。
     #[serde(default)]
     pub name: String,
     /// 标注任务类型

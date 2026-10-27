@@ -125,21 +125,21 @@ async fn put_file(
 pub async fn push_project(
     client: &dyn RemoteStore,
     projects_dir: &Path,
-    project: &str,
+    project_id: &str,
     include_predict: bool,
 ) -> Result<PushReport, String> {
-    if !is_sync_enabled(projects_dir, project) {
-        return Err(format!("项目「{project}」未开启云同步"));
+    if !is_sync_enabled(projects_dir, project_id) {
+        return Err(format!("项目「{project_id}」未开启云同步"));
     }
 
     let mut report = PushReport::default();
-    let targets = sync_targets(projects_dir, project, include_predict)?;
+    let targets = sync_targets(projects_dir, project_id, include_predict)?;
     if targets.is_empty() {
         return Ok(report);
     }
 
     // 目录由写入产生，缺的从 base 一层层补下来
-    let remote_dir = remote_project_dir(project);
+    let remote_dir = remote_project_dir(project_id);
     let wants_records = targets
         .iter()
         .any(|t| matches!(t.kind, SyncKind::Record { .. }));
@@ -165,7 +165,7 @@ pub async fn push_project(
         }
     }
 
-    let project_dir = projects_dir.join(project);
+    let project_dir = projects_dir.join(project_id);
     let mut state = SyncState::load(&project_dir)?;
 
     for target in targets {
@@ -295,10 +295,11 @@ mod tests {
         dir
     }
 
-    fn write_test_cfg(dir: &Path, project: &str) {
+    fn write_test_cfg(dir: &Path, project_id: &str) {
         let cfg = ProjectConfig {
             version: CURRENT_PROJECT_CONFIG_VERSION,
-            name: project.to_string(),
+            id: project_id.to_string(),
+            name: project_id.to_string(),
             task: Task::Detect,
             labels: vec![],
             image_dir: r"D:\pics".into(),
@@ -311,13 +312,13 @@ mod tests {
             cloud_sync: true,
             sync_predict: false,
         };
-        write_project_config(&project_cfg_path(dir, project), &cfg).unwrap();
+        write_project_config(&project_cfg_path(dir, project_id), &cfg).unwrap();
     }
 
     /// 找项目目录下某个文件的副本，名字形如 `<file_name>.conflict-<ts>`
-    fn find_conflict_copy(dir: &Path, project: &str, file_name: &str) -> Option<PathBuf> {
+    fn find_conflict_copy(dir: &Path, project_id: &str, file_name: &str) -> Option<PathBuf> {
         let prefix = format!("{file_name}.conflict-");
-        fs::read_dir(dir.join(project))
+        fs::read_dir(dir.join(project_id))
             .ok()?
             .filter_map(|e| e.ok())
             .map(|e| e.path())
@@ -328,7 +329,7 @@ mod tests {
     }
 
     /// 往台账里写一条记录
-    fn seed_ledger(dir: &Path, project: &str, remote: &str, etag: &str) {
+    fn seed_ledger(dir: &Path, project_id: &str, remote: &str, etag: &str) {
         let mut state = SyncState::default();
         state.entries.insert(
             remote.to_string(),
@@ -337,7 +338,7 @@ mod tests {
                 last_synced_at: String::new(),
             },
         );
-        state.save(&dir.join(project)).unwrap();
+        state.save(&dir.join(project_id)).unwrap();
     }
 
     #[derive(Default)]
@@ -576,9 +577,6 @@ mod tests {
             })
         }
 
-        fn rename<'a>(&'a self, _from: &'a str, _to: &'a str) -> BoxFuture<'a, Result<(), String>> {
-            Box::pin(async move { Err("FakeStore 不支持改名".to_string()) })
-        }
     }
 
     /// 上云的只能是云端形态，机器字段在序列化那一步就该没了

@@ -12,7 +12,10 @@ import type {
 /** 一个在跑的任务在前端的镜像 */
 export interface TransferJobView {
   id: string;
+  /** 项目 ID，回后端时用它 */
   project: string;
+  /** 项目显示名，只用来在进度条上认人 */
+  projectName: string;
   direction: TransferDirection;
   progress: TransferProgress | null;
   /** 文件名 → 下场 */
@@ -29,8 +32,8 @@ export const useTransferStore = defineStore('transfer', () => {
   /** 在跑的任务，按任务号索引。收尾即摘掉 */
   const jobs = ref<Record<string, TransferJobView>>({});
 
-  /** 云管理弹窗要开给哪个项目，空串即关着 */
-  const openFor = ref('');
+  /** 云管理弹窗要开给哪个项目，null 即关着 */
+  const openFor = ref<{ id: string; name: string } | null>(null);
 
   /**
    * 已收尾的任务，只追加。
@@ -64,17 +67,28 @@ export const useTransferStore = defineStore('transfer', () => {
   }
 
   /** 任务开始了，先把镜像立起来，否则事件到了没人接 */
-  function begin(id: string, project: string, direction: TransferDirection, names: string[]): void {
+  function begin(
+    id: string,
+    project: string,
+    projectName: string,
+    direction: TransferDirection,
+    names: string[],
+  ): void {
     const items: Record<string, TransferItemState> = {};
     for (const name of names) items[name] = { kind: 'pending' };
     if (finished.value.length > 50) finished.value = finished.value.slice(-50);
-    jobs.value[id] = { id, project, direction, progress: null, items };
+    jobs.value[id] = { id, project, projectName, direction, progress: null, items };
   }
 
   /** 换上后端给的现状。弹窗重开时用它把进度条补回原样 */
-  function adopt(project: string, id: string, direction: TransferDirection): void {
+  function adopt(
+    project: string,
+    projectName: string,
+    id: string,
+    direction: TransferDirection,
+  ): void {
     if (jobs.value[id]) return;
-    jobs.value[id] = { id, project, direction, progress: null, items: {} };
+    jobs.value[id] = { id, project, projectName, direction, progress: null, items: {} };
   }
 
   function drop(id: string): void {

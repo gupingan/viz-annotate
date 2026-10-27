@@ -28,7 +28,6 @@ const { t } = useI18n();
 
 const props = defineProps<{
   visible: boolean;
-  existingNames?: string[];
 }>();
 const emit = defineEmits<{ close: []; create: [project: ProjectConfig] }>();
 
@@ -74,6 +73,8 @@ const taskOptions: { value: Task; labelKey: string; descKey: string }[] = [
 
 function emptyProject(): ProjectConfig {
   return {
+    // id 由后端生成
+    id: '',
     name: '',
     task: 'detect',
     labels: [{ id: crypto.randomUUID(), name: 'object', color: '#ef4444' }],
@@ -86,21 +87,10 @@ function emptyProject(): ProjectConfig {
   };
 }
 
-function nameExists() {
-  return (
-    props.existingNames?.some(n => n.toLowerCase() === project.value.name.trim().toLowerCase()) ??
-    false
-  );
-}
-
 function handleCreate() {
   nameError.value = '';
   if (!project.value.name.trim()) {
     nameError.value = t('home.projectSettings.nameRequired');
-    return;
-  }
-  if (nameExists()) {
-    nameError.value = t('home.create.nameExists');
     return;
   }
   if (!project.value.image_dir) {

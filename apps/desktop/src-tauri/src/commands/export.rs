@@ -7,29 +7,29 @@
 
 #[tauri::command]
 pub async fn export_yolo(
-    project_name: String,
+    project_id: String,
     output_path: String,
     train_ratio: f64,
 ) -> Result<String, String> {
-    crate::export::yolo::run(&project_name, &output_path, train_ratio)
+    crate::export::yolo::run(&project_id, &output_path, train_ratio)
 }
 
 #[tauri::command]
-pub async fn export_coco(project_name: String, output_path: String) -> Result<String, String> {
-    crate::export::coco::run(&project_name, &output_path)
+pub async fn export_coco(project_id: String, output_path: String) -> Result<String, String> {
+    crate::export::coco::run(&project_id, &output_path)
 }
 
 #[tauri::command]
-pub async fn export_voc(project_name: String, output_path: String) -> Result<String, String> {
-    crate::export::voc::run(&project_name, &output_path)
+pub async fn export_voc(project_id: String, output_path: String) -> Result<String, String> {
+    crate::export::voc::run(&project_id, &output_path)
 }
 
 #[tauri::command]
-pub async fn export_csv(project_name: String, output_path: String) -> Result<String, String> {
-    crate::export::csv::run(&project_name, &output_path)
+pub async fn export_csv(project_id: String, output_path: String) -> Result<String, String> {
+    crate::export::csv::run(&project_id, &output_path)
 }
 
 #[tauri::command]
-pub async fn export_json(project_name: String, output_path: String) -> Result<String, String> {
-    crate::export::json::run(&project_name, &output_path)
+pub async fn export_json(project_id: String, output_path: String) -> Result<String, String> {
+    crate::export::json::run(&project_id, &output_path)
 }

@@ -3,20 +3,28 @@ use std::fs;
 
 use crate::models::{AnnotationRecord, ProjectConfig};
 use crate::persist::{
-    CFG_FILE, get_projects_dir, project_cfg_path, project_records_dir, read_project_config,
-    read_record, record_filename, write_project_config, write_record,
+    CFG_FILE, get_projects_dir, migrate_projects_to_ids, new_project_id, project_cfg_path,
+    project_dir, project_records_dir, read_project_config, read_record, record_filename,
+    write_project_config, write_record,
 };
-use crate::sync::rename_remote_project;
-use crate::sync::state::SyncState;
-use crate::sync::targets::{is_sync_enabled, remote_project_dir};
 
-/// 项目名即目录名：拒绝空串、路径分隔符和上跳
+/// 项目 ID 即目录名：拒绝空串、路径分隔符和上跳
+pub(crate) fn validate_project_id(id: &str) -> Result<&str, String> {
+    let is_all_dots = !id.is_empty() && id.chars().all(|c| c == '.');
+    if id.trim().is_empty() || id.contains(['/', '\\']) || is_all_dots {
+        return Err("Project id is invalid".to_string());
+    }
+    Ok(id)
+}
+
+/// 项目显示名：允许重名，但要能当文件名用，导出包按它命名。
 pub(crate) fn validate_project_name(name: &str) -> Result<&str, String> {
     let is_all_dots = !name.is_empty() && name.chars().all(|c| c == '.');
     if name.trim().is_empty()
         || name.contains(['/', '\\'])
         || is_all_dots
         || name.ends_with(['.', ' '])
+        || name.contains([':', '*', '?', '"', '<', '>', '|'])
     {
         return Err("Project name is invalid".to_string());
     }
@@ -24,9 +32,12 @@ pub(crate) fn validate_project_name(name: &str) -> Result<&str, String> {
 }
 
 /// 列出所有项目（读取每个项目目录下的 cfg.json）
+///
+/// 顺手把还没按 ID 建目录的项目迁过来：老布局的项目在这里补 ID、改目录名。
 #[tauri::command]
 pub fn list_projects() -> Result<Vec<ProjectConfig>, String> {
     let projects_dir = get_projects_dir();
+    migrate_projects_to_ids(&projects_dir)?;
     if !projects_dir.exists() {
         return Ok(vec![]);
     }
@@ -42,26 +53,23 @@ pub fn list_projects() -> Result<Vec<ProjectConfig>, String> {
     Ok(projects)
 }
 
-/// 创建新项目
+/// 创建新项目。ID 在这里生成，名字只是标签，可以与别人重名。
 #[tauri::command]
-pub fn create_project(config: ProjectConfig) -> Result<(), String> {
+pub fn create_project(mut config: ProjectConfig) -> Result<ProjectConfig, String> {
     validate_project_name(&config.name)?;
     let projects_dir = get_projects_dir();
-    let project_dir = projects_dir.join(&config.name);
-    if project_dir.exists() {
-        return Err(format!("Project {} already exists", &config.name));
-    }
-    let records_dir = project_records_dir(&projects_dir, &config.name);
-    fs::create_dir_all(records_dir).map_err(|e| e.to_string())?;
-    write_project_config(&project_cfg_path(&projects_dir, &config.name), &config)
+    config.id = new_project_id();
+    fs::create_dir_all(project_records_dir(&projects_dir, &config.id))
+        .map_err(|e| e.to_string())?;
+    write_project_config(&project_cfg_path(&projects_dir, &config.id), &config)?;
+    Ok(config)
 }
 
 /// 删除项目（递归删除项目目录）
 #[tauri::command]
-pub async fn delete_project(name: String) -> Result<(), String> {
-    validate_project_name(&name)?;
-    let projects_dir = get_projects_dir();
-    let project_dir = projects_dir.join(&name);
+pub async fn delete_project(project_id: String) -> Result<(), String> {
+    validate_project_id(&project_id)?;
+    let project_dir = project_dir(&get_projects_dir(), &project_id);
     if project_dir.exists() {
         fs::remove_dir_all(&project_dir).map_err(|e| e.to_string())?;
     }
@@ -70,70 +78,27 @@ pub async fn delete_project(name: String) -> Result<(), String> {
 
 /// 获取指定项目的配置
 #[tauri::command]
-pub fn get_project_config(name: String) -> Result<ProjectConfig, String> {
-    validate_project_name(&name)?;
-    let projects_dir = get_projects_dir();
-    let cfg_path = project_cfg_path(&projects_dir, &name);
+pub fn get_project_config(project_id: String) -> Result<ProjectConfig, String> {
+    validate_project_id(&project_id)?;
+    let cfg_path = project_cfg_path(&get_projects_dir(), &project_id);
     read_project_config(&cfg_path)
 }
 
-/// 保存项目配置到 cfg.json
+/// 保存项目配置到 cfg.json。改名只改这一份，目录与云端都不动。
 #[tauri::command]
-pub fn save_project_config(name: String, mut config: ProjectConfig) -> Result<(), String> {
-    validate_project_name(&name)?;
-    let projects_dir = get_projects_dir();
-    let cfg_path = project_cfg_path(&projects_dir, &name);
-    // 项目名即目录名，以目录为准
-    config.name = name;
-    write_project_config(&cfg_path, &config)
-}
-
-/// 重命名项目目录。项目名即目录名，cfg.json 里没有名字可改
-#[tauri::command]
-pub async fn rename_project(old_name: String, new_name: String) -> Result<(), String> {
-    validate_project_name(&old_name)?;
-    validate_project_name(&new_name)?;
-    if old_name == new_name {
-        return Ok(());
-    }
-
-    let projects_dir = get_projects_dir();
-    let old_dir = projects_dir.join(&old_name);
-    if !old_dir.exists() {
-        return Err(format!("Project '{}' not found", old_name));
-    }
-    let new_dir = projects_dir.join(&new_name);
-    if new_dir.exists() && !old_name.eq_ignore_ascii_case(&new_name) {
-        return Err(format!("Project '{}' already exists", new_name));
-    }
-    // 云端那份目录要跟着走，只改本地会留下一个对不上的旧目录
-    let cloud = is_sync_enabled(&projects_dir, &old_name);
-
-    fs::rename(&old_dir, &new_dir).map_err(|e| e.to_string())?;
-    if cloud {
-        if let Err(e) = rename_remote_project(&old_name, &new_name).await {
-            // 云端没改成，本地也退回原名，两边都不动
-            let _ = fs::rename(&new_dir, &old_dir);
-            return Err(e);
-        }
-        // 台账键的是远端路径，不跟着换下次推送就全当没同步过
-        if let Ok(mut ledger) = SyncState::load(&new_dir) {
-            ledger.retarget(
-                &remote_project_dir(&old_name),
-                &remote_project_dir(&new_name),
-            );
-            let _ = ledger.save(&new_dir);
-        }
-    }
-    Ok(())
+pub fn save_project_config(project_id: String, mut config: ProjectConfig) -> Result<(), String> {
+    validate_project_id(&project_id)?;
+    validate_project_name(&config.name)?;
+    // 身份只认这里的 id，调用方不许顺手换一个
+    config.id = project_id.clone();
+    write_project_config(&project_cfg_path(&get_projects_dir(), &project_id), &config)
 }
 
 /// 更新项目的 last_used_at 时间戳
 #[tauri::command]
-pub fn touch_project(name: String) -> Result<(), String> {
-    validate_project_name(&name)?;
-    let projects_dir = get_projects_dir();
-    let cfg_path = project_cfg_path(&projects_dir, &name);
+pub fn touch_project(project_id: String) -> Result<(), String> {
+    validate_project_id(&project_id)?;
+    let cfg_path = project_cfg_path(&get_projects_dir(), &project_id);
     let mut config = read_project_config(&cfg_path)?;
     config.last_used_at = Some(chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string());
     write_project_config(&cfg_path, &config)
@@ -141,10 +106,9 @@ pub fn touch_project(name: String) -> Result<(), String> {
 
 /// 获取项目的标注记录列表（从 records/ 目录逐文件读取）
 #[tauri::command]
-pub fn get_project_records(name: String) -> Result<Vec<AnnotationRecord>, String> {
-    validate_project_name(&name)?;
-    let projects_dir = get_projects_dir();
-    let records_dir = project_records_dir(&projects_dir, &name);
+pub fn get_project_records(project_id: String) -> Result<Vec<AnnotationRecord>, String> {
+    validate_project_id(&project_id)?;
+    let records_dir = project_records_dir(&get_projects_dir(), &project_id);
     if !records_dir.exists() {
         return Ok(vec![]);
     }
@@ -164,10 +128,9 @@ pub fn get_project_records(name: String) -> Result<Vec<AnnotationRecord>, String
 
 /// 保存单张图片的标注记录到 records/{image_stem}.json
 #[tauri::command]
-pub fn save_current_record(project_name: String, record: AnnotationRecord) -> Result<(), String> {
-    validate_project_name(&project_name)?;
-    let projects_dir = get_projects_dir();
-    let records_dir = project_records_dir(&projects_dir, &project_name);
+pub fn save_current_record(project_id: String, record: AnnotationRecord) -> Result<(), String> {
+    validate_project_id(&project_id)?;
+    let records_dir = project_records_dir(&get_projects_dir(), &project_id);
     fs::create_dir_all(&records_dir).map_err(|e| e.to_string())?;
     let file_path = records_dir.join(record_filename(&record.image_filename));
     write_record(&file_path, record)
@@ -185,15 +148,14 @@ pub struct LabelMutationResult {
 /// 重命名标签并更新颜色
 #[tauri::command]
 pub fn rename_label(
-    project_name: String,
+    project_id: String,
     label_id: String,
     new_name: String,
     new_color: String,
 ) -> Result<ProjectConfig, String> {
-    validate_project_name(&project_name)?;
+    validate_project_id(&project_id)?;
 
-    let projects_dir = get_projects_dir();
-    let cfg_path = project_cfg_path(&projects_dir, &project_name);
+    let cfg_path = project_cfg_path(&get_projects_dir(), &project_id);
     let mut config = read_project_config(&cfg_path)?;
 
     let label = config
@@ -211,14 +173,14 @@ pub fn rename_label(
 /// 删除标签。可选同时删除该标签下的所有标注。
 #[tauri::command]
 pub fn delete_label(
-    project_name: String,
+    project_id: String,
     label_id: String,
     delete_annotations: bool,
 ) -> Result<LabelMutationResult, String> {
-    validate_project_name(&project_name)?;
+    validate_project_id(&project_id)?;
 
     let projects_dir = get_projects_dir();
-    let cfg_path = project_cfg_path(&projects_dir, &project_name);
+    let cfg_path = project_cfg_path(&projects_dir, &project_id);
     let mut config = read_project_config(&cfg_path)?;
 
     let before = config.labels.len();
@@ -229,7 +191,7 @@ pub fn delete_label(
 
     let mut affected = 0;
     if delete_annotations {
-        let records_dir = project_records_dir(&projects_dir, &project_name);
+        let records_dir = project_records_dir(&projects_dir, &project_id);
         if records_dir.exists() {
             for entry in fs::read_dir(&records_dir).map_err(|e| e.to_string())? {
                 let entry = entry.map_err(|e| e.to_string())?;

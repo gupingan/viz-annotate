@@ -66,7 +66,7 @@ function formatDate(iso: string): string {
 <template>
   <Card
     class="group cursor-pointer transition-all hover:-translate-y-px hover:border-primary/30 hover:shadow-lg"
-    @click="emit('open', project.name)"
+    @click="emit('open', project.id)"
     @contextmenu.prevent.stop="menuOpen = true"
   >
     <CardHeader class="pb-3">
@@ -102,14 +102,14 @@ function formatDate(iso: string): string {
               <DropdownMenuItem
                 v-if="syncOn && project.cloud_sync"
                 :disabled="busy"
-                @click="emit('push', $event, project.name)"
+                @click="emit('push', $event, project.id)"
               >
                 {{ t('home.card.push') }}
               </DropdownMenuItem>
               <DropdownMenuItem
                 v-if="syncOn && project.cloud_sync && remoteAvailable"
                 :disabled="busy"
-                @click="emit('pull', $event, project.name)"
+                @click="emit('pull', $event, project.id)"
               >
                 {{ t('home.card.pull') }}
               </DropdownMenuItem>
@@ -117,13 +117,10 @@ function formatDate(iso: string): string {
               <DropdownMenuItem @click="emit('settings', $event, project)">
                 {{ t('home.card.settings') }}
               </DropdownMenuItem>
-              <DropdownMenuItem
-                v-if="conflictCount"
-                @click="emit('conflicts', $event, project.name)"
-              >
+              <DropdownMenuItem v-if="conflictCount" @click="emit('conflicts', $event, project.id)">
                 {{ t('home.card.conflicts', { count: conflictCount }) }}
               </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" @click="emit('delete', $event, project.name)">
+              <DropdownMenuItem variant="destructive" @click="emit('delete', $event, project.id)">
                 {{ t('home.card.delete') }}
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -192,7 +189,7 @@ function formatDate(iso: string): string {
           size="sm"
           class="h-7 bg-primary/10 text-xs text-primary hover:bg-primary/20"
           :disabled="busy"
-          @click.stop="emit('open', project.name)"
+          @click.stop="emit('open', project.id)"
         >
           {{ t('common.open') }}
         </Button>

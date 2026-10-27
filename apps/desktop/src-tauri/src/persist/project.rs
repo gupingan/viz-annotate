@@ -1,4 +1,7 @@
 //! 项目目录下的 cfg.json 与 records/ 的读写。
+//!
+//! 目录名是项目 ID，不是项目名。名字只是显示标签，可以重名、可以随时改；
+//! 身份一律看 `id`，本地目录与云端目录都由它派生。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,12 +16,22 @@ use super::write_atomic;
 pub const CFG_FILE: &str = "cfg.json";
 pub const RECORDS_DIR: &str = "records";
 
-pub fn project_cfg_path(projects_dir: &Path, name: &str) -> PathBuf {
-    projects_dir.join(name).join(CFG_FILE)
+/// 项目目录，即 `projects/<id>/`。
+pub fn project_dir(projects_dir: &Path, id: &str) -> PathBuf {
+    projects_dir.join(id)
 }
 
-pub fn project_records_dir(projects_dir: &Path, name: &str) -> PathBuf {
-    projects_dir.join(name).join(RECORDS_DIR)
+pub fn project_cfg_path(projects_dir: &Path, id: &str) -> PathBuf {
+    project_dir(projects_dir, id).join(CFG_FILE)
+}
+
+pub fn project_records_dir(projects_dir: &Path, id: &str) -> PathBuf {
+    project_dir(projects_dir, id).join(RECORDS_DIR)
+}
+
+/// 新项目的 ID。目录名与云端目录名都用它，写下之后不再变。
+pub fn new_project_id() -> String {
+    uuid::Uuid::new_v4().to_string()
 }
 
 /// 把 cfg.json 的文本解析成 `ProjectConfig`，走 `adopt` 补默认值和迁移。
@@ -29,33 +42,18 @@ pub fn parse_project_config(content: &str) -> Result<ProjectConfig, String> {
 }
 
 /// 从路径读 cfg.json。已有文本时用 [`parse_project_config`]。
+///
+/// `id` 与 `name` 一律以文件为准，不由目录补：老布局那两个字段都不落盘，
+/// 补出来的值会被下次写盘固化，把该迁的项目钉死在旧名字上。
 pub fn read_project_config(cfg_path: &Path) -> Result<ProjectConfig, String> {
     let content = fs::read_to_string(cfg_path).map_err(|e| e.to_string())?;
-    let mut config = parse_project_config(&content)?;
-    config.name = project_name_of(cfg_path);
-    Ok(config)
-}
-
-/// cfg.json 的上一级目录名。
-///
-/// 项目名只认目录：文件里那个字段不落盘，读出来也一律以这里为准。
-fn project_name_of(cfg_path: &Path) -> String {
-    cfg_path
-        .parent()
-        .and_then(|d| d.file_name())
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default()
+    parse_project_config(&content)
 }
 
 /// 写 cfg.json，版本号在这里盖章。
-///
-/// 项目名不落盘：它由目录给，写进文件就会与目录各说各话。
-/// 摘在写这一侧而不是做成 `skip_serializing`，是因为 `ProjectConfig` 还要过 IPC，
-/// 那条路上的名字必须照常带出去。
 pub fn write_project_config(cfg_path: &Path, config: &ProjectConfig) -> Result<(), String> {
     let mut raw = serde_json::to_value(config).map_err(|e| e.to_string())?;
     if let Some(obj) = raw.as_object_mut() {
-        obj.remove("name");
         obj.insert(
             "version".to_string(),
             serde_json::json!(CURRENT_PROJECT_CONFIG_VERSION),
@@ -63,6 +61,63 @@ pub fn write_project_config(cfg_path: &Path, config: &ProjectConfig) -> Result<(
     }
     let content = serde_json::to_string_pretty(&raw).map_err(|e| e.to_string())?;
     write_atomic(cfg_path, &content)
+}
+
+/// 把还没按 ID 建目录的项目迁过来，返回迁了几个。
+///
+/// 老布局是 `projects/<名字>/`，名字即目录名，因此不能重名。新布局目录名是 ID，
+/// 名字只住在 cfg.json 里。判断依据是文件里的 `id` 与目录名是否一致，所以已经
+/// 迁过的会原样跳过，重跑没有副作用。
+pub fn migrate_projects_to_ids(projects_dir: &Path) -> Result<usize, String> {
+    if !projects_dir.is_dir() {
+        return Ok(0);
+    }
+    let mut migrated = 0;
+    for entry in fs::read_dir(projects_dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let dir = entry.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let cfg_path = dir.join(CFG_FILE);
+        let Ok(content) = fs::read_to_string(&cfg_path) else {
+            continue;
+        };
+        // 读原始 JSON 而不是 `read_project_config`：后者不补 id，这里要知道
+        // 文件里到底写没写过
+        let in_file = serde_json::from_str::<serde_json::Value>(&content)
+            .ok()
+            .and_then(|raw| raw.get("id").and_then(|v| v.as_str()).map(str::to_string))
+            .unwrap_or_default();
+        let dir_name = entry.file_name().to_string_lossy().into_owned();
+        if in_file == dir_name && !in_file.is_empty() {
+            continue;
+        }
+
+        let mut config = parse_project_config(&content)?;
+        config.name = if config.name.is_empty() {
+            dir_name.clone()
+        } else {
+            config.name
+        };
+        config.id = if in_file.is_empty() {
+            new_project_id()
+        } else {
+            in_file
+        };
+        write_project_config(&cfg_path, &config)?;
+
+        let target = projects_dir.join(&config.id);
+        if target.exists() {
+            return Err(format!(
+                "项目「{}」迁不过去：{} 已经有目录了",
+                config.name, config.id
+            ));
+        }
+        fs::rename(&dir, &target).map_err(|e| e.to_string())?;
+        migrated += 1;
+    }
+    Ok(migrated)
 }
 
 /// 图片文件名 → 记录文件名。
@@ -98,10 +153,11 @@ mod tests {
     use super::*;
     use crate::models::Task;
 
-    fn sample_cfg() -> ProjectConfig {
+    fn sample_cfg(id: &str, name: &str) -> ProjectConfig {
         ProjectConfig {
             version: CURRENT_PROJECT_CONFIG_VERSION,
-            name: "whatever".into(),
+            id: id.into(),
+            name: name.into(),
             task: Task::Detect,
             labels: vec![],
             image_dir: r"D:\pics".into(),
@@ -116,32 +172,93 @@ mod tests {
         }
     }
 
-    /// 项目名只认目录：不落盘，读出来也以目录为准
-    #[test]
-    fn project_name_comes_from_the_directory() {
-        let dir = std::env::temp_dir().join(format!("viz-cfg-{}", std::process::id()));
+    fn scratch(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("viz-cfg-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        let project = dir.join("demo");
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// id 与 name 都归文件管：目录名只是地址，读写都不许拿它覆盖字段
+    #[test]
+    fn id_and_name_live_in_the_file() {
+        let dir = scratch("identity");
+        let project = dir.join("8f3c1a24");
         fs::create_dir_all(&project).unwrap();
         let cfg_path = project.join(CFG_FILE);
 
-        write_project_config(&cfg_path, &sample_cfg()).unwrap();
+        write_project_config(&cfg_path, &sample_cfg("8f3c1a24", "demo")).unwrap();
         let text = fs::read_to_string(&cfg_path).unwrap();
-        assert!(!text.contains("\"name\""), "名字不该落盘: {text}");
+        assert!(text.contains("\"id\""), "id 要落盘: {text}");
+        assert!(text.contains("\"name\""), "name 要落盘: {text}");
 
-        // 老文件里留着的名字一律不采信
-        let stale = text.replacen('{', "{\n  \"name\": \"stale\",", 1);
-        fs::write(&cfg_path, stale).unwrap();
         let cfg = read_project_config(&cfg_path).unwrap();
+        assert_eq!(cfg.id, "8f3c1a24");
         assert_eq!(cfg.name, "demo");
 
-        // 名字只是不在文件里，结构体照常带着：它还要过 IPC 到前端
-        assert_eq!(
-            serde_json::to_value(&cfg).unwrap().get("name"),
-            Some(&serde_json::json!("demo")),
-            "返回给前端的那份必须有名字"
-        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// 老布局的项目要能迁过来：目录名换成 ID，名字进 cfg.json
+    #[test]
+    fn migrate_moves_the_legacy_directory_to_its_id() {
+        let dir = scratch("migrate");
+        fs::create_dir_all(dir.join("demo")).unwrap();
+        let legacy = r#"{"name":"demo","task":"detect","labels":[],"image_dir":"D:/imgs","created_at":"2026-01-01T00:00:00","last_used_at":null,"last_active_label_id":null,"last_active_image_index":null}"#;
+        fs::write(dir.join("demo").join(CFG_FILE), legacy).unwrap();
+
+        assert_eq!(migrate_projects_to_ids(&dir).unwrap(), 1);
+
+        assert!(!dir.join("demo").exists(), "旧目录要改名");
+        let migrated = read_project_config(&project_cfg_path(&dir, &find_only_id(&dir))).unwrap();
+        assert_eq!(migrated.name, "demo", "名字要跟着搬进 cfg.json");
+        assert_ne!(migrated.id, "demo", "id 要是新生成的，不是旧名字");
+        assert_eq!(migrated.id, find_only_id(&dir), "目录名要等于 id");
+
+        // 再跑一次不该动任何东西
+        assert_eq!(migrate_projects_to_ids(&dir).unwrap(), 0);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// 两个项目重名是允许的，迁移后各得各的 ID
+    #[test]
+    fn migrate_keeps_duplicate_names_apart() {
+        let dir = scratch("dup");
+        for suffix in ["a", "b"] {
+            let old = dir.join(format!("demo-{suffix}"));
+            fs::create_dir_all(&old).unwrap();
+            let legacy = format!(
+                r#"{{"name":"demo","task":"detect","labels":[],"image_dir":"","created_at":"2026-01-01T00:00:00","last_used_at":null,"last_active_label_id":null,"last_active_image_index":null,"{suffix}":"x"}}"#
+            );
+            fs::write(old.join(CFG_FILE), legacy).unwrap();
+        }
+
+        assert_eq!(migrate_projects_to_ids(&dir).unwrap(), 2);
+
+        let ids: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(ids.len(), 2);
+        assert_ne!(ids[0], ids[1], "同名项目要各得各的目录");
+        for id in &ids {
+            let cfg = read_project_config(&project_cfg_path(&dir, id)).unwrap();
+            assert_eq!(cfg.name, "demo", "两个都叫 demo");
+            assert_eq!(&cfg.id, id);
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn find_only_id(dir: &Path) -> String {
+        fs::read_dir(dir)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .into_owned()
     }
 }

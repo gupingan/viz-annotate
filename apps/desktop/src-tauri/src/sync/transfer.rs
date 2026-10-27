@@ -107,7 +107,7 @@ impl Item {
 /// 一个传输任务。
 struct Job {
     id: String,
-    project: String,
+    project_id: String,
     direction: Direction,
     remote_dir: String,
     /// 任务启动时的图片目录快照，中途改设置不影响在跑的任务
@@ -164,7 +164,7 @@ impl Job {
     fn summary(&self) -> JobSummary {
         JobSummary {
             id: self.id.clone(),
-            project: self.project.clone(),
+            project_id: self.project_id.clone(),
             direction: self.direction,
             files: self.count_done(),
             files_total: self.items.len(),
@@ -186,7 +186,7 @@ static JOBS: LazyLock<Mutex<HashMap<String, Arc<Job>>>> =
 #[serde(rename_all = "camelCase")]
 struct ProgressEvent {
     job_id: String,
-    project: String,
+    project_id: String,
     direction: Direction,
     files: usize,
     files_total: usize,
@@ -214,7 +214,7 @@ struct ItemEvent {
 #[serde(rename_all = "camelCase")]
 struct DoneEvent {
     job_id: String,
-    project: String,
+    project_id: String,
     direction: Direction,
     done: usize,
     skipped: usize,
@@ -228,7 +228,7 @@ struct DoneEvent {
 #[serde(rename_all = "camelCase")]
 pub struct JobSummary {
     pub id: String,
-    pub project: String,
+    pub project_id: String,
     pub direction: Direction,
     pub files: usize,
     pub files_total: usize,
@@ -240,12 +240,12 @@ pub struct JobSummary {
 }
 
 /// 一个项目的在跑任务，最多一个。收尾的不再报出去。
-pub fn jobs_of(project: &str) -> Vec<JobSummary> {
+pub fn jobs_of(project_id: &str) -> Vec<JobSummary> {
     JOBS
         .lock()
         .unwrap()
         .values()
-        .filter(|j| j.project == project && !j.finished.load(Ordering::Relaxed))
+        .filter(|j| j.project_id == project_id && !j.finished.load(Ordering::Relaxed))
         .map(|j| j.summary())
         .collect()
 }
@@ -313,13 +313,13 @@ pub fn cleanup_partials(projects_dir: &Path) -> usize {
 /// 开一个上传任务。`sources` 是本地绝对路径，云端名取文件名。
 pub async fn start_upload(
     app: AppHandle,
-    project: &str,
+    project_id: &str,
     sources: Vec<String>,
     policy: DuplicatePolicy,
 ) -> Result<String, String> {
     let settings = load_settings();
     let client: Arc<dyn RemoteStore> = super::client_for(&settings)?.into();
-    let existing = remote_names(client.as_ref(), project).await?;
+    let existing = remote_names(client.as_ref(), project_id).await?;
 
     let mut items: Vec<Arc<Item>> = Vec::new();
     let mut seen: HashMap<String, usize> = HashMap::new();
@@ -353,7 +353,7 @@ pub async fn start_upload(
         }
     }
 
-    let job = register(project, Direction::Upload, PathBuf::new(), items)?;
+    let job = register(project_id, Direction::Upload, PathBuf::new(), items)?;
     let id = job.id.clone();
     spawn_job(app, job, client);
     Ok(id)
@@ -362,16 +362,16 @@ pub async fn start_upload(
 /// 开一个下载任务。`names` 是云端文件名，落到项目的图片目录。
 pub async fn start_download(
     app: AppHandle,
-    project: &str,
+    project_id: &str,
     names: Vec<String>,
     policy: DuplicatePolicy,
 ) -> Result<String, String> {
-    let image_dir = image_dir_of(project)?;
+    let image_dir = image_dir_of(project_id)?;
     let local = scan_local(&image_dir.to_string_lossy());
 
     let settings = load_settings();
     let client: Arc<dyn RemoteStore> = super::client_for(&settings)?.into();
-    let remote_size = remote_sizes(client.as_ref(), project).await?;
+    let remote_size = remote_sizes(client.as_ref(), project_id).await?;
 
     let mut items: Vec<Arc<Item>> = Vec::new();
     for name in names {
@@ -393,15 +393,15 @@ pub async fn start_download(
         }
     }
 
-    let job = register(project, Direction::Download, image_dir, items)?;
+    let job = register(project_id, Direction::Download, image_dir, items)?;
     let id = job.id.clone();
     spawn_job(app, job, client);
     Ok(id)
 }
 
 /// 项目的图片目录。没选就是不能下，选了但目录没了就建一个。
-fn image_dir_of(project: &str) -> Result<PathBuf, String> {
-    let config = read_project_config(&project_cfg_path(&get_projects_dir(), project))?;
+fn image_dir_of(project_id: &str) -> Result<PathBuf, String> {
+    let config = read_project_config(&project_cfg_path(&get_projects_dir(), project_id))?;
     if config.image_dir.trim().is_empty() {
         return Err("项目还没选图片目录，先到项目设置里选一个".to_string());
     }
@@ -414,22 +414,22 @@ fn image_dir_of(project: &str) -> Result<PathBuf, String> {
 
 /// 登记一个任务。同一项目同一时刻只留一个，避免两批互相踩。
 fn register(
-    project: &str,
+    project_id: &str,
     direction: Direction,
     image_dir: PathBuf,
     items: Vec<Arc<Item>>,
 ) -> Result<Arc<Job>, String> {
     let mut jobs = JOBS.lock().unwrap();
     jobs.retain(|_, j| !j.finished.load(Ordering::Relaxed));
-    if jobs.values().any(|j| j.project == project) {
+    if jobs.values().any(|j| j.project_id == project_id) {
         return Err("这个项目已经有传输在跑，等它结束或先取消".to_string());
     }
     let total = items.iter().map(|i| i.size).sum();
     let job = Arc::new(Job {
         id: new_job_id(),
-        project: project.to_string(),
+        project_id: project_id.to_string(),
         direction,
-        remote_dir: remote_images_dir(project),
+        remote_dir: remote_images_dir(project_id),
         image_dir,
         items,
         total,
@@ -684,7 +684,7 @@ fn emit_progress(app: &AppHandle, job: &Job, item: &Item) {
         EVENT_PROGRESS,
         ProgressEvent {
             job_id: job.id.clone(),
-            project: job.project.clone(),
+            project_id: job.project_id.clone(),
             direction: job.direction,
             files: job.count_done(),
             files_total: job.items.len(),
@@ -714,7 +714,7 @@ fn finish(app: &AppHandle, job: &Job, fatal: Option<String>) {
         EVENT_DONE,
         DoneEvent {
             job_id: job.id.clone(),
-            project: job.project.clone(),
+            project_id: job.project_id.clone(),
             direction: job.direction,
             done: job.count_done(),
             skipped: job.count_skipped(),
@@ -725,13 +725,13 @@ fn finish(app: &AppHandle, job: &Job, fatal: Option<String>) {
 }
 
 /// 云端某个项目的文件名集合。目录还没建出来时是空的。
-async fn remote_names(client: &dyn RemoteStore, project: &str) -> Result<HashSet<String>, String> {
-    Ok(remote_sizes(client, project).await?.into_keys().collect())
+async fn remote_names(client: &dyn RemoteStore, project_id: &str) -> Result<HashSet<String>, String> {
+    Ok(remote_sizes(client, project_id).await?.into_keys().collect())
 }
 
 /// 云端某个项目的 `文件名 → 字节数`。目录还没建出来时是空的。
-async fn remote_sizes(client: &dyn RemoteStore, project: &str) -> Result<HashMap<String, u64>, String> {
-    let dir = remote_images_dir(project);
+async fn remote_sizes(client: &dyn RemoteStore, project_id: &str) -> Result<HashMap<String, u64>, String> {
+    let dir = remote_images_dir(project_id);
     let mut out = HashMap::new();
     if !client.exists(&dir).await? {
         return Ok(out);
@@ -830,6 +830,7 @@ mod tests {
 
         let cfg = ProjectConfig {
             version: CURRENT_PROJECT_CONFIG_VERSION,
+            id: "demo".into(),
             name: "demo".into(),
             task: Task::Detect,
             labels: vec![],

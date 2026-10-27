@@ -9,16 +9,16 @@ use crate::persist::{
 
 /// 从磁盘加载项目配置和标注记录
 pub fn load_project_data(
-    project_name: &str,
+    project_id: &str,
 ) -> Result<(ProjectConfig, Vec<AnnotationRecord>), String> {
     let projects_dir = get_projects_dir();
 
-    let cfg_path = project_cfg_path(&projects_dir, &project_name);
+    let cfg_path = project_cfg_path(&projects_dir, &project_id);
     let cfg = read_project_config(&cfg_path)?;
 
     // 从 records/ 目录逐文件读取
     let mut records = Vec::new();
-    let records_dir = project_records_dir(&projects_dir, project_name);
+    let records_dir = project_records_dir(&projects_dir, project_id);
     if records_dir.exists() {
         for entry in fs::read_dir(&records_dir).map_err(|e| e.to_string())? {
             let entry = entry.map_err(|e| e.to_string())?;

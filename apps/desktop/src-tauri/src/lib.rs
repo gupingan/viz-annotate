@@ -49,7 +49,6 @@ pub fn run() {
             commands::project::get_project_records,
             commands::project::save_current_record,
             commands::project::touch_project,
-            commands::project::rename_project,
             commands::project::rename_label,
             commands::project::delete_label,
             commands::image::list_images_in_dir,

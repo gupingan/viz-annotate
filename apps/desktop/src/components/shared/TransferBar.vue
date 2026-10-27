@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from '@viz-annotate/composables';
 import type { TransferDirection } from '@viz-annotate/types';
+import type { TransferJobView } from '@/stores/transfer';
 import { useTransferStore } from '@/stores/transfer';
 
 /**
@@ -65,15 +66,15 @@ function onBadgeClick() {
   const list = transfer.active;
   if (list.length === 1) {
     const only = list[0];
-    if (only) transfer.openFor = only.project;
+    if (only) openProject(only);
     return;
   }
   panel.value = !panel.value;
 }
 
-function openProject(project: string) {
+function openProject(job: TransferJobView) {
   panel.value = false;
-  transfer.openFor = project;
+  transfer.openFor = { id: job.project, name: job.projectName };
 }
 
 function directionLabel(d: TransferDirection): string {
@@ -130,10 +131,10 @@ function formatBytes(n: number): string {
           type="button"
           class="flex flex-col gap-1 rounded-sm px-2 py-1.5 text-left hover:bg-muted"
           :title="t('home.cloud.barHint')"
-          @click="openProject(j.project)"
+          @click="openProject(j)"
         >
           <span class="flex items-center justify-between gap-2 text-xs">
-            <span class="truncate font-medium">{{ j.project }}</span>
+            <span class="truncate font-medium">{{ j.projectName }}</span>
             <span class="shrink-0 text-[11px] text-muted-foreground">
               {{ directionLabel(j.direction) }}
             </span>

@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { SearchIcon, SettingsIcon, PlusIcon, FolderIcon, CloudIcon, Trash2Icon } from '@lucide/vue';
 import { useConfirm, useToast } from '@viz-annotate/composables';
-import type { ProjectConfig } from '@viz-annotate/types';
+import type { ProjectConfig, RemoteProject } from '@viz-annotate/types';
 import {
   Button,
   InputGroup,
@@ -100,16 +100,23 @@ async function loadProjects() {
   }
 }
 
-/** 云端已有的项目名。进首页时异步查询，失败视为没有 */
-const remoteNames = ref<Set<string>>(new Set());
+/** 云端已有的项目，按 ID 索引。进首页时异步查询，失败视为没有 */
+const remoteNames = ref<Map<string, RemoteProject>>(new Map());
+
+/** ID → 显示名。名字允许重名，界面要认人时用它 */
+function displayName(id: string): string {
+  return projects.value.find(p => p.id === id)?.name ?? remoteNames.value.get(id)?.name ?? id;
+}
 
 /** 正在同步的项目名，同步期间禁止进入该项目 */
 const syncing = ref<Set<string>>(new Set());
 
 /** 云端有、本地没有的项目 */
 const remoteOnly = computed(() => {
-  const local = new Set(projects.value.map(p => p.name));
-  return [...remoteNames.value].filter(n => !local.has(n)).sort();
+  const local = new Set(projects.value.map(p => p.id));
+  return [...remoteNames.value.values()]
+    .filter(r => !local.has(r.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
 });
 
 /** 各项目的冲突副本数量，为 0 的不显示菜单项 */
@@ -119,9 +126,9 @@ async function loadConflictCounts() {
   const entries = await Promise.all(
     projects.value.map(async p => {
       try {
-        return [p.name, (await tauri.syncListConflicts(p.name)).length] as const;
+        return [p.id, (await tauri.syncListConflicts(p.id)).length] as const;
       } catch {
-        return [p.name, 0] as const;
+        return [p.id, 0] as const;
       }
     }),
   );
@@ -130,25 +137,26 @@ async function loadConflictCounts() {
 
 /** 冲突副本弹窗 */
 const showConflicts = ref(false);
-const conflictProject = ref('');
+const conflictProject = ref({ id: '', name: '' });
 
-function openConflicts(event: MouseEvent, name: string) {
+function openConflicts(event: MouseEvent, id: string) {
   event.stopPropagation();
-  conflictProject.value = name;
+  conflictProject.value = { id, name: displayName(id) };
   showConflicts.value = true;
 }
 
 async function loadRemoteNames() {
   if (appStore.settings.syncProvider === 'none') {
-    remoteNames.value = new Set();
+    remoteNames.value = new Map();
     return;
   }
   try {
-    remoteNames.value = new Set(await tauri.syncListRemoteProjects());
+    const list = await tauri.syncListRemoteProjects();
+    remoteNames.value = new Map(list.map(r => [r.id, r]));
   } catch (e) {
     // 离线或配置错误都走这条，入口不出现
     console.warn('Failed to list remote projects:', e);
-    remoteNames.value = new Set();
+    remoteNames.value = new Map();
   }
 }
 
@@ -158,34 +166,34 @@ onMounted(async () => {
   void loadConflictCounts();
 });
 
-function openProject(name: string) {
+function openProject(id: string) {
   // 同步期间本地文件正在改写
-  if (syncing.value.has(name)) {
+  if (syncing.value.has(id)) {
     toast.warning(t('home.sync.busy'));
     return;
   }
-  router.push({ name: 'project', params: { name } });
+  router.push({ name: 'project', params: { id } });
 }
 
 /** 同步期间锁住该项目，结束后刷新列表 */
-async function withSyncLock(name: string, work: () => Promise<void>) {
-  syncing.value.add(name);
+async function withSyncLock(id: string, work: () => Promise<void>) {
+  syncing.value.add(id);
   try {
     // 工作区卸载时的 flush 未等待，这里再等一次，避免与同步并发写同一个文件
     await useProjectStore().flushPendingSaves();
     await work();
   } finally {
-    syncing.value.delete(name);
+    syncing.value.delete(id);
     await loadProjects();
     await loadRemoteNames();
     void loadConflictCounts();
   }
 }
 
-async function runPull(name: string) {
+async function runPull(id: string) {
   try {
-    await withSyncLock(name, async () => {
-      const report = await tauri.syncPullProject(name);
+    await withSyncLock(id, async () => {
+      const report = await tauri.syncPullProject(id);
       if (report.errors.length > 0) {
         toast.error(`${t('home.pull.partial')}\n${errorLines(report.errors)}`);
       } else {
@@ -198,10 +206,10 @@ async function runPull(name: string) {
   }
 }
 
-async function runPush(name: string) {
+async function runPush(id: string) {
   try {
-    await withSyncLock(name, async () => {
-      const report = await tauri.syncPushProject(name);
+    await withSyncLock(id, async () => {
+      const report = await tauri.syncPushProject(id);
       if (report.errors.length > 0) {
         toast.error(`${t('home.push.partial')}\n${errorLines(report.errors)}`);
       } else {
@@ -221,43 +229,43 @@ async function runPush(name: string) {
 }
 
 /** 拉取会覆盖本地内容，先确认 */
-async function pullProject(event: MouseEvent, name: string) {
+async function pullProject(event: MouseEvent, id: string) {
   event.stopPropagation();
-  if (syncing.value.has(name)) return;
+  if (syncing.value.has(id)) return;
   const ok = await confirm({
-    title: t('home.pull.title', { name }),
+    title: t('home.pull.title', { name: displayName(id) }),
     message: t('home.pull.message'),
     confirmText: t('home.pull.confirm'),
     danger: true,
   });
   if (!ok) return;
-  await runPull(name);
+  await runPull(id);
 }
 
 /** 推送会覆盖云端已有文件，先确认 */
-async function pushProject(event: MouseEvent, name: string) {
+async function pushProject(event: MouseEvent, id: string) {
   event.stopPropagation();
-  if (syncing.value.has(name)) return;
+  if (syncing.value.has(id)) return;
   const ok = await confirm({
-    title: t('home.push.title', { name }),
+    title: t('home.push.title', { name: displayName(id) }),
     message: t('home.push.message'),
     confirmText: t('home.push.confirm'),
     danger: true,
   });
   if (!ok) return;
-  await runPush(name);
+  await runPush(id);
 }
 
 /** 导入云端项目，本地没有时即为新建 */
-async function importProject(name: string) {
-  if (syncing.value.has(name)) return;
+async function importProject(id: string) {
+  if (syncing.value.has(id)) return;
   const ok = await confirm({
-    title: t('home.import.title', { name }),
+    title: t('home.import.title', { name: displayName(id) }),
     message: t('home.import.message'),
     confirmText: t('home.import.confirm'),
   });
   if (!ok) return;
-  await runPull(name);
+  await runPull(id);
 }
 
 /** 批量同步进度，null 表示没在跑 */
@@ -266,9 +274,9 @@ const batch = ref<{ done: number; total: number } | null>(null);
 /** 批量同步的项目。一键拉取只动云端已有的，云端独有的项目仍由卡片导入 */
 function batchTargets(kind: 'push' | 'pull') {
   return projects.value
-    .filter(p => p.cloud_sync && !syncing.value.has(p.name))
-    .filter(p => kind === 'push' || remoteNames.value.has(p.name))
-    .map(p => p.name);
+    .filter(p => p.cloud_sync && !syncing.value.has(p.id))
+    .filter(p => kind === 'push' || remoteNames.value.has(p.id))
+    .map(p => p.id);
 }
 
 /** 同一条原因归并成一行，避免几百个文件刷出几百行 */
@@ -295,14 +303,14 @@ function errorLines(errors: string[]): string {
 /** 一键推送 / 一键拉取。逐个串行跑，期间列表照常可点 */
 async function runBatch(kind: 'push' | 'pull') {
   if (batch.value) return;
-  const names = batchTargets(kind);
-  if (names.length === 0) {
+  const ids = batchTargets(kind);
+  if (ids.length === 0) {
     toast.info(t(kind === 'push' ? 'home.batch.noPush' : 'home.batch.noPull'));
     return;
   }
   const ok = await confirm({
     title: t(kind === 'push' ? 'home.batch.pushTitle' : 'home.batch.pullTitle', {
-      count: names.length,
+      count: ids.length,
     }),
     message: t(kind === 'push' ? 'home.batch.pushMessage' : 'home.batch.pullMessage'),
     confirmText: t(kind === 'push' ? 'home.push.confirm' : 'home.pull.confirm'),
@@ -318,29 +326,29 @@ async function runBatch(kind: 'push' | 'pull') {
   let okProjects = 0;
   let files = 0;
   let overwritten = 0;
-  batch.value = { done, total: names.length };
+  batch.value = { done, total: ids.length };
 
-  for (const name of names) {
-    syncing.value.add(name);
+  for (const id of ids) {
+    syncing.value.add(id);
     try {
       if (kind === 'push') {
-        const report = await tauri.syncPushProject(name);
+        const report = await tauri.syncPushProject(id);
         files += report.pushed.length;
         overwritten += report.overwritten.length;
         failed.push(...report.errors);
         if (report.errors.length === 0) okProjects += 1;
       } else {
-        const report = await tauri.syncPullProject(name);
+        const report = await tauri.syncPullProject(id);
         files += report.pulled.length;
         failed.push(...report.errors);
         if (report.errors.length === 0) okProjects += 1;
       }
     } catch (e) {
-      failed.push(`${name}: ${String(e)}`);
+      failed.push(`${displayName(id)}: ${String(e)}`);
     } finally {
-      syncing.value.delete(name);
+      syncing.value.delete(id);
       done += 1;
-      batch.value = { done, total: names.length };
+      batch.value = { done, total: ids.length };
     }
   }
   batch.value = null;
@@ -351,7 +359,7 @@ async function runBatch(kind: 'push' | 'pull') {
   const lines = [
     t(kind === 'push' ? 'home.batch.pushDone' : 'home.batch.pullDone', {
       ok: okProjects,
-      total: names.length,
+      total: ids.length,
       count: files,
     }),
   ];
@@ -381,38 +389,38 @@ async function refreshList() {
   toast.success(t('home.batch.refreshed'));
 }
 /** 云端有没有这个项目，决定删除本地时要不要追问删云端 */
-function remoteHas(name: string) {
+function remoteHas(id: string) {
   return (
     appStore.settings.syncProvider !== 'none' &&
-    projects.value.find(p => p.name === name)?.cloud_sync === true &&
-    remoteNames.value.has(name)
+    projects.value.find(p => p.id === id)?.cloud_sync === true &&
+    remoteNames.value.has(id)
   );
 }
 
 /** 删掉云端的项目目录，本地删除与待导入卡片共用 */
-async function deleteRemoteProject(name: string) {
+async function deleteRemoteProject(id: string) {
   try {
-    await tauri.syncDeleteRemoteProject(name);
-    toast.success(t('home.deleteRemote.done', { name }));
+    await tauri.syncDeleteRemoteProject(id);
+    toast.success(t('home.deleteRemote.done', { name: displayName(id) }));
     await loadRemoteNames();
   } catch (e) {
     toast.error(`${t('home.deleteRemote.failed')}\n${String(e)}`);
   }
 }
 
-async function deleteProject(event: MouseEvent, name: string) {
+async function deleteProject(event: MouseEvent, id: string) {
   event.stopPropagation();
   const ok = await confirm({
-    message: t('home.deleteConfirm', { name }),
+    message: t('home.deleteConfirm', { name: displayName(id) }),
     danger: true,
     confirmText: t('common.delete'),
   });
   if (!ok) return;
 
   // 云端有副本时再问一次：本地误删不该顺手带走备份
-  const dropRemote = remoteHas(name)
+  const dropRemote = remoteHas(id)
     ? await confirm({
-        title: t('home.deleteRemote.title', { name }),
+        title: t('home.deleteRemote.title', { name: displayName(id) }),
         message: t('home.deleteRemote.message'),
         confirmText: t('home.deleteRemote.confirm'),
         cancelText: t('home.deleteRemote.keep'),
@@ -421,8 +429,8 @@ async function deleteProject(event: MouseEvent, name: string) {
     : false;
 
   try {
-    await tauri.deleteProject(name);
-    if (dropRemote) await deleteRemoteProject(name);
+    await tauri.deleteProject(id);
+    if (dropRemote) await deleteRemoteProject(id);
     await loadProjects();
   } catch (e) {
     console.error('Failed to delete project:', e);
@@ -430,16 +438,16 @@ async function deleteProject(event: MouseEvent, name: string) {
 }
 
 /** 待导入卡片上的删除：云端项目还没导入，删的就是云端那份 */
-async function removeRemoteProject(event: MouseEvent, name: string) {
+async function removeRemoteProject(event: MouseEvent, id: string) {
   event.stopPropagation();
   const ok = await confirm({
-    title: t('home.deleteRemote.title', { name }),
+    title: t('home.deleteRemote.title', { name: displayName(id) }),
     message: t('home.deleteRemote.message'),
     confirmText: t('home.deleteRemote.confirm'),
     danger: true,
   });
   if (!ok) return;
-  await deleteRemoteProject(name);
+  await deleteRemoteProject(id);
 }
 
 async function handleCreate(project: ProjectConfig) {
@@ -553,10 +561,10 @@ async function handleSettingsSaved(config: ProjectConfig) {
           <div class="flex flex-wrap gap-2">
             <Button
               v-for="project in recentProjects"
-              :key="project.name"
+              :key="project.id"
               variant="outline"
               class="h-auto max-w-[220px] gap-2 px-3.5 py-2 text-muted-foreground hover:border-primary hover:text-foreground"
-              @click="openProject(project.name)"
+              @click="openProject(project.id)"
             >
               <FolderIcon data-icon="inline-start" />
               <span class="truncate text-[13px]">{{ project.name }}</span>
@@ -570,12 +578,12 @@ async function handleSettingsSaved(config: ProjectConfig) {
         <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
           <ProjectCard
             v-for="project in filteredProjects"
-            :key="project.name"
+            :key="project.id"
             :project="project"
             :sync-on="appStore.settings.syncProvider !== 'none'"
-            :busy="syncing.has(project.name)"
-            :conflict-count="conflictCounts.get(project.name)"
-            :remote-available="project.cloud_sync && remoteNames.has(project.name)"
+            :busy="syncing.has(project.id)"
+            :conflict-count="conflictCounts.get(project.id)"
+            :remote-available="project.cloud_sync && remoteNames.has(project.id)"
             @open="openProject"
             @delete="deleteProject"
             @settings="openProjectSettings"
@@ -584,26 +592,26 @@ async function handleSettingsSaved(config: ProjectConfig) {
             @pull="pullProject"
           />
           <Card
-            v-for="name in remoteOnly"
-            :key="`remote-${name}`"
+            v-for="remote in remoteOnly"
+            :key="`remote-${remote.id}`"
             class="group relative flex cursor-pointer items-center justify-center border border-dashed border-border ring-0 transition-all hover:border-primary hover:bg-primary/10"
-            :class="{ 'pointer-events-none opacity-60': syncing.has(name) }"
-            @click="importProject(name)"
+            :class="{ 'pointer-events-none opacity-60': syncing.has(remote.id) }"
+            @click="importProject(remote.id)"
           >
             <Button
               variant="ghost"
               size="icon-sm"
               class="absolute right-2 top-2 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
               :title="t('home.deleteRemote.action')"
-              @click.stop="removeRemoteProject($event, name)"
+              @click.stop="removeRemoteProject($event, remote.id)"
             >
               <Trash2Icon />
             </Button>
             <CardContent class="flex flex-col items-center gap-2 py-12 text-muted-foreground">
               <CloudIcon class="size-6" />
-              <span class="text-sm font-medium text-foreground">{{ name }}</span>
+              <span class="text-sm font-medium text-foreground">{{ remote.name }}</span>
               <span class="text-xs">
-                {{ syncing.has(name) ? t('home.import.importing') : t('home.import.action') }}
+                {{ syncing.has(remote.id) ? t('home.import.importing') : t('home.import.action') }}
               </span>
             </CardContent>
           </Card>
@@ -629,16 +637,10 @@ async function handleSettingsSaved(config: ProjectConfig) {
       @refresh="refreshList"
     />
 
-    <CreateProjectModal
-      :visible="showModal"
-      :existing-names="projects.map(p => p.name)"
-      @close="showModal = false"
-      @create="handleCreate"
-    />
+    <CreateProjectModal :visible="showModal" @close="showModal = false" @create="handleCreate" />
     <ProjectSettingsModal
       :visible="showSettings"
       :project="settingsProject"
-      :existing-names="projects.map(p => p.name)"
       @close="showSettings = false"
       @saved="handleSettingsSaved"
     />

@@ -47,6 +47,12 @@ export interface SyncPushReport {
   errors: string[];
 }
 
+/** 云端的一个项目。目录名是 ID，显示名取自那份 cfg.json */
+export interface RemoteProject {
+  id: string;
+  name: string;
+}
+
 /** 同名文件怎么处理 */
 export type CloudDuplicatePolicy = 'skip' | 'overwrite';
 

@@ -15,8 +15,8 @@ use crate::persist::{
 pub const REMOTE_PROJECTS_DIR: &str = "projects";
 
 /// 项目在远端的目录，如 `projects/demo`。
-pub fn remote_project_dir(project: &str) -> String {
-    format!("{REMOTE_PROJECTS_DIR}/{project}")
+pub fn remote_project_dir(project_id: &str) -> String {
+    format!("{REMOTE_PROJECTS_DIR}/{project_id}")
 }
 
 /// 远端放项目图片的那一层目录。
@@ -25,8 +25,8 @@ pub const REMOTE_IMAGES_DIR: &str = "images";
 /// 项目图片在远端的目录，如 `projects/demo/images`。
 ///
 /// 图片不进推送与拉取的清单，只由云管理单独搬。
-pub fn remote_images_dir(project: &str) -> String {
-    format!("{}/{REMOTE_IMAGES_DIR}", remote_project_dir(project))
+pub fn remote_images_dir(project_id: &str) -> String {
+    format!("{}/{REMOTE_IMAGES_DIR}", remote_project_dir(project_id))
 }
 
 /// 一个同步目标对应的文件类型。
@@ -53,8 +53,8 @@ pub struct SyncTarget {
 /// 项目在本机是否参与云同步。推送与拉取共用这一处判断。
 ///
 /// 两种情况放行：配置读不出来时（便于抢救单个文件），本地还没有该项目时（导入路径）。
-pub fn is_sync_enabled(projects_dir: &Path, project: &str) -> bool {
-    read_project_config(&project_cfg_path(projects_dir, project))
+pub fn is_sync_enabled(projects_dir: &Path, project_id: &str) -> bool {
+    read_project_config(&project_cfg_path(projects_dir, project_id))
         .map(|c| c.cloud_sync)
         .unwrap_or(true)
 }
@@ -62,8 +62,8 @@ pub fn is_sync_enabled(projects_dir: &Path, project: &str) -> bool {
 /// 项目的 predict.json 是否参与云同步。以 [`is_sync_enabled`] 为前提。
 ///
 /// 与它一样，本地没有该项目时放行，那是导入路径。
-pub fn is_predict_sync_enabled(projects_dir: &Path, project: &str) -> bool {
-    read_project_config(&project_cfg_path(projects_dir, project))
+pub fn is_predict_sync_enabled(projects_dir: &Path, project_id: &str) -> bool {
+    read_project_config(&project_cfg_path(projects_dir, project_id))
         .map(|c| c.sync_predict)
         .unwrap_or(true)
 }
@@ -75,17 +75,17 @@ pub fn is_predict_sync_enabled(projects_dir: &Path, project: &str) -> bool {
 #[allow(dead_code)]
 pub fn sync_targets(
     projects_dir: &Path,
-    project: &str,
+    project_id: &str,
     include_predict: bool,
 ) -> Result<Vec<SyncTarget>, String> {
-    if !is_sync_enabled(projects_dir, project) {
+    if !is_sync_enabled(projects_dir, project_id) {
         return Ok(vec![]);
     }
 
     let mut out = vec![];
-    let remote_dir = remote_project_dir(project);
+    let remote_dir = remote_project_dir(project_id);
 
-    let cfg = project_cfg_path(projects_dir, project);
+    let cfg = project_cfg_path(projects_dir, project_id);
     if cfg.exists() {
         out.push(SyncTarget {
             local: cfg,
@@ -95,7 +95,7 @@ pub fn sync_targets(
     }
 
     if include_predict {
-        let predict = project_predict_path(projects_dir, project);
+        let predict = project_predict_path(projects_dir, project_id);
         if predict.exists() {
             out.push(SyncTarget {
                 local: predict,
@@ -105,7 +105,7 @@ pub fn sync_targets(
         }
     }
 
-    let records_dir = project_records_dir(projects_dir, project);
+    let records_dir = project_records_dir(projects_dir, project_id);
     if records_dir.exists() {
         for entry in fs::read_dir(&records_dir).map_err(|e| e.to_string())? {
             let entry = entry.map_err(|e| e.to_string())?;
@@ -143,21 +143,21 @@ pub fn sync_targets(
 /// 台账与冲突副本因此被排除。两者的对应关系由单测比对。
 pub fn remote_target(projects_dir: &Path, remote: &str) -> Option<SyncTarget> {
     let rest_all = remote.strip_prefix(&format!("{REMOTE_PROJECTS_DIR}/"))?;
-    let (project, rest) = rest_all.split_once('/')?;
-    if project.is_empty() {
+    let (project_id, rest) = rest_all.split_once('/')?;
+    if project_id.is_empty() {
         return None;
     }
 
     if rest == CFG_FILE {
         return Some(SyncTarget {
-            local: project_cfg_path(projects_dir, project),
+            local: project_cfg_path(projects_dir, project_id),
             remote: remote.to_string(),
             kind: SyncKind::Config,
         });
     }
     if rest == PREDICT_CONFIG_FILE {
         return Some(SyncTarget {
-            local: project_predict_path(projects_dir, project),
+            local: project_predict_path(projects_dir, project_id),
             remote: remote.to_string(),
             kind: SyncKind::Predict,
         });
@@ -169,7 +169,7 @@ pub fn remote_target(projects_dir: &Path, remote: &str) -> Option<SyncTarget> {
         return None;
     }
     Some(SyncTarget {
-        local: project_records_dir(projects_dir, project).join(file_name),
+        local: project_records_dir(projects_dir, project_id).join(file_name),
         remote: remote.to_string(),
         kind: SyncKind::Record { image_filename },
     })
@@ -189,10 +189,11 @@ mod tests {
     }
 
     /// 写一份能解析的最小 cfg。cloud_sync 决定项目是否参与同步
-    fn write_test_cfg(dir: &Path, project: &str, cloud_sync: bool) {
+    fn write_test_cfg(dir: &Path, project_id: &str, cloud_sync: bool) {
         let cfg = ProjectConfig {
             version: CURRENT_PROJECT_CONFIG_VERSION,
-            name: project.to_string(),
+            id: project_id.to_string(),
+            name: project_id.to_string(),
             task: Task::Detect,
             labels: vec![],
             image_dir: String::new(),
@@ -205,7 +206,7 @@ mod tests {
             cloud_sync,
             sync_predict: false,
         };
-        write_project_config(&project_cfg_path(dir, project), &cfg).unwrap();
+        write_project_config(&project_cfg_path(dir, project_id), &cfg).unwrap();
     }
 
     #[test]
@@ -268,32 +269,32 @@ mod tests {
     #[test]
     fn is_sync_enabled_reads_the_local_switch() {
         let dir = scratch_dir("gate");
-        let project = "demo";
+        let project_id = "demo";
 
-        assert!(is_sync_enabled(&dir, project));
+        assert!(is_sync_enabled(&dir, project_id));
 
-        write_test_cfg(&dir, project, false);
-        assert!(!is_sync_enabled(&dir, project));
+        write_test_cfg(&dir, project_id, false);
+        assert!(!is_sync_enabled(&dir, project_id));
 
-        write_test_cfg(&dir, project, true);
-        assert!(is_sync_enabled(&dir, project));
+        write_test_cfg(&dir, project_id, true);
+        assert!(is_sync_enabled(&dir, project_id));
 
-        fs::write(project_cfg_path(&dir, project), "{").unwrap();
-        assert!(is_sync_enabled(&dir, project));
+        fs::write(project_cfg_path(&dir, project_id), "{").unwrap();
+        assert!(is_sync_enabled(&dir, project_id));
     }
 
     #[test]
     fn remote_target_is_inverse_of_sync_targets() {
         let dir = scratch_dir("inverse");
-        let project = "demo";
-        let records = project_records_dir(&dir, project);
+        let project_id = "demo";
+        let records = project_records_dir(&dir, project_id);
         fs::create_dir_all(&records).unwrap();
-        write_test_cfg(&dir, project, true);
-        fs::write(project_predict_path(&dir, project), "{}").unwrap();
+        write_test_cfg(&dir, project_id, true);
+        fs::write(project_predict_path(&dir, project_id), "{}").unwrap();
         // 文件名带空格，同时覆盖 percent 解码
         fs::write(records.join(record_filename("a b.png")), "{}").unwrap();
 
-        for t in sync_targets(&dir, project, true).unwrap() {
+        for t in sync_targets(&dir, project_id, true).unwrap() {
             let back =
                 remote_target(&dir, &t.remote).unwrap_or_else(|| panic!("{} 反解析失败", t.remote));
             assert_eq!(back.kind, t.kind, "remote = {}", t.remote);

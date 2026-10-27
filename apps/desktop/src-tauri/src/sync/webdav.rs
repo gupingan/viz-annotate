@@ -362,31 +362,6 @@ impl WebDavClient {
         Ok(())
     }
 
-    /// MOVE 改名。`Overwrite: F` 让目标已存在时由服务端拒绝，不静默覆盖。
-    async fn move_to(&self, from: &str, to: &str) -> Result<(), String> {
-        let url = self.url_for(from)?;
-        let dest = self.url_for(to)?;
-        let target = url.to_string();
-
-        let mut req = self
-            .http
-            .request(Method::from_bytes(b"MOVE").expect("MOVE 是合法方法"), url)
-            .header("Destination", dest.to_string())
-            .header("Overwrite", "F");
-        if let Some((u, p)) = &self.auth {
-            req = req.basic_auth(u, Some(p));
-        }
-
-        let resp = req.send().await.map_err(|e| format!("请求失败: {e}"))?;
-        // 源已经不在了就没有可改的名
-        if resp.status().as_u16() == 404 {
-            return Ok(());
-        }
-        if !resp.status().is_success() {
-            return Err(error_from(resp, &target, "MOVE").await);
-        }
-        Ok(())
-    }
 }
 
 /// 把内存里的字节切成段喂给请求体，每段发出前回报一次进度。
@@ -493,9 +468,6 @@ impl RemoteStore for WebDavClient {
         Box::pin(async move { self.remove(path).await })
     }
 
-    fn rename<'a>(&'a self, from: &'a str, to: &'a str) -> BoxFuture<'a, Result<(), String>> {
-        Box::pin(async move { self.move_to(from, to).await })
-    }
 }
 
 /// 把 endpoint 与 base_path 合成远端根。

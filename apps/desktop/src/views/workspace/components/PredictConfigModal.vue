@@ -37,7 +37,8 @@ const toast = useToast();
 
 const props = defineProps<{
   visible: boolean;
-  projectName: string;
+  /** 项目 ID */
+  projectId: string;
   imageDir: string;
   task: string;
   labels: { id: string; name: string; color: string }[];
@@ -212,9 +213,9 @@ function fromSelectVal(selectVal: string): string {
 watch(
   () => props.visible,
   async v => {
-    if (v && props.projectName) {
+    if (v && props.projectId) {
       try {
-        config.value = await tauri.loadPredictConfig(props.projectName);
+        config.value = await tauri.loadPredictConfig(props.projectId);
       } catch {
         config.value = defaultConfig();
       }
@@ -234,7 +235,7 @@ function scheduleSave() {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     try {
-      await tauri.savePredictConfig(props.projectName, config.value);
+      await tauri.savePredictConfig(props.projectId, config.value);
     } catch (e) {
       console.error('Auto-save predict config failed:', e);
     }
@@ -262,7 +263,7 @@ async function handlePredict() {
     saveTimer = null;
   }
   try {
-    await tauri.savePredictConfig(props.projectName, { ...config.value });
+    await tauri.savePredictConfig(props.projectId, { ...config.value });
     emit('saved', config.value, visionPrompt.value);
     emit('update:visible', false);
   } catch (e) {

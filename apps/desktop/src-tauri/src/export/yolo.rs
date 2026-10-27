@@ -9,19 +9,20 @@ use super::geometry;
 ///
 /// 生成目录结构：
 /// ```text
-/// {output_path}/{project_name}/
+/// {output_path}/{project_id}/
 ///   ├── classes.txt
 ///   ├── images/{train,val,test}/
 ///   └── labels/{train,val,test}/
 /// ```
-pub fn run(project_name: &str, output_path: &str, train_ratio: f64) -> Result<String, String> {
-    let (cfg, records) = super::helpers::load_project_data(project_name)?;
+pub fn run(project_id: &str, output_path: &str, train_ratio: f64) -> Result<String, String> {
+    let (cfg, records) = super::helpers::load_project_data(project_id)?;
+    let stem = cfg.name.clone();
     super::helpers::ensure_unique_stems(&records, "YOLO", "txt")?;
 
     // Create export directory structure
     let export_dir = std::env::temp_dir()
         .join("viz-annotate-export")
-        .join(format!("{}_yolo", project_name));
+        .join(format!("{}_yolo", stem));
     let dirs = [
         export_dir.join("images").join("train"),
         export_dir.join("images").join("val"),
@@ -53,7 +54,7 @@ pub fn run(project_name: &str, output_path: &str, train_ratio: f64) -> Result<St
 
     // Write data.yaml (YOLO dataset config)
     let mut yaml = String::new();
-    yaml.push_str(&format!("path: {}\n", project_name));
+    yaml.push_str(&format!("path: {}\n", stem));
     yaml.push_str("train: images/train\n");
     yaml.push_str("val: images/val\n");
     yaml.push_str("\nnames:\n");
@@ -184,7 +185,7 @@ pub fn run(project_name: &str, output_path: &str, train_ratio: f64) -> Result<St
     }
 
     // Create zip
-    let zip_path = PathBuf::from(output_path).join(format!("{}.zip", project_name));
+    let zip_path = PathBuf::from(output_path).join(format!("{}.zip", stem));
     let zip_file = fs::File::create(&zip_path).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipWriter::new(zip_file);
     let options =

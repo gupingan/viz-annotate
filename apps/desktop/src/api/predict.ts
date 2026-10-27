@@ -5,10 +5,10 @@ const api = {
   loadPredictModel: (projectDir: string, modelPath?: string) =>
     invoke<string>('load_predict_model', { projectDir, modelPath }),
   unloadPredictModel: () => invoke<void>('unload_predict_model'),
-  loadPredictConfig: (projectName: string) =>
-    invoke<PredictConfig>('load_predict_config', { projectName }),
-  savePredictConfig: (projectName: string, config: PredictConfig) =>
-    invoke<void>('save_predict_config', { projectName, config }),
+  loadPredictConfig: (projectId: string) =>
+    invoke<PredictConfig>('load_predict_config', { projectId }),
+  savePredictConfig: (projectId: string, config: PredictConfig) =>
+    invoke<void>('save_predict_config', { projectId, config }),
   runPredictWithConfig: (
     imagePath: string,
     projectDir: string,

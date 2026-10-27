@@ -19,20 +19,21 @@ fn xml_escape(s: &str) -> String {
 ///
 /// 输出结构：
 /// ```text
-/// {project_name}_voc/
+/// {project_id}_voc/
 ///   ├── Annotations/  (per-image XML)
 ///   └── JPEGImages/   (image files)
 /// ```
 ///
 /// 每个标注导出为 bndbox (xmin, ymin, xmax, ymax)。
 /// polygon 导出其 AABB 包围盒。
-pub fn run(project_name: &str, output_path: &str) -> Result<String, String> {
-    let (cfg, records) = helpers::load_project_data(project_name)?;
+pub fn run(project_id: &str, output_path: &str) -> Result<String, String> {
+    let (cfg, records) = helpers::load_project_data(project_id)?;
+    let stem = cfg.name.clone();
     helpers::ensure_unique_stems(&records, "Pascal VOC", "xml")?;
 
     let export_dir = std::env::temp_dir()
         .join("viz-annotate-export")
-        .join(format!("{}_voc", project_name));
+        .join(format!("{}_voc", stem));
     let ann_dir = export_dir.join("Annotations");
     let img_dir = export_dir.join("JPEGImages");
     fs::create_dir_all(&ann_dir).map_err(|e| e.to_string())?;
@@ -53,10 +54,7 @@ pub fn run(project_name: &str, output_path: &str) -> Result<String, String> {
         let mut xml = String::with_capacity(1024);
         xml.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         xml.push_str("<annotation>\n");
-        xml.push_str(&format!(
-            "  <folder>{}</folder>\n",
-            xml_escape(project_name)
-        ));
+        xml.push_str(&format!("  <folder>{}</folder>\n", xml_escape(&stem)));
         xml.push_str(&format!(
             "  <filename>{}</filename>\n",
             xml_escape(&record.image_filename)
@@ -135,7 +133,7 @@ pub fn run(project_name: &str, output_path: &str) -> Result<String, String> {
     }
 
     // Create zip
-    let zip_path = PathBuf::from(output_path).join(format!("{}_voc.zip", project_name));
+    let zip_path = PathBuf::from(output_path).join(format!("{}_voc.zip", stem));
     let zip_file = fs::File::create(&zip_path).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipWriter::new(zip_file);
     let options =

@@ -20,7 +20,8 @@ const { confirm } = useConfirm();
 
 const props = defineProps<{
   visible: boolean;
-  project: string;
+  /** 项目 ID 与显示名 */
+  project: { id: string; name: string };
 }>();
 
 const emit = defineEmits<{ close: []; changed: [] }>();
@@ -31,9 +32,21 @@ const loading = ref(false);
 /** 按副本对应的对象分组，空组不出现 */
 const groups = computed(() =>
   [
-    { key: 'config', labelKey: 'home.conflicts.groupConfig', list: items.value.filter(i => i.kind === 'config') },
-    { key: 'predict', labelKey: 'home.conflicts.groupPredict', list: items.value.filter(i => i.kind === 'predict') },
-    { key: 'record', labelKey: 'home.conflicts.groupRecords', list: items.value.filter(i => i.kind === 'record') },
+    {
+      key: 'config',
+      labelKey: 'home.conflicts.groupConfig',
+      list: items.value.filter(i => i.kind === 'config'),
+    },
+    {
+      key: 'predict',
+      labelKey: 'home.conflicts.groupPredict',
+      list: items.value.filter(i => i.kind === 'predict'),
+    },
+    {
+      key: 'record',
+      labelKey: 'home.conflicts.groupRecords',
+      list: items.value.filter(i => i.kind === 'record'),
+    },
   ].filter(g => g.list.length > 0),
 );
 
@@ -45,7 +58,7 @@ function displayName(item: SyncConflictItem): string {
 async function reload() {
   loading.value = true;
   try {
-    items.value = await tauri.syncListConflicts(props.project);
+    items.value = await tauri.syncListConflicts(props.project.id);
   } catch (e) {
     toast.error(`${t('home.conflicts.failed')}\n${String(e)}`);
   } finally {
@@ -62,7 +75,7 @@ watch(
 
 async function restore(item: SyncConflictItem) {
   try {
-    await tauri.syncRestoreConflict(props.project, item.relativePath);
+    await tauri.syncRestoreConflict(props.project.id, item.relativePath);
     emit('changed');
     await reload();
   } catch (e) {
@@ -72,7 +85,7 @@ async function restore(item: SyncConflictItem) {
 
 async function remove(item: SyncConflictItem) {
   try {
-    await tauri.syncDeleteConflict(props.project, item.relativePath);
+    await tauri.syncDeleteConflict(props.project.id, item.relativePath);
     emit('changed');
     await reload();
   } catch (e) {
@@ -83,13 +96,13 @@ async function remove(item: SyncConflictItem) {
 async function clearAll() {
   const ok = await confirm({
     title: t('home.conflicts.clearAll'),
-    message: t('home.conflicts.clearAllMsg', { project: props.project }),
+    message: t('home.conflicts.clearAllMsg', { project: props.project.name }),
     confirmText: t('common.delete'),
     danger: true,
   });
   if (!ok) return;
   try {
-    const n = await tauri.syncClearConflicts(props.project);
+    const n = await tauri.syncClearConflicts(props.project.id);
     toast.success(t('home.conflicts.cleared', { count: n }));
     emit('changed');
     await reload();
@@ -107,9 +120,9 @@ function formatDate(ts: number): string {
   <Dialog :open="visible" @update:open="emit('close')">
     <DialogContent class="sm:max-w-[560px]">
       <DialogHeader>
-        <DialogTitle>{{ t('home.conflicts.title', { project }) }}</DialogTitle>
+        <DialogTitle>{{ t('home.conflicts.title', { project: project.name }) }}</DialogTitle>
         <DialogDescription class="sr-only">
-          {{ t('home.conflicts.title', { project }) }}
+          {{ t('home.conflicts.title', { project: project.name }) }}
         </DialogDescription>
       </DialogHeader>
 

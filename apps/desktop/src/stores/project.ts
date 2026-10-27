@@ -221,16 +221,16 @@ export const useProjectStore = defineStore('project', () => {
 
   /**
    * 加载项目：读取配置、标注记录、图片列表，并恢复上次的活跃状态
-   * @param name - 项目名称
+   * @param projectId - 项目 ID
    * @returns 上次浏览位置是怎么恢复的
    */
-  async function loadProject(name: string): Promise<ProjectRestore> {
-    // 换项目前先把上一个项目的待写盘记录落掉：flush 走的是 config.value.name，
+  async function loadProject(projectId: string): Promise<ProjectRestore> {
+    // 换项目前先把上一个项目的待写盘记录落掉：flush 走的是 config.value.id，
     // 趁它还是旧项目时写，才不会写到新项目去
     await flushPendingSaves();
     resetBrowseState();
-    config.value = await tauri.getProjectConfig(name);
-    records.value = await tauri.getProjectRecords(name);
+    config.value = await tauri.getProjectConfig(projectId);
+    records.value = await tauri.getProjectRecords(projectId);
     await reloadConflicts();
     if (config.value) {
       images.value = await tauri.listImagesInDir(config.value.image_dir);
@@ -336,7 +336,7 @@ export const useProjectStore = defineStore('project', () => {
     }
     const batch = [...pendingSaves.values()];
     pendingSaves.clear();
-    const name = config.value?.name;
+    const name = config.value?.id;
     if (!name) return;
     for (const record of batch) {
       await tauri.saveCurrentRecord(name, record);
@@ -356,7 +356,7 @@ export const useProjectStore = defineStore('project', () => {
   /** 将项目配置持久化到磁盘 */
   async function saveConfig() {
     if (!config.value) return;
-    await tauri.saveProjectConfig(config.value.name, config.value);
+    await tauri.saveProjectConfig(config.value.id, config.value);
   }
 
   // ============ 标签 CRUD ============
@@ -383,7 +383,7 @@ export const useProjectStore = defineStore('project', () => {
     if (!config.value) return;
     // Rust 会顺带改磁盘上的记录。待写盘的不清掉，旧记录会把它的改动盖回去
     await flushPendingSaves();
-    config.value = await tauri.renameLabel(config.value.name, labelId, newName, newColor);
+    config.value = await tauri.renameLabel(config.value.id, labelId, newName, newColor);
   }
 
   /**
@@ -396,7 +396,7 @@ export const useProjectStore = defineStore('project', () => {
     if (!config.value) return;
     // 同上：delete_label 会级联改磁盘记录，必须先落盘
     await flushPendingSaves();
-    const result = await tauri.deleteLabel(config.value.name, labelId, deleteAnnotations);
+    const result = await tauri.deleteLabel(config.value.id, labelId, deleteAnnotations);
     config.value = result.config;
     if (deleteAnnotations) {
       for (const record of records.value) {
@@ -803,7 +803,7 @@ export const useProjectStore = defineStore('project', () => {
     const newImages = await tauri.listImagesInDir(config.value.image_dir);
     images.value = newImages;
     // Reload latest annotation records from disk to sync with external changes
-    records.value = await tauri.getProjectRecords(config.value.name);
+    records.value = await tauri.getProjectRecords(config.value.id);
 
     if (currentFilename) {
       const newIndex = newImages.indexOf(currentFilename);
@@ -835,10 +835,10 @@ export const useProjectStore = defineStore('project', () => {
 
   /** 重查冲突副本。读不到就当作没有，不影响项目本身 */
   async function reloadConflicts() {
-    const name = config.value?.name;
-    if (!name) return;
+    const id = config.value?.id;
+    if (!id) return;
     try {
-      conflicts.value = await tauri.syncListConflicts(name);
+      conflicts.value = await tauri.syncListConflicts(id);
     } catch {
       conflicts.value = [];
     }
@@ -846,42 +846,42 @@ export const useProjectStore = defineStore('project', () => {
 
   /** 把副本写回正主，并把内存里那份重读 */
   async function restoreConflict(item: SyncConflictItem) {
-    const name = config.value?.name;
-    if (!name) return;
+    const id = config.value?.id;
+    if (!id) return;
     await flushPendingSaves();
-    await tauri.syncRestoreConflict(name, item.relativePath);
+    await tauri.syncRestoreConflict(id, item.relativePath);
     if (item.kind === 'record') {
       await reloadRecords();
     } else {
       // 配置类副本写回的是 cfg 与 predict，内存里那份也要更新
-      config.value = await tauri.getProjectConfig(name);
+      config.value = await tauri.getProjectConfig(id);
     }
     await reloadConflicts();
   }
 
   /** 删掉一个副本 */
   async function deleteConflict(relativePath: string) {
-    const name = config.value?.name;
-    if (!name) return;
-    await tauri.syncDeleteConflict(name, relativePath);
+    const id = config.value?.id;
+    if (!id) return;
+    await tauri.syncDeleteConflict(id, relativePath);
     await reloadConflicts();
   }
 
   /** 删掉一批副本 */
   async function deleteConflicts(relativePaths: string[]) {
-    const name = config.value?.name;
-    if (!name) return;
+    const id = config.value?.id;
+    if (!id) return;
     for (const path of relativePaths) {
-      await tauri.syncDeleteConflict(name, path);
+      await tauri.syncDeleteConflict(id, path);
     }
     await reloadConflicts();
   }
 
   /** 删掉全部副本 */
   async function clearConflicts() {
-    const name = config.value?.name;
-    if (!name) return;
-    await tauri.syncClearConflicts(name);
+    const id = config.value?.id;
+    if (!id) return;
+    await tauri.syncClearConflicts(id);
     await reloadConflicts();
   }
 
@@ -890,7 +890,7 @@ export const useProjectStore = defineStore('project', () => {
     if (!config.value) return;
     // 接下来要从磁盘重读记录，先把待写盘的落掉，否则读回来的是旧的
     await flushPendingSaves();
-    records.value = await tauri.getProjectRecords(config.value.name);
+    records.value = await tauri.getProjectRecords(config.value.id);
     selectedAnnotationIds.value.clear();
   }
 

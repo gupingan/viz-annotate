@@ -15,7 +15,6 @@ use crate::models::{LabelDef, PredictConfig, ProjectConfig, Task};
 /// P4 推送按这份清单剔除。
 #[allow(dead_code)]
 pub const LOCAL_ONLY_CFG_FIELDS: &[&str] = &[
-    "name",
     "image_dir",
     "last_active_label_id",
     "last_active_image_index",
@@ -33,11 +32,15 @@ pub const LOCAL_ONLY_PREDICT_FIELDS: &[&str] =
 
 /// `ProjectConfig` 的云端形态：去掉机器相关字段。
 ///
-/// 没有 `name`：远端路径 `projects/<项目>/` 已经说明了它是谁。
+/// `id` 与 `name` 都要上云：云端目录名是 ID，而换台机器还得认得出它叫什么。
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ProjectConfigRemote {
     #[serde(default)]
     pub version: u32,
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
     pub task: Task,
     pub labels: Vec<LabelDef>,
     pub created_at: String,
@@ -48,6 +51,8 @@ impl From<&ProjectConfig> for ProjectConfigRemote {
     fn from(c: &ProjectConfig) -> Self {
         Self {
             version: c.version,
+            id: c.id.clone(),
+            name: c.name.clone(),
             task: c.task.clone(),
             labels: c.labels.clone(),
             created_at: c.created_at.clone(),
@@ -60,7 +65,7 @@ impl ProjectConfigRemote {
     /// 合回本地形态。
     ///
     /// 机器字段取自 `local`；`local` 为 `None` 时留空。
-    /// `name` 留空，项目名由目录给，见 `persist::read_project_config`。
+    /// `id` 与 `name` 一律以云端那份为准：它们是项目自身的身份与标签。
     pub fn into_local(self, local: Option<&ProjectConfig>) -> ProjectConfig {
         let (image_dir, label_id, idx, image, tool, cloud_sync, sync_predict) = match local {
             Some(l) => (
@@ -78,7 +83,8 @@ impl ProjectConfigRemote {
         };
         ProjectConfig {
             version: self.version,
-            name: String::new(),
+            id: self.id,
+            name: self.name,
             task: self.task,
             labels: self.labels,
             image_dir,
@@ -200,6 +206,7 @@ mod tests {
         };
         ProjectConfig {
             version: 1,
+            id: "8f3c1a24".into(),
             name: "demo".into(),
             task: Task::Detect,
             labels: vec![label],
@@ -270,7 +277,8 @@ mod tests {
         assert_eq!(back.image_dir, local.image_dir);
         assert_eq!(back.last_active_image, local.last_active_image);
         assert_eq!(back.labels, local.labels);
-        assert_eq!(back.name, "", "项目名不上云，落盘前由目录补");
+        assert_eq!(back.id, local.id, "id 是身份，要跟着上云再回来");
+        assert_eq!(back.name, local.name, "名字换台机器还要认得出来");
     }
 
     /// cloud_sync 只在本机生效，往返不能被云端改动

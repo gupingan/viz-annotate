@@ -27,6 +27,9 @@ export interface LabelDef {
 export interface ProjectConfig {
   /** 配置 schema 版本。0 = 版本化之前的老文件；由 Rust 侧维护，前端只读不写，因此构造时可不给 */
   version?: number;
+  /** 项目 ID，即目录名。增删改查一律用它，落盘后不再变 */
+  id: string;
+  /** 项目显示名，允许重名。只是标签，改它不碰目录也不碰云端 */
   name: string;
   task: Task;
   labels: LabelDef[];

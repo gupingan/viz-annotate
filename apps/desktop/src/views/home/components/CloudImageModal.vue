@@ -30,8 +30,9 @@ const toast = useToast();
 const { confirm } = useConfirm();
 const transfer = useTransferStore();
 
-/** 开给哪个项目，空串即关着 */
-const project = computed(() => transfer.openFor);
+/** 开给哪个项目的云管理，null 即关着 */
+const project = computed(() => transfer.openFor?.id ?? '');
+const projectName = computed(() => transfer.openFor?.name ?? '');
 
 const list = ref<CloudImageList | null>(null);
 const loading = ref(false);
@@ -119,7 +120,7 @@ async function reload() {
     list.value = await tauri.syncCloudImages(project.value);
     // 后端只回名字与大小，弹窗重开时任务进度另取一份
     for (const j of await tauri.syncTransferJobs(project.value)) {
-      if (!j.finished) transfer.adopt(project.value, j.id, j.direction);
+      if (!j.finished) transfer.adopt(project.value, projectName.value, j.id, j.direction);
     }
     selected.value = selected.value.filter(name => images.value.some(i => i.name === name));
   } catch (e) {
@@ -246,7 +247,7 @@ async function startUpload(sources: string[], policy: CloudDuplicatePolicy, quie
   busy.value = true;
   try {
     const id = await tauri.syncStartUpload(project.value, keep, finalPolicy);
-    transfer.begin(id, project.value, 'upload', keep.map(baseName));
+    transfer.begin(id, project.value, projectName.value, 'upload', keep.map(baseName));
   } catch (e) {
     toast.error(`${t('home.cloud.uploadFailed')}\n${String(e)}`);
   } finally {
@@ -292,7 +293,7 @@ async function startDownload(names: string[], quiet: boolean) {
   busy.value = true;
   try {
     const id = await tauri.syncStartDownload(project.value, keep, finalPolicy);
-    transfer.begin(id, project.value, 'download', keep);
+    transfer.begin(id, project.value, projectName.value, 'download', keep);
   } catch (e) {
     toast.error(`${t('home.cloud.downloadFailed')}\n${String(e)}`);
   } finally {
@@ -457,12 +458,12 @@ function formatDate(ts: number | null): string {
 
 <template>
   <!-- 可能叠在项目设置（z-[100]）之上，同名与重命名用 z-[250]，确认框仍是 z-[300] -->
-  <Dialog :open="!!project" @update:open="transfer.openFor = ''">
+  <Dialog :open="!!transfer.openFor" @update:open="transfer.openFor = null">
     <DialogContent class="z-[200] flex max-h-[86vh] flex-col sm:max-w-[760px]">
       <DialogHeader>
-        <DialogTitle>{{ t('home.cloud.title', { project }) }}</DialogTitle>
+        <DialogTitle>{{ t('home.cloud.title', { project: projectName }) }}</DialogTitle>
         <DialogDescription class="sr-only">
-          {{ t('home.cloud.title', { project }) }}
+          {{ t('home.cloud.title', { project: projectName }) }}
         </DialogDescription>
       </DialogHeader>
 
@@ -650,7 +651,7 @@ function formatDate(ts: number | null): string {
         <span class="mr-auto text-[11px] text-muted-foreground">
           {{ t('home.cloud.summary', { count: images.length, size: formatBytes(totalSize) }) }}
         </span>
-        <Button size="sm" @click="transfer.openFor = ''">{{ t('common.close') }}</Button>
+        <Button size="sm" @click="transfer.openFor = null">{{ t('common.close') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

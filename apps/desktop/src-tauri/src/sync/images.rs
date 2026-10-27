@@ -114,10 +114,10 @@ pub const PART_SUFFIX: &str = ".part";
 /// 远端目录还没建出来时给空列表，`dir_missing` 置位。列不出来才报错。
 pub async fn list_images(
     client: &dyn RemoteStore,
-    project: &str,
+    project_id: &str,
     local: &LocalScan,
 ) -> Result<CloudImageList, String> {
-    let dir = remote_images_dir(project);
+    let dir = remote_images_dir(project_id);
     let mut images = Vec::new();
     let mut dir_missing = false;
 
@@ -174,13 +174,13 @@ pub fn local_presence(local: &LocalScan, names: &[String]) -> HashMap<String, u6
 /// 这批名字里云端已有的，按名字排序。目录还没建出来时是空的。
 pub async fn remote_presence(
     client: &dyn RemoteStore,
-    project: &str,
+    project_id: &str,
     names: &[String],
 ) -> Result<Vec<String>, String> {
     let want: HashSet<&str> = names.iter().map(String::as_str).collect();
 
     let mut out = Vec::new();
-    let dir = remote_images_dir(project);
+    let dir = remote_images_dir(project_id);
     if client.exists(&dir).await? {
         for e in client.list(&dir).await? {
             if e.is_dir {
@@ -200,11 +200,11 @@ pub async fn remote_presence(
 /// 改一个云端图片的名字。目标已存在时由调用方决定要不要覆盖。
 pub async fn rename_image(
     client: &dyn RemoteStore,
-    project: &str,
+    project_id: &str,
     from: &str,
     to: &str,
 ) -> Result<(), String> {
-    let dir = remote_images_dir(project);
+    let dir = remote_images_dir(project_id);
     let (bytes, _) = read_bytes(client, &format!("{dir}/{from}")).await?;
     let quiet: PutProgress = Arc::new(|_, _| true);
     client
@@ -238,10 +238,10 @@ async fn read_bytes(
 /// 删掉若干云端图片，返回实际删掉的条数。
 pub async fn remove_images(
     client: &dyn RemoteStore,
-    project: &str,
+    project_id: &str,
     names: &[String],
 ) -> Result<usize, String> {
-    let dir = remote_images_dir(project);
+    let dir = remote_images_dir(project_id);
     for name in names {
         client.remove(&format!("{dir}/{name}")).await?;
     }
@@ -252,8 +252,8 @@ pub async fn remove_images(
 ///
 /// 整个集合一条 DELETE 删完：上千个文件逐个删要上千次请求。
 /// 目录本身随它一起没了，下次上传会再建。
-pub async fn clear_images(client: &dyn RemoteStore, project: &str) -> Result<usize, String> {
-    let dir = remote_images_dir(project);
+pub async fn clear_images(client: &dyn RemoteStore, project_id: &str) -> Result<usize, String> {
+    let dir = remote_images_dir(project_id);
     let mut known = 0;
     if client.exists(&dir).await? {
         known = client.list(&dir).await?.iter().filter(|e| !e.is_dir).count();
@@ -343,9 +343,6 @@ mod tests {
             Box::pin(async move { Ok(()) })
         }
 
-        fn rename<'a>(&'a self, _from: &'a str, _to: &'a str) -> BoxFuture<'a, Result<(), String>> {
-            Box::pin(async move { Err("ListOnly 只读".to_string()) })
-        }
     }
 
     fn entry(name: &str) -> RemoteEntry {

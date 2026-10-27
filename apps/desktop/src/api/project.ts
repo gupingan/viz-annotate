@@ -1,33 +1,38 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { ProjectConfig, AnnotationRecord, LabelMutationResult } from '@viz-annotate/types';
 
+/**
+ * 项目 CRUD 的前端封装。
+ *
+ * 第一个参数一律是项目 ID：名字只是显示标签，允许重名，不能拿来定位。
+ */
 const api = {
   listProjects: () => invoke<ProjectConfig[]>('list_projects'),
-  createProject: (config: ProjectConfig) => invoke('create_project', { config }),
-  deleteProject: (name: string) => invoke('delete_project', { name }),
-  getProjectConfig: (name: string) => invoke<ProjectConfig>('get_project_config', { name }),
-  saveProjectConfig: (name: string, config: ProjectConfig) =>
-    invoke('save_project_config', { name, config }),
-  getProjectRecords: (name: string) => invoke<AnnotationRecord[]>('get_project_records', { name }),
+  createProject: (config: ProjectConfig) => invoke<ProjectConfig>('create_project', { config }),
+  deleteProject: (projectId: string) => invoke('delete_project', { projectId }),
+  getProjectConfig: (projectId: string) =>
+    invoke<ProjectConfig>('get_project_config', { projectId }),
+  saveProjectConfig: (projectId: string, config: ProjectConfig) =>
+    invoke('save_project_config', { projectId, config }),
+  getProjectRecords: (projectId: string) =>
+    invoke<AnnotationRecord[]>('get_project_records', { projectId }),
   /** 保存单张图片的标注记录（按图片文件名分文件存储） */
-  saveCurrentRecord: (projectName: string, record: AnnotationRecord) =>
-    invoke('save_current_record', { projectName, record }),
-  renameLabel: (projectName: string, labelId: string, newName: string, newColor: string) =>
+  saveCurrentRecord: (projectId: string, record: AnnotationRecord) =>
+    invoke('save_current_record', { projectId, record }),
+  renameLabel: (projectId: string, labelId: string, newName: string, newColor: string) =>
     invoke<ProjectConfig>('rename_label', {
-      projectName,
+      projectId,
       labelId,
       newName,
       newColor,
     }),
-  deleteLabel: (projectName: string, labelId: string, deleteAnnotations: boolean) =>
+  deleteLabel: (projectId: string, labelId: string, deleteAnnotations: boolean) =>
     invoke<LabelMutationResult>('delete_label', {
-      projectName,
+      projectId,
       labelId,
       deleteAnnotations,
     }),
-  touchProject: (name: string) => invoke('touch_project', { name }),
-  renameProject: (oldName: string, newName: string) =>
-    invoke('rename_project', { oldName, newName }),
+  touchProject: (projectId: string) => invoke('touch_project', { projectId }),
 };
 
 export default api;
