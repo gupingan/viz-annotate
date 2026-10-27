@@ -50,7 +50,6 @@ const editCloudSync = ref(false);
 const editSyncPredict = ref(false);
 const saving = ref(false);
 const nameError = ref('');
-const otherError = ref('');
 
 // KeypointEditDialog 状态
 const kptEditVisible = ref(false);
@@ -171,7 +170,6 @@ async function dropRemotePredict() {
 async function handleSave() {
   if (!props.project) return;
   nameError.value = '';
-  otherError.value = '';
   const trimmedName = editName.value.trim();
   if (!trimmedName) {
     nameError.value = t('home.projectSettings.nameRequired');
@@ -194,7 +192,7 @@ async function handleSave() {
   }
 
   saving.value = true;
-  // 改名的失败出在名字上，报到名字框下面；配置写失败才留在页脚
+  // 改名的失败出在名字上，报到名字框下面
   if (trimmedName !== props.project.name) {
     try {
       await tauri.renameProject(props.project.name, trimmedName);
@@ -222,7 +220,8 @@ async function handleSave() {
     // 保存不关弹窗
     toast.success(t('home.projectSettings.saved'));
   } catch (e) {
-    otherError.value = String(e);
+    // 说不清落到哪个控件上的就走 toast
+    toast.error(String(e));
   }
   saving.value = false;
 }
@@ -357,7 +356,6 @@ async function handleSave() {
       </div>
 
       <DialogFooter>
-        <span v-if="otherError" class="text-[11px] text-destructive">{{ otherError }}</span>
         <Button variant="outline" @click="emit('close')">{{ t('common.cancel') }}</Button>
         <Button :disabled="!hasChanges || saving" @click="handleSave">{{
           saving ? t('common.saving') : t('common.save')

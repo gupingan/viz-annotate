@@ -28,7 +28,6 @@ const { t } = useI18n();
 
 const props = defineProps<{
   visible: boolean;
-  error?: string;
   existingNames?: string[];
 }>();
 const emit = defineEmits<{ close: []; create: [project: ProjectConfig] }>();

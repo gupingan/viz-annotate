@@ -44,7 +44,6 @@ const appStore = useAppStore();
 
 const projects = ref<ProjectConfig[]>([]);
 const showModal = ref(false);
-const createError = ref('');
 const showSettings = ref(false);
 const settingsProject = ref<ProjectConfig | null>(null);
 const { confirm } = useConfirm();
@@ -444,13 +443,13 @@ async function removeRemoteProject(event: MouseEvent, name: string) {
 }
 
 async function handleCreate(project: ProjectConfig) {
-  createError.value = '';
   try {
     await tauri.createProject(project);
     showModal.value = false;
     await loadProjects();
   } catch (e) {
-    createError.value = String(e);
+    // 说不清落到哪个控件上的就走 toast
+    toast.error(String(e));
   }
 }
 
@@ -632,7 +631,6 @@ async function handleSettingsSaved(config: ProjectConfig) {
 
     <CreateProjectModal
       :visible="showModal"
-      :error="createError"
       :existing-names="projects.map(p => p.name)"
       @close="showModal = false"
       @create="handleCreate"
