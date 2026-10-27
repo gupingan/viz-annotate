@@ -268,8 +268,8 @@ pub fn cancel_all() {
 
 /// 退出前收尾：先让在跑的传输散掉句柄，再把半成品扫掉。
 ///
-/// Windows 上句柄没散掉就删不掉 `.part`，所以先等任务自己收尾。等不到也照扫，
-/// 剩下的由下次启动的 [`cleanup_partials`] 兜住。
+/// Windows 上句柄没散掉就删不掉 `.part`，所以先等任务自己收尾。
+/// 等不到的不动：应用只在退出时清自己的半成品，不主动动用户的目录。
 pub fn shutdown() {
     cancel_all();
     for _ in 0..100 {
@@ -281,9 +281,9 @@ pub fn shutdown() {
     cleanup_partials(&get_projects_dir());
 }
 
-/// 清掉图片目录里没走完的半成品，返回删除条数。应用启动时调一次。
+/// 清掉图片目录里没走完的半成品，返回删除条数。退出时调一次。
 ///
-/// 强行杀掉进程会把 `.part` 留在盘上，之后没人认领它。
+/// 进程被强杀时这一步跑不到，那种留下的 `.part` 归人自己收拾。
 pub fn cleanup_partials(projects_dir: &Path) -> usize {
     let mut removed = 0;
     let Ok(entries) = fs::read_dir(projects_dir) else {

@@ -35,13 +35,6 @@ pub fn run() {
             }
         }))
         .manage(InferenceState::new())
-        .setup(|_app| {
-            // 上次被强行杀掉时留下的 `.part` 没人认领，起来先清一次。
-            // 同步做：丢给线程池就可能比用户打开目录还晚
-            let projects_dir = persist::get_projects_dir();
-            sync::transfer::cleanup_partials(&projects_dir);
-            Ok(())
-        })
         .invoke_handler(tauri::generate_handler![
             commands::settings::get_app_settings,
             commands::settings::get_default_settings,
