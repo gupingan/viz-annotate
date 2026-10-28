@@ -82,7 +82,7 @@ pub fn run(project_id: &str, output_zip: &str) -> Result<String, String> {
 
     let export_dir = std::env::temp_dir()
         .join("viz-annotate-export")
-        .join(format!("{}_coco", stem));
+        .join(format!("{}_coco", project_id));
     let images_dir = export_dir.join("images");
     fs::create_dir_all(&images_dir).map_err(|e| e.to_string())?;
 

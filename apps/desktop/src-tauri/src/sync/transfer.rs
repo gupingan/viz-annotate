@@ -29,22 +29,6 @@ const CONCURRENCY: usize = 2;
 /// 进度事件的最小间隔。段很小的时候每段都发会把 IPC 刷爆
 const EMIT_INTERVAL: Duration = Duration::from_millis(200);
 
-/// 临时：每搬满这么多字节停一拍，好让进度条与取消能被看见。观察完把 delay 改回 0。
-const DEBUG_STEP_BYTES: u64 = 256 * 1024;
-/// 临时：见 [`DEBUG_STEP_BYTES`]。改回 0 即完全不拖慢。
-const DEBUG_STEP_DELAY_MS: u64 = 1000;
-
-/// 临时调试节流：跨过一个步进才停，上传下载因此节奏一致。
-fn debug_step(last: &AtomicU64, done: u64) {
-    if DEBUG_STEP_DELAY_MS == 0 {
-        return;
-    }
-    let step = done / DEBUG_STEP_BYTES;
-    if last.swap(step, Ordering::Relaxed) != step {
-        std::thread::sleep(Duration::from_millis(DEBUG_STEP_DELAY_MS));
-    }
-}
-
 pub const EVENT_PROGRESS: &str = "transfer-progress";
 pub const EVENT_ITEM: &str = "transfer-item";
 pub const EVENT_DONE: &str = "transfer-done";
@@ -615,7 +599,6 @@ async fn download_one(
     let job2 = job.clone();
     let item2 = item.clone();
     let err2 = write_err.clone();
-    let step = AtomicU64::new(0);
     let sink = move |chunk: &[u8]| -> bool {
         if job2.cancel.load(Ordering::Relaxed) {
             return false;
@@ -625,9 +608,7 @@ async fn download_one(
             *err2.lock().unwrap() = Some(e.to_string());
             return false;
         }
-        let done =
-            item2.done.fetch_add(chunk.len() as u64, Ordering::Relaxed) + chunk.len() as u64;
-        debug_step(&step, done);
+        item2.done.fetch_add(chunk.len() as u64, Ordering::Relaxed);
         emit_progress(&app2, &job2, &item2);
         true
     };
@@ -666,9 +647,7 @@ async fn download_one(
 
 /// 上传的进度钩子。返回 false 即中止。
 fn upload_progress(app: AppHandle, job: Arc<Job>, item: Arc<Item>) -> PutProgress {
-    let step = AtomicU64::new(0);
     Arc::new(move |done, _total| {
-        debug_step(&step, done);
         item.done.store(done, Ordering::Relaxed);
         if job.cancel.load(Ordering::Relaxed) {
             return false;

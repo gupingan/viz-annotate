@@ -28,11 +28,10 @@ fn csv_escape_field(s: &str) -> String {
 ///     label_name, label_id, points (JSON)
 pub fn run(project_id: &str, output_zip: &str) -> Result<String, String> {
     let (cfg, records) = helpers::load_project_data(project_id)?;
-    let stem = cfg.name.clone();
 
     let export_dir = std::env::temp_dir()
         .join("viz-annotate-export")
-        .join(format!("{}_csv", stem));
+        .join(format!("{}_csv", project_id));
     let images_dir = export_dir.join("images");
     fs::create_dir_all(&images_dir).map_err(|e| e.to_string())?;
 

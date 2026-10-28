@@ -22,7 +22,7 @@ pub fn run(project_id: &str, output_zip: &str, train_ratio: f64) -> Result<Strin
     // Create export directory structure
     let export_dir = std::env::temp_dir()
         .join("viz-annotate-export")
-        .join(format!("{}_yolo", stem));
+        .join(format!("{}_yolo", project_id));
     let dirs = [
         export_dir.join("images").join("train"),
         export_dir.join("images").join("val"),

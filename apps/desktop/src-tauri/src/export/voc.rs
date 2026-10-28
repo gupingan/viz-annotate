@@ -28,12 +28,11 @@ fn xml_escape(s: &str) -> String {
 /// polygon 导出其 AABB 包围盒。
 pub fn run(project_id: &str, output_zip: &str) -> Result<String, String> {
     let (cfg, records) = helpers::load_project_data(project_id)?;
-    let stem = cfg.name.clone();
     helpers::ensure_unique_stems(&records, "Pascal VOC", "xml")?;
 
     let export_dir = std::env::temp_dir()
         .join("viz-annotate-export")
-        .join(format!("{}_voc", stem));
+        .join(format!("{}_voc", project_id));
     let ann_dir = export_dir.join("Annotations");
     let img_dir = export_dir.join("JPEGImages");
     fs::create_dir_all(&ann_dir).map_err(|e| e.to_string())?;
