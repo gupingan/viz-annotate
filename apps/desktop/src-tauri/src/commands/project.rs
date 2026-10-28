@@ -45,8 +45,14 @@ pub fn list_projects() -> Result<Vec<ProjectConfig>, String> {
     for entry in fs::read_dir(&projects_dir).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
         let cfg_path = entry.path().join(CFG_FILE);
+        let dir_name = entry.file_name().to_string_lossy().into_owned();
         match read_project_config(&cfg_path) {
-            Ok(cfg) => projects.push(cfg),
+            // 目录名就是 ID。对不上就不是这个项目的家，列进来会与正主撞身份
+            Ok(cfg) if cfg.id == dir_name => projects.push(cfg),
+            Ok(cfg) => eprintln!(
+                "[projects] skip {}: cfg 里的 id 是 {}",
+                dir_name, cfg.id
+            ),
             Err(e) => eprintln!("[projects] skip {}: {e}", cfg_path.display()),
         }
     }

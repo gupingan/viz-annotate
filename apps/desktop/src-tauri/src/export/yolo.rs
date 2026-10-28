@@ -9,12 +9,12 @@ use super::geometry;
 ///
 /// 生成目录结构：
 /// ```text
-/// {output_path}/{project_id}/
+/// <导出包>/
 ///   ├── classes.txt
 ///   ├── images/{train,val,test}/
 ///   └── labels/{train,val,test}/
 /// ```
-pub fn run(project_id: &str, output_path: &str, train_ratio: f64) -> Result<String, String> {
+pub fn run(project_id: &str, output_zip: &str, train_ratio: f64) -> Result<String, String> {
     let (cfg, records) = super::helpers::load_project_data(project_id)?;
     let stem = cfg.name.clone();
     super::helpers::ensure_unique_stems(&records, "YOLO", "txt")?;
@@ -185,7 +185,7 @@ pub fn run(project_id: &str, output_path: &str, train_ratio: f64) -> Result<Stri
     }
 
     // Create zip
-    let zip_path = PathBuf::from(output_path).join(format!("{}.zip", stem));
+    let zip_path = PathBuf::from(output_zip);
     let zip_file = fs::File::create(&zip_path).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipWriter::new(zip_file);
     let options =

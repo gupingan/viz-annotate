@@ -193,8 +193,15 @@ async fn pull_one(
             // 本地那份读不出来就当作没有
             let local = read_project_config(&target.local).ok();
             let mut cfg = remote.into_local(local.as_ref());
-            // 项目名以目录名为准
-            cfg.name = project_id.to_string();
+            // 身份只认目录名。名字是标签：云端没带就沿用本地那份
+            cfg.id = project_id.to_string();
+            if cfg.name.is_empty() {
+                cfg.name = local
+                    .as_ref()
+                    .map(|l| l.name.clone())
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or_else(|| project_id.to_string());
+            }
             let needs_relink = cfg.image_dir.is_empty();
             write_project_config(&target.local, &cfg)?;
             Ok(needs_relink)

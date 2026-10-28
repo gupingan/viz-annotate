@@ -105,16 +105,19 @@ pub fn migrate_projects_to_ids(projects_dir: &Path) -> Result<usize, String> {
         } else {
             in_file
         };
-        write_project_config(&cfg_path, &config)?;
 
+        // ID 撞车就不迁也不动：那多半是拷进来的一份，并进去会让两个项目共用身份。
+        // 先改目录再写 cfg，反过来一旦改名失败，这份 cfg 就指向一个不存在的目录。
         let target = projects_dir.join(&config.id);
         if target.exists() {
-            return Err(format!(
-                "项目「{}」迁不过去：{} 已经有目录了",
-                config.name, config.id
-            ));
+            eprintln!(
+                "[projects] skip {}: id {} 已经被别的目录占了",
+                dir_name, config.id
+            );
+            continue;
         }
         fs::rename(&dir, &target).map_err(|e| e.to_string())?;
+        write_project_config(&target.join(CFG_FILE), &config)?;
         migrated += 1;
     }
     Ok(migrated)
@@ -249,6 +252,28 @@ mod tests {
         }
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// ID 撞车的目录不迁也不动：并进去会让两个项目共用身份，
+    /// 列出来还会把正主顶掉
+    #[test]
+    fn migrate_leaves_a_colliding_directory_alone() {
+        let dir = scratch("collide");
+        fs::create_dir_all(dir.join("aaa")).unwrap();
+        write_project_config(&project_cfg_path(&dir, "aaa"), &sample_cfg("aaa", "demo")).unwrap();
+
+        // 拷进来的一份，cfg 里的 id 是别人的
+        let intruder = dir.join("123");
+        fs::create_dir_all(&intruder).unwrap();
+        fs::write(
+            intruder.join(CFG_FILE),
+            r#"{"id":"aaa","name":"demo-test","task":"detect","labels":[],"image_dir":"","created_at":"2026-01-01T00:00:00","last_used_at":null,"last_active_label_id":null,"last_active_image_index":null}"#,
+        )
+        .unwrap();
+
+        assert_eq!(migrate_projects_to_ids(&dir).unwrap(), 0, "撞车的不该迁");
+        assert!(intruder.exists(), "目录要原样留着");
+        assert!(dir.join("aaa").exists(), "正主不能被动");
     }
 
     fn find_only_id(dir: &Path) -> String {

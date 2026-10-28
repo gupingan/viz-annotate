@@ -575,6 +575,28 @@ async fn upload_one(
     }
 }
 
+/// 建一个下载中的半成品。
+///
+/// Windows 上 Rust 的句柄默认连删除一起放开，外面随手就能把 `.part` 删了。
+/// 这里只放读写，下载期间谁都动不了它。
+#[cfg(windows)]
+fn create_part(path: &Path) -> std::io::Result<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        // FILE_SHARE_READ | FILE_SHARE_WRITE，不放开 FILE_SHARE_DELETE
+        .share_mode(0x3)
+        .open(path)
+}
+
+/// Unix 没有共享模式，删除权在文件属主手里，只能照常建。
+#[cfg(not(windows))]
+fn create_part(path: &Path) -> std::io::Result<fs::File> {
+    fs::File::create(path)
+}
+
 async fn download_one(
     app: &AppHandle,
     client: &dyn RemoteStore,
@@ -583,7 +605,7 @@ async fn download_one(
 ) -> ItemState {
     let target = job.image_dir.join(&item.name);
     let part = PathBuf::from(format!("{}{PART_SUFFIX}", target.display()));
-    let Ok(file) = fs::File::create(&part) else {
+    let Ok(file) = create_part(&part) else {
         return ItemState::Failed(format!("写不进去：{}", target.display()));
     };
     let file = Mutex::new(file);

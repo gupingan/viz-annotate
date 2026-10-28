@@ -19,14 +19,14 @@ fn xml_escape(s: &str) -> String {
 ///
 /// 输出结构：
 /// ```text
-/// {project_id}_voc/
+/// <导出包>/
 ///   ├── Annotations/  (per-image XML)
 ///   └── JPEGImages/   (image files)
 /// ```
 ///
 /// 每个标注导出为 bndbox (xmin, ymin, xmax, ymax)。
 /// polygon 导出其 AABB 包围盒。
-pub fn run(project_id: &str, output_path: &str) -> Result<String, String> {
+pub fn run(project_id: &str, output_zip: &str) -> Result<String, String> {
     let (cfg, records) = helpers::load_project_data(project_id)?;
     let stem = cfg.name.clone();
     helpers::ensure_unique_stems(&records, "Pascal VOC", "xml")?;
@@ -133,7 +133,7 @@ pub fn run(project_id: &str, output_path: &str) -> Result<String, String> {
     }
 
     // Create zip
-    let zip_path = PathBuf::from(output_path).join(format!("{}_voc.zip", stem));
+    let zip_path = PathBuf::from(output_zip);
     let zip_file = fs::File::create(&zip_path).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipWriter::new(zip_file);
     let options =

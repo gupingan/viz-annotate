@@ -2451,23 +2451,22 @@ async function handleExport() {
   try {
     // 导出在 Rust 侧从磁盘读记录：待写盘的先落掉，否则导出去的不是最新标注
     await store.flushPendingSaves();
-    const outputDir = outputPath.replace(/[/\\][^/\\]+$/, '');
     const projectId = store.config.id;
     switch (selectedFormat.value) {
       case 'yolo':
-        await tauri.exportYolo(projectId, outputDir, trainRatio.value);
+        await tauri.exportYolo(projectId, outputPath, trainRatio.value);
         break;
       case 'coco':
-        await tauri.exportCoco(projectId, outputDir);
+        await tauri.exportCoco(projectId, outputPath);
         break;
       case 'voc':
-        await tauri.exportVoc(projectId, outputDir);
+        await tauri.exportVoc(projectId, outputPath);
         break;
       case 'csv':
-        await tauri.exportCsv(projectId, outputDir);
+        await tauri.exportCsv(projectId, outputPath);
         break;
       case 'json':
-        await tauri.exportJson(projectId, outputDir);
+        await tauri.exportJson(projectId, outputPath);
         break;
     }
     toast.success(t('workspace.exportComplete'));
