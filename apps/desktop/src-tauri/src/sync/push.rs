@@ -131,6 +131,8 @@ pub async fn push_project(
     if !is_sync_enabled(projects_dir, project_id) {
         return Err(format!("项目「{project_id}」未开启云同步"));
     }
+    // 远端那份的身份先验一遍，不验就把别的项目的副本覆盖了
+    super::check_remote_id(client, project_id).await?;
 
     let mut report = PushReport::default();
     let targets = sync_targets(projects_dir, project_id, include_predict)?;

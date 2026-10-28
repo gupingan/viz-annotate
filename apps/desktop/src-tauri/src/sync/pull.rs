@@ -89,28 +89,6 @@ async fn remote_project_name(client: &dyn RemoteStore, id: &str) -> String {
         .unwrap_or_else(|| id.to_string())
 }
 
-/// 远端 cfg 里的 id 必须等于远端目录名。
-///
-/// 对不上说明这份是从别的项目拷来的，拉下来就会与正主共用身份。老数据没有 id，
-/// 那种放行：它只是还没被赋过身份。
-async fn check_remote_id(client: &dyn RemoteStore, project_id: &str) -> Result<(), String> {
-    let path = format!("{}/{CFG_FILE}", remote_project_dir(project_id));
-    // 连 cfg 都读不到就没什么可验的，后面的流程自会报出来
-    let Ok((body, _)) = client.get(&path).await else {
-        return Ok(());
-    };
-    let in_file = serde_json::from_str::<serde_json::Value>(&body)
-        .ok()
-        .and_then(|v| v.get("id").and_then(|i| i.as_str()).map(str::to_string))
-        .unwrap_or_default();
-    if in_file.is_empty() || in_file == project_id {
-        return Ok(());
-    }
-    Err(format!(
-        "云端 {project_id} 的 cfg 里写着 id {in_file}，与目录名对不上，拉下来会与别的项目撞身份"
-    ))
-}
-
 /// 把一个项目的远端内容拉回本地。
 ///
 /// 远端优先，机器相关字段由 `into_local` 取自本地那份；本地没有该项目即为新建，
@@ -125,7 +103,7 @@ pub async fn pull_project(
         return Err(format!("项目「{project_id}」未开启云同步"));
     }
     // 远端那份的身份先验一遍，不验就把别的项目的副本拉进来了
-    check_remote_id(client, project_id).await?;
+    super::check_remote_id(client, project_id).await?;
 
     // 不在这里建项目目录：文件写入与台账都会自建父目录，
     // 提前建会让「远端没有这个项目」的拉取在本地留下一个空目录
@@ -390,33 +368,6 @@ mod tests {
         fn remove<'a>(&'a self, _path: &'a str) -> BoxFuture<'a, Result<(), String>> {
             Box::pin(async move { Err("FakeStore 只读".to_string()) })
         }
-    }
-
-    /// 远端 cfg 的 id 与目录名对不上，就是从别处拷来的，拉下来会与正主撞身份
-    #[test]
-    fn foreign_remote_id_is_refused() {
-        let store = FakeStore {
-            files: HashMap::from([(
-                "projects/b/cfg.json".to_string(),
-                r#"{"id":"a","name":"demo","task":"detect","labels":[],"created_at":"2026-01-01T00:00:00"}"#
-                    .to_string(),
-            )]),
-        };
-        let err = tauri::async_runtime::block_on(check_remote_id(&store, "b")).unwrap_err();
-        assert!(err.contains("撞身份"), "{err}");
-    }
-
-    /// 老数据没有 id，那种放行：它只是还没被赋过身份
-    #[test]
-    fn remote_without_an_id_is_accepted() {
-        let store = FakeStore {
-            files: HashMap::from([(
-                "projects/b/cfg.json".to_string(),
-                r#"{"name":"demo","task":"detect","labels":[],"created_at":"2026-01-01T00:00:00"}"#
-                    .to_string(),
-            )]),
-        };
-        tauri::async_runtime::block_on(check_remote_id(&store, "b")).unwrap();
     }
 
     #[test]

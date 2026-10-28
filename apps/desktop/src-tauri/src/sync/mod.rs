@@ -35,10 +35,37 @@ pub mod transfer;
 pub mod webdav;
 
 use crate::models::{AppSettings, SyncProvider};
+use crate::persist::CFG_FILE;
 
 pub use pull::PullReport;
 pub use store::RemoteStore;
 pub use webdav::WebDavClient;
+
+/// 远端 cfg 里的 id 必须等于远端目录名，不一致就返回拒绝理由。
+///
+/// 对不上说明这份是从别的项目拷来的，动它就会与正主共用身份。老数据没有 id，
+/// 那种放行：它只是还没被赋过身份。
+pub fn remote_id_conflict(cfg_body: &str, project_id: &str) -> Option<String> {
+    let in_file = serde_json::from_str::<serde_json::Value>(cfg_body)
+        .ok()
+        .and_then(|v| v.get("id").and_then(|i| i.as_str()).map(str::to_string))
+        .unwrap_or_default();
+    if in_file.is_empty() || in_file == project_id {
+        return None;
+    }
+    Some(format!(
+        "项目 ID 不一致：云端 {project_id} 的 cfg 里写着 {in_file}，这份像是从别的项目拷来的，先在云端处理好再同步"
+    ))
+}
+
+/// 取远端 cfg 并核对它的 id。连 cfg 都读不到就当没有可验的。
+pub async fn check_remote_id(client: &dyn RemoteStore, project_id: &str) -> Result<(), String> {
+    let path = format!("{}/{CFG_FILE}", targets::remote_project_dir(project_id));
+    let Ok((body, _)) = client.get(&path).await else {
+        return Ok(());
+    };
+    remote_id_conflict(&body, project_id).map_or(Ok(()), Err)
+}
 
 /// 按当前同步方式造客户端。
 ///
@@ -52,5 +79,30 @@ pub fn client_for(s: &AppSettings) -> Result<Box<dyn RemoteStore>, String> {
             &s.webdav.password,
             &s.webdav.base_path,
         )?)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 远端 cfg 的 id 与目录名对不上，就是从别处拷来的
+    #[test]
+    fn foreign_remote_id_is_reported() {
+        let reason = remote_id_conflict(r#"{"id":"a","name":"demo"}"#, "b").unwrap();
+        assert!(reason.contains("ID 不一致"), "{reason}");
+        assert!(reason.contains('a') && reason.contains('b'), "{reason}");
+    }
+
+    /// 老数据没有 id，那种放行
+    #[test]
+    fn remote_without_an_id_is_accepted() {
+        assert!(remote_id_conflict(r#"{"name":"demo"}"#, "b").is_none());
+    }
+
+    /// 对得上就放行
+    #[test]
+    fn matching_remote_id_is_accepted() {
+        assert!(remote_id_conflict(r#"{"id":"b","name":"demo"}"#, "b").is_none());
     }
 }
