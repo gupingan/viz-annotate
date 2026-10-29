@@ -8,19 +8,64 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
 
 use crate::models::AppSettings;
-use crate::persist::{SETTINGS_FILE, save_settings_to};
+use crate::persist::{SETTINGS_FILE, save_settings_to, write_atomic};
 use crate::versioned::adopt;
 
 use super::conflicts::{save_copy, split_conflict_name};
 use super::remote::AppSettingsRemote;
-use super::same_content;
 use super::store::{PutOutcome, RemoteStore};
+use super::{is_conflict, same_content};
 
 /// 云端 settings.json 的相对路径，与本地 `<config>/settings.json` 对齐。
 const REMOTE_SETTINGS_FILE: &str = "config/settings.json";
+
+/// 上次同步时远端那份的版本令牌，存在 `config_dir` 下。
+///
+/// 没有它就分不清「我自己上次推的」和「别的机器改过的」，每次改完设置再推都会
+/// 多留一份副本。它只是服务器令牌的缓存，读不出来就当没有，
+/// 因此不走 adopt 的迁移流水线。
+const LEDGER_FILE: &str = ".settings-sync.json";
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+struct Ledger {
+    /// 远端 settings.json 的版本令牌
+    etag: Option<String>,
+    last_synced_at: String,
+}
+
+impl Ledger {
+    fn load(config_dir: &Path) -> Self {
+        fs::read_to_string(config_dir.join(LEDGER_FILE))
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(&self, config_dir: &Path) -> Result<(), String> {
+        let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        write_atomic(&config_dir.join(LEDGER_FILE), &json)
+    }
+
+    /// 记下远端当前那份的令牌。
+    ///
+    /// 取 GET 拿到的，不用 PUT 的响应：服务器经常不回 ETag，
+    /// 记它的话下次推送又会被判成远端被改过。
+    async fn record(&mut self, config_dir: &Path, client: &dyn RemoteStore) -> Result<(), String> {
+        self.etag = client
+            .get(REMOTE_SETTINGS_FILE)
+            .await
+            .ok()
+            .and_then(|(_, e)| e);
+        self.last_synced_at = Utc::now().to_rfc3339();
+        self.save(config_dir)
+    }
+}
 
 /// 一次设置同步的结果。
 #[derive(Debug, Clone, Default, Serialize)]
@@ -46,7 +91,7 @@ pub struct SettingsConflict {
 
 /// 把本机设置推到云端。
 ///
-/// 覆盖前把远端那份存成 `config_dir` 里的副本，留不下副本就不覆盖。
+/// 覆盖的是别人改过的那份时，先把它存成 `config_dir` 里的副本；留不下副本就不覆盖。
 pub async fn push_settings(
     client: &dyn RemoteStore,
     config_dir: &Path,
@@ -56,21 +101,29 @@ pub async fn push_settings(
         .map_err(|e| e.to_string())?;
     let path = config_dir.join(SETTINGS_FILE);
     let mut report = SettingsSyncReport::default();
+    let mut ledger = Ledger::load(config_dir);
 
-    let remote = client.get(REMOTE_SETTINGS_FILE).await.ok();
-    // 内容已经一样：不留副本，也不必再写一遍
-    if remote.as_ref().is_some_and(|(old, _)| same_content(old, &body)) {
-        report.message = "设置与云端一致".to_string();
-        return Ok(report);
-    }
-
-    let etag = remote.as_ref().and_then(|(_, e)| e.clone());
+    let remote: Option<(String, Option<String>)> = client.get(REMOTE_SETTINGS_FILE).await.ok();
+    let now = remote.as_ref().and_then(|(_, e)| e.clone());
     if let Some((old, _)) = &remote {
-        let copy = save_copy(&path, old)?;
-        report.conflict_copy = Some(copy.to_string_lossy().into_owned());
+        // 内容已经一样：不留副本，也不必再写一遍
+        if same_content(old, &body) {
+            ledger.etag = now;
+            ledger.save(config_dir)?;
+            report.message = "设置与云端一致".to_string();
+            return Ok(report);
+        }
+        // 台账对得上就还是自己上次推的那份，覆盖它不必留底
+        if is_conflict(ledger.etag.as_deref(), now.as_deref()) {
+            let copy = save_copy(&path, old)?;
+            report.conflict_copy = Some(copy.to_string_lossy().into_owned());
+        }
     }
 
-    match client.put(REMOTE_SETTINGS_FILE, &body, etag.as_deref()).await? {
+    match client
+        .put(REMOTE_SETTINGS_FILE, &body, now.as_deref())
+        .await?
+    {
         PutOutcome::Written { .. } => {}
         PutOutcome::Conflict => {
             // 条件写入被拒说明取回来之后远端又变了：留底后无条件重写一次，
@@ -88,6 +141,7 @@ pub async fn push_settings(
         }
     }
 
+    ledger.record(config_dir, client).await?;
     report.changed = true;
     report.message = "设置已推送到云端".to_string();
     Ok(report)
@@ -101,17 +155,20 @@ pub async fn pull_settings(
     config_dir: &Path,
     local: &AppSettings,
 ) -> Result<SettingsSyncReport, String> {
-    let (body, _) = client
+    let (body, etag) = client
         .get(REMOTE_SETTINGS_FILE)
         .await
         .map_err(|_| "云端还没有设置".to_string())?;
-    let remote: AppSettingsRemote = serde_json::from_str(&body)
-        .map_err(|e| format!("[settings] 远端 JSON 解析失败: {e}"))?;
+    let remote: AppSettingsRemote =
+        serde_json::from_str(&body).map_err(|e| format!("[settings] 远端 JSON 解析失败: {e}"))?;
     let mut report = SettingsSyncReport::default();
+    let mut ledger = Ledger::load(config_dir);
 
-    let ours = serde_json::to_string_pretty(&AppSettingsRemote::from(local))
-        .map_err(|e| e.to_string())?;
+    let ours =
+        serde_json::to_string_pretty(&AppSettingsRemote::from(local)).map_err(|e| e.to_string())?;
     if same_content(&body, &ours) {
+        ledger.etag = etag;
+        ledger.save(config_dir)?;
         report.message = "设置与云端一致".to_string();
         return Ok(report);
     }
@@ -120,6 +177,12 @@ pub async fn pull_settings(
     let merged = remote.into_local(Some(local));
     let config = adopt::<AppSettings>(serde_json::to_value(&merged).map_err(|e| e.to_string())?)?;
     save_settings_to(&config_dir.join(SETTINGS_FILE), &config)?;
+
+    // 拉完这份就是我的了：记下令牌，下次推送不要把它当别人的改动
+    ledger.etag = etag;
+    ledger.last_synced_at = Utc::now().to_rfc3339();
+    ledger.save(config_dir)?;
+
     report.changed = true;
     report.message = "已从云端拉取设置".to_string();
     Ok(report)
@@ -163,8 +226,8 @@ fn resolve(config_dir: &Path, name: &str) -> Result<PathBuf, String> {
 pub fn restore_conflict(config_dir: &Path, name: &str, local: &AppSettings) -> Result<(), String> {
     let copy = resolve(config_dir, name)?;
     let body = fs::read_to_string(&copy).map_err(|e| e.to_string())?;
-    let remote: AppSettingsRemote = serde_json::from_str(&body)
-        .map_err(|e| format!("[settings] 副本 JSON 解析失败: {e}"))?;
+    let remote: AppSettingsRemote =
+        serde_json::from_str(&body).map_err(|e| format!("[settings] 副本 JSON 解析失败: {e}"))?;
     let merged = remote.into_local(Some(local));
     let config = adopt::<AppSettings>(serde_json::to_value(&merged).map_err(|e| e.to_string())?)?;
     save_settings_to(&config_dir.join(SETTINGS_FILE), &config)?;
@@ -222,12 +285,19 @@ mod tests {
 
     impl MemStore {
         fn empty() -> Self {
-            Self { files: Mutex::new(HashMap::new()), force_conflict: false }
+            Self {
+                files: Mutex::new(HashMap::new()),
+                force_conflict: false,
+            }
         }
 
         fn with(path: &str, body: &str) -> Self {
             let store = Self::empty();
-            store.files.lock().unwrap().insert(path.to_string(), body.to_string());
+            store
+                .files
+                .lock()
+                .unwrap()
+                .insert(path.to_string(), body.to_string());
             store
         }
 
@@ -289,7 +359,9 @@ mod tests {
                     .lock()
                     .unwrap()
                     .insert(path.to_string(), body.to_string());
-                Ok(PutOutcome::Written { etag: Some("v2".to_string()) })
+                Ok(PutOutcome::Written {
+                    etag: Some("v2".to_string()),
+                })
             })
         }
 
@@ -380,6 +452,25 @@ mod tests {
         assert!(store.body(REMOTE_SETTINGS_FILE).unwrap().contains("blue"));
     }
 
+    /// 覆盖自己上次推的那份不留底，只有别人的改动才留
+    #[test]
+    fn push_leaves_no_copy_over_its_own_last_upload() {
+        let dir = scratch("push-own");
+        let store = MemStore::with(REMOTE_SETTINGS_FILE, r#"{"color":"red"}"#);
+
+        // 第一次推送没有台账，照例留一份底
+        tauri::async_runtime::block_on(push_settings(&store, &dir, &sample())).unwrap();
+        assert_eq!(list_conflicts(&dir).unwrap().len(), 1);
+
+        // 改个偏好再推：远端还是我推的那份，不该再留底
+        let mut changed = sample();
+        changed.color = "green".into();
+        let report = tauri::async_runtime::block_on(push_settings(&store, &dir, &changed)).unwrap();
+
+        assert_eq!(report.conflict_copy, None);
+        assert_eq!(list_conflicts(&dir).unwrap().len(), 1);
+    }
+
     /// 机器字段不上云，拉回来也别被云端改掉
     #[test]
     fn pull_keeps_machine_fields() {
@@ -422,10 +513,18 @@ mod tests {
         let mut remote = sample();
         remote.color = "red".into();
         let copy = dir.join(format!("{SETTINGS_FILE}.conflict-1719000000"));
-        fs::write(&copy, serde_json::to_string_pretty(&AppSettingsRemote::from(&remote)).unwrap())
-            .unwrap();
+        fs::write(
+            &copy,
+            serde_json::to_string_pretty(&AppSettingsRemote::from(&remote)).unwrap(),
+        )
+        .unwrap();
 
-        restore_conflict(&dir, &copy.file_name().unwrap().to_str().unwrap(), &sample()).unwrap();
+        restore_conflict(
+            &dir,
+            &copy.file_name().unwrap().to_str().unwrap(),
+            &sample(),
+        )
+        .unwrap();
 
         let written: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(dir.join(SETTINGS_FILE)).unwrap()).unwrap();

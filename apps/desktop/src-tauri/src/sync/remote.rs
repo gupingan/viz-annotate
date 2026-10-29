@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    AppSettings, LabelDef, Locale, PredictConfig, ProjectConfig, ShortcutConfig, SyncProvider, Task,
-    Theme, WebDavSettings, WorkspaceSettings,
+    AppSettings, LabelDef, Locale, PredictConfig, ProjectConfig, ShortcutConfig, SyncProvider,
+    Task, Theme, WebDavSettings, WorkspaceSettings,
 };
 
 /// `ProjectConfig` 中不上云的字段名。
@@ -441,10 +441,7 @@ mod tests {
         missing.sort();
         let mut expected = LOCAL_ONLY_SETTINGS_FIELDS.to_vec();
         expected.sort_unstable();
-        assert_eq!(
-            missing, expected,
-            "AppSettings 字段变了，同步范围要跟着定"
-        );
+        assert_eq!(missing, expected, "AppSettings 字段变了，同步范围要跟着定");
     }
 
     #[test]

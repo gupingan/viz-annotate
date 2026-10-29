@@ -43,6 +43,19 @@ pub use pull::PullReport;
 pub use store::RemoteStore;
 pub use webdav::WebDavClient;
 
+/// 远端那份与上次同步时记下的版本令牌是否不一致。
+///
+/// 不一致说明它被改过、被删过，或者从没同步过却凭空多出来。
+/// 这几种情况覆盖前要留底；对得上就还是自己上次推的那份。
+pub(crate) fn is_conflict(saw: Option<&str>, remote: Option<&str>) -> bool {
+    match (saw, remote) {
+        (None, None) => false,
+        (None, Some(_)) => true,
+        (Some(_), None) => true,
+        (Some(a), Some(b)) => a != b,
+    }
+}
+
 /// 两份文本是否等价：字节相同，或者都是 JSON 且解析后相同。
 ///
 /// 排版差异不是版本差异，为它留底或重写一次都没有意义。

@@ -12,10 +12,10 @@ use crate::persist::{RECORDS_DIR, read_predict_config, read_project_config, read
 
 use super::conflicts::save_copy;
 use super::remote::{PredictConfigRemote, ProjectConfigRemote};
-use super::same_content;
 use super::state::{SyncState, SyncStateEntry};
 use super::store::{PutOutcome, RemoteStore};
 use super::targets::{SyncKind, SyncTarget, is_sync_enabled, remote_project_dir, sync_targets};
+use super::{is_conflict, same_content};
 
 /// 一次推送的结果。
 #[derive(Debug, Clone, Default, Serialize)]
@@ -29,19 +29,6 @@ pub struct PushReport {
     pub unchanged: Vec<String>,
     /// 每项形如 `远端路径: 原因`
     pub errors: Vec<String>,
-}
-
-/// 远端那份与台账记的版本令牌是否不一致。
-///
-/// 不一致说明它被改过、被删过，或者从没同步过却凭空多出来。
-/// 这几种情况覆盖前要留底。
-fn is_conflict(saw: Option<&str>, remote: Option<&str>) -> bool {
-    match (saw, remote) {
-        (None, None) => false,
-        (None, Some(_)) => true,
-        (Some(_), None) => true,
-        (Some(a), Some(b)) => a != b,
-    }
 }
 
 /// 把本地文件序列化成云端形态，机器相关字段在这一步被丢掉。
