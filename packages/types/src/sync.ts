@@ -53,6 +53,24 @@ export interface RemoteProject {
   name: string;
 }
 
+/** 一次设置同步的结果 */
+export interface SettingsSyncReport {
+  /** 本次有没有真的写盘或落地 */
+  changed: boolean;
+  /** 覆盖前留下的本地副本路径 */
+  conflictCopy: string | null;
+  /** 给 toast 用的一句话 */
+  message: string;
+}
+
+/** settings.json 的一个冲突副本 */
+export interface SettingsConflict {
+  /** 副本文件名，恢复与删除按它定位 */
+  name: string;
+  /** 副本产生时间，秒级时间戳 */
+  createdAt: number;
+}
+
 /** 同名文件怎么处理 */
 export type CloudDuplicatePolicy = 'skip' | 'overwrite';
 

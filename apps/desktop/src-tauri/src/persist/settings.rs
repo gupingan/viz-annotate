@@ -1,7 +1,7 @@
 //! settings.json 的读写，以及数据根目录的解析。
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::models::{AppSettings, CURRENT_SETTINGS_VERSION};
 use crate::versioned::{VersionedConfig, adopt};
@@ -9,6 +9,7 @@ use crate::versioned::{VersionedConfig, adopt};
 use super::write_atomic;
 
 pub const PROJECTS_DIR: &str = "projects";
+pub const SETTINGS_FILE: &str = "settings.json";
 
 /// 项目根目录 `<data_dir>/projects`。
 ///
@@ -19,15 +20,20 @@ pub fn get_projects_dir() -> PathBuf {
     PathBuf::from(&settings.data_dir).join(PROJECTS_DIR)
 }
 
-/// settings.json 的路径，即 `<dirs::data_dir()>/viz-annotate/config/settings.json`。
+/// settings.json 所在目录，即 `<dirs::data_dir()>/viz-annotate/config`。
 ///
 /// 从 `dirs::data_dir()` 推导，不读 `settings.data_dir`：换数据目录时设置文件
 /// 自己不跟着走，否则迁移完就找不到设置了。
-pub fn get_settings_path() -> PathBuf {
-    let base = dirs::data_dir()
+pub fn get_settings_dir() -> PathBuf {
+    dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("viz-annotate");
-    base.join("config").join("settings.json")
+        .join("viz-annotate")
+        .join("config")
+}
+
+/// settings.json 的路径，即 [`get_settings_dir`] 下的 [`SETTINGS_FILE`]。
+pub fn get_settings_path() -> PathBuf {
+    get_settings_dir().join(SETTINGS_FILE)
 }
 
 /// 读 settings.json。
@@ -69,8 +75,15 @@ pub fn load_settings() -> AppSettings {
 
 /// 写 settings.json，版本号在这里盖章。
 pub fn save_settings(settings: &AppSettings) -> Result<(), String> {
+    save_settings_to(&get_settings_path(), settings)
+}
+
+/// 写指定路径的 settings.json，版本号在这里盖章。
+///
+/// 同步层用它落地拉回来的那份，路径由调用方给。
+pub fn save_settings_to(path: &Path, settings: &AppSettings) -> Result<(), String> {
     let mut settings = settings.clone();
     settings.version = CURRENT_SETTINGS_VERSION;
     let json = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-    write_atomic(&get_settings_path(), &json)
+    write_atomic(path, &json)
 }

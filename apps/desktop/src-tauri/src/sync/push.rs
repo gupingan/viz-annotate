@@ -3,18 +3,19 @@
 //! 形态转换只经 `ProjectConfigRemote::from` 之类的 From 实现，本地落盘只经 `persist::write_*`。
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use chrono::Utc;
 use serde::Serialize;
 
-use crate::persist::{read_predict_config, read_project_config, read_record, write_atomic};
+use crate::persist::{RECORDS_DIR, read_predict_config, read_project_config, read_record};
 
+use super::conflicts::save_copy;
 use super::remote::{PredictConfigRemote, ProjectConfigRemote};
+use super::same_content;
 use super::state::{SyncState, SyncStateEntry};
 use super::store::{PutOutcome, RemoteStore};
 use super::targets::{SyncKind, SyncTarget, is_sync_enabled, remote_project_dir, sync_targets};
-use crate::persist::RECORDS_DIR;
 
 /// 一次推送的结果。
 #[derive(Debug, Clone, Default, Serialize)]
@@ -43,23 +44,6 @@ fn is_conflict(saw: Option<&str>, remote: Option<&str>) -> bool {
     }
 }
 
-/// 远端内容与本地要写的那份是否等价。
-///
-/// 字节相同，或者都是 JSON 且解析后相同。排版差异不是版本差异，
-/// 为它留底没有意义。
-fn same_content(a: &str, b: &str) -> bool {
-    if a == b {
-        return true;
-    }
-    match (
-        serde_json::from_str::<serde_json::Value>(a),
-        serde_json::from_str::<serde_json::Value>(b),
-    ) {
-        (Ok(x), Ok(y)) => x == y,
-        _ => false,
-    }
-}
-
 /// 把本地文件序列化成云端形态，机器相关字段在这一步被丢掉。
 fn serialize(target: &SyncTarget) -> Result<String, String> {
     match &target.kind {
@@ -80,16 +64,6 @@ fn serialize(target: &SyncTarget) -> Result<String, String> {
     }
 }
 
-/// 把远端那份存成本地副本，覆盖前留底。
-///
-/// 副本名 `<原名>.conflict-<秒级时间戳>`，落在 `sync_targets` 的白名单之外，
-/// 不会再被推上去。内容是云端形态的原样字节。
-fn save_conflict_copy(target: &SyncTarget, remote_body: &str) -> Result<(), String> {
-    let ts = Utc::now().timestamp();
-    let copy = PathBuf::from(format!("{}.conflict-{ts}", target.local.display()));
-    write_atomic(&copy, remote_body)
-}
-
 /// 写一个文件，返回 (新版本令牌, 是否覆盖了远端的不同版本)。
 ///
 /// `expected` 是条件写入要对上的版本令牌，用列表刚拿到的那个，不是台账里的旧值。
@@ -107,7 +81,7 @@ async fn put_file(
             let (old, _) = client.get(&target.remote).await?;
             let replaced = !same_content(&old, body);
             if replaced {
-                save_conflict_copy(target, &old)?;
+                save_copy(&target.local, &old)?;
             }
             match client.put(&target.remote, body, None).await? {
                 PutOutcome::Written { etag } => Ok((etag, replaced)),
@@ -213,8 +187,8 @@ pub async fn push_project(
 
         let replacing = old.is_some();
         if let Some(old) = old {
-            if let Err(e) = save_conflict_copy(&target, &old) {
-                // 留不下副本就不覆盖，否则远端那份就真没了
+            // 留不下副本就不覆盖，否则远端那份就真没了
+            if let Err(e) = save_copy(&target.local, &old) {
                 report.errors.push(format!("{}: {}", target.remote, e));
                 continue;
             }
@@ -280,6 +254,7 @@ pub async fn push_project(
 mod tests {
     use std::collections::BTreeSet;
     use std::fs;
+    use std::path::PathBuf;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
 

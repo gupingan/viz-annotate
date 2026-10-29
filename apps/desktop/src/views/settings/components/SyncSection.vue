@@ -2,7 +2,7 @@
 /**
  * 「同步」设置区。
  *
- * 只负责选择同步方式，以及 settings.json 是否参与同步。具体连接配置由
+ * 只负责选择同步方式，以及 settings.json 是否参与同步、怎么推拉。具体连接配置由
  * `sync-providers/` 下的表单负责，通过 `providerForm` 注册表按当前 provider 挂载。
  *
  * 表单不接 props：外壳不认识任何 provider 的配置形状，表单直接从 store 取自己的配置块。
@@ -15,9 +15,10 @@
  * 5. `zh-cn.json` / `en.json` 加 `settings.sync.*`，两份键对键对齐；
  * 6. Rust `sync` 模块补该 provider 的远端结构映射，凭据字段进 LOCAL_ONLY。
  */
-import { computed, type Component } from 'vue';
+import { computed, onMounted, ref, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
+  Button,
   Switch,
   Select,
   SelectContent,
@@ -26,7 +27,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@viz-annotate/ui';
-import type { SyncProvider } from '@viz-annotate/types';
+import { useConfirm, useToast } from '@viz-annotate/composables';
+import type { SettingsConflict, SyncProvider } from '@viz-annotate/types';
+import { tauri } from '@/api';
 import BaseSettingSection from './BaseSettingSection.vue';
 import BaseSettingCard from './BaseSettingCard.vue';
 import BaseSettingRow from './BaseSettingRow.vue';
@@ -36,6 +39,8 @@ import { useSyncProviderForm } from './sync-providers/useSyncProviderForm';
 
 const { t } = useI18n();
 const { appStore, save } = useSyncProviderForm();
+const { confirm } = useConfirm();
+const toast = useToast();
 
 /** 同步方式选项表 */
 const providerOptions = [
@@ -49,10 +54,107 @@ const providerForm: Partial<Record<SyncProvider, Component>> = { webdav: WebDavF
 const provider = computed(() => appStore.settings.syncProvider);
 const activeForm = computed(() => providerForm[provider.value]);
 
+/** 正在推或拉。任一动作跑着时两颗按钮都锁住，设置是同一份文件 */
+const busy = ref<'push' | 'pull' | ''>('');
+const conflicts = ref<SettingsConflict[]>([]);
+
+const canSync = computed(
+  () => appStore.settings.syncSettings && appStore.settings.syncProvider !== 'none',
+);
+
 function setProvider(v: string) {
   appStore.settings.syncProvider = v as SyncProvider;
   save();
 }
+
+async function reloadConflicts() {
+  try {
+    conflicts.value = await tauri.syncListSettingsConflicts();
+  } catch (e) {
+    console.error('[sync] 冲突副本列表读取失败:', e);
+  }
+}
+
+async function push() {
+  busy.value = 'push';
+  try {
+    const report = await tauri.syncPushSettings();
+    toast.success(report.message);
+    if (report.conflictCopy) {
+      toast.warning(t('settings.sync.copySaved', { path: report.conflictCopy }));
+    }
+  } catch (e) {
+    toast.error(String(e));
+  } finally {
+    busy.value = '';
+    await reloadConflicts();
+  }
+}
+
+async function pull() {
+  busy.value = 'pull';
+  try {
+    const report = await tauri.syncPullSettings();
+    toast.success(report.message);
+    // 落地的是另一份 settings.json，主题与语言要重新应用一次
+    if (report.changed) {
+      await appStore.loadSettings();
+    }
+  } catch (e) {
+    toast.error(String(e));
+  } finally {
+    busy.value = '';
+    await reloadConflicts();
+  }
+}
+
+async function restore(name: string) {
+  const ok = await confirm({
+    title: t('settings.sync.restoreTitle'),
+    message: t('settings.sync.restoreConfirm'),
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await tauri.syncRestoreSettingsConflict(name);
+    await appStore.loadSettings();
+    toast.success(t('settings.sync.restoreDone'));
+  } catch (e) {
+    toast.error(String(e));
+  } finally {
+    await reloadConflicts();
+  }
+}
+
+async function remove(name: string) {
+  try {
+    await tauri.syncDeleteSettingsConflict(name);
+    toast.success(t('settings.sync.deleteDone'));
+  } catch (e) {
+    toast.error(String(e));
+  } finally {
+    await reloadConflicts();
+  }
+}
+
+async function clearAll() {
+  const ok = await confirm({
+    title: t('settings.sync.clearTitle'),
+    message: t('settings.sync.clearConfirm'),
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    const n = await tauri.syncClearSettingsConflicts();
+    toast.success(t('settings.sync.clearDone', { count: n }));
+  } catch (e) {
+    toast.error(String(e));
+  } finally {
+    await reloadConflicts();
+  }
+}
+
+onMounted(reloadConflicts);
 </script>
 
 <template>
@@ -109,11 +211,90 @@ function setProvider(v: string) {
 
       <BaseSettingDivider />
 
-      <!-- 提示行 -->
+      <!-- 推拉 -->
       <BaseSettingRow
-        :label="t('settings.sync.neverSynced')"
-        :hint="t('settings.sync.neverSyncedHint')"
-      />
+        :label="t('settings.sync.transfer')"
+        :hint="t('settings.sync.transferHint')"
+        actions
+      >
+        <template #actions>
+          <div class="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              class="h-7 px-3 text-xs"
+              :disabled="!canSync || busy !== ''"
+              @click="push"
+            >
+              {{ busy === 'push' ? t('settings.sync.pushing') : t('settings.sync.pushBtn') }}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              class="h-7 px-3 text-xs"
+              :disabled="!canSync || busy !== ''"
+              @click="pull"
+            >
+              {{ busy === 'pull' ? t('settings.sync.pulling') : t('settings.sync.pullBtn') }}
+            </Button>
+          </div>
+        </template>
+      </BaseSettingRow>
+
+      <BaseSettingDivider />
+
+      <!-- 覆盖前留下的副本 -->
+      <BaseSettingRow
+        :label="t('settings.sync.conflicts')"
+        :hint="t('settings.sync.conflictsHint')"
+        actions
+      >
+        <template #actions>
+          <Button
+            v-if="conflicts.length"
+            size="sm"
+            variant="ghost"
+            class="h-7 px-3 text-xs"
+            :disabled="busy !== ''"
+            @click="clearAll"
+          >
+            {{ t('settings.sync.clearAll') }}
+          </Button>
+        </template>
+
+        <p v-if="!conflicts.length" class="m-0 text-[11px] text-muted-foreground">
+          {{ t('settings.sync.noConflicts') }}
+        </p>
+        <div v-else class="flex flex-col gap-1">
+          <div
+            v-for="c in conflicts"
+            :key="c.name"
+            class="flex items-center justify-between gap-2 rounded-md border px-2 py-1"
+          >
+            <span class="truncate font-mono text-[11px]" :title="c.name">{{ c.name }}</span>
+            <div class="flex shrink-0 items-center gap-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                class="h-6 px-2 text-xs"
+                :disabled="busy !== ''"
+                @click="restore(c.name)"
+              >
+                {{ t('settings.sync.restore') }}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                class="h-6 px-2 text-xs"
+                :disabled="busy !== ''"
+                @click="remove(c.name)"
+              >
+                {{ t('settings.sync.delete') }}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </BaseSettingRow>
     </BaseSettingCard>
   </BaseSettingSection>
 </template>

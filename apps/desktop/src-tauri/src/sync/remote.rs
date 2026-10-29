@@ -7,7 +7,10 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::models::{LabelDef, PredictConfig, ProjectConfig, Task};
+use crate::models::{
+    AppSettings, LabelDef, Locale, PredictConfig, ProjectConfig, ShortcutConfig, SyncProvider, Task,
+    Theme, WebDavSettings, WorkspaceSettings,
+};
 
 /// `ProjectConfig` 中不上云的字段名。
 ///
@@ -29,6 +32,14 @@ pub const LOCAL_ONLY_CFG_FIELDS: &[&str] = &[
 #[allow(dead_code)]
 pub const LOCAL_ONLY_PREDICT_FIELDS: &[&str] =
     &["model_path", "python_executable", "python_script"];
+
+/// `AppSettings` 中不上云的字段名。
+///
+/// 约束同 [`LOCAL_ONLY_CFG_FIELDS`]。走白名单：字段默认不上云，
+/// 要同步得显式进 [`AppSettingsRemote`]。
+#[allow(dead_code)]
+pub const LOCAL_ONLY_SETTINGS_FIELDS: &[&str] =
+    &["dataDir", "syncProvider", "webdav", "syncSettings"];
 
 /// `ProjectConfig` 的云端形态：去掉机器相关字段。
 ///
@@ -189,6 +200,72 @@ impl PredictConfigRemote {
     }
 }
 
+/// `AppSettings` 的云端形态：只有偏好类设置。
+///
+/// `dataDir`、同步方式与凭据不走，见 [`LOCAL_ONLY_SETTINGS_FIELDS`]。
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettingsRemote {
+    #[serde(default)]
+    pub version: u32,
+    pub theme: Theme,
+    pub color: String,
+    pub locale: Locale,
+    pub show_recent_projects: bool,
+    pub workspace: WorkspaceSettings,
+    pub shortcuts: ShortcutConfig,
+}
+
+impl From<&AppSettings> for AppSettingsRemote {
+    fn from(s: &AppSettings) -> Self {
+        Self {
+            version: s.version,
+            theme: s.theme.clone(),
+            color: s.color.clone(),
+            locale: s.locale.clone(),
+            show_recent_projects: s.show_recent_projects,
+            workspace: s.workspace.clone(),
+            shortcuts: s.shortcuts.clone(),
+        }
+    }
+}
+
+impl AppSettingsRemote {
+    /// 合回本地形态，机器字段的取法同 [`ProjectConfigRemote::into_local`]。
+    pub fn into_local(self, local: Option<&AppSettings>) -> AppSettings {
+        let (data_dir, provider, webdav, sync_settings) = match local {
+            Some(l) => (
+                l.data_dir.clone(),
+                l.sync_provider,
+                l.webdav.clone(),
+                l.sync_settings,
+            ),
+            // 本机没有那份：路径与凭据给默认值，参与开关要打开 —— 拉下来了就说明
+            // 这台机器要同步，关着它下次就再也拉不进来
+            None => (
+                AppSettings::default().data_dir,
+                SyncProvider::default(),
+                WebDavSettings::default(),
+                true,
+            ),
+        };
+        AppSettings {
+            version: self.version,
+            data_dir,
+            theme: self.theme,
+            color: self.color,
+            locale: self.locale,
+            show_recent_projects: self.show_recent_projects,
+            workspace: self.workspace,
+            shortcuts: self.shortcuts,
+            sync_provider: provider,
+            webdav,
+            sync_settings,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -341,5 +418,79 @@ mod tests {
 
         let back = remote.into_local(Some(&local));
         assert_eq!(back.image_dir, local.image_dir);
+    }
+
+    fn sample_settings() -> AppSettings {
+        let mut s = AppSettings::default();
+        s.data_dir = r"D:\data".into();
+        s.color = "blue".into();
+        s.show_recent_projects = false;
+        s.webdav.password = "secret".into();
+        s.sync_settings = true;
+        s
+    }
+
+    /// 字段变了要跟着定，白名单就靠这道差集把关
+    #[test]
+    fn settings_remote_covers_exactly_the_shared_fields() {
+        let local = sample_settings();
+        let lk = keys(&serde_json::to_value(&local).unwrap());
+        let rk = keys(&serde_json::to_value(&AppSettingsRemote::from(&local)).unwrap());
+
+        let mut missing: Vec<_> = lk.difference(&rk).cloned().collect();
+        missing.sort();
+        let mut expected = LOCAL_ONLY_SETTINGS_FIELDS.to_vec();
+        expected.sort_unstable();
+        assert_eq!(
+            missing, expected,
+            "AppSettings 字段变了，同步范围要跟着定"
+        );
+    }
+
+    #[test]
+    fn settings_machine_fields_never_reach_the_cloud() {
+        let r = serde_json::to_value(&AppSettingsRemote::from(&sample_settings())).unwrap();
+        for field in LOCAL_ONLY_SETTINGS_FIELDS {
+            assert!(r.get(field).is_none(), "{field} 不该上云");
+        }
+    }
+
+    /// 机器字段往返后还是本机那份，偏好跟着上云再回来
+    #[test]
+    fn settings_round_trip_keeps_machine_fields() {
+        let local = sample_settings();
+        let back = AppSettingsRemote::from(&local).into_local(Some(&local));
+        assert_eq!(back.data_dir, local.data_dir);
+        assert_eq!(back.webdav.password, local.webdav.password);
+        assert!(back.sync_settings);
+        assert_eq!(back.color, local.color);
+        assert_eq!(back.show_recent_projects, local.show_recent_projects);
+        assert_eq!(
+            back.workspace.drawing.line_width,
+            local.workspace.drawing.line_width
+        );
+    }
+
+    /// 本机没有那份是导入场景，参与开关要打开，否则再也拉不进来
+    #[test]
+    fn into_local_without_local_opens_the_settings_switch() {
+        let back = AppSettingsRemote::from(&sample_settings()).into_local(None);
+        assert!(back.sync_settings);
+        assert_eq!(back.data_dir, AppSettings::default().data_dir);
+        assert_eq!(back.webdav.password, "");
+    }
+
+    /// 本地形态的 settings 原样放上云也能读：多余字段忽略，机器字段仍以本地为准
+    #[test]
+    fn local_shaped_settings_is_readable_as_remote() {
+        let local = sample_settings();
+        let mut raw = serde_json::to_value(&local).unwrap();
+        raw["dataDir"] = serde_json::json!(r"D:\other-machine");
+        raw["webdav"] = serde_json::json!({ "password": "leak" });
+
+        let remote: AppSettingsRemote = serde_json::from_value(raw).unwrap();
+        let back = remote.into_local(Some(&local));
+        assert_eq!(back.data_dir, local.data_dir);
+        assert_eq!(back.webdav.password, local.webdav.password);
     }
 }

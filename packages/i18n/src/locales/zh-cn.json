@@ -425,8 +425,26 @@
       "testFailTitle": "连接失败",
       "syncSettings": "同步应用设置",
       "syncSettingsHint": "主题、语言、快捷键等偏好会跟着账号走。",
-      "neverSynced": "永不上传",
-      "neverSyncedHint": "WebDAV 凭据与数据目录永远留在本机，不会进入任何同步内容。"
+      "transfer": "推送与拉取",
+      "transferHint": "WebDAV 凭据与数据目录永远留在本机，不会进入任何同步内容。",
+      "pushBtn": "推送设置",
+      "pushing": "推送中…",
+      "pullBtn": "拉取设置",
+      "pulling": "拉取中…",
+      "copySaved": "被替换的那份已存成副本：{path}",
+      "conflicts": "冲突副本",
+      "conflictsHint": "推送覆盖云端前留下的旧版本。恢复会覆盖当前设置，本机的凭据与数据目录不受影响。",
+      "noConflicts": "暂无副本。",
+      "clearAll": "全部清空",
+      "restore": "恢复",
+      "delete": "删除",
+      "restoreTitle": "恢复副本",
+      "restoreConfirm": "要用这份副本覆盖当前设置吗？",
+      "restoreDone": "已恢复。",
+      "deleteDone": "已删除。",
+      "clearTitle": "清空副本",
+      "clearConfirm": "要删掉全部设置副本吗？此操作不可撤销。",
+      "clearDone": "已清空 {count} 份副本。"
     }
   },
   "workspace": {

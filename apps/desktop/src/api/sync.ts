@@ -2,6 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   CloudDuplicatePolicy,
   CloudImageList,
+  SettingsConflict,
+  SettingsSyncReport,
   SyncConflictItem,
   SyncConnectionTest,
   SyncPullReport,
@@ -90,6 +92,26 @@ const api = {
   /** 一个项目的在跑任务 */
   syncTransferJobs: (projectId: string) =>
     invoke<TransferJobSummary[]>('sync_transfer_jobs', { projectId }),
+
+  /** 把本机设置推送到云端，覆盖前留底 */
+  syncPushSettings: () => invoke<SettingsSyncReport>('sync_push_settings'),
+
+  /** 把云端设置拉回本机，机器相关字段保持本机那份 */
+  syncPullSettings: () => invoke<SettingsSyncReport>('sync_pull_settings'),
+
+  /** settings.json 的冲突副本，按产生时间倒序 */
+  syncListSettingsConflicts: () => invoke<SettingsConflict[]>('sync_list_settings_conflicts'),
+
+  /** 把副本写回 settings.json，成功后删除副本 */
+  syncRestoreSettingsConflict: (name: string) =>
+    invoke<void>('sync_restore_settings_conflict', { name }),
+
+  /** 删掉一个设置副本 */
+  syncDeleteSettingsConflict: (name: string) =>
+    invoke<void>('sync_delete_settings_conflict', { name }),
+
+  /** 删掉全部设置副本，返回删除条数 */
+  syncClearSettingsConflicts: () => invoke<number>('sync_clear_settings_conflicts'),
 };
 
 export default api;

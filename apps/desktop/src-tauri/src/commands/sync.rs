@@ -4,8 +4,10 @@ use std::collections::HashMap;
 
 use tauri::AppHandle;
 
+use crate::models::AppSettings;
 use crate::persist::{
-    PREDICT_CONFIG_FILE, get_projects_dir, load_settings, project_cfg_path, read_project_config,
+    PREDICT_CONFIG_FILE, get_projects_dir, get_settings_dir, load_settings, project_cfg_path,
+    read_project_config,
 };
 use crate::sync::PullReport;
 use crate::sync::client_for;
@@ -13,6 +15,7 @@ use crate::sync::conflicts::{self, ConflictItem};
 use crate::sync::images::{self, CloudImageList};
 use crate::sync::pull::{RemoteProject, list_remote_projects, pull_project};
 use crate::sync::push::{PushReport, push_project};
+use crate::sync::settings::{self, SettingsConflict, SettingsSyncReport};
 use crate::sync::targets::{is_predict_sync_enabled, is_sync_enabled, remote_project_dir};
 use crate::sync::transfer::{self, DuplicatePolicy, JobSummary};
 
@@ -272,4 +275,55 @@ pub async fn sync_cancel_transfer(job_id: String) -> Result<bool, String> {
 pub async fn sync_transfer_jobs(project_id: String) -> Result<Vec<JobSummary>, String> {
     validate_project_id(&project_id)?;
     Ok(transfer::jobs_of(&project_id))
+}
+
+/// settings.json 同步的闸门：同步方式归 `client_for` 管，这里只看本机开关。
+fn require_settings_sync(s: &AppSettings) -> Result<(), String> {
+    if s.sync_settings {
+        Ok(())
+    } else {
+        Err("本机未开启设置同步".to_string())
+    }
+}
+
+/// 把本机设置推送到云端，覆盖前留底。
+#[tauri::command]
+pub async fn sync_push_settings() -> Result<SettingsSyncReport, String> {
+    let s = load_settings();
+    require_settings_sync(&s)?;
+    let client = client_for(&s)?;
+    settings::push_settings(client.as_ref(), &get_settings_dir(), &s).await
+}
+
+/// 把云端设置拉回本机，机器相关字段保持本机那份。
+#[tauri::command]
+pub async fn sync_pull_settings() -> Result<SettingsSyncReport, String> {
+    let s = load_settings();
+    require_settings_sync(&s)?;
+    let client = client_for(&s)?;
+    settings::pull_settings(client.as_ref(), &get_settings_dir(), &s).await
+}
+
+/// settings.json 的冲突副本，按产生时间倒序。
+#[tauri::command]
+pub async fn sync_list_settings_conflicts() -> Result<Vec<SettingsConflict>, String> {
+    settings::list_conflicts(&get_settings_dir())
+}
+
+/// 把副本写回 settings.json，成功后删除副本。
+#[tauri::command]
+pub async fn sync_restore_settings_conflict(name: String) -> Result<(), String> {
+    settings::restore_conflict(&get_settings_dir(), &name, &load_settings())
+}
+
+/// 删掉一个设置副本。
+#[tauri::command]
+pub async fn sync_delete_settings_conflict(name: String) -> Result<(), String> {
+    settings::delete_conflict(&get_settings_dir(), &name)
+}
+
+/// 删掉全部设置副本，返回删除条数。
+#[tauri::command]
+pub async fn sync_clear_settings_conflicts() -> Result<usize, String> {
+    settings::clear_conflicts(&get_settings_dir())
 }

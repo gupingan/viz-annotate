@@ -425,8 +425,26 @@
       "testFailTitle": "Connection failed",
       "syncSettings": "Sync app settings",
       "syncSettingsHint": "Theme, language, shortcuts and other preferences follow the account.",
-      "neverSynced": "Never uploaded",
-      "neverSyncedHint": "WebDAV credentials and the data directory always stay on this machine."
+      "transfer": "Push and pull",
+      "transferHint": "WebDAV credentials and the data directory always stay on this machine.",
+      "pushBtn": "Push settings",
+      "pushing": "Pushing…",
+      "pullBtn": "Pull settings",
+      "pulling": "Pulling…",
+      "copySaved": "The replaced version was saved as {path}",
+      "conflicts": "Conflict copies",
+      "conflictsHint": "Old versions kept before a push overwrote the remote. Restoring replaces your current settings; credentials and the data directory are unaffected.",
+      "noConflicts": "No copies.",
+      "clearAll": "Clear all",
+      "restore": "Restore",
+      "delete": "Delete",
+      "restoreTitle": "Restore copy",
+      "restoreConfirm": "Replace your current settings with this copy?",
+      "restoreDone": "Restored.",
+      "deleteDone": "Deleted.",
+      "clearTitle": "Clear copies",
+      "clearConfirm": "Delete every settings copy? This cannot be undone.",
+      "clearDone": "Cleared {count} copies."
     }
   },
   "workspace": {

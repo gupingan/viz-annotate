@@ -12,6 +12,7 @@
 //! | `conflicts` | 覆盖前留下的副本           |
 //! | `images`   | 云端项目图片的目录粗活        |
 //! | `transfer` | 图片传输任务             |
+//! | `settings` | settings.json 的推拉与副本   |
 //!
 //! 字段同步范围：
 //!
@@ -28,6 +29,7 @@ pub mod images;
 pub mod pull;
 pub mod push;
 pub mod remote;
+pub mod settings;
 pub mod state;
 pub mod store;
 pub mod targets;
@@ -40,6 +42,22 @@ use crate::persist::CFG_FILE;
 pub use pull::PullReport;
 pub use store::RemoteStore;
 pub use webdav::WebDavClient;
+
+/// 两份文本是否等价：字节相同，或者都是 JSON 且解析后相同。
+///
+/// 排版差异不是版本差异，为它留底或重写一次都没有意义。
+pub(crate) fn same_content(a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    match (
+        serde_json::from_str::<serde_json::Value>(a),
+        serde_json::from_str::<serde_json::Value>(b),
+    ) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => false,
+    }
+}
 
 /// 远端 cfg 里的 id 必须等于远端目录名，不一致就返回拒绝理由。
 ///

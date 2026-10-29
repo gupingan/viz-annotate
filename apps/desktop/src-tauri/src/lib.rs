@@ -94,6 +94,12 @@ pub fn run() {
             commands::sync::sync_start_download,
             commands::sync::sync_cancel_transfer,
             commands::sync::sync_transfer_jobs,
+            commands::sync::sync_push_settings,
+            commands::sync::sync_pull_settings,
+            commands::sync::sync_list_settings_conflicts,
+            commands::sync::sync_restore_settings_conflict,
+            commands::sync::sync_delete_settings_conflict,
+            commands::sync::sync_clear_settings_conflicts,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application");
