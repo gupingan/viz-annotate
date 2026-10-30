@@ -30,6 +30,7 @@ import {
 import { useConfirm, useToast } from '@viz-annotate/composables';
 import type { SettingsConflict, SyncProvider } from '@viz-annotate/types';
 import { tauri } from '@/api';
+import CheckList from '@/components/shared/CheckList.vue';
 import BaseSettingSection from './BaseSettingSection.vue';
 import BaseSettingCard from './BaseSettingCard.vue';
 import BaseSettingRow from './BaseSettingRow.vue';
@@ -57,6 +58,7 @@ const activeForm = computed(() => providerForm[provider.value]);
 /** 正在推或拉。任一动作跑着时两颗按钮都锁住，设置是同一份文件 */
 const busy = ref<'push' | 'pull' | ''>('');
 const conflicts = ref<SettingsConflict[]>([]);
+const selectedCopies = ref<string[]>([]);
 
 const canSync = computed(
   () => appStore.settings.syncSettings && appStore.settings.syncProvider !== 'none',
@@ -70,9 +72,19 @@ function setProvider(v: string) {
 async function reloadConflicts() {
   try {
     conflicts.value = await tauri.syncListSettingsConflicts();
+    // 换了一份数据，勾选态按旧 key 留着会指向别的副本
+    selectedCopies.value = [];
   } catch (e) {
     console.error('[sync] 冲突副本列表读取失败:', e);
   }
+}
+
+function copyKey(c: SettingsConflict): string {
+  return c.name;
+}
+
+function formatDate(ts: number): string {
+  return new Date(ts * 1000).toLocaleString();
 }
 
 async function push() {
@@ -129,6 +141,20 @@ async function restore(name: string) {
 async function remove(name: string) {
   try {
     await tauri.syncDeleteSettingsConflict(name);
+    toast.success(t('settings.sync.deleteDone'));
+  } catch (e) {
+    toast.error(String(e));
+  } finally {
+    await reloadConflicts();
+  }
+}
+
+async function removeSelected() {
+  const names = [...selectedCopies.value];
+  try {
+    for (const name of names) {
+      await tauri.syncDeleteSettingsConflict(name);
+    }
     toast.success(t('settings.sync.deleteDone'));
   } catch (e) {
     toast.error(String(e));
@@ -243,7 +269,7 @@ onMounted(reloadConflicts);
 
       <BaseSettingDivider />
 
-      <!-- 覆盖前留下的副本 -->
+      <!-- 覆盖前留下的副本：标题 -->
       <BaseSettingRow
         :label="t('settings.sync.conflicts')"
         :hint="t('settings.sync.conflictsHint')"
@@ -251,49 +277,62 @@ onMounted(reloadConflicts);
       >
         <template #actions>
           <Button
-            v-if="conflicts.length"
             size="sm"
-            variant="ghost"
+            variant="outline"
             class="h-7 px-3 text-xs"
             :disabled="busy !== ''"
-            @click="clearAll"
+            @click="reloadConflicts"
           >
-            {{ t('settings.sync.clearAll') }}
+            {{ t('common.refresh') }}
           </Button>
         </template>
+      </BaseSettingRow>
 
+      <!-- 覆盖前留下的副本：列表 -->
+      <BaseSettingRow>
         <p v-if="!conflicts.length" class="m-0 text-[11px] text-muted-foreground">
           {{ t('settings.sync.noConflicts') }}
         </p>
-        <div v-else class="flex flex-col gap-1">
-          <div
-            v-for="c in conflicts"
-            :key="c.name"
-            class="flex items-center justify-between gap-2 rounded-md border px-2 py-1"
-          >
-            <span class="truncate font-mono text-[11px]" :title="c.name">{{ c.name }}</span>
-            <div class="flex shrink-0 items-center gap-1">
-              <Button
-                size="sm"
-                variant="ghost"
-                class="h-6 px-2 text-xs"
-                :disabled="busy !== ''"
-                @click="restore(c.name)"
-              >
-                {{ t('settings.sync.restore') }}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                class="h-6 px-2 text-xs"
-                :disabled="busy !== ''"
-                @click="remove(c.name)"
-              >
-                {{ t('settings.sync.delete') }}
-              </Button>
+        <CheckList
+          v-else
+          v-model:selected="selectedCopies"
+          :items="conflicts"
+          :key-of="copyKey"
+          :row-height="48"
+          :disabled="busy !== ''"
+          class="h-[192px]"
+        >
+          <template #row="{ item }">
+            <div class="flex min-w-0 flex-col">
+              <span class="truncate font-mono text-xs" :title="item.name">{{ item.name }}</span>
+              <span class="text-[11px] text-muted-foreground">
+                {{ formatDate(item.createdAt) }}
+              </span>
             </div>
-          </div>
-        </div>
+          </template>
+          <template #actions="{ item }">
+            <Button size="sm" variant="ghost" class="h-6 px-2 text-xs" @click="restore(item.name)">
+              {{ t('common.restore') }}
+            </Button>
+            <Button size="sm" variant="ghost" class="h-6 px-2 text-xs" @click="remove(item.name)">
+              {{ t('common.delete') }}
+            </Button>
+          </template>
+          <template #footer>
+            <Button
+              size="sm"
+              variant="outline"
+              class="h-7 px-3 text-xs"
+              :disabled="selectedCopies.length === 0"
+              @click="removeSelected"
+            >
+              {{ t('common.checkList.deleteSelected', { count: selectedCopies.length }) }}
+            </Button>
+            <Button size="sm" variant="ghost" class="h-7 px-3 text-xs" @click="clearAll">
+              {{ t('common.checkList.clearAll') }}
+            </Button>
+          </template>
+        </CheckList>
       </BaseSettingRow>
     </BaseSettingCard>
   </BaseSettingSection>

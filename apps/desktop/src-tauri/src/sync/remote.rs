@@ -14,9 +14,9 @@ use crate::models::{
 
 /// `ProjectConfig` 中不上云的字段名。
 ///
-/// `ProjectConfig` 增删字段时这里和 `ProjectConfigRemote` 一起改，有单测比对字段集合。
-/// P4 推送按这份清单剔除。
-#[allow(dead_code)]
+/// 白名单是 [`ProjectConfigRemote`] 自己的字段，这份只给差集单测用：
+/// 增删字段时两边一起改，测试会比对字段集合。
+#[cfg(test)]
 pub const LOCAL_ONLY_CFG_FIELDS: &[&str] = &[
     "image_dir",
     "last_active_label_id",
@@ -28,16 +28,16 @@ pub const LOCAL_ONLY_CFG_FIELDS: &[&str] = &[
 ];
 
 /// `PredictConfig` 中不上云的字段名（都是路径，不是密钥）。
-/// 约束同 [`LOCAL_ONLY_CFG_FIELDS`]。
-#[allow(dead_code)]
+/// 约束同 `LOCAL_ONLY_CFG_FIELDS`。
+#[cfg(test)]
 pub const LOCAL_ONLY_PREDICT_FIELDS: &[&str] =
     &["model_path", "python_executable", "python_script"];
 
 /// `AppSettings` 中不上云的字段名。
 ///
-/// 约束同 [`LOCAL_ONLY_CFG_FIELDS`]。走白名单：字段默认不上云，
-/// 要同步得显式进 [`AppSettingsRemote`]。
-#[allow(dead_code)]
+/// 走白名单：字段默认不上云，要同步得显式进 [`AppSettingsRemote`]。
+/// 约束同 `LOCAL_ONLY_CFG_FIELDS`。
+#[cfg(test)]
 pub const LOCAL_ONLY_SETTINGS_FIELDS: &[&str] =
     &["dataDir", "syncProvider", "webdav", "syncSettings"];
 
@@ -113,8 +113,7 @@ impl ProjectConfigRemote {
 
 /// `PredictConfig` 的云端形态。
 ///
-/// api_key、ultralytics_api_key 上云，可撤销；路径类字段不走，见
-/// [`LOCAL_ONLY_PREDICT_FIELDS`]。
+/// api_key、ultralytics_api_key 上云，可撤销；路径类字段不走。
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct PredictConfigRemote {
     #[serde(default)]
@@ -202,7 +201,7 @@ impl PredictConfigRemote {
 
 /// `AppSettings` 的云端形态：只有偏好类设置。
 ///
-/// `dataDir`、同步方式与凭据不走，见 [`LOCAL_ONLY_SETTINGS_FIELDS`]。
+/// `dataDir`、同步方式与凭据不走。
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 #[serde(rename_all = "camelCase")]

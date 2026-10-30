@@ -72,7 +72,6 @@ pub fn is_predict_sync_enabled(projects_dir: &Path, project_id: &str) -> bool {
 ///
 /// 逐个确认而非递归遍历目录，因此 `.sync-state.json` 与冲突副本
 /// `*.json.conflict-*` 天然不在清单内。P4 推送用它取清单。
-#[allow(dead_code)]
 pub fn sync_targets(
     projects_dir: &Path,
     project_id: &str,
