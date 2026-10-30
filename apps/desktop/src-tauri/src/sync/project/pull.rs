@@ -13,9 +13,10 @@ use crate::persist::{
     write_predict_config, write_project_config, write_record,
 };
 
-use super::remote::{PredictConfigRemote, ProjectConfigRemote};
+use crate::sync::remote::{PredictConfigRemote, ProjectConfigRemote};
+use crate::sync::store::RemoteStore;
+
 use super::state::{SyncState, SyncStateEntry};
-use super::store::RemoteStore;
 use super::targets::{
     REMOTE_PROJECTS_DIR, SyncKind, SyncTarget, is_sync_enabled, remote_project_dir, remote_target,
 };
@@ -103,7 +104,7 @@ pub async fn pull_project(
         return Err(format!("项目「{project_id}」未开启云同步"));
     }
     // 远端那份的身份先验一遍，不验就把别的项目的副本拉进来了
-    super::check_remote_id(client, project_id).await?;
+    crate::sync::check_remote_id(client, project_id).await?;
 
     // 不在这里建项目目录：文件写入与台账都会自建父目录，
     // 提前建会让「远端没有这个项目」的拉取在本地留下一个空目录

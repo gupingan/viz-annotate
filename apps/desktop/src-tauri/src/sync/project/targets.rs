@@ -220,7 +220,10 @@ mod tests {
 
         let t = sync_targets(&dir, "demo", false).unwrap();
         let remotes: Vec<_> = t.iter().map(|x| x.remote.as_str()).collect();
-        assert_eq!(remotes, vec!["projects/demo/cfg.json", "projects/demo/records/a.jpg.json"]);
+        assert_eq!(
+            remotes,
+            vec!["projects/demo/cfg.json", "projects/demo/records/a.jpg.json"]
+        );
 
         let cfg = t
             .iter()

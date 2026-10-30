@@ -18,9 +18,9 @@ use quick_xml::events::Event;
 use quick_xml::reader::Reader;
 use reqwest::Method;
 
-use crate::sync::store::{GetSink, PutProgress, TransferOutcome};
-
-use super::store::{PutOutcome, RemoteEntry, RemoteStore};
+use crate::sync::store::{
+    GetSink, PutOutcome, PutProgress, RemoteEntry, RemoteStore, TransferOutcome,
+};
 
 const PROPFIND_BODY: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <D:propfind xmlns:D="DAV:">
@@ -361,7 +361,6 @@ impl WebDavClient {
         }
         Ok(())
     }
-
 }
 
 /// 把内存里的字节切成段喂给请求体，每段发出前回报一次进度。
@@ -467,7 +466,6 @@ impl RemoteStore for WebDavClient {
     fn remove<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move { self.remove(path).await })
     }
-
 }
 
 /// 把 endpoint 与 base_path 合成远端根。

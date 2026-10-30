@@ -1,18 +1,14 @@
 //! 云同步：本地与云端之间的形态转换、同步清单、台账和拉取。
 //!
-//! | 模块       | 职责                 |
-//! |----------|--------------------|
-//! | `store`    | 远端存储的抽象面，各同步方式实现它  |
-//! | `webdav`   | WebDAV 实现          |
-//! | `remote`   | 本地结构与云端结构互转         |
-//! | `targets`  | 同步清单：本地枚举、远端反解析     |
-//! | `state`    | 同步台账，记录上次同步的 etag  |
-//! | `pull`     | 拉取编排               |
-//! | `push`     | 推送编排               |
-//! | `conflicts` | 覆盖前留下的副本           |
-//! | `images`   | 云端项目图片的目录粗活        |
-//! | `transfer` | 图片传输任务             |
-//! | `settings` | settings.json 的推拉与副本   |
+//! | 模块        | 职责                    |
+//! |-----------|-----------------------|
+//! | `store`     | 远端存储的抽象面，各同步方式实现它     |
+//! | `providers` | 各同步方式的传输实现            |
+//! | `remote`    | 本地结构与云端结构互转            |
+//! | `project`   | 项目内容的推送与拉取            |
+//! | `settings`  | settings.json 的推拉与副本     |
+//! | `images`    | 云端项目图片的目录粗活           |
+//! | `transfer`  | 图片传输任务                |
 //!
 //! 字段同步范围：
 //!
@@ -22,26 +18,49 @@
 //!
 //! 图片不进推送与拉取的清单，只由云管理按需搬，路径见 [`images`] 与 [`transfer`]。
 //!
-//! `remote`、`targets`、`state` 不含网络代码，可脱离 Tauri 单测。
+//! `remote`、`project`、`settings` 不认识任何传输协议，可脱离 Tauri 单测。
+//! 协议细节关在 [`providers`] 里，编排层只对 [`store::RemoteStore`] 说话。
 
-pub mod conflicts;
 pub mod images;
-pub mod pull;
-pub mod push;
+pub mod project;
+pub mod providers;
 pub mod remote;
 pub mod settings;
-pub mod state;
 pub mod store;
-pub mod targets;
 pub mod transfer;
-pub mod webdav;
 
-use crate::models::{AppSettings, SyncProvider};
-use crate::persist::CFG_FILE;
+use std::path::{Path, PathBuf};
 
-pub use pull::PullReport;
-pub use store::RemoteStore;
-pub use webdav::WebDavClient;
+use chrono::Utc;
+
+use crate::persist::{CFG_FILE, write_atomic};
+use crate::sync::store::RemoteStore;
+
+/// 副本名标记。从最后一个切，文件名本身可能带点。
+pub(crate) const CONFLICT_MARK: &str = ".conflict-";
+
+/// 把 `a.jpg.json.conflict-1719` 拆成 (`a.jpg.json`, 1719)。
+pub(crate) fn split_conflict_name(name: &str) -> Option<(String, i64)> {
+    let (original, ts) = name.rsplit_once(CONFLICT_MARK)?;
+    if original.is_empty() {
+        return None;
+    }
+    Some((original.to_string(), ts.parse().ok()?))
+}
+
+/// 把将被替换的那份存成正主旁边的副本，返回副本路径。
+///
+/// 项目与 settings.json 共用这一份命名规则。写不下就报错：留不下副本就不该覆盖。
+pub(crate) fn save_copy(original: &Path, body: &str) -> Result<PathBuf, String> {
+    let name = original
+        .file_name()
+        .ok_or_else(|| "副本要落在文件旁边".to_string())?
+        .to_string_lossy()
+        .into_owned();
+    let copy = original.with_file_name(format!("{name}{CONFLICT_MARK}{}", Utc::now().timestamp()));
+    write_atomic(&copy, body)?;
+    Ok(copy)
+}
 
 /// 远端那份与上次同步时记下的版本令牌是否不一致。
 ///
@@ -91,26 +110,14 @@ pub fn remote_id_conflict(cfg_body: &str, project_id: &str) -> Option<String> {
 
 /// 取远端 cfg 并核对它的 id。连 cfg 都读不到就当没有可验的。
 pub async fn check_remote_id(client: &dyn RemoteStore, project_id: &str) -> Result<(), String> {
-    let path = format!("{}/{CFG_FILE}", targets::remote_project_dir(project_id));
+    let path = format!(
+        "{}/{CFG_FILE}",
+        project::targets::remote_project_dir(project_id)
+    );
     let Ok((body, _)) = client.get(&path).await else {
         return Ok(());
     };
     remote_id_conflict(&body, project_id).map_or(Ok(()), Err)
-}
-
-/// 按当前同步方式造客户端。
-///
-/// 不写 `_ =>` 分支，新增同步方式时编译器会指出漏改的位置。
-pub fn client_for(s: &AppSettings) -> Result<Box<dyn RemoteStore>, String> {
-    match s.sync_provider {
-        SyncProvider::None => Err("未启用云同步".to_string()),
-        SyncProvider::WebDav => Ok(Box::new(WebDavClient::new(
-            &s.webdav.endpoint,
-            &s.webdav.username,
-            &s.webdav.password,
-            &s.webdav.base_path,
-        )?)),
-    }
 }
 
 #[cfg(test)]

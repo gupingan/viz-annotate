@@ -18,8 +18,8 @@ use tauri::{AppHandle, Emitter};
 use crate::persist::{get_projects_dir, load_settings, project_cfg_path, read_project_config};
 
 use super::images::{PART_SUFFIX, scan_local};
+use super::project::targets::remote_images_dir;
 use super::store::{PutOutcome, PutProgress, RemoteStore, TransferOutcome};
-use super::targets::remote_images_dir;
 
 /// 同一个任务里同时在传的文件数。
 ///
@@ -302,7 +302,7 @@ pub async fn start_upload(
     policy: DuplicatePolicy,
 ) -> Result<String, String> {
     let settings = load_settings();
-    let client: Arc<dyn RemoteStore> = super::client_for(&settings)?.into();
+    let client: Arc<dyn RemoteStore> = super::providers::client_for(&settings)?.into();
     let existing = remote_names(client.as_ref(), project_id).await?;
 
     let mut items: Vec<Arc<Item>> = Vec::new();
@@ -354,7 +354,7 @@ pub async fn start_download(
     let local = scan_local(&image_dir.to_string_lossy());
 
     let settings = load_settings();
-    let client: Arc<dyn RemoteStore> = super::client_for(&settings)?.into();
+    let client: Arc<dyn RemoteStore> = super::providers::client_for(&settings)?.into();
     let remote_size = remote_sizes(client.as_ref(), project_id).await?;
 
     let mut items: Vec<Arc<Item>> = Vec::new();

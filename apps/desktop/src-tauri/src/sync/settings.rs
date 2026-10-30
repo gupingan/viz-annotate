@@ -15,10 +15,9 @@ use crate::models::AppSettings;
 use crate::persist::{SETTINGS_FILE, save_settings_to, write_atomic};
 use crate::versioned::adopt;
 
-use super::conflicts::{save_copy, split_conflict_name};
 use super::remote::AppSettingsRemote;
 use super::store::{PutOutcome, RemoteStore};
-use super::{is_conflict, same_content};
+use super::{is_conflict, same_content, save_copy, split_conflict_name};
 
 /// 云端 settings.json 的相对路径，与本地 `<config>/settings.json` 对齐。
 const REMOTE_SETTINGS_FILE: &str = "config/settings.json";

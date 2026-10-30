@@ -10,12 +10,12 @@ use serde::Serialize;
 
 use crate::persist::{RECORDS_DIR, read_predict_config, read_project_config, read_record};
 
-use super::conflicts::save_copy;
-use super::remote::{PredictConfigRemote, ProjectConfigRemote};
+use crate::sync::remote::{PredictConfigRemote, ProjectConfigRemote};
+use crate::sync::store::{PutOutcome, RemoteStore};
+use crate::sync::{is_conflict, same_content, save_copy};
+
 use super::state::{SyncState, SyncStateEntry};
-use super::store::{PutOutcome, RemoteStore};
 use super::targets::{SyncKind, SyncTarget, is_sync_enabled, remote_project_dir, sync_targets};
-use super::{is_conflict, same_content};
 
 /// 一次推送的结果。
 #[derive(Debug, Clone, Default, Serialize)]
@@ -93,7 +93,7 @@ pub async fn push_project(
         return Err(format!("项目「{project_id}」未开启云同步"));
     }
     // 远端那份的身份先验一遍，不验就把别的项目的副本覆盖了
-    super::check_remote_id(client, project_id).await?;
+    crate::sync::check_remote_id(client, project_id).await?;
 
     let mut report = PushReport::default();
     let targets = sync_targets(projects_dir, project_id, include_predict)?;
@@ -540,7 +540,6 @@ mod tests {
                 Ok(())
             })
         }
-
     }
 
     /// 上云的只能是云端形态，机器字段在序列化那一步就该没了
@@ -574,7 +573,10 @@ mod tests {
 
         assert_eq!(report.pushed, vec!["projects/demo/cfg.json"]);
         assert_eq!(report.overwritten, vec!["projects/demo/cfg.json"]);
-        assert_ne!(store.body("projects/demo/cfg.json").unwrap(), r#"{"labels":[]}"#);
+        assert_ne!(
+            store.body("projects/demo/cfg.json").unwrap(),
+            r#"{"labels":[]}"#
+        );
 
         let copy = find_conflict_copy(&dir, "demo", "cfg.json").expect("应该留下远端旧版的副本");
         assert_eq!(fs::read_to_string(&copy).unwrap(), r#"{"labels":[]}"#);
@@ -691,7 +693,10 @@ mod tests {
         tauri::async_runtime::block_on(push_project(&store, &dir, "demo", true)).unwrap();
 
         let state = SyncState::load(&dir.join("demo")).unwrap();
-        assert_eq!(state.entries["projects/demo/cfg.json"].etag.as_deref(), Some("v1"));
+        assert_eq!(
+            state.entries["projects/demo/cfg.json"].etag.as_deref(),
+            Some("v1")
+        );
 
         let report =
             tauri::async_runtime::block_on(push_project(&store, &dir, "demo", true)).unwrap();
@@ -707,7 +712,10 @@ mod tests {
     #[test]
     fn same_content_ignores_json_formatting() {
         assert!(same_content("{}", "{}"));
-        assert!(same_content(r#"{"a":1,"b":2}"#, "{\n  \"b\": 2,\n  \"a\": 1\n}"));
+        assert!(same_content(
+            r#"{"a":1,"b":2}"#,
+            "{\n  \"b\": 2,\n  \"a\": 1\n}"
+        ));
         assert!(!same_content(r#"{"a":1}"#, r#"{"a":2}"#));
         assert!(!same_content("a", "b"), "不是 JSON 就按字节比");
     }

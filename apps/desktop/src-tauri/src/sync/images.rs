@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 
+use super::project::targets::remote_images_dir;
 use super::store::{PutProgress, RemoteStore, TransferOutcome};
-use super::targets::remote_images_dir;
 
 /// 认作图片的扩展名，与本地图片列表同一份判据。
 pub const IMAGE_EXTENSIONS: [&str; 8] = [

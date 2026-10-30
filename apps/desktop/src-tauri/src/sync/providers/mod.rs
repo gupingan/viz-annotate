@@ -1,0 +1,27 @@
+//! 各同步方式的传输实现。
+//!
+//! 新增一种同步方式：在这里加一个实现 [`RemoteStore`] 的文件，
+//! [`client_for`] 加一个分支，然后在设置页补一个连接表单。
+//! 推拉编排（`project` / `settings` / `images` / `transfer`）一行不用改。
+
+pub mod webdav;
+
+use crate::models::{AppSettings, SyncProvider};
+use crate::sync::store::RemoteStore;
+
+use self::webdav::WebDavClient;
+
+/// 按当前同步方式造客户端。
+///
+/// 不写 `_ =>` 分支，新增同步方式时编译器会指出漏改的位置。
+pub fn client_for(s: &AppSettings) -> Result<Box<dyn RemoteStore>, String> {
+    match s.sync_provider {
+        SyncProvider::None => Err("未启用云同步".to_string()),
+        SyncProvider::WebDav => Ok(Box::new(WebDavClient::new(
+            &s.webdav.endpoint,
+            &s.webdav.username,
+            &s.webdav.password,
+            &s.webdav.base_path,
+        )?)),
+    }
+}

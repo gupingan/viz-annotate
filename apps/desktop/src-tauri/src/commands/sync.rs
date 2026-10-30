@@ -9,14 +9,14 @@ use crate::persist::{
     PREDICT_CONFIG_FILE, get_projects_dir, get_settings_dir, load_settings, project_cfg_path,
     read_project_config,
 };
-use crate::sync::PullReport;
-use crate::sync::client_for;
-use crate::sync::conflicts::{self, ConflictItem};
 use crate::sync::images::{self, CloudImageList};
-use crate::sync::pull::{RemoteProject, list_remote_projects, pull_project};
-use crate::sync::push::{PushReport, push_project};
+use crate::sync::project::conflicts::{self, ConflictItem};
+use crate::sync::project::targets::{is_predict_sync_enabled, is_sync_enabled, remote_project_dir};
+use crate::sync::project::{
+    PullReport, PushReport, RemoteProject, list_remote_projects, pull_project, push_project,
+};
+use crate::sync::providers::client_for;
 use crate::sync::settings::{self, SettingsConflict, SettingsSyncReport};
-use crate::sync::targets::{is_predict_sync_enabled, is_sync_enabled, remote_project_dir};
 use crate::sync::transfer::{self, DuplicatePolicy, JobSummary};
 
 use super::project::validate_project_id;

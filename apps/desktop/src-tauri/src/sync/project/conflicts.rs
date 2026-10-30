@@ -6,17 +6,14 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
 use serde::Serialize;
 
-use super::remote::{PredictConfigRemote, ProjectConfigRemote};
 use crate::persist::{
     CFG_FILE, PREDICT_CONFIG_FILE, RECORDS_DIR, parse_record, read_predict_config,
-    read_project_config, write_atomic, write_predict_config, write_project_config, write_record,
+    read_project_config, write_predict_config, write_project_config, write_record,
 };
-
-/// 副本名标记。从最后一个切，文件名本身可能带点。
-pub(crate) const CONFLICT_MARK: &str = ".conflict-";
+use crate::sync::remote::{PredictConfigRemote, ProjectConfigRemote};
+use crate::sync::split_conflict_name;
 
 /// 副本对应的对象。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -44,31 +41,6 @@ pub struct ConflictItem {
     pub kind: ConflictKind,
     /// 标注记录副本所属的图片文件名，其余两类为 `None`
     pub image_filename: Option<String>,
-}
-
-/// 把 `a.jpg.json.conflict-1719` 拆成 (`a.jpg.json`, 1719)。
-///
-/// 从最后一个 `.conflict-` 切，文件名本身可能带点。
-pub(crate) fn split_conflict_name(name: &str) -> Option<(String, i64)> {
-    let (original, ts) = name.rsplit_once(CONFLICT_MARK)?;
-    if original.is_empty() {
-        return None;
-    }
-    Some((original.to_string(), ts.parse().ok()?))
-}
-
-/// 把将被替换的那份存成正主旁边的副本，返回副本路径。
-///
-/// 项目与 settings.json 共用这一份命名规则。写不下就报错：留不下副本就不该覆盖。
-pub(crate) fn save_copy(original: &Path, body: &str) -> Result<PathBuf, String> {
-    let name = original
-        .file_name()
-        .ok_or_else(|| "副本要落在文件旁边".to_string())?
-        .to_string_lossy()
-        .into_owned();
-    let copy = original.with_file_name(format!("{name}{CONFLICT_MARK}{}", Utc::now().timestamp()));
-    write_atomic(&copy, body)?;
-    Ok(copy)
 }
 
 /// 把调用方给的相对路径解析成绝对路径，只接受项目目录下的单个副本文件。
@@ -281,7 +253,10 @@ mod tests {
         let back = read_project_config(&project_id.join(CFG_FILE)).unwrap();
         assert_eq!(back.image_dir, r"D:\pics", "本机路径不能被副本带走");
         assert!(back.cloud_sync);
-        assert!(!project_id.join("cfg.json.conflict-20").exists(), "副本要删掉");
+        assert!(
+            !project_id.join("cfg.json.conflict-20").exists(),
+            "副本要删掉"
+        );
     }
 
     #[test]
