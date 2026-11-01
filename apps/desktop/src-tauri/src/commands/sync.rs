@@ -13,8 +13,10 @@ use crate::sync::images::{self, CloudImageList};
 use crate::sync::project::conflicts::{self, ConflictItem};
 use crate::sync::project::targets::{is_predict_sync_enabled, is_sync_enabled, remote_project_dir};
 use crate::sync::project::{
-    PullReport, PushReport, RemoteProject, list_remote_projects, pull_project, push_project,
+    PullReport, PushReport, RemoteProject, auto_push_project, list_remote_projects, pull_project,
+    push_project,
 };
+use crate::sync::project_sync_lock;
 use crate::sync::providers::client_for;
 use crate::sync::settings::{self, SettingsConflict, SettingsSyncReport};
 use crate::sync::transfer::{self, DuplicatePolicy, JobSummary};
@@ -75,6 +77,8 @@ pub async fn sync_pull_project(project_id: String) -> Result<PullReport, String>
     let client = client_for(&s)?;
     let projects_dir = get_projects_dir();
     let predict = is_predict_sync_enabled(&projects_dir, &project_id);
+    let lock = project_sync_lock(&project_id);
+    let _guard = lock.lock().await;
     pull_project(client.as_ref(), &projects_dir, &project_id, predict).await
 }
 
@@ -86,7 +90,25 @@ pub async fn sync_push_project(project_id: String) -> Result<PushReport, String>
     let client = client_for(&s)?;
     let projects_dir = get_projects_dir();
     let predict = is_predict_sync_enabled(&projects_dir, &project_id);
+    let lock = project_sync_lock(&project_id);
+    let _guard = lock.lock().await;
     push_project(client.as_ref(), &projects_dir, &project_id, predict).await
+}
+
+/// 自动推送一个项目：只写本地改过、云端没被动过的那些。
+///
+/// 云端被别的设备改过时一个字节都不写，只报进 `remote_changed`，
+/// 那是提示用户先拉取的信号。
+#[tauri::command]
+pub async fn sync_auto_push_project(project_id: String) -> Result<PushReport, String> {
+    validate_project_id(&project_id)?;
+    let s = load_settings();
+    let client = client_for(&s)?;
+    let projects_dir = get_projects_dir();
+    let predict = is_predict_sync_enabled(&projects_dir, &project_id);
+    let lock = project_sync_lock(&project_id);
+    let _guard = lock.lock().await;
+    auto_push_project(client.as_ref(), &projects_dir, &project_id, predict).await
 }
 
 /// 删掉云端的项目目录，连同其中全部内容。不可撤销。

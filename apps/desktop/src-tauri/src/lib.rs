@@ -77,6 +77,7 @@ pub fn run() {
             commands::sync::sync_list_remote_projects,
             commands::sync::sync_pull_project,
             commands::sync::sync_push_project,
+            commands::sync::sync_auto_push_project,
             commands::sync::sync_delete_remote_project,
             commands::sync::sync_remote_has_predict,
             commands::sync::sync_delete_remote_predict,

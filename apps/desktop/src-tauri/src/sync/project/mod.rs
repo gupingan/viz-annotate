@@ -17,4 +17,4 @@ pub mod state;
 pub mod targets;
 
 pub use pull::{PullReport, RemoteProject, list_remote_projects, pull_project};
-pub use push::{PushReport, push_project};
+pub use push::{PushReport, auto_push_project, push_project};

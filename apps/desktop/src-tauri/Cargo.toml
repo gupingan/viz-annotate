@@ -30,5 +30,7 @@ ort = "=2.0.0-rc.12"
 ndarray = "0.16"
 reqwest = { version = "0.12", features = ["json", "multipart", "rustls-tls", "stream"], default-features = false }
 quick-xml = "0.36"
+# 同步台账的本地脏标记：跨版本稳定，这份台账要跟着项目活很久
+sha2 = "0.10"
 # 已经随 reqwest 进了依赖树，这里只为 stream::buffer_unordered 限并发
 futures-util = "0.3"

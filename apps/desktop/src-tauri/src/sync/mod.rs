@@ -29,12 +29,31 @@ pub mod settings;
 pub mod store;
 pub mod transfer;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use chrono::Utc;
+use tauri::async_runtime::Mutex as AsyncMutex;
 
 use crate::persist::{CFG_FILE, write_atomic};
 use crate::sync::store::RemoteStore;
+
+/// 一个项目同时只跑一次同步的锁。
+///
+/// 自动推送会和手点撞上，两边同时写台账会丢更新。
+static PROJECT_SYNC_LOCKS: LazyLock<Mutex<HashMap<String, Arc<AsyncMutex<()>>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// 取一个项目的同步锁。同一项目的推与拉排队跑，不同项目互不影响。
+pub fn project_sync_lock(project_id: &str) -> Arc<AsyncMutex<()>> {
+    PROJECT_SYNC_LOCKS
+        .lock()
+        .expect("同步锁表被毒化")
+        .entry(project_id.to_string())
+        .or_insert_with(|| Arc::new(AsyncMutex::new(())))
+        .clone()
+}
 
 /// 副本名标记。从最后一个切，文件名本身可能带点。
 pub(crate) const CONFLICT_MARK: &str = ".conflict-";
@@ -123,6 +142,28 @@ pub async fn check_remote_id(client: &dyn RemoteStore, project_id: &str) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 版本令牌的五种组合
+    #[test]
+    fn is_conflict_covers_the_five_cases() {
+        assert!(!is_conflict(None, None), "从没同步过，远端也没有");
+        assert!(is_conflict(None, Some("v")), "从没同步过但远端已有");
+        assert!(is_conflict(Some("v"), None), "上次同步过但远端没了");
+        assert!(is_conflict(Some("a"), Some("b")), "版本对不上");
+        assert!(!is_conflict(Some("a"), Some("a")), "一致");
+    }
+
+    /// 排版差异不是版本差异
+    #[test]
+    fn same_content_ignores_json_formatting() {
+        assert!(same_content("{}", "{}"));
+        assert!(same_content(
+            r#"{"a":1,"b":2}"#,
+            "{\n  \"b\": 2,\n  \"a\": 1\n}"
+        ));
+        assert!(!same_content(r#"{"a":1}"#, r#"{"a":2}"#));
+        assert!(!same_content("a", "b"), "不是 JSON 就按字节比");
+    }
 
     /// 远端 cfg 的 id 与目录名对不上，就是从别处拷来的
     #[test]

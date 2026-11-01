@@ -1,6 +1,6 @@
 //! 推送编排：本地写入 → 远端。
 //!
-//! 形态转换只经 `ProjectConfigRemote::from` 之类的 From 实现，本地落盘只经 `persist::write_*`。
+//! 形态转换只经 [`cloud_body`]，本地落盘只经 `persist::write_*`。
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -8,14 +8,24 @@ use std::path::Path;
 use chrono::Utc;
 use serde::Serialize;
 
-use crate::persist::{RECORDS_DIR, read_predict_config, read_project_config, read_record};
+use crate::persist::RECORDS_DIR;
 
-use crate::sync::remote::{PredictConfigRemote, ProjectConfigRemote};
 use crate::sync::store::{PutOutcome, RemoteStore};
-use crate::sync::{is_conflict, same_content, save_copy};
+use crate::sync::{same_content, save_copy};
 
-use super::state::{SyncState, SyncStateEntry};
-use super::targets::{SyncKind, SyncTarget, is_sync_enabled, remote_project_dir, sync_targets};
+use super::state::{SyncState, SyncStateEntry, cloud_body_hash};
+use super::targets::{
+    SyncKind, SyncTarget, cloud_body, is_sync_enabled, remote_project_dir, sync_targets,
+};
+
+/// 这次推送是谁发起的。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PushMode {
+    /// 自动推送：云端被别人改过就一个字节不写
+    Auto,
+    /// 手动推送：用户已经同意覆盖，改过的那份留底后写
+    Manual,
+}
 
 /// 一次推送的结果。
 #[derive(Debug, Clone, Default, Serialize)]
@@ -27,28 +37,12 @@ pub struct PushReport {
     pub overwritten: Vec<String>,
     /// 远端内容与本地要写的一致，没有写入的远端相对路径
     pub unchanged: Vec<String>,
+    /// 云端自上次同步后被别的设备改过，本次没有覆盖的远端相对路径
+    ///
+    /// 只有自动推送会填它：要不要覆盖别人改过的东西是人的决定。
+    pub remote_changed: Vec<String>,
     /// 每项形如 `远端路径: 原因`
     pub errors: Vec<String>,
-}
-
-/// 把本地文件序列化成云端形态，机器相关字段在这一步被丢掉。
-fn serialize(target: &SyncTarget) -> Result<String, String> {
-    match &target.kind {
-        SyncKind::Config => {
-            let cfg = read_project_config(&target.local)?;
-            serde_json::to_string_pretty(&ProjectConfigRemote::from(&cfg))
-                .map_err(|e| e.to_string())
-        }
-        SyncKind::Predict => {
-            let cfg = read_predict_config(&target.local)?;
-            serde_json::to_string_pretty(&PredictConfigRemote::from(&cfg))
-                .map_err(|e| e.to_string())
-        }
-        SyncKind::Record { .. } => {
-            let record = read_record(&target.local)?;
-            serde_json::to_string_pretty(&record).map_err(|e| e.to_string())
-        }
-    }
 }
 
 /// 写一个文件，返回 (新版本令牌, 是否覆盖了远端的不同版本)。
@@ -78,7 +72,7 @@ async fn put_file(
     }
 }
 
-/// 把一个项目的本地内容推到云端。
+/// 把一个项目的本地内容推到云端（手动）。
 ///
 /// 推送就是覆盖，用户在确认框里已经同意。远端若与上次同步的版本不同，
 /// 覆盖前会把它存成本地副本；留不下副本就不覆盖。
@@ -88,6 +82,43 @@ pub async fn push_project(
     projects_dir: &Path,
     project_id: &str,
     include_predict: bool,
+) -> Result<PushReport, String> {
+    run_push(
+        client,
+        projects_dir,
+        project_id,
+        include_predict,
+        PushMode::Manual,
+    )
+    .await
+}
+
+/// 自动推送：只写「本地改过、云端没被动过」的那些。
+///
+/// 云端被别的设备改过时一个字节都不写，只报进 [`PushReport::remote_changed`]。
+/// `cloud_sync` 关着时一个文件都不出。
+pub async fn auto_push_project(
+    client: &dyn RemoteStore,
+    projects_dir: &Path,
+    project_id: &str,
+    include_predict: bool,
+) -> Result<PushReport, String> {
+    run_push(
+        client,
+        projects_dir,
+        project_id,
+        include_predict,
+        PushMode::Auto,
+    )
+    .await
+}
+
+async fn run_push(
+    client: &dyn RemoteStore,
+    projects_dir: &Path,
+    project_id: &str,
+    include_predict: bool,
+    mode: PushMode,
 ) -> Result<PushReport, String> {
     if !is_sync_enabled(projects_dir, project_id) {
         return Err(format!("项目「{project_id}」未开启云同步"));
@@ -132,24 +163,39 @@ pub async fn push_project(
     let mut state = SyncState::load(&project_dir)?;
 
     for target in targets {
-        let saw = state
-            .entries
-            .get(&target.remote)
-            .and_then(|e| e.etag.as_deref());
+        let entry = state.entries.get(&target.remote);
+        let saw = entry.and_then(|e| e.etag.as_deref());
         let now = remote_etag.get(&target.remote).and_then(|e| e.as_deref());
+        let on_remote = remote_etag.contains_key(&target.remote);
 
-        let body = match serialize(&target) {
+        let body = match cloud_body(&target) {
             Ok(b) => b,
             Err(e) => {
                 report.errors.push(format!("{}: {}", target.remote, e));
                 continue;
             }
         };
+        let body_hash = cloud_body_hash(&body);
+        let local_clean = entry.and_then(|e| e.body_hash.as_deref()) == Some(body_hash.as_str());
+        // 两边都拿得出同一个令牌才证明得了远端没动过。拿不出令牌就当它动过，
+        // 宁可多读一次也不能盲覆盖
+        let remote_unchanged = matches!((saw, now), (Some(a), Some(b)) if a == b);
+
+        // 两边都没动：一个请求都不发
+        if on_remote && remote_unchanged && local_clean {
+            report.unchanged.push(target.remote.clone());
+            continue;
+        }
+        // 别的设备改过云端：自动推送只报不写
+        if on_remote && !remote_unchanged && mode == PushMode::Auto {
+            report.remote_changed.push(target.remote.clone());
+            continue;
+        }
 
         // 版本令牌对不上时把远端那份读回来比内容：台账记的令牌经常与列表不一致，
         // 只凭它判冲突会给没动过的文件留下一堆副本
         let mut old: Option<String> = None;
-        if now.is_some() && is_conflict(saw, now) {
+        if on_remote && !remote_unchanged {
             match client.get(&target.remote).await {
                 Ok((remote_body, _)) => old = Some(remote_body),
                 Err(e) => {
@@ -165,6 +211,7 @@ pub async fn push_project(
                 target.remote.clone(),
                 SyncStateEntry {
                     etag: now.map(str::to_string),
+                    body_hash: Some(body_hash.clone()),
                     last_synced_at: Utc::now().to_rfc3339(),
                 },
             );
@@ -191,6 +238,7 @@ pub async fn push_project(
                     target.remote.clone(),
                     SyncStateEntry {
                         etag,
+                        body_hash: Some(body_hash.clone()),
                         last_synced_at: Utc::now().to_rfc3339(),
                     },
                 );
@@ -202,6 +250,7 @@ pub async fn push_project(
     report.pushed.sort();
     report.overwritten.sort();
     report.unchanged.sort();
+    report.remote_changed.sort();
     report.errors.sort();
 
     if report.pushed.is_empty() && report.unchanged.is_empty() {
@@ -243,13 +292,13 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
     use std::sync::Mutex;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
     use futures_util::future::BoxFuture;
 
     use super::*;
     use crate::models::{CURRENT_PROJECT_CONFIG_VERSION, ProjectConfig, Task};
-    use crate::persist::{project_cfg_path, write_project_config};
+    use crate::persist::{project_cfg_path, read_project_config, write_project_config};
     use crate::sync::store::{GetSink, PutProgress, RemoteEntry, TransferOutcome};
 
     /// 每条测试独立目录，测试并行跑会互相删文件
@@ -299,6 +348,7 @@ mod tests {
             remote.to_string(),
             SyncStateEntry {
                 etag: Some(etag.into()),
+                body_hash: None,
                 last_synced_at: String::new(),
             },
         );
@@ -320,6 +370,10 @@ mod tests {
         fail_conditional: AtomicBool,
         /// 写入成功但不给版本令牌，模拟 AList 这类 PUT 不带 ETag 的服务器
         omit_etag: AtomicBool,
+        /// 列表也不给版本令牌，模拟无令牌可比的服务器
+        omit_list_etag: AtomicBool,
+        gets: AtomicUsize,
+        puts: AtomicUsize,
     }
 
     impl FakeStore {
@@ -329,7 +383,28 @@ mod tests {
                 seq: Mutex::new(0),
                 fail_conditional: AtomicBool::new(false),
                 omit_etag: AtomicBool::new(false),
+                omit_list_etag: AtomicBool::new(false),
+                gets: AtomicUsize::new(0),
+                puts: AtomicUsize::new(0),
             }
+        }
+
+        /// 已经发出的读、写次数。跳过分支的断言靠它。
+        fn counts(&self) -> (usize, usize) {
+            (
+                self.gets.load(Ordering::Relaxed),
+                self.puts.load(Ordering::Relaxed),
+            )
+        }
+
+        fn reset_counts(&self) {
+            self.gets.store(0, Ordering::Relaxed);
+            self.puts.store(0, Ordering::Relaxed);
+        }
+
+        /// 之后的列表不再返回版本令牌
+        fn omit_list_etags(&self) {
+            self.omit_list_etag.store(true, Ordering::Relaxed);
         }
 
         /// 之后所有带版本令牌的写入都被拒
@@ -393,7 +468,11 @@ mod tests {
                     None => files.push(RemoteEntry {
                         path: key.clone(),
                         is_dir: false,
-                        etag: s.etags.get(key).cloned(),
+                        etag: if self.omit_list_etag.load(Ordering::Relaxed) {
+                            None
+                        } else {
+                            s.etags.get(key).cloned()
+                        },
                         content_length: None,
                         modified: None,
                     }),
@@ -463,7 +542,10 @@ mod tests {
             &'a self,
             path: &'a str,
         ) -> BoxFuture<'a, Result<(String, Option<String>), String>> {
-            Box::pin(async move { self.get_sync(path) })
+            Box::pin(async move {
+                self.gets.fetch_add(1, Ordering::Relaxed);
+                self.get_sync(path)
+            })
         }
 
         fn get_into<'a>(
@@ -494,7 +576,10 @@ mod tests {
             body: &'a str,
             expected: Option<&'a str>,
         ) -> BoxFuture<'a, Result<PutOutcome, String>> {
-            Box::pin(async move { self.put_sync(path, body, expected) })
+            Box::pin(async move {
+                self.puts.fetch_add(1, Ordering::Relaxed);
+                self.put_sync(path, body, expected)
+            })
         }
 
         fn put_bytes<'a>(
@@ -599,15 +684,6 @@ mod tests {
         assert_eq!(report.pushed, vec!["projects/demo/cfg.json"]);
     }
 
-    #[test]
-    fn is_conflict_covers_the_five_cases() {
-        assert!(!is_conflict(None, None), "从没同步过，远端也没有");
-        assert!(is_conflict(None, Some("v")), "从没同步过但远端已有");
-        assert!(is_conflict(Some("v"), None), "上次同步过但远端没了");
-        assert!(is_conflict(Some("a"), Some("b")), "版本对不上");
-        assert!(!is_conflict(Some("a"), Some("a")), "一致");
-    }
-
     /// 远端那份已经没了，没有旧版可救，重建时不留副本
     #[test]
     fn push_recreates_deleted_remote_without_backup() {
@@ -708,15 +784,110 @@ mod tests {
         );
     }
 
-    /// 排版差异不是版本差异
+    /// 只动机器相关字段：云端形态一个字都不变，脏标记不该动
+    fn touch_machine_fields(dir: &Path, project_id: &str) {
+        let path = project_cfg_path(dir, project_id);
+        let mut cfg = read_project_config(&path).unwrap();
+        cfg.image_dir = r"E:\other".into();
+        cfg.last_active_image = Some("b.jpg".into());
+        write_project_config(&path, &cfg).unwrap();
+    }
+
+    /// 两边都没动：一次请求都不发
     #[test]
-    fn same_content_ignores_json_formatting() {
-        assert!(same_content("{}", "{}"));
-        assert!(same_content(
-            r#"{"a":1,"b":2}"#,
-            "{\n  \"b\": 2,\n  \"a\": 1\n}"
-        ));
-        assert!(!same_content(r#"{"a":1}"#, r#"{"a":2}"#));
-        assert!(!same_content("a", "b"), "不是 JSON 就按字节比");
+    fn push_sends_no_request_when_neither_side_moved() {
+        let dir = scratch_dir("no-request");
+        write_test_cfg(&dir, "demo");
+        let store = FakeStore::new();
+        tauri::async_runtime::block_on(push_project(&store, &dir, "demo", true)).unwrap();
+
+        store.reset_counts();
+        let report =
+            tauri::async_runtime::block_on(auto_push_project(&store, &dir, "demo", true)).unwrap();
+
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert_eq!(report.unchanged, vec!["projects/demo/cfg.json"]);
+        assert!(report.pushed.is_empty(), "{:?}", report.pushed);
+        assert_eq!(store.counts(), (1, 0), "只剩身份核验那一次读");
+    }
+
+    /// 别的设备改过云端：自动推送一个字节都不写，只报出来
+    #[test]
+    fn auto_push_reports_but_never_writes_a_changed_remote() {
+        let dir = scratch_dir("auto-guard");
+        write_test_cfg(&dir, "demo");
+        let store = FakeStore::new();
+        tauri::async_runtime::block_on(push_project(&store, &dir, "demo", true)).unwrap();
+        let theirs = r#"{"id":"demo","name":"theirs"}"#;
+        store.seed("projects/demo/cfg.json", theirs, "v9");
+
+        store.reset_counts();
+        let report =
+            tauri::async_runtime::block_on(auto_push_project(&store, &dir, "demo", true)).unwrap();
+
+        assert_eq!(report.remote_changed, vec!["projects/demo/cfg.json"]);
+        assert!(report.pushed.is_empty(), "{:?}", report.pushed);
+        assert_eq!(store.counts().1, 0, "自动推送不该覆盖别人改过的东西");
+        assert_eq!(
+            store.body("projects/demo/cfg.json").as_deref(),
+            Some(theirs)
+        );
+    }
+
+    /// 手动推送是用户同意的覆盖：留底之后照写
+    #[test]
+    fn manual_push_overwrites_a_changed_remote_and_keeps_a_copy() {
+        let dir = scratch_dir("manual-copy");
+        write_test_cfg(&dir, "demo");
+        let store = FakeStore::new();
+        tauri::async_runtime::block_on(push_project(&store, &dir, "demo", true)).unwrap();
+        store.seed(
+            "projects/demo/cfg.json",
+            r#"{"id":"demo","name":"theirs"}"#,
+            "v9",
+        );
+
+        let report =
+            tauri::async_runtime::block_on(push_project(&store, &dir, "demo", true)).unwrap();
+
+        assert_eq!(report.overwritten, vec!["projects/demo/cfg.json"]);
+        assert!(
+            find_conflict_copy(&dir, "demo", "cfg.json").is_some(),
+            "被替换的远端那份要留底"
+        );
+    }
+
+    /// 只改机器字段的编辑不该触发推送
+    #[test]
+    fn push_ignores_an_edit_that_never_reaches_the_cloud() {
+        let dir = scratch_dir("machine-fields");
+        write_test_cfg(&dir, "demo");
+        let store = FakeStore::new();
+        tauri::async_runtime::block_on(push_project(&store, &dir, "demo", true)).unwrap();
+        touch_machine_fields(&dir, "demo");
+
+        store.reset_counts();
+        let report =
+            tauri::async_runtime::block_on(auto_push_project(&store, &dir, "demo", true)).unwrap();
+
+        assert_eq!(report.unchanged, vec!["projects/demo/cfg.json"]);
+        assert_eq!(store.counts(), (1, 0), "改的字段不上云，等于没改");
+    }
+
+    /// 服务器不给版本令牌时不能当成「远端没动过」，那会变成盲跳
+    #[test]
+    fn auto_push_never_skips_without_a_usable_etag() {
+        let dir = scratch_dir("no-etag");
+        write_test_cfg(&dir, "demo");
+        let store = FakeStore::new();
+        tauri::async_runtime::block_on(push_project(&store, &dir, "demo", true)).unwrap();
+        store.omit_list_etags();
+
+        store.reset_counts();
+        let report =
+            tauri::async_runtime::block_on(auto_push_project(&store, &dir, "demo", true)).unwrap();
+
+        assert!(report.unchanged.is_empty(), "拿不出令牌就不该判成没动过");
+        assert_eq!(report.remote_changed, vec!["projects/demo/cfg.json"]);
     }
 }

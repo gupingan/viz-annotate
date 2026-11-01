@@ -5,8 +5,9 @@ use std::path::{Path, PathBuf};
 
 use crate::persist::{
     CFG_FILE, PREDICT_CONFIG_FILE, RECORDS_DIR, project_cfg_path, project_predict_path,
-    project_records_dir, read_project_config, record_filename,
+    project_records_dir, read_predict_config, read_project_config, read_record, record_filename,
 };
+use crate::sync::remote::{PredictConfigRemote, ProjectConfigRemote};
 
 /// 远端放项目清单的那一层目录。
 ///
@@ -48,6 +49,29 @@ pub struct SyncTarget {
     /// 远端相对路径，恒用 `/` 分隔
     pub remote: String,
     pub kind: SyncKind,
+}
+
+/// 一个同步目标的云端字节，机器相关字段在这一步被丢掉。
+///
+/// 推送要写的就是它，台账里记的哈希也是它，两条管线必须走同一个出口，
+/// 各算各的会让脏标记当场失效。
+pub fn cloud_body(target: &SyncTarget) -> Result<String, String> {
+    match &target.kind {
+        SyncKind::Config => {
+            let cfg = read_project_config(&target.local)?;
+            serde_json::to_string_pretty(&ProjectConfigRemote::from(&cfg))
+                .map_err(|e| e.to_string())
+        }
+        SyncKind::Predict => {
+            let cfg = read_predict_config(&target.local)?;
+            serde_json::to_string_pretty(&PredictConfigRemote::from(&cfg))
+                .map_err(|e| e.to_string())
+        }
+        SyncKind::Record { .. } => {
+            let record = read_record(&target.local)?;
+            serde_json::to_string_pretty(&record).map_err(|e| e.to_string())
+        }
+    }
 }
 
 /// 项目在本机是否参与云同步。推送与拉取共用这一处判断。

@@ -1,20 +1,21 @@
-//! 同步台账：记录上次同步时每个远端文件的 etag。
+//! 同步台账：记录上次同步时每个远端文件的 etag，和本地那份的哈希。
 //!
 //! 存在项目目录下的 `.sync-state.json`，由 `sync_targets` 的白名单排除。
-//! P4 的 If-Match 读这份台账。
+//! P4 的 If-Match 读这份台账，脏标记供推拉判断本地动没动过。
 
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::persist::write_atomic;
 use crate::versioned::{VersionedConfig, adopt, merge_missing_fields};
 
 pub const SYNC_STATE_FILE: &str = ".sync-state.json";
 
-pub const CURRENT_SYNC_STATE_VERSION: u32 = 1;
+pub const CURRENT_SYNC_STATE_VERSION: u32 = 2;
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
@@ -31,8 +32,23 @@ pub struct SyncState {
 pub struct SyncStateEntry {
     /// 上次同步时服务器返回的 etag
     pub etag: Option<String>,
+    /// 上次同步时 [`cloud_body`] 的哈希，本机那份没动过它就不变
+    pub body_hash: Option<String>,
     /// RFC3339 时间
     pub last_synced_at: String,
+}
+
+/// 一份云端形态字节的哈希，十六进制。
+///
+/// 只用来判断本机那份动没动过，不做安全用途。
+pub fn cloud_body_hash(body: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(body.as_bytes());
+    hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 impl VersionedConfig for SyncState {

@@ -2,6 +2,7 @@
 //!
 //! 合并只经 `into_local`，落盘只经 `persist::write_*`。本地没有该项目时即为新建。
 
+use std::fs;
 use std::path::Path;
 
 use chrono::Utc;
@@ -14,11 +15,13 @@ use crate::persist::{
 };
 
 use crate::sync::remote::{PredictConfigRemote, ProjectConfigRemote};
+use crate::sync::save_copy;
 use crate::sync::store::RemoteStore;
 
-use super::state::{SyncState, SyncStateEntry};
+use super::state::{SyncState, SyncStateEntry, cloud_body_hash};
 use super::targets::{
-    REMOTE_PROJECTS_DIR, SyncKind, SyncTarget, is_sync_enabled, remote_project_dir, remote_target,
+    REMOTE_PROJECTS_DIR, SyncKind, SyncTarget, cloud_body, is_sync_enabled, remote_project_dir,
+    remote_target,
 };
 
 /// 同时在飞的下载数，避免被服务器限流。
@@ -34,6 +37,10 @@ pub struct PullReport {
     pub pulled: Vec<String>,
     /// 不是同步目标，跳过的远端相对路径（台账、冲突副本、未知布局）
     pub skipped: Vec<String>,
+    /// 远端还是上次同步那版，没有拉的远端相对路径
+    pub unchanged: Vec<String>,
+    /// 远端还在、本机已经删掉的远端相对路径，按删除跳过不复活
+    pub deleted_locally: Vec<String>,
     /// 拉到了 cfg 但本机缺少图片目录
     pub needs_relink: bool,
     /// 每项形如 `远端路径: 原因`
@@ -131,7 +138,7 @@ pub async fn pull_project(
     }
 
     // 分拣后再进下载队列
-    let mut jobs: Vec<(SyncTarget, Option<String>)> = Vec::new();
+    let mut jobs: Vec<(SyncTarget, Option<String>, bool)> = Vec::new();
     for (rel, etag) in items {
         let Some(target) = remote_target(projects_dir, &rel) else {
             report.skipped.push(rel);
@@ -141,14 +148,30 @@ pub async fn pull_project(
             report.skipped.push(rel);
             continue;
         }
-        jobs.push((target, etag));
+        let entry = state.entries.get(&rel);
+        // 台账里有它、本地已经没有：这是本机删掉的，拉一次就复活
+        if entry.is_some() && !target.local.exists() {
+            report.deleted_locally.push(rel);
+            continue;
+        }
+        // 远端还是上次同步那版：云端没有新东西，本地动没动都不该拉
+        let remote_unchanged = matches!(
+            (entry.and_then(|e| e.etag.as_deref()), etag.as_deref()),
+            (Some(a), Some(b)) if a == b
+        );
+        if remote_unchanged {
+            report.unchanged.push(rel);
+            continue;
+        }
+        let local_clean = local_is_clean(entry, &target);
+        jobs.push((target, etag, local_clean));
     }
 
     // buffer_unordered 会打乱顺序，末尾再排序以保证报告稳定
-    let results: Vec<(String, Option<String>, Result<bool, String>)> = stream::iter(jobs)
-        .map(|(target, etag)| async move {
+    let results: Vec<(String, Option<String>, Result<PullOutcome, String>)> = stream::iter(jobs)
+        .map(|(target, etag, local_clean)| async move {
             let rel = target.remote.clone();
-            let r = pull_one(client, project_id, &target).await;
+            let r = pull_one(client, project_id, &target, local_clean).await;
             (rel, etag, r)
         })
         .buffer_unordered(MAX_INFLIGHT)
@@ -157,13 +180,14 @@ pub async fn pull_project(
 
     for (rel, etag, result) in results {
         match result {
-            Ok(needs_relink) => {
+            Ok(out) => {
                 report.pulled.push(rel.clone());
-                report.needs_relink |= needs_relink;
+                report.needs_relink |= out.needs_relink;
                 state.entries.insert(
                     rel,
                     SyncStateEntry {
                         etag,
+                        body_hash: out.body_hash,
                         last_synced_at: Utc::now().to_rfc3339(),
                     },
                 );
@@ -173,6 +197,8 @@ pub async fn pull_project(
     }
     report.pulled.sort();
     report.skipped.sort();
+    report.unchanged.sort();
+    report.deleted_locally.sort();
     report.errors.sort();
 
     // 台账只在真的写过东西后才落盘，否则一个文件都没有也要造出目录来
@@ -182,14 +208,40 @@ pub async fn pull_project(
     Ok(report)
 }
 
-/// 拉取单个目标并落地，返回本机是否缺少图片目录。
+/// 拉取单个目标并落地的结果。
+#[derive(Debug)]
+struct PullOutcome {
+    /// 本机缺少图片目录
+    needs_relink: bool,
+    /// 落地之后那份的脏标记，进台账
+    body_hash: Option<String>,
+}
+
+/// 本地那份自上次同步以来动过没有。
+///
+/// 台账没有它的哈希，或者读不出云端形态，都算动过：保守的一边是留底。
+fn local_is_clean(entry: Option<&SyncStateEntry>, target: &SyncTarget) -> bool {
+    let Some(hash) = entry.and_then(|e| e.body_hash.as_deref()) else {
+        return false;
+    };
+    cloud_body(target).is_ok_and(|b| cloud_body_hash(&b) == hash)
+}
+
+/// 拉取单个目标并落地。
+///
+/// 本地有没同步出去的改动时，覆盖前把它存成副本；留不下副本就不覆盖。
 async fn pull_one(
     client: &dyn RemoteStore,
     project_id: &str,
     target: &SyncTarget,
-) -> Result<bool, String> {
+    local_clean: bool,
+) -> Result<PullOutcome, String> {
     let (body, _etag) = client.get(&target.remote).await?;
-    match &target.kind {
+    if !local_clean && target.local.exists() {
+        let old = fs::read_to_string(&target.local).map_err(|e| e.to_string())?;
+        save_copy(&target.local, &old)?;
+    }
+    let needs_relink = match &target.kind {
         SyncKind::Config => {
             let remote: ProjectConfigRemote = serde_json::from_str(&body)
                 .map_err(|e| format!("[cfg] 远端 JSON 解析失败: {e}"))?;
@@ -207,7 +259,7 @@ async fn pull_one(
             }
             let needs_relink = cfg.image_dir.is_empty();
             write_project_config(&target.local, &cfg)?;
-            Ok(needs_relink)
+            needs_relink
         }
         SyncKind::Predict => {
             let remote: PredictConfigRemote = serde_json::from_str(&body)
@@ -215,7 +267,7 @@ async fn pull_one(
             let local = read_predict_config(&target.local).ok();
             let cfg = remote.into_local(local.as_ref());
             write_predict_config(&target.local, cfg)?;
-            Ok(false)
+            false
         }
         SyncKind::Record { image_filename } => {
             // 记录没有机器相关字段，走 parse_record 以过 adopt 管版本
@@ -228,9 +280,14 @@ async fn pull_one(
                 ));
             }
             write_record(&target.local, record)?;
-            Ok(false)
+            false
         }
-    }
+    };
+    // 台账记的是「下次推送会写的那串字节」，两条管线必须同一个出口
+    Ok(PullOutcome {
+        needs_relink,
+        body_hash: cloud_body(target).ok().map(|b| cloud_body_hash(&b)),
+    })
 }
 
 #[cfg(test)]
@@ -252,8 +309,38 @@ mod tests {
     }
 
     /// 内存远端。用它跑拉取，是为了钉住编排层不依赖任何具体传输实现。
+    #[derive(Default)]
     struct FakeStore {
         files: HashMap<String, String>,
+        etags: HashMap<String, String>,
+        gets: std::sync::atomic::AtomicUsize,
+    }
+
+    impl FakeStore {
+        /// 预置一份远端内容与它的版本令牌
+        fn seed(files: HashMap<String, String>, etags: &[(&str, &str)]) -> Self {
+            let mut store = Self {
+                files,
+                ..Default::default()
+            };
+            for (path, etag) in etags {
+                store.etags.insert((*path).to_string(), (*etag).to_string());
+            }
+            store
+        }
+
+        fn etag_of(&self, path: &str) -> Option<String> {
+            self.etags.get(path).cloned()
+        }
+
+        /// 已经发出的读次数。跳过分支的断言靠它。
+        fn gets(&self) -> usize {
+            self.gets.load(std::sync::atomic::Ordering::Relaxed)
+        }
+
+        fn reset_gets(&self) {
+            self.gets.store(0, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     impl RemoteStore for FakeStore {
@@ -278,7 +365,7 @@ mod tests {
                         None => files.push(RemoteEntry {
                             path: key.clone(),
                             is_dir: false,
-                            etag: Some("v1".into()),
+                            etag: self.etag_of(key),
                             content_length: None,
                             modified: None,
                         }),
@@ -308,9 +395,10 @@ mod tests {
             path: &'a str,
         ) -> BoxFuture<'a, Result<(String, Option<String>), String>> {
             Box::pin(async move {
+                self.gets.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 self.files
                     .get(path)
-                    .map(|body| (body.clone(), Some("v1".to_string())))
+                    .map(|body| (body.clone(), self.etag_of(path)))
                     .ok_or_else(|| format!("远端路径不存在：{path}"))
             })
         }
@@ -389,7 +477,7 @@ mod tests {
             "projects/demo/.sync-state.json".to_string(),
             "{}".to_string(),
         );
-        let store = FakeStore { files };
+        let store = FakeStore::seed(files, &[]);
 
         let report =
             tauri::async_runtime::block_on(pull_project(&store, &dir, "demo", true)).unwrap();
@@ -417,9 +505,7 @@ mod tests {
     #[test]
     fn pull_missing_remote_creates_nothing() {
         let dir = scratch_dir("missing");
-        let store = FakeStore {
-            files: HashMap::new(),
-        };
+        let store = FakeStore::default();
 
         let err =
             tauri::async_runtime::block_on(pull_project(&store, &dir, "demo", true)).unwrap_err();
@@ -433,7 +519,7 @@ mod tests {
         let dir = scratch_dir("nowrite");
         let mut files = HashMap::new();
         files.insert("projects/demo/notes.txt".to_string(), "x".to_string());
-        let store = FakeStore { files };
+        let store = FakeStore::seed(files, &[]);
 
         let report =
             tauri::async_runtime::block_on(pull_project(&store, &dir, "demo", true)).unwrap();
@@ -441,5 +527,124 @@ mod tests {
         assert!(report.pulled.is_empty());
         assert_eq!(report.skipped, vec!["projects/demo/notes.txt"]);
         assert!(!dir.join("demo").exists(), "不该留下空的项目目录");
+    }
+
+    /// 云端的一条记录，宽度用来区分是哪一版
+    fn one_record(files: &mut HashMap<String, String>, width: u32) {
+        files.insert(
+            "projects/demo/records/a.jpg.json".to_string(),
+            format!(
+                r#"{{"image_filename":"a.jpg","image_width":{width},"image_height":1,"annotations":[]}}"#
+            ),
+        );
+    }
+
+    /// 找记录旁边的名字形如 `<file_name>.conflict-<ts>` 的副本
+    fn find_conflict_copy(dir: &Path, project_id: &str, file_name: &str) -> Option<PathBuf> {
+        let prefix = format!("{file_name}.conflict-");
+        std::fs::read_dir(project_records_dir(dir, project_id))
+            .ok()?
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .find(|p| {
+                p.file_name()
+                    .is_some_and(|n| n.to_string_lossy().starts_with(&prefix))
+            })
+    }
+
+    /// 远端还是上次同步那版：一次请求都不发
+    #[test]
+    fn pull_sends_no_request_when_the_remote_is_unchanged() {
+        let dir = scratch_dir("skip");
+        let mut files = HashMap::new();
+        one_record(&mut files, 1);
+        let store = FakeStore::seed(files, &[("projects/demo/records/a.jpg.json", "v7")]);
+        tauri::async_runtime::block_on(pull_project(&store, &dir, "demo", true)).unwrap();
+
+        store.reset_gets();
+        let report =
+            tauri::async_runtime::block_on(pull_project(&store, &dir, "demo", true)).unwrap();
+
+        assert_eq!(report.unchanged, vec!["projects/demo/records/a.jpg.json"]);
+        assert!(report.pulled.is_empty(), "{:?}", report.pulled);
+        assert_eq!(store.gets(), 1, "只剩身份核验那一次读");
+    }
+
+    /// 本机删掉的记录不因拉取复活
+    #[test]
+    fn pull_keeps_locally_deleted_files_deleted() {
+        let dir = scratch_dir("no-resurrect");
+        let mut files = HashMap::new();
+        one_record(&mut files, 1);
+        let store = FakeStore::seed(files, &[("projects/demo/records/a.jpg.json", "v7")]);
+        tauri::async_runtime::block_on(pull_project(&store, &dir, "demo", true)).unwrap();
+        let record = project_records_dir(&dir, "demo").join("a.jpg.json");
+        std::fs::remove_file(&record).unwrap();
+
+        let report =
+            tauri::async_runtime::block_on(pull_project(&store, &dir, "demo", true)).unwrap();
+
+        assert_eq!(
+            report.deleted_locally,
+            vec!["projects/demo/records/a.jpg.json"]
+        );
+        assert!(!record.exists(), "删掉的不该复活");
+    }
+
+    /// 本地有没同步出去的改动：覆盖前留副本
+    #[test]
+    fn pull_saves_a_copy_before_overwriting_local_changes() {
+        let dir = scratch_dir("local-copy");
+        let mut files = HashMap::new();
+        one_record(&mut files, 1);
+        let store = FakeStore::seed(files, &[("projects/demo/records/a.jpg.json", "v7")]);
+        tauri::async_runtime::block_on(pull_project(&store, &dir, "demo", true)).unwrap();
+
+        // 本机改了那条记录，还没推
+        let record = project_records_dir(&dir, "demo").join("a.jpg.json");
+        std::fs::write(
+            &record,
+            r#"{"image_filename":"a.jpg","image_width":2,"image_height":1,"annotations":[]}"#,
+        )
+        .unwrap();
+        // 别的设备又推了新版
+        let mut files = HashMap::new();
+        one_record(&mut files, 9);
+        let newer = FakeStore::seed(files, &[("projects/demo/records/a.jpg.json", "v8")]);
+
+        let report =
+            tauri::async_runtime::block_on(pull_project(&newer, &dir, "demo", true)).unwrap();
+
+        assert_eq!(report.pulled, vec!["projects/demo/records/a.jpg.json"]);
+        let copy = find_conflict_copy(&dir, "demo", "a.jpg.json").expect("覆盖前该留副本");
+        let saved: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&copy).unwrap()).unwrap();
+        assert_eq!(saved["image_width"], 2, "副本该是本机那份");
+        let now: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&record).unwrap()).unwrap();
+        assert_eq!(now["image_width"], 9, "正主换成云端那份");
+    }
+
+    /// 本地没动过：直接覆盖，不留副本
+    #[test]
+    fn pull_overwrites_a_clean_local_without_a_copy() {
+        let dir = scratch_dir("clean-local");
+        let mut files = HashMap::new();
+        one_record(&mut files, 1);
+        let store = FakeStore::seed(files, &[("projects/demo/records/a.jpg.json", "v7")]);
+        tauri::async_runtime::block_on(pull_project(&store, &dir, "demo", true)).unwrap();
+
+        let mut files = HashMap::new();
+        one_record(&mut files, 9);
+        let newer = FakeStore::seed(files, &[("projects/demo/records/a.jpg.json", "v8")]);
+
+        let report =
+            tauri::async_runtime::block_on(pull_project(&newer, &dir, "demo", true)).unwrap();
+
+        assert_eq!(report.pulled, vec!["projects/demo/records/a.jpg.json"]);
+        assert!(
+            find_conflict_copy(&dir, "demo", "a.jpg.json").is_none(),
+            "本地没动过就不该留副本"
+        );
     }
 }

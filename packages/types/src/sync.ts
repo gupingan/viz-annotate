@@ -12,6 +12,10 @@ export interface SyncPullReport {
   pulled: string[];
   /** 不是同步目标而跳过的远端相对路径 */
   skipped: string[];
+  /** 远端还是上次同步那版，没有拉的远端相对路径 */
+  unchanged: string[];
+  /** 远端还在、本机已经删掉的远端相对路径，不复活 */
+  deletedLocally: string[];
   /** 拉到了 cfg 但本机缺少图片目录 */
   needsRelink: boolean;
   /** 每项形如 `远端路径: 原因` */
@@ -43,6 +47,8 @@ export interface SyncPushReport {
   overwritten: string[];
   /** 远端内容与本地要写的一致，没有写入的远端相对路径 */
   unchanged: string[];
+  /** 云端自上次同步后被别的设备改过，本次没有覆盖的远端相对路径 */
+  remoteChanged: string[];
   /** 每项形如 `远端路径: 原因` */
   errors: string[];
 }
