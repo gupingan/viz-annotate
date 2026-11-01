@@ -304,6 +304,17 @@ pub async fn sync_pull_settings() -> Result<SettingsSyncReport, String> {
     settings::pull_settings(client.as_ref(), &get_settings_dir(), &s).await
 }
 
+/// 删掉云端的 settings.json。本机那份与副本不动，目标不存在视为成功。
+///
+/// 不看 `syncSettings`：这一步就是关掉同步之后来收拾残局的，只用 `client_for`
+/// 确认连得上远端。
+#[tauri::command]
+pub async fn sync_delete_remote_settings() -> Result<(), String> {
+    let s = load_settings();
+    let client = client_for(&s)?;
+    settings::delete_remote_settings(client.as_ref(), &get_settings_dir()).await
+}
+
 /// settings.json 的冲突副本，按产生时间倒序。
 #[tauri::command]
 pub async fn sync_list_settings_conflicts() -> Result<Vec<SettingsConflict>, String> {

@@ -55,14 +55,17 @@ const providerForm: Partial<Record<SyncProvider, Component>> = { webdav: WebDavF
 const provider = computed(() => appStore.settings.syncProvider);
 const activeForm = computed(() => providerForm[provider.value]);
 
-/** 正在推或拉。任一动作跑着时两颗按钮都锁住，设置是同一份文件 */
-const busy = ref<'push' | 'pull' | ''>('');
+/** 正在推、拉或删远端。任一动作跑着时按钮都锁住，设置是同一份文件 */
+const busy = ref<'push' | 'pull' | 'remove' | ''>('');
 const conflicts = ref<SettingsConflict[]>([]);
 const selectedCopies = ref<string[]>([]);
 
 const canSync = computed(
   () => appStore.settings.syncSettings && appStore.settings.syncProvider !== 'none',
 );
+
+/** 远端清理不需要开同步：这一步就是关掉同步后来收拾残局的 */
+const canManageRemote = computed(() => appStore.settings.syncProvider !== 'none');
 
 function setProvider(v: string) {
   appStore.settings.syncProvider = v as SyncProvider;
@@ -112,6 +115,25 @@ async function pull() {
     if (report.changed) {
       await appStore.loadSettings();
     }
+  } catch (e) {
+    toast.error(String(e));
+  } finally {
+    busy.value = '';
+    await reloadConflicts();
+  }
+}
+
+async function removeRemote() {
+  const ok = await confirm({
+    title: t('settings.sync.removeRemoteTitle'),
+    message: t('settings.sync.removeRemoteConfirm'),
+    danger: true,
+  });
+  if (!ok) return;
+  busy.value = 'remove';
+  try {
+    await tauri.syncDeleteRemoteSettings();
+    toast.success(t('settings.sync.removeRemoteDone'));
   } catch (e) {
     toast.error(String(e));
   } finally {
@@ -262,6 +284,17 @@ onMounted(reloadConflicts);
               @click="pull"
             >
               {{ busy === 'pull' ? t('settings.sync.pulling') : t('settings.sync.pullBtn') }}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              class="h-7 px-3 text-xs"
+              :disabled="!canManageRemote || busy !== ''"
+              @click="removeRemote"
+            >
+              {{
+                busy === 'remove' ? t('settings.sync.removing') : t('settings.sync.removeRemoteBtn')
+              }}
             </Button>
           </div>
         </template>

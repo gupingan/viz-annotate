@@ -99,6 +99,9 @@ const api = {
   /** 把云端设置拉回本机，机器相关字段保持本机那份 */
   syncPullSettings: () => invoke<SettingsSyncReport>('sync_pull_settings'),
 
+  /** 删掉云端的 settings.json，本机那份与副本不动 */
+  syncDeleteRemoteSettings: () => invoke<void>('sync_delete_remote_settings'),
+
   /** settings.json 的冲突副本，按产生时间倒序 */
   syncListSettingsConflicts: () => invoke<SettingsConflict[]>('sync_list_settings_conflicts'),
 

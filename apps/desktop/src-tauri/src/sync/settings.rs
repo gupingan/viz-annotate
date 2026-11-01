@@ -88,6 +88,18 @@ pub struct SettingsConflict {
     pub created_at: i64,
 }
 
+/// 删掉云端的 settings.json，本机那份与副本都不动。目标不存在视为成功。
+///
+/// 同步台账一并作废：远端没了，留着旧令牌会让下次推送误判成别人改过。
+pub async fn delete_remote_settings(
+    client: &dyn RemoteStore,
+    config_dir: &Path,
+) -> Result<(), String> {
+    client.remove(REMOTE_SETTINGS_FILE).await?;
+    let _ = fs::remove_file(config_dir.join(LEDGER_FILE));
+    Ok(())
+}
+
 /// 把本机设置推到云端。
 ///
 /// 覆盖的是别人改过的那份时，先把它存成 `config_dir` 里的副本；留不下副本就不覆盖。
