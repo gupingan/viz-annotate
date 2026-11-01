@@ -38,8 +38,14 @@ pub const LOCAL_ONLY_PREDICT_FIELDS: &[&str] =
 /// 走白名单：字段默认不上云，要同步得显式进 [`AppSettingsRemote`]。
 /// 约束同 `LOCAL_ONLY_CFG_FIELDS`。
 #[cfg(test)]
-pub const LOCAL_ONLY_SETTINGS_FIELDS: &[&str] =
-    &["dataDir", "syncProvider", "webdav", "syncSettings"];
+pub const LOCAL_ONLY_SETTINGS_FIELDS: &[&str] = &[
+    "dataDir",
+    "syncProvider",
+    "webdav",
+    "syncSettings",
+    "autoPushSettings",
+    "autoPushProject",
+];
 
 /// `ProjectConfig` 的云端形态：去掉机器相关字段。
 ///
@@ -249,6 +255,13 @@ impl AppSettingsRemote {
                 true,
             ),
         };
+        // 自动推送两项跟本机走：带宽与电池是这台机器的事，不是偏好
+        let (auto_push_settings, auto_push_project) = local
+            .map(|l| (l.auto_push_settings, l.auto_push_project))
+            .unwrap_or_else(|| {
+                let d = AppSettings::default();
+                (d.auto_push_settings, d.auto_push_project)
+            });
         AppSettings {
             version: self.version,
             data_dir,
@@ -261,6 +274,8 @@ impl AppSettingsRemote {
             sync_provider: provider,
             webdav,
             sync_settings,
+            auto_push_settings,
+            auto_push_project,
         }
     }
 }

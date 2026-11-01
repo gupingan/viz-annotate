@@ -6,9 +6,14 @@ mod persist;
 mod sync;
 mod versioned;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use inference::yolo_onnx::InferenceState;
 use tauri::Manager;
 use tauri_plugin_prevent_default::Flags;
+
+/// 退出推送已经起过一次。二次退出请求直接放行，否则会绕回来再拖一次。
+static EXIT_PUSH_STARTED: AtomicBool = AtomicBool::new(false);
 
 /// 应用入口函数。
 ///
@@ -96,6 +101,7 @@ pub fn run() {
             commands::sync::sync_cancel_transfer,
             commands::sync::sync_transfer_jobs,
             commands::sync::sync_push_settings,
+            commands::sync::sync_auto_push_settings,
             commands::sync::sync_pull_settings,
             commands::sync::sync_delete_remote_settings,
             commands::sync::sync_list_settings_conflicts,
@@ -106,10 +112,24 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while running tauri application");
 
-    app.run(|_handle, event| {
+    app.run(|handle, event| match event {
+        // 退出前尽力把没推出去的改动送走。没改过东西就不拖住退出；
+        // 推不完也退，下次启动的自动推送会补上。
+        tauri::RunEvent::ExitRequested { api, .. } => {
+            if EXIT_PUSH_STARTED.swap(true, Ordering::SeqCst) || !sync::autopush::is_dirty() {
+                return;
+            }
+            api.prevent_exit();
+            let handle = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                sync::autopush::push_on_exit(handle.clone()).await;
+                handle.exit(0);
+            });
+        }
         // 退出前让在跑的传输收手，顺手把半成品扫掉，远端与盘上都不留垃圾
-        if matches!(event, tauri::RunEvent::Exit) {
+        tauri::RunEvent::Exit => {
             sync::transfer::shutdown();
         }
+        _ => {}
     });
 }

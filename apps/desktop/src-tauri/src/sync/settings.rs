@@ -15,6 +15,7 @@ use crate::models::AppSettings;
 use crate::persist::{SETTINGS_FILE, save_settings_to, write_atomic};
 use crate::versioned::adopt;
 
+use super::PushMode;
 use super::remote::AppSettingsRemote;
 use super::store::{PutOutcome, RemoteStore};
 use super::{is_conflict, same_content, save_copy, split_conflict_name};
@@ -72,6 +73,8 @@ impl Ledger {
 pub struct SettingsSyncReport {
     /// 本次有没有真的写盘或落地
     pub changed: bool,
+    /// 云端被别的设备改过，自动推送没有覆盖
+    pub remote_changed: bool,
     /// 覆盖前留下的本地副本路径
     pub conflict_copy: Option<String>,
     /// 给 toast 用的一句话
@@ -108,6 +111,24 @@ pub async fn push_settings(
     config_dir: &Path,
     settings: &AppSettings,
 ) -> Result<SettingsSyncReport, String> {
+    run_push_settings(client, config_dir, settings, PushMode::Manual).await
+}
+
+/// 自动推送设置：云端被别的设备改过就一个字节不写。
+pub async fn auto_push_settings(
+    client: &dyn RemoteStore,
+    config_dir: &Path,
+    settings: &AppSettings,
+) -> Result<SettingsSyncReport, String> {
+    run_push_settings(client, config_dir, settings, PushMode::Auto).await
+}
+
+async fn run_push_settings(
+    client: &dyn RemoteStore,
+    config_dir: &Path,
+    settings: &AppSettings,
+    mode: PushMode,
+) -> Result<SettingsSyncReport, String> {
     let body = serde_json::to_string_pretty(&AppSettingsRemote::from(settings))
         .map_err(|e| e.to_string())?;
     let path = config_dir.join(SETTINGS_FILE);
@@ -124,8 +145,15 @@ pub async fn push_settings(
             report.message = "设置与云端一致".to_string();
             return Ok(report);
         }
+        let moved = is_conflict(ledger.etag.as_deref(), now.as_deref());
+        // 别的设备改过云端：自动推送只报不写
+        if moved && mode == PushMode::Auto {
+            report.remote_changed = true;
+            report.message = "云端设置是别的设备推的，自动推送没有覆盖".to_string();
+            return Ok(report);
+        }
         // 台账对得上就还是自己上次推的那份，覆盖它不必留底
-        if is_conflict(ledger.etag.as_deref(), now.as_deref()) {
+        if moved {
             let copy = save_copy(&path, old)?;
             report.conflict_copy = Some(copy.to_string_lossy().into_owned());
         }

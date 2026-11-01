@@ -27,6 +27,10 @@ const api = {
   syncPushProject: (projectId: string) =>
     invoke<SyncPushReport>('sync_push_project', { projectId }),
 
+  /** 自动推送一个项目：只写本地改过、云端没被动过的文件 */
+  syncAutoPushProject: (projectId: string) =>
+    invoke<SyncPushReport>('sync_auto_push_project', { projectId }),
+
   /** 删掉云端的项目目录及其全部内容，不可撤销 */
   syncDeleteRemoteProject: (projectId: string) =>
     invoke<void>('sync_delete_remote_project', { projectId }),
@@ -95,6 +99,9 @@ const api = {
 
   /** 把本机设置推送到云端，覆盖前留底 */
   syncPushSettings: () => invoke<SettingsSyncReport>('sync_push_settings'),
+
+  /** 自动推送本机设置：云端被别的设备改过就一个字节不写 */
+  syncAutoPushSettings: () => invoke<SettingsSyncReport>('sync_auto_push_settings'),
 
   /** 把云端设置拉回本机，机器相关字段保持本机那份 */
   syncPullSettings: () => invoke<SettingsSyncReport>('sync_pull_settings'),

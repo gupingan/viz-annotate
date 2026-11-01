@@ -138,4 +138,8 @@ export interface AppSettings {
   webdav: WebDavSettings;
   /** settings.json 自身要不要跟着同步（默认关） */
   syncSettings: boolean;
+  /** 设置变动后自动推送（默认开）。本机决定，不跟着设置上云 */
+  autoPushSettings: boolean;
+  /** 项目配置与标注变动后自动推送（默认开）。本机决定，不跟着设置上云 */
+  autoPushProject: boolean;
 }

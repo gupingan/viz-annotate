@@ -317,6 +317,15 @@ pub async fn sync_push_settings() -> Result<SettingsSyncReport, String> {
     settings::push_settings(client.as_ref(), &get_settings_dir(), &s).await
 }
 
+/// 自动推送本机设置：云端被别的设备改过就一个字节不写。
+#[tauri::command]
+pub async fn sync_auto_push_settings() -> Result<SettingsSyncReport, String> {
+    let s = load_settings();
+    require_settings_sync(&s)?;
+    let client = client_for(&s)?;
+    settings::auto_push_settings(client.as_ref(), &get_settings_dir(), &s).await
+}
+
 /// 把云端设置拉回本机，机器相关字段保持本机那份。
 #[tauri::command]
 pub async fn sync_pull_settings() -> Result<SettingsSyncReport, String> {

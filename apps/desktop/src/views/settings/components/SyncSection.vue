@@ -259,6 +259,40 @@ onMounted(reloadConflicts);
 
       <BaseSettingDivider />
 
+      <BaseSettingRow
+        :label="t('settings.sync.autoPushSettings')"
+        :hint="t('settings.sync.autoPushSettingsHint')"
+      >
+        <Switch
+          :model-value="appStore.settings.autoPushSettings"
+          @update:model-value="
+            (v: boolean) => {
+              appStore.settings.autoPushSettings = v;
+              save();
+            }
+          "
+        />
+      </BaseSettingRow>
+
+      <BaseSettingDivider />
+
+      <BaseSettingRow
+        :label="t('settings.sync.autoPushProject')"
+        :hint="t('settings.sync.autoPushProjectHint')"
+      >
+        <Switch
+          :model-value="appStore.settings.autoPushProject"
+          @update:model-value="
+            (v: boolean) => {
+              appStore.settings.autoPushProject = v;
+              save();
+            }
+          "
+        />
+      </BaseSettingRow>
+
+      <BaseSettingDivider />
+
       <!-- 推拉 -->
       <BaseSettingRow
         :label="t('settings.sync.transfer')"

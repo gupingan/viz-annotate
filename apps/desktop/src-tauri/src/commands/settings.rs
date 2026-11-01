@@ -18,6 +18,7 @@ pub fn get_default_settings() -> AppSettings {
 /// 保存应用设置到 settings.json
 #[tauri::command]
 pub fn save_app_settings(settings: AppSettings) -> Result<(), String> {
+    crate::sync::autopush::mark_settings();
     save_settings(&settings)
 }
 

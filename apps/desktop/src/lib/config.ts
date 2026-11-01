@@ -58,6 +58,8 @@ export const defaultSettings: AppSettings = {
     basePath: '',
   },
   syncSettings: false,
+  autoPushSettings: true,
+  autoPushProject: true,
 };
 
 /** 从 Rust 侧获取默认设置配置 */

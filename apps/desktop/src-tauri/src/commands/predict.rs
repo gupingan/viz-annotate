@@ -554,5 +554,6 @@ pub async fn save_predict_config(
 ) -> Result<(), String> {
     let projects_dir = get_projects_dir();
     let path = project_predict_path(&projects_dir, &project_id);
+    crate::sync::autopush::mark_project(&project_id);
     write_predict_config(&path, config)
 }

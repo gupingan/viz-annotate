@@ -1,10 +1,13 @@
 import { acceptHMRUpdate, defineStore } from 'pinia';
 import { computed, ref } from 'vue';
-import { useTheme } from '@viz-annotate/composables';
-import { setLocale } from '@viz-annotate/i18n';
+import { useTheme, useToast } from '@viz-annotate/composables';
+import { i18n, setLocale } from '@viz-annotate/i18n';
 import type { AppSettings } from '@viz-annotate/types';
 import { tauri } from '@/api';
 import { defaultSettings, layoutPresets } from '@/lib/config';
+
+/** 改完设置静默这么久才自动推送 */
+const AUTO_PUSH_DELAY = 5000;
 
 /**
  * 应用全局设置 store。
@@ -35,7 +38,28 @@ export const useAppStore = defineStore('app', () => {
     writeQueue = writeQueue
       .then(() => tauri.saveSettings(settings.value))
       .catch(e => console.error('[app] 设置落盘失败:', e));
+    scheduleAutoPushSettings();
     return writeQueue;
+  }
+
+  /** 设置自动推送的计时器，重复保存就重新计时 */
+  let autoPushTimer: ReturnType<typeof setTimeout> | undefined;
+
+  // 静默之后推一次。立刻推会被连续改动打断，每次都推只是重写同样的字节
+  function scheduleAutoPushSettings() {
+    clearTimeout(autoPushTimer);
+    autoPushTimer = setTimeout(() => {
+      const s = settings.value;
+      if (!s.autoPushSettings || !s.syncSettings || s.syncProvider === 'none') return;
+      void tauri
+        .syncAutoPushSettings()
+        .then(report => {
+          if (report.remoteChanged) {
+            useToast().warning(i18n.global.t('settings.sync.autoBlocked'));
+          }
+        })
+        .catch(e => console.error('[app] 设置自动推送失败:', e));
+    }, AUTO_PUSH_DELAY);
   }
 
   async function saveSettings(newSettings: AppSettings) {

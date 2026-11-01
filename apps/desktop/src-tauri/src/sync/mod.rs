@@ -9,6 +9,7 @@
 //! | `settings`  | settings.json 的推拉与副本     |
 //! | `images`    | 云端项目图片的目录粗活           |
 //! | `transfer`  | 图片传输任务                |
+//! | `autopush`  | 自动推送的触发与退出前的尽力推送     |
 //!
 //! 字段同步范围：
 //!
@@ -21,6 +22,7 @@
 //! `remote`、`project`、`settings` 不认识任何传输协议，可脱离 Tauri 单测。
 //! 协议细节关在 [`providers`] 里，编排层只对 [`store::RemoteStore`] 说话。
 
+pub mod autopush;
 pub mod images;
 pub mod project;
 pub mod providers;
@@ -57,6 +59,15 @@ pub fn project_sync_lock(project_id: &str) -> Arc<AsyncMutex<()>> {
 
 /// 副本名标记。从最后一个切，文件名本身可能带点。
 pub(crate) const CONFLICT_MARK: &str = ".conflict-";
+
+/// 这次同步是谁发起的。
+///
+/// 自动的一律不替用户做覆盖决定：云端被别的设备改过就只报不写。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PushMode {
+    Auto,
+    Manual,
+}
 
 /// 把 `a.jpg.json.conflict-1719` 拆成 (`a.jpg.json`, 1719)。
 pub(crate) fn split_conflict_name(name: &str) -> Option<(String, i64)> {

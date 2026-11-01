@@ -408,6 +408,17 @@ pub struct AppSettings {
     pub webdav: WebDavSettings,
     /// settings.json 同步，默认关闭
     pub sync_settings: bool,
+    /// 设置变动后自动推送，默认开启
+    #[serde(default = "default_on")]
+    pub auto_push_settings: bool,
+    /// 项目配置与标注变动后自动推送，默认开启
+    #[serde(default = "default_on")]
+    pub auto_push_project: bool,
+}
+
+/// 自动推送两项默认开：本机路径与凭据都不进云端，自动推也只是备份自己的活。
+fn default_on() -> bool {
+    true
 }
 
 impl Default for AppSettings {
@@ -429,6 +440,8 @@ impl Default for AppSettings {
             sync_provider: SyncProvider::default(),
             webdav: WebDavSettings::default(),
             sync_settings: false,
+            auto_push_settings: true,
+            auto_push_project: true,
         }
     }
 }

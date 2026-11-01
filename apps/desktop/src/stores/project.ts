@@ -1,7 +1,9 @@
 import { defineStore, acceptHMRUpdate } from 'pinia';
 import { ref, computed, watch } from 'vue';
-import { outermostGroupMemberIds, remapKeypoints } from '@viz-annotate/composables';
+import { outermostGroupMemberIds, remapKeypoints, useToast } from '@viz-annotate/composables';
+import { i18n } from '@viz-annotate/i18n';
 import { tauri } from '@/api';
+import { useAppStore } from '@/stores/app';
 import type {
   ProjectConfig,
   AnnotationRecord,
@@ -341,6 +343,7 @@ export const useProjectStore = defineStore('project', () => {
     for (const record of batch) {
       await tauri.saveCurrentRecord(name, record);
     }
+    scheduleAutoPush();
   }
 
   /** 将当前图片的标注记录持久化到磁盘（按图片分文件存储，200ms 内的连续改动合并成一次写） */
@@ -357,6 +360,44 @@ export const useProjectStore = defineStore('project', () => {
   async function saveConfig() {
     if (!config.value) return;
     await tauri.saveProjectConfig(config.value.id, config.value);
+    scheduleAutoPush();
+  }
+
+  /** 改完项目静默多久才自动推送 */
+  const AUTO_PUSH_DELAY = 5000;
+
+  /** 项目自动推送的计时器，重复保存就重新计时 */
+  let autoPushTimer: ReturnType<typeof setTimeout> | undefined;
+
+  // 静默之后推一次。连续编辑时每次都推只是重写同样的字节
+  function scheduleAutoPush() {
+    clearTimeout(autoPushTimer);
+    autoPushTimer = setTimeout(() => void autoPushNow(), AUTO_PUSH_DELAY);
+  }
+
+  /**
+   * 立刻自动推一次。进入项目与离开项目用它，不等静默。
+   *
+   * 内容没变的文件会被脏标记挡掉，所以推一个没动过的项目只花两个列表请求。
+   */
+  async function autoPushNow(): Promise<void> {
+    const id = config.value?.id;
+    if (!id) return;
+    const s = useAppStore().settings;
+    if (!s.autoPushProject || s.syncProvider === 'none') return;
+    if (!config.value?.cloud_sync) return;
+    try {
+      const report = await tauri.syncAutoPushProject(id);
+      if (report.remoteChanged.length) {
+        useToast().warning(
+          i18n.global.t('settings.sync.projectRemoteChanged', {
+            count: report.remoteChanged.length,
+          }),
+        );
+      }
+    } catch (e) {
+      console.error('[project] 自动推送失败:', e);
+    }
   }
 
   // ============ 标签 CRUD ============
@@ -1016,6 +1057,7 @@ export const useProjectStore = defineStore('project', () => {
     loadProject,
     saveRecords,
     flushPendingSaves,
+    autoPushNow,
     markEphemeral,
     clearEphemeralMarks,
     saveConfig,

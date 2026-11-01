@@ -2424,13 +2424,15 @@ onMounted(() => {
   if (canvasAreaRef.value) {
     resizeObserver.observe(canvasAreaRef.value);
   }
+  // 上次没推出去的改动在这里补上；云端有别的设备推的东西也会顺带提一句
+  void store.autoPushNow();
 });
 
 onUnmounted(() => {
   resizeObserver.disconnect();
   engine.stage.value?.destroy();
-  // 合并窗口里还没落盘的记录，离开前写掉
-  void store.flushPendingSaves();
+  // 合并窗口里还没落盘的记录，离开前写掉，再把没推出去的送走
+  void store.flushPendingSaves().then(() => store.autoPushNow());
 });
 
 // ===================== 导出 =====================

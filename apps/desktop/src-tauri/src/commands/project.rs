@@ -68,6 +68,7 @@ pub fn create_project(mut config: ProjectConfig) -> Result<ProjectConfig, String
     fs::create_dir_all(project_records_dir(&projects_dir, &config.id))
         .map_err(|e| e.to_string())?;
     write_project_config(&project_cfg_path(&projects_dir, &config.id), &config)?;
+    crate::sync::autopush::mark_project(&config.id);
     Ok(config)
 }
 
@@ -97,6 +98,7 @@ pub fn save_project_config(project_id: String, mut config: ProjectConfig) -> Res
     validate_project_name(&config.name)?;
     // 身份只认这里的 id，调用方不许顺手换一个
     config.id = project_id.clone();
+    crate::sync::autopush::mark_project(&project_id);
     write_project_config(&project_cfg_path(&get_projects_dir(), &project_id), &config)
 }
 
@@ -139,6 +141,7 @@ pub fn save_current_record(project_id: String, record: AnnotationRecord) -> Resu
     let records_dir = project_records_dir(&get_projects_dir(), &project_id);
     fs::create_dir_all(&records_dir).map_err(|e| e.to_string())?;
     let file_path = records_dir.join(record_filename(&record.image_filename));
+    crate::sync::autopush::mark_project(&project_id);
     write_record(&file_path, record)
 }
 
@@ -173,6 +176,7 @@ pub fn rename_label(
     label.color = new_color;
 
     write_project_config(&cfg_path, &config)?;
+    crate::sync::autopush::mark_project(&project_id);
     Ok(config)
 }
 
@@ -223,6 +227,7 @@ pub fn delete_label(
     }
 
     write_project_config(&cfg_path, &config)?;
+    crate::sync::autopush::mark_project(&project_id);
 
     Ok(LabelMutationResult {
         config,

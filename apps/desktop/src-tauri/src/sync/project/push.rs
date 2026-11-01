@@ -11,21 +11,12 @@ use serde::Serialize;
 use crate::persist::RECORDS_DIR;
 
 use crate::sync::store::{PutOutcome, RemoteStore};
-use crate::sync::{same_content, save_copy};
+use crate::sync::{PushMode, same_content, save_copy};
 
 use super::state::{SyncState, SyncStateEntry, cloud_body_hash};
 use super::targets::{
     SyncKind, SyncTarget, cloud_body, is_sync_enabled, remote_project_dir, sync_targets,
 };
-
-/// 这次推送是谁发起的。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PushMode {
-    /// 自动推送：云端被别人改过就一个字节不写
-    Auto,
-    /// 手动推送：用户已经同意覆盖，改过的那份留底后写
-    Manual,
-}
 
 /// 一次推送的结果。
 #[derive(Debug, Clone, Default, Serialize)]

@@ -63,6 +63,8 @@ export interface RemoteProject {
 export interface SettingsSyncReport {
   /** 本次有没有真的写盘或落地 */
   changed: boolean;
+  /** 云端被别的设备改过，自动推送没有覆盖 */
+  remoteChanged: boolean;
   /** 覆盖前留下的本地副本路径 */
   conflictCopy: string | null;
   /** 给 toast 用的一句话 */
