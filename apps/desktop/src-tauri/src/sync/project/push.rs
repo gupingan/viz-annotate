@@ -203,6 +203,7 @@ async fn run_push(
                 SyncStateEntry {
                     etag: now.map(str::to_string),
                     body_hash: Some(body_hash.clone()),
+                    deleted_at: None,
                     last_synced_at: Utc::now().to_rfc3339(),
                 },
             );
@@ -230,6 +231,7 @@ async fn run_push(
                     SyncStateEntry {
                         etag,
                         body_hash: Some(body_hash.clone()),
+                        deleted_at: None,
                         last_synced_at: Utc::now().to_rfc3339(),
                     },
                 );
@@ -340,6 +342,7 @@ mod tests {
             SyncStateEntry {
                 etag: Some(etag.into()),
                 body_hash: None,
+                deleted_at: None,
                 last_synced_at: String::new(),
             },
         );
@@ -781,6 +784,7 @@ mod tests {
         let mut cfg = read_project_config(&path).unwrap();
         cfg.image_dir = r"E:\other".into();
         cfg.last_active_image = Some("b.jpg".into());
+        cfg.last_used_at = Some("2026-11-02T00:00:00".into());
         write_project_config(&path, &cfg).unwrap();
     }
 

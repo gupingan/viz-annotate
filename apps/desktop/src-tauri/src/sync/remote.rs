@@ -23,6 +23,7 @@ pub const LOCAL_ONLY_CFG_FIELDS: &[&str] = &[
     "last_active_image_index",
     "last_active_image",
     "last_active_draw_tool",
+    "last_used_at",
     "cloud_sync",
     "sync_predict",
 ];
@@ -61,7 +62,6 @@ pub struct ProjectConfigRemote {
     pub task: Task,
     pub labels: Vec<LabelDef>,
     pub created_at: String,
-    pub last_used_at: Option<String>,
 }
 
 impl From<&ProjectConfig> for ProjectConfigRemote {
@@ -73,7 +73,6 @@ impl From<&ProjectConfig> for ProjectConfigRemote {
             task: c.task.clone(),
             labels: c.labels.clone(),
             created_at: c.created_at.clone(),
-            last_used_at: c.last_used_at.clone(),
         }
     }
 }
@@ -84,20 +83,22 @@ impl ProjectConfigRemote {
     /// 机器字段取自 `local`；`local` 为 `None` 时留空。
     /// `id` 与 `name` 一律以云端那份为准：它们是项目自身的身份与标签。
     pub fn into_local(self, local: Option<&ProjectConfig>) -> ProjectConfig {
-        let (image_dir, label_id, idx, image, tool, cloud_sync, sync_predict) = match local {
-            Some(l) => (
-                l.image_dir.clone(),
-                l.last_active_label_id.clone(),
-                l.last_active_image_index,
-                l.last_active_image.clone(),
-                l.last_active_draw_tool.clone(),
-                l.cloud_sync,
-                l.sync_predict,
-            ),
-            // 新建项目的默认值是 false，但这里不同：这是「从云端导入」，
-            // 这个项目本来就在云上，关掉它就再也拉不进来了
-            None => (String::new(), None, None, None, None, true, true),
-        };
+        let (image_dir, label_id, idx, image, tool, last_used_at, cloud_sync, sync_predict) =
+            match local {
+                Some(l) => (
+                    l.image_dir.clone(),
+                    l.last_active_label_id.clone(),
+                    l.last_active_image_index,
+                    l.last_active_image.clone(),
+                    l.last_active_draw_tool.clone(),
+                    l.last_used_at.clone(),
+                    l.cloud_sync,
+                    l.sync_predict,
+                ),
+                // 新建项目的默认值是 false，但这里不同：这是「从云端导入」，
+                // 这个项目本来就在云上，关掉它就再也拉不进来了
+                None => (String::new(), None, None, None, None, None, true, true),
+            };
         ProjectConfig {
             version: self.version,
             id: self.id,
@@ -106,7 +107,7 @@ impl ProjectConfigRemote {
             labels: self.labels,
             image_dir,
             created_at: self.created_at,
-            last_used_at: self.last_used_at,
+            last_used_at,
             last_active_label_id: label_id,
             last_active_image_index: idx,
             last_active_image: image,

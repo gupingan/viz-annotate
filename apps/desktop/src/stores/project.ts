@@ -380,7 +380,13 @@ export const useProjectStore = defineStore('project', () => {
    *
    * 内容没变的文件会被脏标记挡掉，所以推一个没动过的项目只花两个列表请求。
    */
+  /** 各项目上一次报「云端有更新」的时间，短时间里不重复吵 */
+  const warnedAt = new Map<string, number>();
+
   async function autoPushNow(): Promise<void> {
+    // 立刻推就别让静默那次再跑一遍，一次改动不该有两次提示
+    clearTimeout(autoPushTimer);
+    autoPushTimer = undefined;
     const id = config.value?.id;
     if (!id) return;
     const s = useAppStore().settings;
@@ -388,9 +394,12 @@ export const useProjectStore = defineStore('project', () => {
     if (!config.value?.cloud_sync) return;
     try {
       const report = await tauri.syncAutoPushProject(id);
-      if (report.remoteChanged.length) {
+      const now = Date.now();
+      if (report.remoteChanged.length && now - (warnedAt.get(id) ?? 0) > 60_000) {
+        warnedAt.set(id, now);
         useToast().warning(
           i18n.global.t('settings.sync.projectRemoteChanged', {
+            name: config.value?.name || id,
             count: report.remoteChanged.length,
           }),
         );
@@ -942,8 +951,11 @@ export const useProjectStore = defineStore('project', () => {
   async function deleteImage(index: number) {
     if (!config.value || index < 0 || index >= images.value.length) return;
     const filename = images.value[index];
+    if (!filename) return;
     const filePath = `${config.value.image_dir}/${filename}`;
     await tauri.deleteFile(filePath);
+    // 记录跟着图走，留在盘上会变成孤儿一路同步到云
+    await tauri.deleteProjectRecord(config.value.id, filename);
     images.value.splice(index, 1);
     records.value = records.value.filter(r => r.image_filename !== filename);
     saveRecords();

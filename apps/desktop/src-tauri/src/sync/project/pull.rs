@@ -149,19 +149,22 @@ pub async fn pull_project(
             continue;
         }
         let entry = state.entries.get(&rel);
-        // 台账里有它、本地已经没有：这是本机删掉的，拉一次就复活
-        if entry.is_some() && !target.local.exists() {
+        // 墓碑是「真删」与「误删」的分界：应用删的不复活，其余照拉回来
+        if entry.is_some_and(|e| e.deleted_at.is_some()) {
             report.deleted_locally.push(rel);
             continue;
         }
-        // 远端还是上次同步那版：云端没有新东西，本地动没动都不该拉
-        let remote_unchanged = matches!(
-            (entry.and_then(|e| e.etag.as_deref()), etag.as_deref()),
-            (Some(a), Some(b)) if a == b
-        );
-        if remote_unchanged {
-            report.unchanged.push(rel);
-            continue;
+        // 本地没有就一定要拉，误删只有这条路能找回来
+        if target.local.exists() {
+            // 远端还是上次同步那版：云端没有新东西，本地动没动都不该拉
+            let remote_unchanged = matches!(
+                (entry.and_then(|e| e.etag.as_deref()), etag.as_deref()),
+                (Some(a), Some(b)) if a == b
+            );
+            if remote_unchanged {
+                report.unchanged.push(rel);
+                continue;
+            }
         }
         let local_clean = local_is_clean(entry, &target);
         jobs.push((target, etag, local_clean));
@@ -188,6 +191,7 @@ pub async fn pull_project(
                     SyncStateEntry {
                         etag,
                         body_hash: out.body_hash,
+                        deleted_at: None,
                         last_synced_at: Utc::now().to_rfc3339(),
                     },
                 );
@@ -570,10 +574,36 @@ mod tests {
         assert_eq!(store.gets(), 1, "只剩身份核验那一次读");
     }
 
-    /// 本机删掉的记录不因拉取复活
+    /// 本机删掉的记录不因拉取复活：有墓碑才算真删
     #[test]
-    fn pull_keeps_locally_deleted_files_deleted() {
+    fn pull_keeps_a_tombstoned_file_deleted() {
         let dir = scratch_dir("no-resurrect");
+        let mut files = HashMap::new();
+        one_record(&mut files, 1);
+        let store = FakeStore::seed(files, &[("projects/demo/records/a.jpg.json", "v7")]);
+        tauri::async_runtime::block_on(pull_project(&store, &dir, "demo", true)).unwrap();
+        let record = project_records_dir(&dir, "demo").join("a.jpg.json");
+        std::fs::remove_file(&record).unwrap();
+        crate::sync::project::state::mark_deleted(
+            &dir.join("demo"),
+            "projects/demo/records/a.jpg.json",
+        )
+        .unwrap();
+
+        let report =
+            tauri::async_runtime::block_on(pull_project(&store, &dir, "demo", true)).unwrap();
+
+        assert_eq!(
+            report.deleted_locally,
+            vec!["projects/demo/records/a.jpg.json"]
+        );
+        assert!(!record.exists(), "删掉的不该复活");
+    }
+
+    /// 没有墓碑就当误删：拉一次能找回来
+    #[test]
+    fn pull_restores_a_file_deleted_without_a_tombstone() {
+        let dir = scratch_dir("restore");
         let mut files = HashMap::new();
         one_record(&mut files, 1);
         let store = FakeStore::seed(files, &[("projects/demo/records/a.jpg.json", "v7")]);
@@ -584,11 +614,8 @@ mod tests {
         let report =
             tauri::async_runtime::block_on(pull_project(&store, &dir, "demo", true)).unwrap();
 
-        assert_eq!(
-            report.deleted_locally,
-            vec!["projects/demo/records/a.jpg.json"]
-        );
-        assert!(!record.exists(), "删掉的不该复活");
+        assert_eq!(report.pulled, vec!["projects/demo/records/a.jpg.json"]);
+        assert!(record.exists(), "误删的文件该被拉回来");
     }
 
     /// 本地有没同步出去的改动：覆盖前留副本

@@ -145,6 +145,25 @@ pub fn save_current_record(project_id: String, record: AnnotationRecord) -> Resu
     write_record(&file_path, record)
 }
 
+/// 删掉一张图的标注记录，并在同步台账里留墓碑，拉取不会把它复活。
+///
+/// 墓碑是「真删」与「误删」的分界：没有它，资源管理器里手滑删掉的文件
+/// 也会被当成真删，再也拿不回来。
+#[tauri::command]
+pub fn delete_project_record(project_id: String, image_filename: String) -> Result<(), String> {
+    validate_project_id(&project_id)?;
+    let projects_dir = get_projects_dir();
+    let file_name = record_filename(&image_filename);
+    let path = project_records_dir(&projects_dir, &project_id).join(&file_name);
+    if path.exists() {
+        fs::remove_file(&path).map_err(|e| e.to_string())?;
+    }
+    crate::sync::project::state::mark_deleted(
+        &projects_dir.join(&project_id),
+        &crate::sync::project::targets::remote_record_path(&project_id, &file_name),
+    )
+}
+
 /// 标签变更操作的返回结果
 #[derive(Serialize)]
 pub struct LabelMutationResult {

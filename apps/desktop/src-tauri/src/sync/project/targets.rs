@@ -51,6 +51,11 @@ pub struct SyncTarget {
     pub kind: SyncKind,
 }
 
+/// 记录文件的远端相对路径，与 `sync_targets` 生成的那条一致。
+pub fn remote_record_path(project_id: &str, file_name: &str) -> String {
+    format!("{}/{RECORDS_DIR}/{file_name}", remote_project_dir(project_id))
+}
+
 /// 一个同步目标的云端字节，机器相关字段在这一步被丢掉。
 ///
 /// 推送要写的就是它，台账里记的哈希也是它，两条管线必须走同一个出口，

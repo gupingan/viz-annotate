@@ -53,6 +53,7 @@ pub fn run() {
             commands::project::save_project_config,
             commands::project::get_project_records,
             commands::project::save_current_record,
+            commands::project::delete_project_record,
             commands::project::touch_project,
             commands::project::rename_label,
             commands::project::delete_label,

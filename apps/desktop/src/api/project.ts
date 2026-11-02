@@ -19,6 +19,9 @@ const api = {
   /** 保存单张图片的标注记录（按图片文件名分文件存储） */
   saveCurrentRecord: (projectId: string, record: AnnotationRecord) =>
     invoke('save_current_record', { projectId, record }),
+  /** 删掉一张图的标注记录，同步台账会留墓碑，拉取不复活 */
+  deleteProjectRecord: (projectId: string, imageFilename: string) =>
+    invoke('delete_project_record', { projectId, imageFilename }),
   renameLabel: (projectId: string, labelId: string, newName: string, newColor: string) =>
     invoke<ProjectConfig>('rename_label', {
       projectId,

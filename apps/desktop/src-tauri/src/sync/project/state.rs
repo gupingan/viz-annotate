@@ -7,9 +7,9 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
+use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-
 use crate::persist::write_atomic;
 use crate::versioned::{VersionedConfig, adopt, merge_missing_fields};
 
@@ -34,6 +34,8 @@ pub struct SyncStateEntry {
     pub etag: Option<String>,
     /// 上次同步时 [`cloud_body`] 的哈希，本机那份没动过它就不变
     pub body_hash: Option<String>,
+    /// 应用删掉这份的时间。有墓碑就说明是真删，拉取不复活
+    pub deleted_at: Option<String>,
     /// RFC3339 时间
     pub last_synced_at: String,
 }
@@ -49,6 +51,21 @@ pub fn cloud_body_hash(body: &str) -> String {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
+}
+
+/// 记下应用删掉了这个文件。
+///
+/// 墓碑是「真删」与「误删」的分界：有它拉取就不复活，没有就照拉回来。
+pub fn mark_deleted(project_dir: &Path, remote: &str) -> Result<(), String> {
+    let mut state = SyncState::load(project_dir)?;
+    state.entries.insert(
+        remote.to_string(),
+        SyncStateEntry {
+            deleted_at: Some(Utc::now().to_rfc3339()),
+            ..Default::default()
+        },
+    );
+    state.save(project_dir)
 }
 
 impl VersionedConfig for SyncState {

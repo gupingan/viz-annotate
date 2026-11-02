@@ -441,7 +441,7 @@
       "autoPushProject": "Auto-push project",
       "autoPushProjectHint": "Pushes annotations and project config when you stop editing. Images are never included; upload them by hand.",
       "autoBlocked": "Cloud settings were pushed by another device; auto-push did not overwrite them. Push manually to overwrite.",
-      "projectRemoteChanged": "{count} cloud files were pushed by another device; auto-push left them alone. Pull first.",
+      "projectRemoteChanged": "{count} files in {name} were pushed by another device; auto-push left them alone. Pull first.",
       "copySaved": "The replaced version was saved as {path}",
       "conflicts": "Conflict copies",
       "conflictsHint": "Old versions kept before a push overwrote the remote. Restoring replaces your current settings; credentials and the data directory are unaffected.",
