@@ -348,6 +348,8 @@ pub enum SyncProvider {
     None,
     /// WebDAV
     WebDav,
+    /// 坚果云。WebDAV 的预设，走同一个客户端，只是地址不同
+    Nutstore,
 }
 
 impl Default for SyncProvider {

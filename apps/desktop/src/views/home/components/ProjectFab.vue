@@ -6,6 +6,7 @@ import {
   CloudUploadIcon,
   MoreHorizontalIcon,
   RefreshCwIcon,
+  Trash2Icon,
 } from '@lucide/vue';
 import { Button } from '@viz-annotate/ui';
 
@@ -14,6 +15,7 @@ import { Button } from '@viz-annotate/ui';
  *
  * 悬停展开菜单，按钮本身只是菜单的开关，图标不随状态变。
  * 同步相关的批量操作只在总开关打开时出现，刷新列表始终可用。
+ * 清理已删标注对所有开了云同步的项目一起做，不是单个项目的事。
  * 动作由父组件执行，这里只管外观与开合。
  */
 const { t } = useI18n();
@@ -30,6 +32,7 @@ defineProps<{
 const emit = defineEmits<{
   'push-all': [];
   'pull-all': [];
+  'purge-deleted': [];
   refresh: [];
 }>();
 
@@ -78,6 +81,17 @@ function fire(action: () => void) {
       >
         <CloudDownloadIcon data-icon="inline-start" />
         {{ t('home.batch.pullAll') }}
+      </Button>
+      <Button
+        v-if="syncOn"
+        variant="outline"
+        size="sm"
+        class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
+        :disabled="busy"
+        @click="fire(() => emit('purge-deleted'))"
+      >
+        <Trash2Icon data-icon="inline-start" />
+        {{ t('home.batch.purgeDeleted') }}
       </Button>
       <Button
         variant="outline"

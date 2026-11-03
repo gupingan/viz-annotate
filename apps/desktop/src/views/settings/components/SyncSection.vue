@@ -14,6 +14,9 @@
  * 4. 下面的 `providerOptions` 与 `providerForm` 各加一项；
  * 5. `zh-cn.json` / `en.json` 加 `settings.sync.*`，两份键对键对齐；
  * 6. Rust `sync` 模块补该 provider 的远端结构映射，凭据字段进 LOCAL_ONLY。
+ *
+ * 同一家服务的预设不用新建表单：`providerForm` 指到已有表单，在 `setProvider`
+ * 里填地址即可，Rust 侧的 `client_for` 共用同一个客户端。
  */
 import { computed, onMounted, ref, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -47,10 +50,17 @@ const toast = useToast();
 const providerOptions = [
   { value: 'none', labelKey: 'settings.sync.providerNone' },
   { value: 'webdav', labelKey: 'settings.sync.providerWebdav' },
+  { value: 'nutstore', labelKey: 'settings.sync.providerNutstore' },
 ];
 
+/** 坚果云的 WebDAV 地址。选预设就填上，仍可手改 */
+const NUTSTORE_ENDPOINT = 'https://dav.jianguoyun.com/dav/';
+
 /** provider → 表单组件，缺项表示该 provider 无连接配置 */
-const providerForm: Partial<Record<SyncProvider, Component>> = { webdav: WebDavForm };
+const providerForm: Partial<Record<SyncProvider, Component>> = {
+  webdav: WebDavForm,
+  nutstore: WebDavForm,
+};
 
 const provider = computed(() => appStore.settings.syncProvider);
 const activeForm = computed(() => providerForm[provider.value]);
@@ -69,6 +79,10 @@ const canManageRemote = computed(() => appStore.settings.syncProvider !== 'none'
 
 function setProvider(v: string) {
   appStore.settings.syncProvider = v as SyncProvider;
+  // 预设的意义就是「这是哪家」，选它就该是那家的地址；要自定义走 WebDAV
+  if (v === 'nutstore') {
+    appStore.settings.webdav.endpoint = NUTSTORE_ENDPOINT;
+  }
   save();
 }
 

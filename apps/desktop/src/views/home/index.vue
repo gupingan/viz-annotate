@@ -289,6 +289,43 @@ async function cleanupDeleted(event: MouseEvent, id: string) {
   }
 }
 
+/**
+ * 一键清理所有开了云同步的项目。
+ *
+ * 清单先逐个读本地台账，没有就不弹空确认框；没开云同步的项目会报错，跳过。
+ */
+async function purgeDeletedAll() {
+  const ids = projects.value.filter(p => p.cloud_sync).map(p => p.id);
+  let total = 0;
+  for (const id of ids) {
+    try {
+      total += (await tauri.syncListDeletedRecords(id)).length;
+    } catch {
+      // 没开云同步的项目不在这个动作的范围内
+    }
+  }
+  if (!total) {
+    toast.info(t('home.cleanupDeleted.none'));
+    return;
+  }
+  const ok = await confirm({
+    title: t('home.batch.purgeDeletedTitle'),
+    message: t('home.cleanupDeleted.confirm', { count: total }),
+    confirmText: t('home.cleanupDeleted.action'),
+    danger: true,
+  });
+  if (!ok) return;
+  let removed = 0;
+  for (const id of ids) {
+    try {
+      removed += (await tauri.syncCleanupDeletedRecords(id)).length;
+    } catch (e) {
+      toast.error(String(e));
+    }
+  }
+  toast.success(t('home.cleanupDeleted.done', { count: removed }));
+}
+
 /** 导入云端项目，本地没有时即为新建 */
 async function importProject(id: string) {
   if (syncing.value.has(id)) return;
@@ -668,6 +705,7 @@ async function handleSettingsSaved(config: ProjectConfig) {
       :progress="batch"
       @push-all="runBatch('push')"
       @pull-all="runBatch('pull')"
+      @purge-deleted="purgeDeletedAll"
       @refresh="refreshList"
     />
 

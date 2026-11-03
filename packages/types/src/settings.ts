@@ -1,7 +1,7 @@
 import type { Lang } from './i18n';
 
 /** 云同步方式 */
-export type SyncProvider = 'none' | 'webdav';
+export type SyncProvider = 'none' | 'webdav' | 'nutstore';
 
 /** 快捷键配置 */
 export interface ShortcutConfig {

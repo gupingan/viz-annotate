@@ -17,7 +17,8 @@ use self::webdav::WebDavClient;
 pub fn client_for(s: &AppSettings) -> Result<Box<dyn RemoteStore>, String> {
     match s.sync_provider {
         SyncProvider::None => Err("未启用云同步".to_string()),
-        SyncProvider::WebDav => Ok(Box::new(WebDavClient::new(
+        // 坚果云就是 WebDAV，只是地址有默认值，传输上没有区别
+        SyncProvider::WebDav | SyncProvider::Nutstore => Ok(Box::new(WebDavClient::new(
             &s.webdav.endpoint,
             &s.webdav.username,
             &s.webdav.password,
