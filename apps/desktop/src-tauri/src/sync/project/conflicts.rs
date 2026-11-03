@@ -13,7 +13,7 @@ use crate::persist::{
     read_project_config, write_predict_config, write_project_config, write_record,
 };
 use crate::sync::remote::{PredictConfigRemote, ProjectConfigRemote};
-use crate::sync::split_conflict_name;
+use crate::sync::{CONFLICT_MARK, split_conflict_name};
 
 /// 副本对应的对象。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -148,6 +148,29 @@ pub fn restore(project_dir: &Path, relative_path: &str) -> Result<(), String> {
 /// 删掉一个副本。
 pub fn delete(project_dir: &Path, relative_path: &str) -> Result<(), String> {
     fs::remove_file(resolve(project_dir, relative_path)?).map_err(|e| e.to_string())
+}
+
+/// 删掉某个正主的全部副本，返回删除条数。
+///
+/// 正主没了副本无处可回，留着只会一直挂在冲突列表里。
+pub fn remove_copies_of(original: &Path) -> Result<usize, String> {
+    let dir = original
+        .parent()
+        .ok_or_else(|| "副本要落在文件旁边".to_string())?;
+    let name = original
+        .file_name()
+        .ok_or_else(|| "副本要落在文件旁边".to_string())?
+        .to_string_lossy()
+        .into_owned();
+    let prefix = format!("{name}{CONFLICT_MARK}");
+    let mut removed = 0;
+    for entry in fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
+        if entry.file_name().to_string_lossy().starts_with(&prefix) {
+            fs::remove_file(entry.path()).map_err(|e| e.to_string())?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
 }
 
 /// 删掉项目里的全部副本，返回删除条数。
@@ -289,5 +312,29 @@ mod tests {
         }
         assert!(resolve(&dir, "cfg.json.conflict-1").is_ok());
         assert!(resolve(&dir, "records/a.jpg.json.conflict-1").is_ok());
+    }
+
+    /// 正主删掉时它的副本一起走，别人的不动
+    #[test]
+    fn remove_copies_of_takes_only_its_own_copies() {
+        let dir = scratch_dir("purge");
+        let records = dir.join(RECORDS_DIR);
+        fs::create_dir_all(&records).unwrap();
+        let original = records.join("a.jpg.json");
+        fs::write(&original, "{}").unwrap();
+        fs::write(records.join("a.jpg.json.conflict-1"), "{}").unwrap();
+        fs::write(records.join("a.jpg.json.conflict-2"), "{}").unwrap();
+        fs::write(records.join("b.jpg.json.conflict-1"), "{}").unwrap();
+
+        let removed = remove_copies_of(&original).unwrap();
+
+        assert_eq!(removed, 2);
+        assert!(!records.join("a.jpg.json.conflict-1").exists());
+        assert!(!records.join("a.jpg.json.conflict-2").exists());
+        assert!(
+            records.join("b.jpg.json.conflict-1").exists(),
+            "别人的副本不该动"
+        );
+        assert!(original.exists(), "正主自己不受影响");
     }
 }

@@ -380,8 +380,8 @@ export const useProjectStore = defineStore('project', () => {
    *
    * 内容没变的文件会被脏标记挡掉，所以推一个没动过的项目只花两个列表请求。
    */
-  /** 各项目上一次报「云端有更新」的时间，短时间里不重复吵 */
-  const warnedAt = new Map<string, number>();
+  /** 各项目上次提示过的那批云端改动。同一批不重复提，云端又干净了就复位 */
+  const warnedRemote = new Map<string, string>();
 
   async function autoPushNow(): Promise<void> {
     // 立刻推就别让静默那次再跑一遍，一次改动不该有两次提示
@@ -394,16 +394,20 @@ export const useProjectStore = defineStore('project', () => {
     if (!config.value?.cloud_sync) return;
     try {
       const report = await tauri.syncAutoPushProject(id);
-      const now = Date.now();
-      if (report.remoteChanged.length && now - (warnedAt.get(id) ?? 0) > 60_000) {
-        warnedAt.set(id, now);
-        useToast().warning(
-          i18n.global.t('settings.sync.projectRemoteChanged', {
-            name: config.value?.name || id,
-            count: report.remoteChanged.length,
-          }),
-        );
+      const changed = report.remoteChanged;
+      if (!changed.length) {
+        warnedRemote.delete(id);
+        return;
       }
+      const key = [...changed].sort().join('\n');
+      if (warnedRemote.get(id) === key) return;
+      warnedRemote.set(id, key);
+      useToast().warning(
+        i18n.global.t('settings.sync.projectRemoteChanged', {
+          name: config.value?.name || id,
+          count: changed.length,
+        }),
+      );
     } catch (e) {
       console.error('[project] 自动推送失败:', e);
     }
