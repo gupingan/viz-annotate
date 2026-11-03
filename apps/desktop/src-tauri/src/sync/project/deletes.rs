@@ -5,9 +5,14 @@
 
 use std::path::Path;
 
+use futures_util::stream::{self, StreamExt};
+
 use crate::sync::store::RemoteStore;
 
 use super::state::SyncState;
+
+/// 同时在飞的删除数，避免被服务器限流。
+const MAX_INFLIGHT: usize = 4;
 
 /// 本机删掉、云端还留着的远端路径，按名字排序。
 pub fn deleted_remotes(project_dir: &Path) -> Result<Vec<String>, String> {
@@ -35,14 +40,35 @@ pub async fn cleanup_deleted(
 ) -> Result<Vec<String>, String> {
     let mut state = SyncState::load(project_dir)?;
     let targets = sorted_deleted(&state);
-    let mut removed = Vec::with_capacity(targets.len());
-    for path in targets {
-        client.remove(&path).await?;
-        state.entries.remove(&path);
-        removed.push(path);
+
+    // buffer_unordered 会打乱顺序，末尾再排序以保证结果稳定
+    let results: Vec<(String, Result<(), String>)> = stream::iter(targets)
+        .map(|path| async move {
+            let removed = client.remove(&path).await;
+            (path, removed)
+        })
+        .buffer_unordered(MAX_INFLIGHT)
+        .collect()
+        .await;
+
+    let mut removed = Vec::with_capacity(results.len());
+    let mut errors = Vec::new();
+    for (path, result) in results {
+        match result {
+            Ok(()) => {
+                state.entries.remove(&path);
+                removed.push(path);
+            }
+            // 已经删掉的那些照样摘墓碑，重跑不必再走一遍
+            Err(e) => errors.push(format!("{path}: {e}")),
+        }
     }
+    removed.sort();
     if !removed.is_empty() {
         state.save(project_dir)?;
+    }
+    if !errors.is_empty() {
+        return Err(errors.join("; "));
     }
     Ok(removed)
 }
@@ -72,6 +98,7 @@ mod tests {
     struct FakeStore {
         alive: Mutex<HashSet<String>>,
         removes: Mutex<Vec<String>>,
+        failing: Mutex<HashSet<String>>,
     }
 
     impl FakeStore {
@@ -79,7 +106,13 @@ mod tests {
             Self {
                 alive: Mutex::new(paths.iter().map(|p| (*p).to_string()).collect()),
                 removes: Mutex::new(vec![]),
+                failing: Mutex::new(HashSet::new()),
             }
+        }
+
+        /// 这几个路径删不掉
+        fn fail_on(&self, path: &str) {
+            self.failing.lock().unwrap().insert(path.to_string());
         }
     }
 
@@ -131,6 +164,9 @@ mod tests {
 
         fn remove<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(), String>> {
             Box::pin(async move {
+                if self.failing.lock().unwrap().contains(path) {
+                    return Err(format!("删不掉：{path}"));
+                }
                 self.alive.lock().unwrap().remove(path);
                 self.removes.lock().unwrap().push(path.to_string());
                 Ok(())
@@ -188,6 +224,36 @@ mod tests {
         assert!(
             SyncState::load(&dir).unwrap().entries.is_empty(),
             "墓碑要摘掉"
+        );
+    }
+
+    /// 一半删不掉：删成功的照样摘墓碑，报错里点名失败的那个
+    #[test]
+    fn cleanup_keeps_going_when_one_delete_fails() {
+        let dir = scratch_dir("partial");
+        mark_deleted(&dir, "projects/demo/records/a.jpg.json").unwrap();
+        mark_deleted(&dir, "projects/demo/records/b.jpg.json").unwrap();
+        let store = FakeStore::new(&[
+            "projects/demo/records/a.jpg.json",
+            "projects/demo/records/b.jpg.json",
+        ]);
+        store.fail_on("projects/demo/records/b.jpg.json");
+
+        let err = tauri::async_runtime::block_on(cleanup_deleted(&store, &dir)).unwrap_err();
+
+        assert!(err.contains("b.jpg.json"), "{err}");
+        let state = SyncState::load(&dir).unwrap();
+        assert!(
+            state
+                .entries
+                .contains_key("projects/demo/records/b.jpg.json"),
+            "没删掉的墓碑要留着"
+        );
+        assert!(
+            !state
+                .entries
+                .contains_key("projects/demo/records/a.jpg.json"),
+            "删掉的要摘掉墓碑"
         );
     }
 }
