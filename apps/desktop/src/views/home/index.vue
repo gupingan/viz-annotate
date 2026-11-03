@@ -256,6 +256,39 @@ async function pushProject(event: MouseEvent, id: string) {
   await runPush(id);
 }
 
+/**
+ * 清掉云端上属于已删标注的备份。
+ *
+ * 清单只在本地台账里，所以先看数量再确认，没有就别弹空确认框。
+ */
+async function cleanupDeleted(event: MouseEvent, id: string) {
+  event.stopPropagation();
+  let list: string[];
+  try {
+    list = await tauri.syncListDeletedRecords(id);
+  } catch (e) {
+    toast.error(String(e));
+    return;
+  }
+  if (!list.length) {
+    toast.info(t('home.cleanupDeleted.none'));
+    return;
+  }
+  const ok = await confirm({
+    title: t('home.cleanupDeleted.title', { name: displayName(id) }),
+    message: t('home.cleanupDeleted.confirm', { count: list.length }),
+    confirmText: t('home.cleanupDeleted.action'),
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    const removed = await tauri.syncCleanupDeletedRecords(id);
+    toast.success(t('home.cleanupDeleted.done', { count: removed.length }));
+  } catch (e) {
+    toast.error(String(e));
+  }
+}
+
 /** 导入云端项目，本地没有时即为新建 */
 async function importProject(id: string) {
   if (syncing.value.has(id)) return;
@@ -590,6 +623,7 @@ async function handleSettingsSaved(config: ProjectConfig) {
             @conflicts="openConflicts"
             @push="pushProject"
             @pull="pullProject"
+            @cleanup-deleted="cleanupDeleted"
           />
           <Card
             v-for="remote in remoteOnly"
@@ -643,6 +677,7 @@ async function handleSettingsSaved(config: ProjectConfig) {
       :project="settingsProject"
       @close="showSettings = false"
       @saved="handleSettingsSaved"
+      @cleanup-deleted="cleanupDeleted"
     />
     <ConflictDialog
       :visible="showConflicts"

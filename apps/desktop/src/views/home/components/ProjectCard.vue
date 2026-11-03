@@ -42,6 +42,7 @@ const emit = defineEmits<{
   conflicts: [event: MouseEvent, name: string];
   push: [event: MouseEvent, name: string];
   pull: [event: MouseEvent, name: string];
+  cleanupDeleted: [event: MouseEvent, name: string];
 }>();
 
 /** 菜单开合。右键卡片任意处也会打开它 */
@@ -112,6 +113,13 @@ function formatDate(iso: string): string {
                 @click="emit('pull', $event, project.id)"
               >
                 {{ t('home.card.pull') }}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                v-if="syncOn && project.cloud_sync"
+                :disabled="busy"
+                @click="emit('cleanupDeleted', $event, project.id)"
+              >
+                {{ t('home.cleanupDeleted.label') }}
               </DropdownMenuItem>
               <DropdownMenuSeparator v-if="syncOn && project.cloud_sync" />
               <DropdownMenuItem @click="emit('settings', $event, project)">

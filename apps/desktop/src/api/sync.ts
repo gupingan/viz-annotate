@@ -58,6 +58,14 @@ const api = {
   /** 删掉全部副本，返回删除条数 */
   syncClearConflicts: (projectId: string) => invoke<number>('sync_clear_conflicts', { projectId }),
 
+  /** 本机删掉、云端还留着的标注备份，按名字排序 */
+  syncListDeletedRecords: (projectId: string) =>
+    invoke<string[]>('sync_list_deleted_records', { projectId }),
+
+  /** 清掉云端上属于已删标注的备份，返回删了哪些 */
+  syncCleanupDeletedRecords: (projectId: string) =>
+    invoke<string[]>('sync_cleanup_deleted_records', { projectId }),
+
   /** 云管理弹窗一次要的现状：云端图片、本地缺失、图片目录状态 */
   syncCloudImages: (projectId: string) =>
     invoke<CloudImageList>('sync_cloud_images', { projectId }),

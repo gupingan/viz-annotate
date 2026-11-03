@@ -91,6 +91,8 @@ pub fn run() {
             commands::sync::sync_restore_conflict,
             commands::sync::sync_delete_conflict,
             commands::sync::sync_clear_conflicts,
+            commands::sync::sync_list_deleted_records,
+            commands::sync::sync_cleanup_deleted_records,
             commands::sync::sync_cloud_images,
             commands::sync::sync_local_presence,
             commands::sync::sync_remote_presence,

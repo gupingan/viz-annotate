@@ -82,6 +82,15 @@
       "failed": "Push failed:",
       "unchanged": "{count} files already matched the cloud and were left alone."
     },
+    "cleanupDeleted": {
+      "label": "Purge deleted annotations",
+      "hint": "Removes the cloud backups belonging to annotations you deleted.",
+      "title": "Purge deleted-annotation backups for {name}?",
+      "confirm": "{count} cloud backups belong to annotations you deleted. Removing them cannot be undone.",
+      "action": "Purge",
+      "none": "Nothing to purge.",
+      "done": "Purged {count}."
+    },
     "sync": {
       "busy": "Sync in progress, try again once it finishes.",
       "sameError": "{count} files: {reason}",

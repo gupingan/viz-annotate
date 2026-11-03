@@ -39,7 +39,11 @@ const props = defineProps<{
   visible: boolean;
   project: ProjectConfig | null;
 }>();
-const emit = defineEmits<{ close: []; saved: [config: ProjectConfig] }>();
+const emit = defineEmits<{
+  close: [];
+  saved: [config: ProjectConfig];
+  cleanupDeleted: [event: MouseEvent, projectId: string];
+}>();
 
 const editName = ref('');
 const editTask = ref<Task>('detect');
@@ -123,6 +127,11 @@ const canManageCloudImages = computed(
 function openCloudImages() {
   const p = props.project;
   if (p) transfer.openFor = { id: p.id, name: p.name };
+}
+
+function onCleanupDeleted(event: MouseEvent) {
+  const p = props.project;
+  if (p) emit('cleanupDeleted', event, p.id);
 }
 
 /** 云端那份 predict.json 在不在。只有同步链路都开着才有意义 */
@@ -277,6 +286,16 @@ async function handleSave() {
                 @click="openCloudImages"
               >
                 {{ t('home.projectSettings.cloudImages') }}
+              </Button>
+              <Button
+                v-if="canManageCloudImages"
+                variant="outline"
+                size="sm"
+                class="h-8 whitespace-nowrap text-xs"
+                :title="t('home.cleanupDeleted.hint')"
+                @click="onCleanupDeleted"
+              >
+                {{ t('home.cleanupDeleted.label') }}
               </Button>
             </div>
           </div>

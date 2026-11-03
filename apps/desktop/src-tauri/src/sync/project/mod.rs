@@ -11,6 +11,7 @@
 //! 项目身份看目录名，云端目录名必须等于 cfg 里的 id，核验在 [`crate::sync::check_remote_id`]。
 
 pub mod conflicts;
+pub mod deletes;
 pub mod pull;
 pub mod push;
 pub mod state;

@@ -11,6 +11,7 @@ use crate::persist::{
 };
 use crate::sync::images::{self, CloudImageList};
 use crate::sync::project::conflicts::{self, ConflictItem};
+use crate::sync::project::deletes;
 use crate::sync::project::targets::{is_predict_sync_enabled, is_sync_enabled, remote_project_dir};
 use crate::sync::project::{
     PullReport, PushReport, RemoteProject, auto_push_project, list_remote_projects, pull_project,
@@ -177,6 +178,24 @@ pub async fn sync_delete_conflict(project_id: String, relative_path: String) -> 
 pub async fn sync_clear_conflicts(project_id: String) -> Result<usize, String> {
     validate_project_id(&project_id)?;
     conflicts::clear(&get_projects_dir().join(&project_id))
+}
+
+/// 本机删掉、云端还留着的标注备份，按名字排序。只读本地台账，不联网。
+#[tauri::command]
+pub async fn sync_list_deleted_records(project_id: String) -> Result<Vec<String>, String> {
+    validate_project_id(&project_id)?;
+    require_cloud_sync(&project_id)?;
+    deletes::deleted_remotes(&get_projects_dir().join(&project_id))
+}
+
+/// 清掉云端上属于已删标注的备份，返回删了哪些远端路径。
+#[tauri::command]
+pub async fn sync_cleanup_deleted_records(project_id: String) -> Result<Vec<String>, String> {
+    validate_project_id(&project_id)?;
+    require_cloud_sync(&project_id)?;
+    let s = load_settings();
+    let client = client_for(&s)?;
+    deletes::cleanup_deleted(client.as_ref(), &get_projects_dir().join(&project_id)).await
 }
 
 /// 云管理的准入。图片备份是云同步的一部分，闸没开就不该碰。

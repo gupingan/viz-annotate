@@ -82,6 +82,15 @@
       "failed": "推送失败：",
       "unchanged": "另有 {count} 个文件与云端一致，未上传。"
     },
+    "cleanupDeleted": {
+      "label": "清理已删标注",
+      "hint": "把云端上属于已删标注的备份清掉。",
+      "title": "清理「{name}」的已删标注备份？",
+      "confirm": "云端还有 {count} 份属于已删标注的备份，删掉后无法恢复。",
+      "action": "清理",
+      "none": "没有可清理的已删标注。",
+      "done": "已清理 {count} 份。"
+    },
     "sync": {
       "busy": "正在同步，请稍候再打开。",
       "sameError": "{count} 个文件：{reason}",

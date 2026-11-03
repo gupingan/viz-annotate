@@ -1,0 +1,193 @@
+//! 本机删掉的标注在云端还留着的那份备份。
+//!
+//! 墓碑是唯一的依据：只清本机明确删过的东西，不猜、不扫。云端没有墓碑的
+//! 文件一个都不碰，那是还没拉下来的内容。
+
+use std::path::Path;
+
+use crate::sync::store::RemoteStore;
+
+use super::state::SyncState;
+
+/// 本机删掉、云端还留着的远端路径，按名字排序。
+pub fn deleted_remotes(project_dir: &Path) -> Result<Vec<String>, String> {
+    Ok(sorted_deleted(&SyncState::load(project_dir)?))
+}
+
+fn sorted_deleted(state: &SyncState) -> Vec<String> {
+    let mut out: Vec<String> = state
+        .entries
+        .iter()
+        .filter(|(_, e)| e.deleted_at.is_some())
+        .map(|(k, _)| k.clone())
+        .collect();
+    out.sort();
+    out
+}
+
+/// 清掉这些备份，返回删了哪些远端路径。
+///
+/// 删成功的摘掉墓碑：云端那份已经没了，留着墓碑只会挡住将来同一份文件
+/// 的恢复。目标不存在也算删成功，所以中断之后重跑能自己收尾。
+pub async fn cleanup_deleted(
+    client: &dyn RemoteStore,
+    project_dir: &Path,
+) -> Result<Vec<String>, String> {
+    let mut state = SyncState::load(project_dir)?;
+    let targets = sorted_deleted(&state);
+    let mut removed = Vec::with_capacity(targets.len());
+    for path in targets {
+        client.remove(&path).await?;
+        state.entries.remove(&path);
+        removed.push(path);
+    }
+    if !removed.is_empty() {
+        state.save(project_dir)?;
+    }
+    Ok(removed)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+
+    use futures_util::future::BoxFuture;
+
+    use super::*;
+    use crate::sync::project::state::{SyncStateEntry, mark_deleted};
+    use crate::sync::store::{GetSink, PutOutcome, PutProgress, RemoteEntry, TransferOutcome};
+
+    /// 每条测试独立目录，测试并行跑会互相删文件
+    fn scratch_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("viz-del-{}-{tag}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// 只认 remove 的内存远端
+    struct FakeStore {
+        alive: Mutex<HashSet<String>>,
+        removes: Mutex<Vec<String>>,
+    }
+
+    impl FakeStore {
+        fn new(paths: &[&str]) -> Self {
+            Self {
+                alive: Mutex::new(paths.iter().map(|p| (*p).to_string()).collect()),
+                removes: Mutex::new(vec![]),
+            }
+        }
+    }
+
+    impl RemoteStore for FakeStore {
+        fn list<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
+            Box::pin(async move { Err("只测删除".to_string()) })
+        }
+
+        fn get<'a>(
+            &'a self,
+            _path: &'a str,
+        ) -> BoxFuture<'a, Result<(String, Option<String>), String>> {
+            Box::pin(async move { Err("只测删除".to_string()) })
+        }
+
+        fn get_into<'a>(
+            &'a self,
+            _path: &'a str,
+            _sink: GetSink<'a>,
+        ) -> BoxFuture<'a, Result<TransferOutcome<Option<String>>, String>> {
+            Box::pin(async move { Err("只测删除".to_string()) })
+        }
+
+        fn put<'a>(
+            &'a self,
+            _path: &'a str,
+            _body: &'a str,
+            _expected: Option<&'a str>,
+        ) -> BoxFuture<'a, Result<PutOutcome, String>> {
+            Box::pin(async move { Err("只测删除".to_string()) })
+        }
+
+        fn put_bytes<'a>(
+            &'a self,
+            _path: &'a str,
+            _body: &'a [u8],
+            _progress: PutProgress,
+        ) -> BoxFuture<'a, Result<TransferOutcome<PutOutcome>, String>> {
+            Box::pin(async move { Err("只测删除".to_string()) })
+        }
+
+        fn ensure_dir<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<(), String>> {
+            Box::pin(async move { Ok(()) })
+        }
+
+        fn exists<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<bool, String>> {
+            Box::pin(async move { Ok(self.alive.lock().unwrap().contains(path)) })
+        }
+
+        fn remove<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(), String>> {
+            Box::pin(async move {
+                self.alive.lock().unwrap().remove(path);
+                self.removes.lock().unwrap().push(path.to_string());
+                Ok(())
+            })
+        }
+    }
+
+    #[test]
+    fn deleted_remotes_lists_only_the_tombstones() {
+        let dir = scratch_dir("list");
+        let mut state = SyncState::default();
+        state.entries.insert(
+            "projects/demo/records/a.jpg.json".into(),
+            SyncStateEntry {
+                deleted_at: Some("2026-11-03T00:00:00".into()),
+                ..Default::default()
+            },
+        );
+        state.entries.insert(
+            "projects/demo/records/b.jpg.json".into(),
+            SyncStateEntry::default(),
+        );
+        state.save(&dir).unwrap();
+
+        let got = deleted_remotes(&dir).unwrap();
+
+        assert_eq!(got, vec!["projects/demo/records/a.jpg.json".to_string()]);
+    }
+
+    #[test]
+    fn cleanup_deleted_purges_the_remote_and_drops_the_tombstone() {
+        let dir = scratch_dir("purge");
+        mark_deleted(&dir, "projects/demo/records/a.jpg.json").unwrap();
+        mark_deleted(&dir, "projects/demo/records/z.jpg.json").unwrap();
+        let store = FakeStore::new(&[
+            "projects/demo/records/a.jpg.json",
+            "projects/demo/records/z.jpg.json",
+            "projects/demo/records/keep.jpg.json",
+        ]);
+
+        let removed = tauri::async_runtime::block_on(cleanup_deleted(&store, &dir)).unwrap();
+
+        assert_eq!(
+            removed,
+            vec![
+                "projects/demo/records/a.jpg.json".to_string(),
+                "projects/demo/records/z.jpg.json".to_string()
+            ]
+        );
+        {
+            let alive = store.alive.lock().unwrap();
+            assert!(alive.contains("projects/demo/records/keep.jpg.json"));
+            assert_eq!(alive.len(), 1, "没有墓碑的不该被清");
+        }
+        assert!(
+            SyncState::load(&dir).unwrap().entries.is_empty(),
+            "墓碑要摘掉"
+        );
+    }
+}
