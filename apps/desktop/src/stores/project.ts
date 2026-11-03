@@ -231,6 +231,8 @@ export const useProjectStore = defineStore('project', () => {
     // 趁它还是旧项目时写，才不会写到新项目去
     await flushPendingSaves();
     resetBrowseState();
+    // 进项目重新计一次提示：进出一轮说一遍，不是整个软件生命周期只说一遍
+    warnedRemote.delete(projectId);
     config.value = await tauri.getProjectConfig(projectId);
     records.value = await tauri.getProjectRecords(projectId);
     await reloadConflicts();
@@ -380,7 +382,7 @@ export const useProjectStore = defineStore('project', () => {
    *
    * 内容没变的文件会被脏标记挡掉，所以推一个没动过的项目只花两个列表请求。
    */
-  /** 各项目上次提示过的那批云端改动。同一批不重复提，云端又干净了就复位 */
+  /** 各项目本轮进项目后提示过的那批云端改动。同一批不重复提，云端又干净了就复位 */
   const warnedRemote = new Map<string, string>();
 
   async function autoPushNow(): Promise<void> {
