@@ -4,9 +4,12 @@ import { useI18n } from 'vue-i18n';
 import {
   CloudDownloadIcon,
   CloudUploadIcon,
+  ListChecksIcon,
   MoreHorizontalIcon,
   RefreshCwIcon,
   Trash2Icon,
+  TrashIcon,
+  XIcon,
 } from '@lucide/vue';
 import { Button } from '@viz-annotate/ui';
 
@@ -27,6 +30,10 @@ defineProps<{
   busy?: boolean;
   /** 批量进度，null 表示没在跑 */
   progress?: { done: number; total: number } | null;
+  /** 多选模式，菜单整套换掉 */
+  multi?: boolean;
+  /** 勾选了几个项目 */
+  selectedCount?: number;
 }>();
 
 const emit = defineEmits<{
@@ -34,6 +41,11 @@ const emit = defineEmits<{
   'pull-all': [];
   'purge-deleted': [];
   refresh: [];
+  'enter-multi': [];
+  'exit-multi': [];
+  'push-selected': [];
+  'pull-selected': [];
+  'delete-selected': [];
 }>();
 
 /** 菜单开合。鼠标移入展开、移出收起，点按钮也能切 */
@@ -60,48 +72,100 @@ function fire(action: () => void) {
     </p>
 
     <div v-show="open" class="flex flex-col items-end gap-2">
-      <Button
-        v-if="syncOn"
-        variant="outline"
-        size="sm"
-        class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
-        :disabled="busy"
-        @click="fire(() => emit('push-all'))"
-      >
-        <CloudUploadIcon data-icon="inline-start" />
-        {{ t('home.batch.pushAll') }}
-      </Button>
-      <Button
-        v-if="syncOn"
-        variant="outline"
-        size="sm"
-        class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
-        :disabled="busy"
-        @click="fire(() => emit('pull-all'))"
-      >
-        <CloudDownloadIcon data-icon="inline-start" />
-        {{ t('home.batch.pullAll') }}
-      </Button>
-      <Button
-        v-if="syncOn"
-        variant="outline"
-        size="sm"
-        class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
-        :disabled="busy"
-        @click="fire(() => emit('purge-deleted'))"
-      >
-        <Trash2Icon data-icon="inline-start" />
-        {{ t('home.batch.purgeDeleted') }}
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
-        @click="fire(() => emit('refresh'))"
-      >
-        <RefreshCwIcon data-icon="inline-start" />
-        {{ t('home.batch.refresh') }}
-      </Button>
+      <template v-if="multi">
+        <Button
+          variant="outline"
+          size="sm"
+          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
+          :disabled="busy || !selectedCount"
+          @click="fire(() => emit('push-selected'))"
+        >
+          <CloudUploadIcon data-icon="inline-start" />
+          {{ t('home.batch.pushSelected', { count: selectedCount ?? 0 }) }}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
+          :disabled="busy || !selectedCount"
+          @click="fire(() => emit('pull-selected'))"
+        >
+          <CloudDownloadIcon data-icon="inline-start" />
+          {{ t('home.batch.pullSelected', { count: selectedCount ?? 0 }) }}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
+          :disabled="busy || !selectedCount"
+          @click="fire(() => emit('delete-selected'))"
+        >
+          <TrashIcon data-icon="inline-start" />
+          {{ t('home.batch.deleteSelected', { count: selectedCount ?? 0 }) }}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
+          @click="fire(() => emit('exit-multi'))"
+        >
+          <XIcon data-icon="inline-start" />
+          {{ t('home.batch.exitMulti') }}
+        </Button>
+      </template>
+      <template v-else>
+        <Button
+          v-if="syncOn"
+          variant="outline"
+          size="sm"
+          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
+          :disabled="busy"
+          @click="fire(() => emit('push-all'))"
+        >
+          <CloudUploadIcon data-icon="inline-start" />
+          {{ t('home.batch.pushAll') }}
+        </Button>
+        <Button
+          v-if="syncOn"
+          variant="outline"
+          size="sm"
+          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
+          :disabled="busy"
+          @click="fire(() => emit('pull-all'))"
+        >
+          <CloudDownloadIcon data-icon="inline-start" />
+          {{ t('home.batch.pullAll') }}
+        </Button>
+        <Button
+          v-if="syncOn"
+          variant="outline"
+          size="sm"
+          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
+          :disabled="busy"
+          @click="fire(() => emit('purge-deleted'))"
+        >
+          <Trash2Icon data-icon="inline-start" />
+          {{ t('home.batch.purgeDeleted') }}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
+          @click="fire(() => emit('enter-multi'))"
+        >
+          <ListChecksIcon data-icon="inline-start" />
+          {{ t('home.batch.multi') }}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
+          @click="fire(() => emit('refresh'))"
+        >
+          <RefreshCwIcon data-icon="inline-start" />
+          {{ t('home.batch.refresh') }}
+        </Button>
+      </template>
     </div>
 
     <Button

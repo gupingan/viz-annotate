@@ -326,6 +326,74 @@ async function purgeDeletedAll() {
   toast.success(t('home.cleanupDeleted.done', { count: removed }));
 }
 
+/** 多选模式与勾选结果。退出时清空，免得下次进来还带着上一轮 */
+const multiSelect = ref(false);
+const selectedIds = ref<Set<string>>(new Set());
+
+function enterMulti() {
+  multiSelect.value = true;
+  selectedIds.value = new Set();
+}
+
+function exitMulti() {
+  multiSelect.value = false;
+  selectedIds.value = new Set();
+}
+
+function toggleSelect(id: string) {
+  const next = new Set(selectedIds.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  selectedIds.value = next;
+}
+
+/** 只对勾选的那批做批量同步。过滤条件与一键推送一致 */
+async function runSelected(kind: 'push' | 'pull') {
+  if (!selectedIds.value.size) {
+    toast.info(t('home.batch.noSelected'));
+    return;
+  }
+  await runBatch(kind, selectedIds.value);
+}
+
+/** 批量删除勾选的项目。两问合并成两问，不按项目次数问 */
+async function deleteSelected() {
+  const ids = [...selectedIds.value];
+  if (!ids.length) {
+    toast.info(t('home.batch.noSelected'));
+    return;
+  }
+  const ok = await confirm({
+    message: t('home.batch.deleteSelectedConfirm', { count: ids.length }),
+    confirmText: t('common.delete'),
+    danger: true,
+  });
+  if (!ok) return;
+
+  // 云端有副本的那批再问一次：本地误删不该顺手带走备份
+  const withRemote = ids.filter(id => remoteHas(id));
+  const dropRemote = withRemote.length
+    ? await confirm({
+        title: t('home.batch.deleteSelectedRemoteTitle', { count: withRemote.length }),
+        message: t('home.deleteRemote.message'),
+        confirmText: t('home.deleteRemote.confirm'),
+        cancelText: t('home.deleteRemote.keep'),
+        danger: true,
+      })
+    : false;
+
+  for (const id of ids) {
+    try {
+      await tauri.deleteProject(id);
+      if (dropRemote && remoteHas(id)) await deleteRemoteProject(id);
+    } catch (e) {
+      console.error('Failed to delete project:', e);
+    }
+  }
+  exitMulti();
+  await loadProjects();
+}
+
 /** 导入云端项目，本地没有时即为新建 */
 async function importProject(id: string) {
   if (syncing.value.has(id)) return;
@@ -342,9 +410,10 @@ async function importProject(id: string) {
 const batch = ref<{ done: number; total: number } | null>(null);
 
 /** 批量同步的项目。一键拉取只动云端已有的，云端独有的项目仍由卡片导入 */
-function batchTargets(kind: 'push' | 'pull') {
+function batchTargets(kind: 'push' | 'pull', only?: Set<string>) {
   return projects.value
     .filter(p => p.cloud_sync && !syncing.value.has(p.id))
+    .filter(p => !only || only.has(p.id))
     .filter(p => kind === 'push' || remoteNames.value.has(p.id))
     .map(p => p.id);
 }
@@ -371,9 +440,9 @@ function errorLines(errors: string[]): string {
 }
 
 /** 一键推送 / 一键拉取。逐个串行跑，期间列表照常可点 */
-async function runBatch(kind: 'push' | 'pull') {
+async function runBatch(kind: 'push' | 'pull', only?: Set<string>) {
   if (batch.value) return;
-  const ids = batchTargets(kind);
+  const ids = batchTargets(kind, only);
   if (ids.length === 0) {
     toast.info(t(kind === 'push' ? 'home.batch.noPush' : 'home.batch.noPull'));
     return;
@@ -654,6 +723,8 @@ async function handleSettingsSaved(config: ProjectConfig) {
             :busy="syncing.has(project.id)"
             :conflict-count="conflictCounts.get(project.id)"
             :remote-available="project.cloud_sync && remoteNames.has(project.id)"
+            :selectable="multiSelect"
+            :selected="selectedIds.has(project.id)"
             @open="openProject"
             @delete="deleteProject"
             @settings="openProjectSettings"
@@ -661,6 +732,7 @@ async function handleSettingsSaved(config: ProjectConfig) {
             @push="pushProject"
             @pull="pullProject"
             @cleanup-deleted="cleanupDeleted"
+            @toggle-select="toggleSelect"
           />
           <Card
             v-for="remote in remoteOnly"
@@ -706,6 +778,13 @@ async function handleSettingsSaved(config: ProjectConfig) {
       @push-all="runBatch('push')"
       @pull-all="runBatch('pull')"
       @purge-deleted="purgeDeletedAll"
+      :multi="multiSelect"
+      :selected-count="selectedIds.size"
+      @enter-multi="enterMulti"
+      @exit-multi="exitMulti"
+      @push-selected="runSelected('push')"
+      @pull-selected="runSelected('pull')"
+      @delete-selected="deleteSelected"
       @refresh="refreshList"
     />
 

@@ -10,6 +10,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  Checkbox,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -23,7 +24,7 @@ import {
 
 const { t } = useI18n();
 
-defineProps<{
+const props = defineProps<{
   project: ProjectConfig;
   /** 同步总开关没开时，推送与拉取不出现在菜单里 */
   syncOn?: boolean;
@@ -33,6 +34,10 @@ defineProps<{
   busy?: boolean;
   /** 冲突副本数量，为 0 时不出菜单项 */
   conflictCount?: number;
+  /** 多选模式：点卡片改选中，勾选框出现 */
+  selectable?: boolean;
+  /** 多选模式下这张卡选中了没有 */
+  selected?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -43,7 +48,17 @@ const emit = defineEmits<{
   push: [event: MouseEvent, name: string];
   pull: [event: MouseEvent, name: string];
   cleanupDeleted: [event: MouseEvent, name: string];
+  toggleSelect: [name: string];
 }>();
+
+/** 多选时点卡片是改选中，不是打开项目 */
+function onCardClick() {
+  if (props.selectable) {
+    emit('toggleSelect', props.project.id);
+  } else {
+    emit('open', props.project.id);
+  }
+}
 
 /** 菜单开合。右键卡片任意处也会打开它 */
 const menuOpen = ref(false);
@@ -67,12 +82,19 @@ function formatDate(iso: string): string {
 <template>
   <Card
     class="group cursor-pointer transition-all hover:-translate-y-px hover:border-primary/30 hover:shadow-lg"
-    @click="emit('open', project.id)"
+    :class="selected ? 'border-primary ring-1 ring-primary/40' : ''"
+    @click="onCardClick"
     @contextmenu.prevent.stop="menuOpen = true"
   >
     <CardHeader class="pb-3">
       <div class="flex items-start justify-between gap-2">
         <CardTitle class="flex items-start gap-1.5 text-base font-semibold">
+          <Checkbox
+            v-if="selectable"
+            :model-value="selected"
+            class="mt-1 shrink-0"
+            @click.stop="emit('toggleSelect', project.id)"
+          />
           <TooltipProvider v-if="project.cloud_sync">
             <Tooltip>
               <TooltipTrigger>
