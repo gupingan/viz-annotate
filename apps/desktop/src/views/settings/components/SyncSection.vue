@@ -9,14 +9,15 @@
  *
  * 新增一种同步方式：
  * 1. `packages/types` 的 `SyncProvider` 加字面量，Rust `models::SyncProvider` 加变体；
- * 2. 配置块：TS `AppSettings` + Rust `AppSettings` + `defaultSettings` + `Default`；
+ * 2. 配置块：TS `SyncProviders` + Rust `SyncProviders` + `defaultSettings` + `Default`，
+ *    并在 Rust `AppSettings::provider_config` 里指定用哪一份；
  * 3. `sync-providers/<XxxForm>.vue` 参照 `WebDavForm.vue`；
  * 4. 下面的 `providerOptions` 与 `providerForm` 各加一项；
  * 5. `zh-cn.json` / `en.json` 加 `settings.sync.*`，两份键对键对齐；
  * 6. Rust `sync` 模块补该 provider 的远端结构映射，凭据字段进 LOCAL_ONLY。
  *
- * 同一家服务的预设不用新建表单：`providerForm` 指到已有表单，在 `setProvider`
- * 里填地址即可，Rust 侧的 `client_for` 共用同一个客户端。
+ * 同一家服务的预设不用新建表单：`providerForm` 指到已有表单与它那份配置块即可，
+ * Rust 侧的 `client_for` 共用同一个客户端。
  */
 import { computed, onMounted, ref, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -31,7 +32,7 @@ import {
   SelectValue,
 } from '@viz-annotate/ui';
 import { useConfirm, useToast } from '@viz-annotate/composables';
-import type { SettingsConflict, SyncProvider } from '@viz-annotate/types';
+import type { ProviderBlock, SettingsConflict, SyncProvider } from '@viz-annotate/types';
 import { tauri } from '@/api';
 import CheckList from '@/components/shared/CheckList.vue';
 import BaseSettingSection from './BaseSettingSection.vue';
@@ -53,17 +54,16 @@ const providerOptions = [
   { value: 'nutstore', labelKey: 'settings.sync.providerNutstore' },
 ];
 
-/** 坚果云的 WebDAV 地址。选预设就填上，仍可手改 */
-const NUTSTORE_ENDPOINT = 'https://dav.jianguoyun.com/dav/';
-
-/** provider → 表单组件，缺项表示该 provider 无连接配置 */
-const providerForm: Partial<Record<SyncProvider, Component>> = {
-  webdav: WebDavForm,
-  nutstore: WebDavForm,
+/** provider → 连接表单，缺项表示该 provider 无连接配置 */
+const providerForm: Partial<
+  Record<SyncProvider, { component: Component; block: ProviderBlock; endpointLocked?: boolean }>
+> = {
+  webdav: { component: WebDavForm, block: 'webdav' },
+  nutstore: { component: WebDavForm, block: 'nutstore', endpointLocked: true },
 };
 
 const provider = computed(() => appStore.settings.syncProvider);
-const activeForm = computed(() => providerForm[provider.value]);
+const activeForm = computed(() => providerForm[provider.value] ?? null);
 
 /** 正在推、拉或删远端。任一动作跑着时按钮都锁住，设置是同一份文件 */
 const busy = ref<'push' | 'pull' | 'remove' | ''>('');
@@ -79,10 +79,6 @@ const canManageRemote = computed(() => appStore.settings.syncProvider !== 'none'
 
 function setProvider(v: string) {
   appStore.settings.syncProvider = v as SyncProvider;
-  // 预设的意义就是「这是哪家」，选它就该是那家的地址；要自定义走 WebDAV
-  if (v === 'nutstore') {
-    appStore.settings.webdav.endpoint = NUTSTORE_ENDPOINT;
-  }
   save();
 }
 
@@ -244,8 +240,14 @@ onMounted(reloadConflicts);
         </template>
       </BaseSettingRow>
 
-      <!-- provider 的表单 -->
-      <component :is="activeForm" v-if="activeForm" />
+      <!-- provider 的表单。换 provider 要整个重挂，否则上一家的连接测试结果还留在屏上 -->
+      <component
+        v-if="activeForm"
+        :is="activeForm.component"
+        :key="provider"
+        :block="activeForm.block"
+        :endpoint-locked="activeForm.endpointLocked"
+      />
 
       <!-- 无连接配置时 -->
       <template v-else>

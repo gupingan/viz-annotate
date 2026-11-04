@@ -3,9 +3,9 @@ use std::fs;
 
 use crate::models::{AnnotationRecord, ProjectConfig};
 use crate::persist::{
-    CFG_FILE, get_projects_dir, migrate_projects_to_ids, new_project_id, project_cfg_path,
-    project_dir, project_records_dir, read_project_config, read_record, record_filename,
-    write_project_config, write_record,
+    CFG_FILE, get_projects_dir, load_settings, migrate_projects_to_ids, new_project_id,
+    project_cfg_path, project_dir, project_records_dir, read_project_config, read_record,
+    record_filename, write_project_config, write_record,
 };
 
 /// 项目 ID 即目录名：拒绝空串、路径分隔符和上跳
@@ -161,9 +161,11 @@ pub fn delete_project_record(project_id: String, image_filename: String) -> Resu
         fs::remove_file(&path).map_err(|e| e.to_string())?;
     }
     crate::sync::project::conflicts::remove_copies_of(&path)?;
+    let remote_id = load_settings().provider_config().identity();
     crate::sync::project::state::mark_deleted(
         &project_dir,
         &crate::sync::project::targets::remote_record_path(&project_id, &file_name),
+        &remote_id,
     )
 }
 

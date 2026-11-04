@@ -42,6 +42,11 @@ pub enum TransferOutcome<T> {
 /// `async fn` 不是 dyn-safe，这里只能用 `BoxFuture`。超trait 要 `Send + Sync`：
 /// Tauri 命令的 future 要跨线程。
 pub trait RemoteStore: Send + Sync {
+    /// 这台连接的身份标识。
+    ///
+    /// 同步台账按它分家，换一台服务器就是另一本账。
+    fn identity(&self) -> String;
+
     /// 列 `dir` 的直接子项，一层。`dir` 是相对路径，空串表示根。
     ///
     /// 不含目录自身。

@@ -294,6 +294,10 @@ mod tests {
     struct ListOnly(Vec<RemoteEntry>);
 
     impl RemoteStore for ListOnly {
+        fn identity(&self) -> String {
+            "fake".to_string()
+        }
+
         fn list<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
             Box::pin(async move { Ok(self.0.clone()) })
         }

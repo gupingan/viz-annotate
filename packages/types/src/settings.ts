@@ -111,11 +111,7 @@ export interface WorkspaceSettings {
   panel: PanelSettings;
 }
 
-/**
- * 应用全局设置（持久化到 settings.json）
- * 与 Rust 侧 AppSettings 结构镜像
- */
-/** WebDAV 连接配置。凭据只在本机，任何同步路径都不得序列化它。 */
+/** 一份 WebDAV 连接配置。凭据只在本机，任何同步路径都不得序列化它。 */
 export interface WebDavSettings {
   /** 服务器地址，如 https://dav.example.com/dav/ */
   endpoint: string;
@@ -125,6 +121,21 @@ export interface WebDavSettings {
   basePath: string;
 }
 
+/** 各同步方式各自的连接配置，一家一份 */
+export interface SyncProviders {
+  /** 自定义 WebDAV */
+  webdav: WebDavSettings;
+  /** 坚果云。endpoint 由预设给出 */
+  nutstore: WebDavSettings;
+}
+
+/** `SyncProviders` 里的配置块 */
+export type ProviderBlock = keyof SyncProviders;
+
+/**
+ * 应用全局设置（持久化到 settings.json）
+ * 与 Rust 侧 AppSettings 结构镜像
+ */
 export interface AppSettings {
   version: number;
   dataDir: string;
@@ -135,7 +146,7 @@ export interface AppSettings {
   workspace: WorkspaceSettings;
   shortcuts: ShortcutConfig;
   syncProvider: SyncProvider;
-  webdav: WebDavSettings;
+  providers: SyncProviders;
   /** settings.json 自身要不要跟着同步（默认关） */
   syncSettings: boolean;
   /** 设置变动后自动推送（默认开）。本机决定，不跟着设置上云 */

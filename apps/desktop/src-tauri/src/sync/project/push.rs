@@ -151,11 +151,12 @@ async fn run_push(
     }
 
     let project_dir = projects_dir.join(project_id);
-    let mut state = SyncState::load(&project_dir)?;
+    let remote_id = client.identity();
+    let mut state = SyncState::load(&project_dir, &remote_id)?;
 
     for target in targets {
         let entry = state.entries.get(&target.remote);
-        let saw = entry.and_then(|e| e.etag.as_deref());
+        let saw = state.etag(&remote_id, &target.remote);
         let now = remote_etag.get(&target.remote).and_then(|e| e.as_deref());
         let on_remote = remote_etag.contains_key(&target.remote);
 
@@ -198,10 +199,10 @@ async fn run_push(
 
         // 内容已经一样：不留副本，也不必再写一遍，台账对齐到远端当前版本即可
         if old.as_deref().is_some_and(|o| same_content(o, &body)) {
+            state.set_etag(&remote_id, &target.remote, now.map(str::to_string));
             state.entries.insert(
                 target.remote.clone(),
                 SyncStateEntry {
-                    etag: now.map(str::to_string),
                     body_hash: Some(body_hash.clone()),
                     deleted_at: None,
                     last_synced_at: Utc::now().to_rfc3339(),
@@ -226,10 +227,10 @@ async fn run_push(
                 if replacing || raced {
                     report.overwritten.push(target.remote.clone());
                 }
+                state.set_etag(&remote_id, &target.remote, etag);
                 state.entries.insert(
                     target.remote.clone(),
                     SyncStateEntry {
-                        etag,
                         body_hash: Some(body_hash.clone()),
                         deleted_at: None,
                         last_synced_at: Utc::now().to_rfc3339(),
@@ -268,9 +269,7 @@ async fn run_push(
         }
         for p in &report.pushed {
             if let Some(Some(etag)) = after.get(p) {
-                if let Some(entry) = state.entries.get_mut(p) {
-                    entry.etag = Some(etag.clone());
-                }
+                state.set_etag(&remote_id, p, Some(etag.clone()));
             }
         }
     }
@@ -334,18 +333,13 @@ mod tests {
             })
     }
 
-    /// 往台账里写一条记录
+    /// 假远端的身份，`FakeStore::identity` 回的就是它
+    const REMOTE_ID: &str = "fake";
+
+    /// 往台账里写一条版本令牌
     fn seed_ledger(dir: &Path, project_id: &str, remote: &str, etag: &str) {
         let mut state = SyncState::default();
-        state.entries.insert(
-            remote.to_string(),
-            SyncStateEntry {
-                etag: Some(etag.into()),
-                body_hash: None,
-                deleted_at: None,
-                last_synced_at: String::new(),
-            },
-        );
+        state.set_etag(REMOTE_ID, remote, Some(etag.into()));
         state.save(&dir.join(project_id)).unwrap();
     }
 
@@ -528,6 +522,10 @@ mod tests {
     }
 
     impl RemoteStore for FakeStore {
+        fn identity(&self) -> String {
+            REMOTE_ID.to_string()
+        }
+
         fn list<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
             Box::pin(async move { self.list_sync(dir) })
         }
@@ -743,9 +741,9 @@ mod tests {
             "内容一样，没什么可留的"
         );
         // 台账对齐到远端当前版本，下次不再走读回比对那条路
-        let state = SyncState::load(&dir.join("demo")).unwrap();
+        let state = SyncState::load(&dir.join("demo"), REMOTE_ID).unwrap();
         assert_eq!(
-            state.entries["projects/demo/cfg.json"].etag.as_deref(),
+            state.etag(REMOTE_ID, "projects/demo/cfg.json"),
             Some("v1"),
             "台账记的必须是列表给的值"
         );
@@ -762,11 +760,8 @@ mod tests {
 
         tauri::async_runtime::block_on(push_project(&store, &dir, "demo", true)).unwrap();
 
-        let state = SyncState::load(&dir.join("demo")).unwrap();
-        assert_eq!(
-            state.entries["projects/demo/cfg.json"].etag.as_deref(),
-            Some("v1")
-        );
+        let state = SyncState::load(&dir.join("demo"), REMOTE_ID).unwrap();
+        assert_eq!(state.etag(REMOTE_ID, "projects/demo/cfg.json"), Some("v1"));
 
         let report =
             tauri::async_runtime::block_on(push_project(&store, &dir, "demo", true)).unwrap();

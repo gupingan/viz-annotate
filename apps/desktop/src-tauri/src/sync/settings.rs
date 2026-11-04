@@ -1,10 +1,11 @@
 //! settings.json 的同步：推、拉，以及覆盖前留下的副本。
 //!
 //! 云端那份只放偏好类设置，机器相关的字段在 [`AppSettingsRemote`] 那一层就被挡下。
-//! 不建同步台账：就一个文件，每次同步读一遍远端比内容，省掉第二本状态文件。
+//! 就一个文件，每次同步读一遍远端比内容；台账只存版本令牌，不是逐文件的账。
 //!
 //! 配置目录与当前设置由调用方给，不读全局，所以这一层能脱离真实配置跑单测。
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -34,17 +35,29 @@ const LEDGER_FILE: &str = ".settings-sync.json";
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
 struct Ledger {
+    /// 每台远端各自的账。令牌是某台服务器给的，换一台就不成立
+    books: HashMap<String, LedgerBook>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+struct LedgerBook {
     /// 远端 settings.json 的版本令牌
     etag: Option<String>,
     last_synced_at: String,
 }
 
 impl Ledger {
-    fn load(config_dir: &Path) -> Self {
-        fs::read_to_string(config_dir.join(LEDGER_FILE))
+    fn load(config_dir: &Path, remote_id: &str) -> Self {
+        let raw = fs::read_to_string(config_dir.join(LEDGER_FILE))
             .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+        let Some(mut raw) = raw else {
+            return Self::default();
+        };
+        claim_legacy_book(&mut raw, remote_id);
+        serde_json::from_value(raw).unwrap_or_default()
     }
 
     fn save(&self, config_dir: &Path) -> Result<(), String> {
@@ -52,18 +65,53 @@ impl Ledger {
         write_atomic(&config_dir.join(LEDGER_FILE), &json)
     }
 
+    fn book(&mut self, remote_id: &str) -> &mut LedgerBook {
+        self.books.entry(remote_id.to_string()).or_default()
+    }
+
     /// 记下远端当前那份的令牌。
     ///
     /// 取 GET 拿到的，不用 PUT 的响应：服务器经常不回 ETag，
     /// 记它的话下次推送又会被判成远端被改过。
-    async fn record(&mut self, config_dir: &Path, client: &dyn RemoteStore) -> Result<(), String> {
-        self.etag = client
+    async fn record(
+        &mut self,
+        config_dir: &Path,
+        remote_id: &str,
+        client: &dyn RemoteStore,
+    ) -> Result<(), String> {
+        let etag = client
             .get(REMOTE_SETTINGS_FILE)
             .await
             .ok()
             .and_then(|(_, e)| e);
-        self.last_synced_at = Utc::now().to_rfc3339();
+        let book = self.book(remote_id);
+        book.etag = etag;
+        book.last_synced_at = Utc::now().to_rfc3339();
         self.save(config_dir)
+    }
+}
+
+/// 旧版把账平铺在顶层且不记归属，只能认领给正在用的这台远端。
+fn claim_legacy_book(raw: &mut serde_json::Value, remote_id: &str) {
+    let has_books = raw
+        .get("books")
+        .and_then(|b| b.as_object())
+        .is_some_and(|m| !m.is_empty());
+    if has_books || raw.get("etag").is_none() {
+        return;
+    }
+    let etag = raw.get("etag").cloned().unwrap_or(serde_json::Value::Null);
+    let last_synced_at = raw
+        .get("lastSyncedAt")
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!(""));
+    let mut books = serde_json::Map::new();
+    books.insert(
+        remote_id.to_string(),
+        serde_json::json!({ "etag": etag, "lastSyncedAt": last_synced_at }),
+    );
+    if let Some(obj) = raw.as_object_mut() {
+        obj.insert("books".to_string(), serde_json::Value::Object(books));
     }
 }
 
@@ -93,13 +141,20 @@ pub struct SettingsConflict {
 
 /// 删掉云端的 settings.json，本机那份与副本都不动。目标不存在视为成功。
 ///
-/// 同步台账一并作废：远端没了，留着旧令牌会让下次推送误判成别人改过。
+/// 这台远端的台账一并作废：远端没了，留着旧令牌会让下次推送误判成别人改过。
 pub async fn delete_remote_settings(
     client: &dyn RemoteStore,
     config_dir: &Path,
 ) -> Result<(), String> {
     client.remove(REMOTE_SETTINGS_FILE).await?;
-    let _ = fs::remove_file(config_dir.join(LEDGER_FILE));
+    let remote_id = client.identity();
+    let mut ledger = Ledger::load(config_dir, &remote_id);
+    ledger.books.remove(&remote_id);
+    if ledger.books.is_empty() {
+        let _ = fs::remove_file(config_dir.join(LEDGER_FILE));
+    } else {
+        ledger.save(config_dir)?;
+    }
     Ok(())
 }
 
@@ -133,23 +188,25 @@ async fn run_push_settings(
         .map_err(|e| e.to_string())?;
     let path = config_dir.join(SETTINGS_FILE);
     let mut report = SettingsSyncReport::default();
-    let mut ledger = Ledger::load(config_dir);
+    let remote_id = client.identity();
+    let mut ledger = Ledger::load(config_dir, &remote_id);
 
     let remote: Option<(String, Option<String>)> = client.get(REMOTE_SETTINGS_FILE).await.ok();
     let now = remote.as_ref().and_then(|(_, e)| e.clone());
     if let Some((old, _)) = &remote {
         // 内容已经一样：不留副本，也不必再写一遍
         if same_content(old, &body) {
-            ledger.etag = now;
+            ledger.book(&remote_id).etag = now;
             ledger.save(config_dir)?;
             report.message = "设置与云端一致".to_string();
             return Ok(report);
         }
-        let moved = is_conflict(ledger.etag.as_deref(), now.as_deref());
+        let moved = is_conflict(ledger.book(&remote_id).etag.as_deref(), now.as_deref());
         // 别的设备改过云端：自动推送只报不写
         if moved && mode == PushMode::Auto {
             report.remote_changed = true;
-            report.message = "云端设置是别的设备推的，自动推送没有覆盖".to_string();
+            report.message =
+                "云端设置不是我上次推的那份，自动推送没有覆盖；确认后手动推送即可".to_string();
             return Ok(report);
         }
         // 台账对得上就还是自己上次推的那份，覆盖它不必留底
@@ -180,7 +237,7 @@ async fn run_push_settings(
         }
     }
 
-    ledger.record(config_dir, client).await?;
+    ledger.record(config_dir, &remote_id, client).await?;
     report.changed = true;
     report.message = "设置已推送到云端".to_string();
     Ok(report)
@@ -201,12 +258,13 @@ pub async fn pull_settings(
     let remote: AppSettingsRemote =
         serde_json::from_str(&body).map_err(|e| format!("[settings] 远端 JSON 解析失败: {e}"))?;
     let mut report = SettingsSyncReport::default();
-    let mut ledger = Ledger::load(config_dir);
+    let remote_id = client.identity();
+    let mut ledger = Ledger::load(config_dir, &remote_id);
 
     let ours =
         serde_json::to_string_pretty(&AppSettingsRemote::from(local)).map_err(|e| e.to_string())?;
     if same_content(&body, &ours) {
-        ledger.etag = etag;
+        ledger.book(&remote_id).etag = etag;
         ledger.save(config_dir)?;
         report.message = "设置与云端一致".to_string();
         return Ok(report);
@@ -218,8 +276,9 @@ pub async fn pull_settings(
     save_settings_to(&config_dir.join(SETTINGS_FILE), &config)?;
 
     // 拉完这份就是我的了：记下令牌，下次推送不要把它当别人的改动
-    ledger.etag = etag;
-    ledger.last_synced_at = Utc::now().to_rfc3339();
+    let book = ledger.book(&remote_id);
+    book.etag = etag;
+    book.last_synced_at = Utc::now().to_rfc3339();
     ledger.save(config_dir)?;
 
     report.changed = true;
@@ -306,11 +365,14 @@ mod tests {
         dir
     }
 
+    /// 假远端的身份，`MemStore::identity` 回的就是它
+    const REMOTE_ID: &str = "fake";
+
     fn sample() -> AppSettings {
         let mut s = AppSettings::default();
         s.data_dir = r"D:\data".into();
         s.color = "blue".into();
-        s.webdav.password = "secret".into();
+        s.providers.webdav.password = "secret".into();
         s.sync_settings = true;
         s
     }
@@ -346,6 +408,10 @@ mod tests {
     }
 
     impl RemoteStore for MemStore {
+        fn identity(&self) -> String {
+            REMOTE_ID.to_string()
+        }
+
         fn list<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
             Box::pin(async move { Ok(vec![]) })
         }
@@ -421,8 +487,11 @@ mod tests {
             Box::pin(async move { Ok(self.files.lock().unwrap().contains_key(path)) })
         }
 
-        fn remove<'a>(&'a self, _path: &'a str) -> BoxFuture<'a, Result<(), String>> {
-            Box::pin(async move { Err("MemStore 不删".to_string()) })
+        fn remove<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(), String>> {
+            Box::pin(async move {
+                self.files.lock().unwrap().remove(path);
+                Ok(())
+            })
         }
     }
 
@@ -510,6 +579,53 @@ mod tests {
         assert_eq!(list_conflicts(&dir).unwrap().len(), 1);
     }
 
+    /// 每台远端各自的账，换一台不影响另一台
+    #[test]
+    fn ledger_keeps_one_book_per_remote() {
+        let dir = scratch("books");
+        let mut ledger = Ledger::load(&dir, "a");
+        ledger.book("a").etag = Some("a-1".into());
+        ledger.book("b").etag = Some("b-1".into());
+        ledger.save(&dir).unwrap();
+
+        let mut a = Ledger::load(&dir, "a");
+        assert_eq!(a.book("a").etag.as_deref(), Some("a-1"));
+        assert_eq!(a.book("b").etag.as_deref(), Some("b-1"));
+        let mut c = Ledger::load(&dir, "c");
+        assert_eq!(c.book("a").etag.as_deref(), Some("a-1"), "换回来账还在");
+        assert_eq!(c.book("c").etag.as_deref(), None, "没对过账的那台是空的");
+    }
+
+    /// 旧版平铺的账不记归属，只能认领给正在用的这台远端
+    #[test]
+    fn ledger_claims_the_flat_book_for_the_current_remote() {
+        let dir = scratch("claim");
+        fs::write(
+            dir.join(LEDGER_FILE),
+            r#"{"etag":"v1","lastSyncedAt":"2026-11-03T00:00:00"}"#,
+        )
+        .unwrap();
+
+        let mut ledger = Ledger::load(&dir, "nas");
+        assert_eq!(ledger.book("nas").etag.as_deref(), Some("v1"));
+    }
+
+    /// 清理一台远端只作废它自己的账
+    #[test]
+    fn delete_remote_settings_keeps_the_other_books() {
+        let dir = scratch("keep-books");
+        let store = MemStore::with(REMOTE_SETTINGS_FILE, r#"{"color":"red"}"#);
+        let mut ledger = Ledger::load(&dir, REMOTE_ID);
+        ledger.book("other").etag = Some("o-1".into());
+        ledger.save(&dir).unwrap();
+
+        tauri::async_runtime::block_on(delete_remote_settings(&store, &dir)).unwrap();
+
+        let mut reloaded = Ledger::load(&dir, "other");
+        assert_eq!(reloaded.book("other").etag.as_deref(), Some("o-1"));
+        assert_eq!(reloaded.book(REMOTE_ID).etag.as_deref(), None);
+    }
+
     /// 机器字段不上云，拉回来也别被云端改掉
     #[test]
     fn pull_keeps_machine_fields() {
@@ -517,7 +633,7 @@ mod tests {
         let mut remote = sample();
         remote.color = "red".into();
         remote.data_dir = r"D:\other".into();
-        remote.webdav.password = "leak".into();
+        remote.providers.webdav.password = "leak".into();
         remote.sync_settings = false;
         let body = serde_json::to_string_pretty(&AppSettingsRemote::from(&remote)).unwrap();
         let store = MemStore::with(REMOTE_SETTINGS_FILE, &body);
@@ -530,7 +646,10 @@ mod tests {
             serde_json::from_str(&fs::read_to_string(dir.join(SETTINGS_FILE)).unwrap()).unwrap();
         assert_eq!(written["color"], "red", "偏好要跟着云端走");
         assert_eq!(written["dataDir"], r"D:\data", "数据目录是本机的");
-        assert_eq!(written["webdav"]["password"], "secret", "凭据是本机的");
+        assert_eq!(
+            written["providers"]["webdav"]["password"], "secret",
+            "凭据是本机的"
+        );
         assert_eq!(written["syncSettings"], true);
     }
 
@@ -568,7 +687,7 @@ mod tests {
         let written: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(dir.join(SETTINGS_FILE)).unwrap()).unwrap();
         assert_eq!(written["color"], "red");
-        assert_eq!(written["webdav"]["password"], "secret");
+        assert_eq!(written["providers"]["webdav"]["password"], "secret");
         assert!(!copy.exists(), "恢复完副本要删掉");
     }
 

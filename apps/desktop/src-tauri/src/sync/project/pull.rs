@@ -116,7 +116,8 @@ pub async fn pull_project(
     // 不在这里建项目目录：文件写入与台账都会自建父目录，
     // 提前建会让「远端没有这个项目」的拉取在本地留下一个空目录
     let project_dir = projects_dir.join(project_id);
-    let mut state = SyncState::load(&project_dir)?;
+    let remote_id = client.identity();
+    let mut state = SyncState::load(&project_dir, &remote_id)?;
     let mut report = PullReport::default();
 
     // 只列两层：项目根和 records/。
@@ -158,7 +159,7 @@ pub async fn pull_project(
         if target.local.exists() {
             // 远端还是上次同步那版：云端没有新东西，本地动没动都不该拉
             let remote_unchanged = matches!(
-                (entry.and_then(|e| e.etag.as_deref()), etag.as_deref()),
+                (state.etag(&remote_id, &rel), etag.as_deref()),
                 (Some(a), Some(b)) if a == b
             );
             if remote_unchanged {
@@ -186,10 +187,10 @@ pub async fn pull_project(
             Ok(out) => {
                 report.pulled.push(rel.clone());
                 report.needs_relink |= out.needs_relink;
+                state.set_etag(&remote_id, &rel, etag);
                 state.entries.insert(
                     rel,
                     SyncStateEntry {
-                        etag,
                         body_hash: out.body_hash,
                         deleted_at: None,
                         last_synced_at: Utc::now().to_rfc3339(),
@@ -305,6 +306,9 @@ mod tests {
     use crate::persist::{project_cfg_path, project_records_dir};
     use crate::sync::store::{GetSink, PutOutcome, PutProgress, RemoteEntry, TransferOutcome};
 
+    /// 假远端的身份，`FakeStore::identity` 回的就是它
+    const REMOTE_ID: &str = "fake";
+
     /// 每条测试独立目录，测试并行跑会互相删文件
     fn scratch_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("viz-pull-{}-{tag}", std::process::id()));
@@ -348,6 +352,10 @@ mod tests {
     }
 
     impl RemoteStore for FakeStore {
+        fn identity(&self) -> String {
+            REMOTE_ID.to_string()
+        }
+
         fn list<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
             Box::pin(async move {
                 let prefix = if dir.is_empty() {
@@ -587,6 +595,7 @@ mod tests {
         crate::sync::project::state::mark_deleted(
             &dir.join("demo"),
             "projects/demo/records/a.jpg.json",
+            REMOTE_ID,
         )
         .unwrap();
 

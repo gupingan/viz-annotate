@@ -18,6 +18,7 @@ use quick_xml::events::Event;
 use quick_xml::reader::Reader;
 use reqwest::Method;
 
+use crate::models::WebDavSettings;
 use crate::sync::store::{
     GetSink, PutOutcome, PutProgress, RemoteEntry, RemoteStore, TransferOutcome,
 };
@@ -43,6 +44,8 @@ struct PropfindEntry {
 pub struct WebDavClient {
     base: reqwest::Url,
     auth: Option<(String, String)>,
+    /// 连接身份，同步台账按它分家
+    identity: String,
     /// 控制面：PROPFIND、GET 小文件、DELETE、MKCOL。带总超时，挂死的请求会自己失败
     http: reqwest::Client,
     /// 字节传输面：图片可能上百 MB，总超时会把它整个掐掉。
@@ -51,12 +54,7 @@ pub struct WebDavClient {
 }
 
 impl WebDavClient {
-    pub fn new(
-        endpoint: &str,
-        username: &str,
-        password: &str,
-        base_path: &str,
-    ) -> Result<Self, String> {
+    pub fn new(cfg: &WebDavSettings) -> Result<Self, String> {
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
             .connect_timeout(Duration::from_secs(10))
@@ -67,15 +65,16 @@ impl WebDavClient {
             .connect_timeout(Duration::from_secs(10))
             .build()
             .map_err(|e| e.to_string())?;
-        let base = join_base(endpoint, base_path)?;
-        let auth = if username.is_empty() {
+        let base = join_base(&cfg.endpoint, &cfg.base_path)?;
+        let auth = if cfg.username.is_empty() {
             None
         } else {
-            Some((username.to_string(), password.to_string()))
+            Some((cfg.username.clone(), cfg.password.clone()))
         };
         Ok(Self {
             base,
             auth,
+            identity: cfg.identity(),
             http,
             bulk,
         })
@@ -405,6 +404,10 @@ impl Stream for ChunkStream {
 }
 
 impl RemoteStore for WebDavClient {
+    fn identity(&self) -> String {
+        self.identity.clone()
+    }
+
     fn list<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
         Box::pin(async move {
             let entries = self.propfind(dir).await?;
@@ -756,7 +759,12 @@ mod tests {
     /// 使 records 那一层 PROPFIND 从未发出。
     #[test]
     fn rel_of_is_relative_to_base_not_to_project() {
-        let c = WebDavClient::new("http://127.0.0.1:5244/dav", "", "", "/viz-annotate/").unwrap();
+        let c = WebDavClient::new(&WebDavSettings {
+            endpoint: "http://127.0.0.1:5244/dav".to_string(),
+            base_path: "/viz-annotate/".to_string(),
+            ..WebDavSettings::default()
+        })
+        .unwrap();
         assert_eq!(
             c.rel_of("/dav/viz-annotate/demo-webdav/records/")
                 .as_deref(),

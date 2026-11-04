@@ -15,8 +15,8 @@ use super::state::SyncState;
 const MAX_INFLIGHT: usize = 4;
 
 /// 本机删掉、云端还留着的远端路径，按名字排序。
-pub fn deleted_remotes(project_dir: &Path) -> Result<Vec<String>, String> {
-    Ok(sorted_deleted(&SyncState::load(project_dir)?))
+pub fn deleted_remotes(project_dir: &Path, remote_id: &str) -> Result<Vec<String>, String> {
+    Ok(sorted_deleted(&SyncState::load(project_dir, remote_id)?))
 }
 
 fn sorted_deleted(state: &SyncState) -> Vec<String> {
@@ -38,7 +38,7 @@ pub async fn cleanup_deleted(
     client: &dyn RemoteStore,
     project_dir: &Path,
 ) -> Result<Vec<String>, String> {
-    let mut state = SyncState::load(project_dir)?;
+    let mut state = SyncState::load(project_dir, &client.identity())?;
     let targets = sorted_deleted(&state);
 
     // buffer_unordered 会打乱顺序，末尾再排序以保证结果稳定
@@ -86,6 +86,9 @@ mod tests {
     use crate::sync::project::state::{SyncStateEntry, mark_deleted};
     use crate::sync::store::{GetSink, PutOutcome, PutProgress, RemoteEntry, TransferOutcome};
 
+    /// 假远端的身份，`FakeStore::identity` 回的就是它
+    const REMOTE_ID: &str = "fake";
+
     /// 每条测试独立目录，测试并行跑会互相删文件
     fn scratch_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("viz-del-{}-{tag}", std::process::id()));
@@ -117,6 +120,10 @@ mod tests {
     }
 
     impl RemoteStore for FakeStore {
+        fn identity(&self) -> String {
+            REMOTE_ID.to_string()
+        }
+
         fn list<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
             Box::pin(async move { Err("只测删除".to_string()) })
         }
@@ -191,7 +198,7 @@ mod tests {
         );
         state.save(&dir).unwrap();
 
-        let got = deleted_remotes(&dir).unwrap();
+        let got = deleted_remotes(&dir, REMOTE_ID).unwrap();
 
         assert_eq!(got, vec!["projects/demo/records/a.jpg.json".to_string()]);
     }
@@ -199,8 +206,8 @@ mod tests {
     #[test]
     fn cleanup_deleted_purges_the_remote_and_drops_the_tombstone() {
         let dir = scratch_dir("purge");
-        mark_deleted(&dir, "projects/demo/records/a.jpg.json").unwrap();
-        mark_deleted(&dir, "projects/demo/records/z.jpg.json").unwrap();
+        mark_deleted(&dir, "projects/demo/records/a.jpg.json", REMOTE_ID).unwrap();
+        mark_deleted(&dir, "projects/demo/records/z.jpg.json", REMOTE_ID).unwrap();
         let store = FakeStore::new(&[
             "projects/demo/records/a.jpg.json",
             "projects/demo/records/z.jpg.json",
@@ -222,7 +229,7 @@ mod tests {
             assert_eq!(alive.len(), 1, "没有墓碑的不该被清");
         }
         assert!(
-            SyncState::load(&dir).unwrap().entries.is_empty(),
+            SyncState::load(&dir, REMOTE_ID).unwrap().entries.is_empty(),
             "墓碑要摘掉"
         );
     }
@@ -231,8 +238,8 @@ mod tests {
     #[test]
     fn cleanup_keeps_going_when_one_delete_fails() {
         let dir = scratch_dir("partial");
-        mark_deleted(&dir, "projects/demo/records/a.jpg.json").unwrap();
-        mark_deleted(&dir, "projects/demo/records/b.jpg.json").unwrap();
+        mark_deleted(&dir, "projects/demo/records/a.jpg.json", REMOTE_ID).unwrap();
+        mark_deleted(&dir, "projects/demo/records/b.jpg.json", REMOTE_ID).unwrap();
         let store = FakeStore::new(&[
             "projects/demo/records/a.jpg.json",
             "projects/demo/records/b.jpg.json",
@@ -242,7 +249,7 @@ mod tests {
         let err = tauri::async_runtime::block_on(cleanup_deleted(&store, &dir)).unwrap_err();
 
         assert!(err.contains("b.jpg.json"), "{err}");
-        let state = SyncState::load(&dir).unwrap();
+        let state = SyncState::load(&dir, REMOTE_ID).unwrap();
         assert!(
             state
                 .entries

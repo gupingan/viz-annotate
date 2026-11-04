@@ -51,11 +51,15 @@ export const defaultSettings: AppSettings = {
     trustSelected: 't',
   },
   syncProvider: 'none',
-  webdav: {
-    endpoint: '',
-    username: '',
-    password: '',
-    basePath: '',
+  providers: {
+    webdav: { endpoint: '', username: '', password: '', basePath: '' },
+    // 与 Rust 的 SyncProviders::default 对齐，落盘时才不会把预设地址写成空
+    nutstore: {
+      endpoint: 'https://dav.jianguoyun.com/dav/',
+      username: '',
+      password: '',
+      basePath: '',
+    },
   },
   syncSettings: false,
   autoPushSettings: true,

@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use crate::versioned::{VersionedConfig, merge_missing_fields};
 
 /// settings.json 的 schema 版本
-pub const CURRENT_SETTINGS_VERSION: u32 = 2;
+pub const CURRENT_SETTINGS_VERSION: u32 = 3;
 
 // ======================== 工作区 — 画布绘制 ========================
 
@@ -339,16 +339,19 @@ impl Default for Locale {
     }
 }
 
-// ======================== WebDav 设置 ========================
+// ======================== 云同步设置 ========================
+
+/// 坚果云的 WebDAV 地址。这家只有这一个入口，预设写死
+pub const NUTSTORE_ENDPOINT: &str = "https://dav.jianguoyun.com/dav/";
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum SyncProvider {
     /// 不同步
     None,
-    /// WebDAV
+    /// 自定义 WebDAV
     WebDav,
-    /// 坚果云。WebDAV 的预设，走同一个客户端，只是地址不同
+    /// 坚果云。走 WebDAV 传输，地址是预设的
     Nutstore,
 }
 
@@ -358,6 +361,7 @@ impl Default for SyncProvider {
     }
 }
 
+/// 一份 WebDAV 连接配置。
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
@@ -376,6 +380,45 @@ impl Default for WebDavSettings {
             username: String::new(),
             password: String::new(),
             base_path: String::new(),
+        }
+    }
+}
+
+impl WebDavSettings {
+    /// 连接身份：地址与根路径都算。
+    ///
+    /// 同步台账按它分家，换一台服务器就是另一本账。
+    /// 斜杠写法与反斜杠先归一，否则同一台远端会被记成两本账。
+    pub fn identity(&self) -> String {
+        let endpoint = self.endpoint.trim().replace('\\', "/");
+        let base_path = self.base_path.trim().replace('\\', "/");
+        format!(
+            "{}\u{1f}{}",
+            endpoint.trim_end_matches('/'),
+            base_path.trim_matches('/')
+        )
+    }
+}
+
+/// 各同步方式各自的连接配置，一家一份。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncProviders {
+    /// 自定义 WebDAV
+    pub webdav: WebDavSettings,
+    /// 坚果云
+    pub nutstore: WebDavSettings,
+}
+
+impl Default for SyncProviders {
+    fn default() -> Self {
+        Self {
+            webdav: WebDavSettings::default(),
+            nutstore: WebDavSettings {
+                endpoint: NUTSTORE_ENDPOINT.to_string(),
+                ..WebDavSettings::default()
+            },
         }
     }
 }
@@ -406,8 +449,8 @@ pub struct AppSettings {
     pub shortcuts: ShortcutConfig,
     /// 云同步方式
     pub sync_provider: SyncProvider,
-    /// webdav 设置
-    pub webdav: WebDavSettings,
+    /// 各同步方式各自的连接配置
+    pub providers: SyncProviders,
     /// settings.json 同步，默认关闭
     pub sync_settings: bool,
     /// 设置变动后自动推送，默认开启
@@ -440,10 +483,24 @@ impl Default for AppSettings {
             workspace: WorkspaceSettings::default(),
             shortcuts: ShortcutConfig::default(),
             sync_provider: SyncProvider::default(),
-            webdav: WebDavSettings::default(),
+            providers: SyncProviders::default(),
             sync_settings: false,
             auto_push_settings: true,
             auto_push_project: true,
+        }
+    }
+}
+
+impl AppSettings {
+    /// 当前同步方式用的那份连接配置。
+    ///
+    /// 没启用云同步时给 webdav 那份：墓碑与脏标记的读写不等开关打开，
+    /// 台账分家总得先有个名字。
+    pub fn provider_config(&self) -> &WebDavSettings {
+        match self.sync_provider {
+            SyncProvider::None => &self.providers.webdav,
+            SyncProvider::WebDav => &self.providers.webdav,
+            SyncProvider::Nutstore => &self.providers.nutstore,
         }
     }
 }
@@ -477,6 +534,23 @@ impl VersionedConfig for AppSettings {
                 w.remove("enabled");
             }
         }
+        if from == 2 {
+            // v2 只有一份 webdav，WebDAV 与坚果云共用它。
+            // 归位看 syncProvider；没开同步就按地址认，地址是哪家的就归哪家
+            let old = raw.as_object_mut().and_then(|m| m.remove("webdav"));
+            if let Some(old) = old {
+                let endpoint = old.get("endpoint").and_then(|v| v.as_str());
+                let slot = match raw.get("syncProvider").and_then(|v| v.as_str()) {
+                    Some("webdav") => "webdav",
+                    Some("nutstore") => "nutstore",
+                    _ if endpoint == Some(NUTSTORE_ENDPOINT) => "nutstore",
+                    _ => "webdav",
+                };
+                if let Some(providers) = raw.get_mut("providers").and_then(|p| p.as_object_mut()) {
+                    providers.insert(slot.to_string(), old);
+                }
+            }
+        }
     }
 }
 
@@ -493,7 +567,7 @@ mod tests {
         });
         let s: AppSettings = adopt(raw).unwrap();
         assert_eq!(s.sync_provider, SyncProvider::WebDav);
-        assert_eq!(s.webdav.endpoint, "https://dav.example.com/dav/");
+        assert_eq!(s.providers.webdav.endpoint, "https://dav.example.com/dav/");
         assert_eq!(s.version, CURRENT_SETTINGS_VERSION);
     }
 
@@ -502,5 +576,92 @@ mod tests {
         let raw = serde_json::json!({ "version": 1, "webdav": { "enabled": false } });
         let s: AppSettings = adopt(raw).unwrap();
         assert_eq!(s.sync_provider, SyncProvider::None);
+    }
+
+    /// v2 那一份是给两家共用的，归位看当前启用的是哪家
+    #[test]
+    fn v2_shared_block_follows_the_active_provider() {
+        let raw = serde_json::json!({
+            "version": 2,
+            "syncProvider": "nutstore",
+            "webdav": { "endpoint": NUTSTORE_ENDPOINT, "username": "me", "password": "pw" }
+        });
+        let s: AppSettings = adopt(raw).unwrap();
+        assert_eq!(s.providers.nutstore.username, "me");
+        assert!(
+            s.providers.webdav.endpoint.is_empty(),
+            "另一家不该被带上东西"
+        );
+    }
+
+    /// 没开同步就没有归属，按地址认
+    #[test]
+    fn v2_unassigned_block_follows_the_endpoint() {
+        let nutstore = serde_json::json!({
+            "version": 2,
+            "webdav": { "endpoint": NUTSTORE_ENDPOINT, "username": "me" }
+        });
+        let s: AppSettings = adopt(nutstore).unwrap();
+        assert_eq!(s.providers.nutstore.username, "me");
+
+        let custom = serde_json::json!({
+            "version": 2,
+            "webdav": { "endpoint": "http://nas:5005/dav/", "username": "nas" }
+        });
+        let s: AppSettings = adopt(custom).unwrap();
+        assert_eq!(s.providers.webdav.username, "nas");
+        assert_eq!(s.providers.nutstore.username, "");
+    }
+
+    #[test]
+    fn providers_keep_their_own_settings() {
+        let mut s = AppSettings::default();
+        s.providers.webdav.endpoint = "http://nas:5005/dav/".into();
+        s.providers.nutstore.username = "me".into();
+
+        s.sync_provider = SyncProvider::WebDav;
+        assert_eq!(s.provider_config().endpoint, "http://nas:5005/dav/");
+
+        s.sync_provider = SyncProvider::Nutstore;
+        assert_eq!(s.provider_config().username, "me");
+        assert_eq!(s.provider_config().endpoint, NUTSTORE_ENDPOINT);
+    }
+
+    /// 两份配置落到 settings.json 里是两个独立的槽
+    #[test]
+    fn providers_serialize_into_separate_slots() {
+        let mut s = AppSettings::default();
+        s.providers.webdav.password = "nas-secret".into();
+        let raw = serde_json::to_value(&s).unwrap();
+        assert_eq!(raw["providers"]["webdav"]["password"], "nas-secret");
+        assert!(raw.get("webdav").is_none(), "顶层不再有共用的那份");
+    }
+
+    /// 台账按身份分家：地址或根路径不同就是两本账
+    #[test]
+    fn identity_separates_connections() {
+        let a = WebDavSettings {
+            endpoint: "http://nas/dav/".into(),
+            base_path: "/viz-annotate/".into(),
+            ..Default::default()
+        };
+        let same = WebDavSettings {
+            endpoint: "http://nas/dav".into(),
+            base_path: r"\viz-annotate\".into(),
+            ..Default::default()
+        };
+        assert_eq!(a.identity(), same.identity(), "斜杠写法不算差异");
+
+        let other_dir = WebDavSettings {
+            base_path: "/other/".into(),
+            ..a.clone()
+        };
+        assert_ne!(a.identity(), other_dir.identity());
+
+        let other_host = WebDavSettings {
+            endpoint: "http://other/dav/".into(),
+            ..a.clone()
+        };
+        assert_ne!(a.identity(), other_host.identity());
     }
 }

@@ -5,7 +5,7 @@
  * 约定：
  * 1. 根元素是多根片段，只输出 `BaseSettingRow` / `BaseSettingDivider`，
  *    不额外包 div——卡片的行内边距与分割线由这两个基元负责。
- * 2. 不接 props，只读写 `settings.<自己的配置块>`。
+ * 2. 用 `block` 指明读写 `settings.providers` 里的哪一份，字段形状由表单自己管。
  * 3. 落盘走 `useSyncProviderForm()` 的 `save` / `saveDebounced`。
  * 4. 文案走 `settings.sync.*`，`zh-cn.json` 与 `en.json` 键对键对齐。
  *
@@ -17,18 +17,25 @@ import { useI18n } from 'vue-i18n';
 import { CheckIcon, Loader2Icon, XCircleIcon } from '@lucide/vue';
 
 import { Alert, AlertDescription, AlertTitle, Button, Input } from '@viz-annotate/ui';
-import type { WebDavSettings } from '@viz-annotate/types';
+import type { ProviderBlock, WebDavSettings } from '@viz-annotate/types';
 import { tauri } from '@/api';
 
 import BaseSettingRow from '../BaseSettingRow.vue';
 import BaseSettingDivider from '../BaseSettingDivider.vue';
 import { useSyncProviderForm } from './useSyncProviderForm';
 
+const props = defineProps<{
+  /** 读写 `settings.providers` 里的哪一份 */
+  block: ProviderBlock;
+  /** 地址由预设给出，不给改 */
+  endpointLocked?: boolean;
+}>();
+
 const { t } = useI18n();
 const { appStore, saveDebounced } = useSyncProviderForm();
 
 /** 本表单拥有的配置块 */
-const webdav = computed(() => appStore.settings.webdav);
+const webdav = computed(() => appStore.settings.providers[props.block]);
 
 /** 改一个字段后防抖落盘 */
 function setWebdav(key: keyof WebDavSettings, v: string | number) {
@@ -88,11 +95,15 @@ const testDetail = computed(() => {
 <template>
   <BaseSettingDivider />
 
-  <BaseSettingRow :label="t('settings.sync.endpoint')">
+  <BaseSettingRow
+    :label="t('settings.sync.endpoint')"
+    :hint="endpointLocked ? t('settings.sync.endpointPreset') : undefined"
+  >
     <Input
       :model-value="webdav.endpoint"
       :placeholder="t('settings.sync.endpointPlaceholder')"
       class="h-8 w-full text-xs"
+      :disabled="endpointLocked"
       @update:model-value="setWebdav('endpoint', $event)"
     />
   </BaseSettingRow>

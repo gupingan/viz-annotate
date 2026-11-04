@@ -185,7 +185,9 @@ pub async fn sync_clear_conflicts(project_id: String) -> Result<usize, String> {
 pub async fn sync_list_deleted_records(project_id: String) -> Result<Vec<String>, String> {
     validate_project_id(&project_id)?;
     require_cloud_sync(&project_id)?;
-    deletes::deleted_remotes(&get_projects_dir().join(&project_id))
+    let s = load_settings();
+    let project_dir = get_projects_dir().join(&project_id);
+    deletes::deleted_remotes(&project_dir, &s.provider_config().identity())
 }
 
 /// 清掉云端上属于已删标注的备份，返回删了哪些远端路径。

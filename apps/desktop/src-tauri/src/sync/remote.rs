@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::{
     AppSettings, LabelDef, Locale, PredictConfig, ProjectConfig, ShortcutConfig, SyncProvider,
-    Task, Theme, WebDavSettings, WorkspaceSettings,
+    SyncProviders, Task, Theme, WorkspaceSettings,
 };
 
 /// `ProjectConfig` 中不上云的字段名。
@@ -42,7 +42,7 @@ pub const LOCAL_ONLY_PREDICT_FIELDS: &[&str] =
 pub const LOCAL_ONLY_SETTINGS_FIELDS: &[&str] = &[
     "dataDir",
     "syncProvider",
-    "webdav",
+    "providers",
     "syncSettings",
     "autoPushSettings",
     "autoPushProject",
@@ -240,11 +240,11 @@ impl From<&AppSettings> for AppSettingsRemote {
 impl AppSettingsRemote {
     /// 合回本地形态，机器字段的取法同 [`ProjectConfigRemote::into_local`]。
     pub fn into_local(self, local: Option<&AppSettings>) -> AppSettings {
-        let (data_dir, provider, webdav, sync_settings) = match local {
+        let (data_dir, provider, providers, sync_settings) = match local {
             Some(l) => (
                 l.data_dir.clone(),
                 l.sync_provider,
-                l.webdav.clone(),
+                l.providers.clone(),
                 l.sync_settings,
             ),
             // 本机没有那份：路径与凭据给默认值，参与开关要打开 —— 拉下来了就说明
@@ -252,7 +252,7 @@ impl AppSettingsRemote {
             None => (
                 AppSettings::default().data_dir,
                 SyncProvider::default(),
-                WebDavSettings::default(),
+                SyncProviders::default(),
                 true,
             ),
         };
@@ -273,7 +273,7 @@ impl AppSettingsRemote {
             workspace: self.workspace,
             shortcuts: self.shortcuts,
             sync_provider: provider,
-            webdav,
+            providers,
             sync_settings,
             auto_push_settings,
             auto_push_project,
@@ -440,7 +440,8 @@ mod tests {
         s.data_dir = r"D:\data".into();
         s.color = "blue".into();
         s.show_recent_projects = false;
-        s.webdav.password = "secret".into();
+        s.providers.webdav.password = "secret".into();
+        s.providers.nutstore.password = "nutstore-secret".into();
         s.sync_settings = true;
         s
     }
@@ -473,7 +474,14 @@ mod tests {
         let local = sample_settings();
         let back = AppSettingsRemote::from(&local).into_local(Some(&local));
         assert_eq!(back.data_dir, local.data_dir);
-        assert_eq!(back.webdav.password, local.webdav.password);
+        assert_eq!(
+            back.providers.webdav.password,
+            local.providers.webdav.password
+        );
+        assert_eq!(
+            back.providers.nutstore.password,
+            local.providers.nutstore.password
+        );
         assert!(back.sync_settings);
         assert_eq!(back.color, local.color);
         assert_eq!(back.show_recent_projects, local.show_recent_projects);
@@ -489,7 +497,8 @@ mod tests {
         let back = AppSettingsRemote::from(&sample_settings()).into_local(None);
         assert!(back.sync_settings);
         assert_eq!(back.data_dir, AppSettings::default().data_dir);
-        assert_eq!(back.webdav.password, "");
+        assert_eq!(back.providers.webdav.password, "");
+        assert_eq!(back.providers.nutstore.password, "");
     }
 
     /// 本地形态的 settings 原样放上云也能读：多余字段忽略，机器字段仍以本地为准
@@ -498,11 +507,18 @@ mod tests {
         let local = sample_settings();
         let mut raw = serde_json::to_value(&local).unwrap();
         raw["dataDir"] = serde_json::json!(r"D:\other-machine");
-        raw["webdav"] = serde_json::json!({ "password": "leak" });
+        raw["providers"] = serde_json::json!({ "webdav": { "password": "leak" } });
 
         let remote: AppSettingsRemote = serde_json::from_value(raw).unwrap();
         let back = remote.into_local(Some(&local));
         assert_eq!(back.data_dir, local.data_dir);
-        assert_eq!(back.webdav.password, local.webdav.password);
+        assert_eq!(
+            back.providers.webdav.password,
+            local.providers.webdav.password
+        );
+        assert_eq!(
+            back.providers.nutstore.password,
+            local.providers.nutstore.password
+        );
     }
 }

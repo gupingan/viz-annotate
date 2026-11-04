@@ -11,18 +11,14 @@ use crate::sync::store::RemoteStore;
 
 use self::webdav::WebDavClient;
 
-/// 按当前同步方式造客户端。
+/// 按当前同步方式造客户端，配置取该方式自己那一份。
 ///
 /// 不写 `_ =>` 分支，新增同步方式时编译器会指出漏改的位置。
 pub fn client_for(s: &AppSettings) -> Result<Box<dyn RemoteStore>, String> {
     match s.sync_provider {
         SyncProvider::None => Err("未启用云同步".to_string()),
-        // 坚果云就是 WebDAV，只是地址有默认值，传输上没有区别
-        SyncProvider::WebDav | SyncProvider::Nutstore => Ok(Box::new(WebDavClient::new(
-            &s.webdav.endpoint,
-            &s.webdav.username,
-            &s.webdav.password,
-            &s.webdav.base_path,
-        )?)),
+        // 坚果云就是 WebDAV，传输上没有区别，各存一份连接配置
+        SyncProvider::WebDav => Ok(Box::new(WebDavClient::new(&s.providers.webdav)?)),
+        SyncProvider::Nutstore => Ok(Box::new(WebDavClient::new(&s.providers.nutstore)?)),
     }
 }
