@@ -27,6 +27,7 @@ pub mod images;
 pub mod project;
 pub mod providers;
 pub mod remote;
+pub mod runtime;
 pub mod settings;
 pub mod store;
 pub mod transfer;

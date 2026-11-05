@@ -5,6 +5,7 @@ import { i18n, setLocale } from '@viz-annotate/i18n';
 import type { AppSettings } from '@viz-annotate/types';
 import { tauri } from '@/api';
 import { defaultSettings, layoutPresets } from '@/lib/config';
+import { announcePause } from '@/lib/syncPause';
 
 /** 改完设置静默这么久才自动推送 */
 const AUTO_PUSH_DELAY = 5000;
@@ -48,17 +49,23 @@ export const useAppStore = defineStore('app', () => {
   // 静默之后推一次。立刻推会被连续改动打断，每次都推只是重写同样的字节
   function scheduleAutoPushSettings() {
     clearTimeout(autoPushTimer);
-    autoPushTimer = setTimeout(() => {
+    autoPushTimer = setTimeout(async () => {
       const s = settings.value;
       if (!s.autoPushSettings || !s.syncSettings || s.syncProvider === 'none') return;
-      void tauri
-        .syncAutoPushSettings()
-        .then(report => {
-          if (report.remoteChanged) {
-            useToast().warning(i18n.global.t('settings.sync.autoBlocked'));
-          }
-        })
-        .catch(e => console.error('[app] 设置自动推送失败:', e));
+      // 限流暂停中不发请求，改动攒着等恢复
+      const paused = await tauri.syncRateLimitState().catch(() => null);
+      if (paused) {
+        announcePause(paused.until);
+        return;
+      }
+      try {
+        const report = await tauri.syncAutoPushSettings();
+        if (report.remoteChanged) {
+          useToast().warning(i18n.global.t('settings.sync.autoBlocked'));
+        }
+      } catch (e) {
+        console.error('[app] 设置自动推送失败:', e);
+      }
     }, AUTO_PUSH_DELAY);
   }
 

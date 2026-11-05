@@ -526,6 +526,10 @@ mod tests {
             REMOTE_ID.to_string()
         }
 
+        fn concurrency(&self) -> usize {
+            1
+        }
+
         fn list<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
             Box::pin(async move { self.list_sync(dir) })
         }

@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   CloudDuplicatePolicy,
   CloudImageList,
+  RateLimitState,
   SettingsConflict,
   SettingsSyncReport,
   SyncConflictItem,
@@ -130,6 +131,15 @@ const api = {
 
   /** 删掉全部设置副本，返回删除条数 */
   syncClearSettingsConflicts: () => invoke<number>('sync_clear_settings_conflicts'),
+
+  /** 限流暂停的状态。没在暂停时是 null */
+  syncRateLimitState: () => invoke<RateLimitState | null>('sync_rate_limit_state'),
+
+  /** 解除限流暂停并把攒下的改动补推，返回送走了几项 */
+  syncRateLimitResume: () => invoke<number>('sync_rate_limit_resume'),
+
+  /** 把攒下的改动送出去，返回送走了几项 */
+  syncFlushPending: () => invoke<number>('sync_flush_pending'),
 };
 
 export default api;

@@ -119,6 +119,10 @@ export interface WebDavSettings {
   password: string;
   /** 远端根路径，如 /viz-annotate/ */
   basePath: string;
+  /** 一次同步同时发多少个请求 */
+  concurrency: number;
+  /** 触发限流后，自动推送静默暂停多少分钟 */
+  pauseMinutes: number;
 }
 
 /** 各同步方式各自的连接配置，一家一份 */

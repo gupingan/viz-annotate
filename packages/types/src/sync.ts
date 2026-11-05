@@ -183,3 +183,9 @@ export interface TransferJobSummary {
   cancelled: boolean;
   finished: boolean;
 }
+
+/** 限流暂停的状态 */
+export interface RateLimitState {
+  /** 恢复时刻，RFC3339 */
+  until: string;
+}

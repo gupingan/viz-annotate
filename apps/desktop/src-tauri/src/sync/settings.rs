@@ -216,6 +216,10 @@ async fn run_push_settings(
         }
     }
 
+    // 上级目录要先建出来：坚果云这类服务不会替你补，缺了直接 409
+    let remote_dir = REMOTE_SETTINGS_FILE.rsplit_once('/').map_or("", |(d, _)| d);
+    client.ensure_dir(remote_dir).await?;
+
     match client
         .put(REMOTE_SETTINGS_FILE, &body, now.as_deref())
         .await?
@@ -410,6 +414,10 @@ mod tests {
     impl RemoteStore for MemStore {
         fn identity(&self) -> String {
             REMOTE_ID.to_string()
+        }
+
+        fn concurrency(&self) -> usize {
+            1
         }
 
         fn list<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {

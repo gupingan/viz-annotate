@@ -11,9 +11,6 @@ use crate::sync::store::RemoteStore;
 
 use super::state::SyncState;
 
-/// 同时在飞的删除数，避免被服务器限流。
-const MAX_INFLIGHT: usize = 4;
-
 /// 本机删掉、云端还留着的远端路径，按名字排序。
 pub fn deleted_remotes(project_dir: &Path, remote_id: &str) -> Result<Vec<String>, String> {
     Ok(sorted_deleted(&SyncState::load(project_dir, remote_id)?))
@@ -47,7 +44,7 @@ pub async fn cleanup_deleted(
             let removed = client.remove(&path).await;
             (path, removed)
         })
-        .buffer_unordered(MAX_INFLIGHT)
+        .buffer_unordered(client.concurrency())
         .collect()
         .await;
 
@@ -122,6 +119,10 @@ mod tests {
     impl RemoteStore for FakeStore {
         fn identity(&self) -> String {
             REMOTE_ID.to_string()
+        }
+
+        fn concurrency(&self) -> usize {
+            1
         }
 
         fn list<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {

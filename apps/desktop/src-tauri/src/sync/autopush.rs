@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
+use chrono::{DateTime, Utc};
 use tauri::AppHandle;
 
 use crate::persist::{get_projects_dir, get_settings_dir, load_settings};
@@ -14,6 +15,7 @@ use crate::sync::project::auto_push_project;
 use crate::sync::project::targets::{is_predict_sync_enabled, is_sync_enabled};
 use crate::sync::project_sync_lock;
 use crate::sync::providers::client_for;
+use crate::sync::runtime::{self, Pending};
 use crate::sync::settings::auto_push_settings;
 
 /// 退出前最多等这么久。推不完就退，下次启动的自动推送会补上。
@@ -47,9 +49,107 @@ pub fn is_dirty() -> bool {
     t.settings || !t.projects.is_empty()
 }
 
-/// 退出前把没推出去的改动送走。
+/// 自动推送暂停到哪一刻。`None` 表示现在可以推。
+pub fn paused_until() -> Option<DateTime<Utc>> {
+    let cfg = load_settings();
+    runtime::pause_until(&get_settings_dir(), &cfg.provider_config().identity())
+}
+
+/// 取走攒下的改动。
+fn drain_touched() -> Pending {
+    let mut t = touched();
+    let mut projects: Vec<String> = t.projects.drain().collect();
+    projects.sort();
+    Pending {
+        projects,
+        settings: std::mem::take(&mut t.settings),
+    }
+}
+
+/// 把攒下的改动送出去，返回真的送走了几项。
 ///
-/// 逐条吞掉错误：退出时没有地方可以报给用户，慢一秒不如下次启动补推。
+/// 逐条吞掉错误：自动推送没有地方可以报给用户，慢一秒不如下次补推。
+/// 暂停中一个请求都不发，改动原样留着；被限流就当场收手，剩下的记进
+/// 待推清单，别把服务端的封禁拖长。
+pub async fn flush() -> usize {
+    let cfg = load_settings();
+    let config_dir = get_settings_dir();
+    if runtime::pause_until(&config_dir, &cfg.provider_config().identity()).is_some() {
+        return 0;
+    }
+
+    let stashed = runtime::take_pending(&config_dir);
+    let mut pending = drain_touched();
+    pending.settings |= stashed.settings;
+    pending.projects.extend(stashed.projects);
+    pending.projects.sort();
+    pending.projects.dedup();
+    if pending.is_empty() {
+        return 0;
+    }
+
+    let projects_dir = get_projects_dir();
+    let mut sent = 0usize;
+
+    if pending.settings && cfg.sync_settings && cfg.auto_push_settings {
+        if let Ok(client) = client_for(&cfg) {
+            match auto_push_settings(client.as_ref(), &config_dir, &cfg).await {
+                Ok(_) => sent += 1,
+                Err(e) => {
+                    eprintln!("[sync] 设置推送失败: {e}");
+                    if runtime::is_rate_limited(&e) {
+                        // 收手：这一项和剩下的都留到恢复后再推
+                        runtime::stash_pending(&config_dir, pending);
+                        return sent;
+                    }
+                }
+            }
+        }
+    }
+
+    if !cfg.auto_push_project {
+        return sent;
+    }
+    let ids = pending.projects.clone();
+    for (i, id) in ids.iter().enumerate() {
+        if !is_sync_enabled(&projects_dir, id) {
+            continue;
+        }
+        let Ok(client) = client_for(&cfg) else {
+            continue;
+        };
+        let predict = is_predict_sync_enabled(&projects_dir, id);
+        let lock = project_sync_lock(id);
+        let _guard = lock.lock().await;
+        let result = auto_push_project(client.as_ref(), &projects_dir, id, predict).await;
+        drop(_guard);
+
+        let stopped = match result {
+            Ok(report) => {
+                sent += 1;
+                report.errors.iter().any(|e| runtime::is_rate_limited(e))
+            }
+            Err(e) => {
+                eprintln!("[sync] 推送 {id} 失败: {e}");
+                runtime::is_rate_limited(&e)
+            }
+        };
+        if stopped {
+            // 当前这个也可能只推出去一半，一起留到恢复后再推
+            runtime::stash_pending(
+                &config_dir,
+                Pending {
+                    projects: ids[i..].to_vec(),
+                    settings: false,
+                },
+            );
+            return sent;
+        }
+    }
+    sent
+}
+
+/// 退出前把没推出去的改动送走。
 pub async fn push_on_exit(app: AppHandle) {
     let watchdog = app.clone();
     std::thread::spawn(move || {
@@ -57,47 +157,10 @@ pub async fn push_on_exit(app: AppHandle) {
         watchdog.exit(0);
     });
 
-    let (projects, settings_dirty) = {
-        let mut t = touched();
-        let mut ids: Vec<String> = t.projects.drain().collect();
-        ids.sort();
-        (ids, std::mem::take(&mut t.settings))
-    };
-
-    let cfg = load_settings();
-    let config_dir = get_settings_dir();
-    let projects_dir = get_projects_dir();
-
-    if settings_dirty && cfg.sync_settings && cfg.auto_push_settings {
-        match client_for(&cfg) {
-            Ok(client) => {
-                if let Err(e) = auto_push_settings(client.as_ref(), &config_dir, &cfg).await {
-                    eprintln!("[sync] 退出前设置推送失败: {e}");
-                }
-            }
-            Err(e) => eprintln!("[sync] 退出前设置推送失败: {e}"),
-        }
-    }
-
-    if !cfg.auto_push_project {
+    if paused_until().is_some() {
+        // 推了只会把封禁拖长。记进待推清单，下次启动接着推
+        runtime::stash_pending(&get_settings_dir(), drain_touched());
         return;
     }
-    for id in projects {
-        if !is_sync_enabled(&projects_dir, &id) {
-            continue;
-        }
-        let client = match client_for(&cfg) {
-            Ok(c) => c,
-            Err(e) => {
-                eprintln!("[sync] 退出前推送 {id} 失败: {e}");
-                break;
-            }
-        };
-        let predict = is_predict_sync_enabled(&projects_dir, &id);
-        let lock = project_sync_lock(&id);
-        let _guard = lock.lock().await;
-        if let Err(e) = auto_push_project(client.as_ref(), &projects_dir, &id, predict).await {
-            eprintln!("[sync] 退出前推送 {id} 失败: {e}");
-        }
-    }
+    flush().await;
 }

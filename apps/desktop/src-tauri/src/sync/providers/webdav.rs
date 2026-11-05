@@ -19,6 +19,7 @@ use quick_xml::reader::Reader;
 use reqwest::Method;
 
 use crate::models::WebDavSettings;
+use crate::sync::runtime::RATE_LIMIT_MARK;
 use crate::sync::store::{
     GetSink, PutOutcome, PutProgress, RemoteEntry, RemoteStore, TransferOutcome,
 };
@@ -46,6 +47,10 @@ pub struct WebDavClient {
     auth: Option<(String, String)>,
     /// 连接身份，同步台账按它分家
     identity: String,
+    /// 一次能扛几个并发请求
+    concurrency: usize,
+    /// 被限流后自动推送暂停多少分钟
+    pause_minutes: u32,
     /// 控制面：PROPFIND、GET 小文件、DELETE、MKCOL。带总超时，挂死的请求会自己失败
     http: reqwest::Client,
     /// 字节传输面：图片可能上百 MB，总超时会把它整个掐掉。
@@ -75,9 +80,52 @@ impl WebDavClient {
             base,
             auth,
             identity: cfg.identity(),
+            concurrency: cfg.concurrency.max(1),
+            pause_minutes: cfg.pause_minutes,
             http,
             bulk,
         })
+    }
+
+    /// 服务端说停就记下来，编排层据此少发请求。
+    fn note_rate_limit(&self) {
+        crate::sync::runtime::pause(
+            &crate::persist::get_settings_dir(),
+            &self.identity,
+            self.pause_minutes,
+        );
+    }
+
+    /// 把非 2xx 响应翻译成用户可见的错误。只在失败路径调用，会消费 resp。
+    async fn error_from(&self, resp: reqwest::Response, target: &str, method: &str) -> String {
+        let status = resp.status().as_u16();
+        let body = resp.text().await.unwrap_or_default();
+        match status {
+            401 => "认证失败：用户名或密码不正确".to_string(),
+            404 => format!("远端路径不存在：{target}"),
+            // 不带地址：调用方已经报了是哪个文件，带上就每条都不一样，没法归并
+            405 => format!("{method} 被拒：这个地址不可写或不存在"),
+            // WebDAV 的 409 是「上级目录不在」，不是两端改了同一份东西
+            409 => format!("上级目录不存在：{target}"),
+            429 | 503 => {
+                self.note_rate_limit();
+                let detail = error_detail(&body);
+                if detail.is_empty() {
+                    format!("{RATE_LIMIT_MARK}请求过于频繁，服务端临时限制了访问；自动推送已暂停")
+                } else {
+                    format!("{RATE_LIMIT_MARK}{detail}；自动推送已暂停")
+                }
+            }
+            s => {
+                let detail = error_detail(&body);
+                // 有些服务器只回状态码不回 body
+                if detail.is_empty() {
+                    format!("WebDAV 返回 {s}")
+                } else {
+                    format!("WebDAV 返回 {s}: {detail}")
+                }
+            }
+        }
     }
 
     /// 把相对路径解析成完整 URL。`path` 来自 `SyncTarget.remote`。
@@ -112,7 +160,7 @@ impl WebDavClient {
 
         let resp = req.send().await.map_err(|e| format!("请求失败: {}", e))?;
         if !resp.status().is_success() {
-            return Err(error_from(resp, &target, "PROPFIND").await);
+            return Err(self.error_from(resp, &target, "PROPFIND").await);
         }
 
         let body = resp.text().await.map_err(|e| e.to_string())?;
@@ -123,7 +171,7 @@ impl WebDavClient {
     ///
     /// 与 `list` 同一份 PROPFIND：有的服务对 Depth 0 回 207、对 Depth 1 回 404，
     /// 两个判据不一致的话，会先说「有」、接着列不出来。
-    /// 404 算不在，其余错误照报，认证失败不该被当成「没有」。
+    /// 404 与 409 算不在，其余错误照报，认证失败不该被当成「没有」。
     async fn probe(&self, path: &str) -> Result<bool, String> {
         let url = self.url_for(path)?;
         let target = url.to_string();
@@ -143,9 +191,10 @@ impl WebDavClient {
 
         let resp = req.send().await.map_err(|e| format!("请求失败: {e}"))?;
         match resp.status().as_u16() {
-            404 => Ok(false),
+            // 409 是上级目录不在，读这条路时它一样是空的
+            404 | 409 => Ok(false),
             s if (200..300).contains(&s) => Ok(true),
-            _ => Err(error_from(resp, &target, "PROPFIND").await),
+            _ => Err(self.error_from(resp, &target, "PROPFIND").await),
         }
     }
 
@@ -161,7 +210,7 @@ impl WebDavClient {
 
         let resp = req.send().await.map_err(|e| format!("请求失败: {}", e))?;
         if !resp.status().is_success() {
-            return Err(error_from(resp, &target, "GET").await);
+            return Err(self.error_from(resp, &target, "GET").await);
         }
 
         let etag = resp
@@ -191,34 +240,44 @@ impl WebDavClient {
     }
 
     /// PUT 一个文件。
+    ///
+    /// 409 是上级目录不在：建出来再写一次，别把「谁忘了建目录」变成事故。
     async fn store(
         &self,
         path: &str,
         body: &str,
         expected: Option<&str>,
     ) -> Result<PutOutcome, String> {
-        let url = self.url_for(path)?;
-        let target = url.to_string();
+        let mut can_create_parent = true;
+        loop {
+            let url = self.url_for(path)?;
+            let target = url.to_string();
 
-        let mut req = self.http.put(url).body(body.to_string());
-        if let Some((u, p)) = &self.auth {
-            req = req.basic_auth(u, Some(p));
-        }
-        // etag 原样回传。WebDAV 的值带引号，再包一层就对不上了
-        if let Some(etag) = expected {
-            req = req.header("If-Match", etag);
-        }
+            let mut req = self.http.put(url).body(body.to_string());
+            if let Some((u, p)) = &self.auth {
+                req = req.basic_auth(u, Some(p));
+            }
+            // etag 原样回传。WebDAV 的值带引号，再包一层就对不上了
+            if let Some(etag) = expected {
+                req = req.header("If-Match", etag);
+            }
 
-        let resp = req.send().await.map_err(|e| format!("请求失败: {e}"))?;
-        if resp.status().as_u16() == 412 {
-            return Ok(PutOutcome::Conflict);
+            let resp = req.send().await.map_err(|e| format!("请求失败: {e}"))?;
+            match resp.status().as_u16() {
+                412 => return Ok(PutOutcome::Conflict),
+                409 if can_create_parent => {
+                    can_create_parent = false;
+                    let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
+                    let _ = self.ensure_collection(dir).await;
+                }
+                s if (200..300).contains(&s) => {
+                    return Ok(PutOutcome::Written {
+                        etag: etag_of(&resp),
+                    });
+                }
+                _ => return Err(self.error_from(resp, &target, "PUT").await),
+            }
         }
-        if !resp.status().is_success() {
-            return Err(error_from(resp, &target, "PUT").await);
-        }
-        Ok(PutOutcome::Written {
-            etag: etag_of(&resp),
-        })
     }
 
     /// PUT 一个二进制文件，逐段发出并回报进度。
@@ -262,7 +321,7 @@ impl WebDavClient {
             Err(e) => return Err(format!("请求失败: {e}")),
         };
         if !resp.status().is_success() {
-            return Err(error_from(resp, &target, "PUT").await);
+            return Err(self.error_from(resp, &target, "PUT").await);
         }
         Ok(TransferOutcome::Done(PutOutcome::Written {
             etag: etag_of(&resp),
@@ -287,7 +346,7 @@ impl WebDavClient {
 
         let resp = req.send().await.map_err(|e| format!("请求失败: {e}"))?;
         if !resp.status().is_success() {
-            return Err(error_from(resp, &target, "GET").await);
+            return Err(self.error_from(resp, &target, "GET").await);
         }
         let etag = etag_of(&resp);
 
@@ -317,7 +376,7 @@ impl WebDavClient {
         if resp.status().is_success() || resp.status().as_u16() == 405 {
             return Ok(());
         }
-        Err(error_from(resp, &target, "MKCOL").await)
+        Err(self.error_from(resp, &target, "MKCOL").await)
     }
 
     /// 确保集合存在，缺的上级一起建。
@@ -351,12 +410,12 @@ impl WebDavClient {
         }
 
         let resp = req.send().await.map_err(|e| format!("请求失败: {e}"))?;
-        // 已经不在了也算删成功
-        if resp.status().as_u16() == 404 {
+        // 已经不在了也算删成功。409 是上级目录不在，那它更不在
+        if matches!(resp.status().as_u16(), 404 | 409) {
             return Ok(());
         }
         if !resp.status().is_success() {
-            return Err(error_from(resp, &target, "DELETE").await);
+            return Err(self.error_from(resp, &target, "DELETE").await);
         }
         Ok(())
     }
@@ -406,6 +465,10 @@ impl Stream for ChunkStream {
 impl RemoteStore for WebDavClient {
     fn identity(&self) -> String {
         self.identity.clone()
+    }
+
+    fn concurrency(&self) -> usize {
+        self.concurrency
     }
 
     fn list<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
@@ -508,24 +571,40 @@ fn join_base(endpoint: &str, base_path: &str) -> Result<reqwest::Url, String> {
     Ok(u)
 }
 
-/// 把非 2xx 响应翻译成用户可见的错误。只在失败路径调用，会消费 resp。
-async fn error_from(resp: reqwest::Response, target: &str, method: &str) -> String {
-    match resp.status().as_u16() {
-        401 => "认证失败：用户名或密码不正确".to_string(),
-        404 => format!("远端路径不存在：{target}"),
-        // 不带地址：调用方已经报了是哪个文件，带上就每条都不一样，没法归并
-        405 => format!("{method} 被拒：这个地址不可写或不存在"),
-        s => {
-            let body = resp.text().await.unwrap_or_default();
-            let body = truncate(&body, 300);
-            // 有些服务器只回状态码不回 body
-            if body.is_empty() {
-                format!("WebDAV 返回 {s}")
-            } else {
-                format!("WebDAV 返回 {s}: {body}")
-            }
+/// 从错误体里抠出一句人话，抠不出来就退回原文。
+///
+/// 各家都往 `<d:message>` 或自家命名空间的 `<s:message>` 里写原因，
+/// 原样甩出来是几百字的 XML，看不出问题在哪。
+fn error_detail(body: &str) -> String {
+    for tag in ["message", "exception"] {
+        if let Some(text) = field_text(body, tag) {
+            return truncate(&text, 300).to_string();
         }
     }
+    truncate(body, 300).to_string()
+}
+
+/// 取第一个 `<…tag>` 里的文本。命名空间前缀各家不同，只认 local-name。
+fn field_text(body: &str, tag: &str) -> Option<String> {
+    let lower = body.to_ascii_lowercase();
+    let needle = format!("{tag}>");
+    let mut from = 0;
+    while let Some(rel) = lower[from..].find(&needle) {
+        let at = from + rel;
+        let open_end = at + needle.len();
+        let start = lower[..at].rfind('<')?;
+        // 闭标签写作 `</…tag>`，要跳过
+        if !lower[start..at].contains('/') {
+            if let Some(len) = lower[open_end..].find('<') {
+                let text = body[open_end..open_end + len].trim();
+                if !text.is_empty() {
+                    return Some(text.to_string());
+                }
+            }
+        }
+        from = open_end;
+    }
+    None
 }
 
 fn truncate(s: &str, max: usize) -> &str {
@@ -848,5 +927,33 @@ mod tests {
     fn join_base_survives_missing_trailing_slash() {
         let u = join_base("https://host/dav/", "viz-annotate").unwrap();
         assert_eq!(u.as_str(), "https://host/dav/viz-annotate/");
+    }
+
+    /// 坚果云把原因写在自家命名空间的 s:message 里，别把整段 XML 甩给用户
+    #[test]
+    fn error_detail_reads_the_message_out_of_the_xml() {
+        let body = r#"<?xml version="1.0" encoding="UTF-8" standalone="no"?><d:error xmlns:d="DAV:" xmlns:s="http://ns.jianguoyun.com"><s:exception>AncestorsNotFound</s:exception><s:message>The ancestors of this location does not found</s:message></d:error>"#;
+        assert_eq!(
+            error_detail(body),
+            "The ancestors of this location does not found"
+        );
+    }
+
+    /// 只有 exception 时用它，什么都抠不出来就退回原文
+    #[test]
+    fn error_detail_falls_back_to_the_exception_then_the_raw_body() {
+        let only_exception =
+            r#"<d:error xmlns:d="DAV:"><d:exception>BlockedTemporarily</d:exception></d:error>"#;
+        assert_eq!(error_detail(only_exception), "BlockedTemporarily");
+
+        assert_eq!(error_detail("plain text"), "plain text");
+        assert_eq!(error_detail(""), "");
+    }
+
+    /// 闭标签里也有 `tag>`，不能当成开标签把内容算错
+    #[test]
+    fn field_text_skips_closing_tags() {
+        assert_eq!(field_text("</s:message>", "message"), None);
+        assert_eq!(field_text("<a>1</a><b>x</b>", "b").as_deref(), Some("x"));
     }
 }

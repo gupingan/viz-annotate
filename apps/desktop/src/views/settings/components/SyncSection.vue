@@ -32,9 +32,15 @@ import {
   SelectValue,
 } from '@viz-annotate/ui';
 import { useConfirm, useToast } from '@viz-annotate/composables';
-import type { ProviderBlock, SettingsConflict, SyncProvider } from '@viz-annotate/types';
+import type {
+  ProviderBlock,
+  RateLimitState,
+  SettingsConflict,
+  SyncProvider,
+} from '@viz-annotate/types';
 import { tauri } from '@/api';
 import CheckList from '@/components/shared/CheckList.vue';
+import { armPauseResume, pauseClock } from '@/lib/syncPause';
 import BaseSettingSection from './BaseSettingSection.vue';
 import BaseSettingCard from './BaseSettingCard.vue';
 import BaseSettingRow from './BaseSettingRow.vue';
@@ -69,6 +75,27 @@ const activeForm = computed(() => providerForm[provider.value] ?? null);
 const busy = ref<'push' | 'pull' | 'remove' | ''>('');
 const conflicts = ref<SettingsConflict[]>([]);
 const selectedCopies = ref<string[]>([]);
+
+/** 限流暂停的状态。有它就说明自动推送在歇 */
+const rateLimit = ref<RateLimitState | null>(null);
+
+async function reloadRateLimit() {
+  rateLimit.value = await tauri.syncRateLimitState().catch(() => null);
+  // 手动操作触发的限流自己报错了，这里只约好到点恢复
+  if (rateLimit.value) armPauseResume(rateLimit.value.until);
+}
+
+/** 用户自己要求恢复，撞上仍在生效的限流会再被记一次暂停 */
+async function resumeNow() {
+  try {
+    const sent = await tauri.syncRateLimitResume();
+    if (sent > 0) toast.success(t('settings.sync.rateLimitResumed', { count: sent }));
+  } catch (e) {
+    toast.error(String(e));
+  } finally {
+    await reloadRateLimit();
+  }
+}
 
 const canSync = computed(
   () => appStore.settings.syncSettings && appStore.settings.syncProvider !== 'none',
@@ -113,6 +140,7 @@ async function push() {
   } finally {
     busy.value = '';
     await reloadConflicts();
+    await reloadRateLimit();
   }
 }
 
@@ -130,6 +158,7 @@ async function pull() {
   } finally {
     busy.value = '';
     await reloadConflicts();
+    await reloadRateLimit();
   }
 }
 
@@ -149,6 +178,7 @@ async function removeRemote() {
   } finally {
     busy.value = '';
     await reloadConflicts();
+    await reloadRateLimit();
   }
 }
 
@@ -212,7 +242,10 @@ async function clearAll() {
   }
 }
 
-onMounted(reloadConflicts);
+onMounted(() => {
+  void reloadConflicts();
+  void reloadRateLimit();
+});
 </script>
 
 <template>
@@ -258,6 +291,28 @@ onMounted(reloadConflicts);
 
     <!-- 同步内容 -->
     <BaseSettingCard card-id="sync-options" :title="t('settings.sidebar.syncOptions')">
+      <!-- 限流暂停只在这里常驻，别处不打扰 -->
+      <template v-if="rateLimit">
+        <BaseSettingRow
+          :label="t('settings.sync.pausedBanner', { time: pauseClock(rateLimit.until) })"
+          :hint="t('settings.sync.rateLimited', { time: pauseClock(rateLimit.until) })"
+          actions
+        >
+          <template #actions>
+            <Button
+              size="sm"
+              variant="outline"
+              class="h-7 px-3 text-xs"
+              :disabled="busy !== ''"
+              @click="resumeNow"
+            >
+              {{ t('settings.sync.resumeBtn') }}
+            </Button>
+          </template>
+        </BaseSettingRow>
+        <BaseSettingDivider />
+      </template>
+
       <BaseSettingRow
         :label="t('settings.sync.syncSettings')"
         :hint="t('settings.sync.syncSettingsHint')"

@@ -47,6 +47,9 @@ pub trait RemoteStore: Send + Sync {
     /// 同步台账按它分家，换一台服务器就是另一本账。
     fn identity(&self) -> String;
 
+    /// 这台连接一次能扛几个并发请求，至少 1。
+    fn concurrency(&self) -> usize;
+
     /// 列 `dir` 的直接子项，一层。`dir` 是相对路径，空串表示根。
     ///
     /// 不含目录自身。

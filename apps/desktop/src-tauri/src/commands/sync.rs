@@ -9,6 +9,7 @@ use crate::persist::{
     PREDICT_CONFIG_FILE, get_projects_dir, get_settings_dir, load_settings, project_cfg_path,
     read_project_config,
 };
+use crate::sync::autopush;
 use crate::sync::images::{self, CloudImageList};
 use crate::sync::project::conflicts::{self, ConflictItem};
 use crate::sync::project::deletes;
@@ -19,6 +20,7 @@ use crate::sync::project::{
 };
 use crate::sync::project_sync_lock;
 use crate::sync::providers::client_for;
+use crate::sync::runtime;
 use crate::sync::settings::{self, SettingsConflict, SettingsSyncReport};
 use crate::sync::transfer::{self, DuplicatePolicy, JobSummary};
 
@@ -104,6 +106,10 @@ pub async fn sync_push_project(project_id: String) -> Result<PushReport, String>
 pub async fn sync_auto_push_project(project_id: String) -> Result<PushReport, String> {
     validate_project_id(&project_id)?;
     let s = load_settings();
+    // 暂停中一个请求都不发，改动攒在会话里等恢复
+    if autopush::paused_until().is_some() {
+        return Ok(PushReport::default());
+    }
     let client = client_for(&s)?;
     let projects_dir = get_projects_dir();
     let predict = is_predict_sync_enabled(&projects_dir, &project_id);
@@ -343,8 +349,49 @@ pub async fn sync_push_settings() -> Result<SettingsSyncReport, String> {
 pub async fn sync_auto_push_settings() -> Result<SettingsSyncReport, String> {
     let s = load_settings();
     require_settings_sync(&s)?;
+    // 暂停中一个请求都不发，改动攒在会话里等恢复
+    if autopush::paused_until().is_some() {
+        return Ok(SettingsSyncReport {
+            message: "自动推送暂停中，未发送请求".to_string(),
+            ..Default::default()
+        });
+    }
     let client = client_for(&s)?;
     settings::auto_push_settings(client.as_ref(), &get_settings_dir(), &s).await
+}
+
+/// 限流暂停的状态。没在暂停时这个命令返回 `null`。
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RateLimitState {
+    /// 恢复时刻，RFC3339
+    pub until: String,
+}
+
+#[tauri::command]
+pub fn sync_rate_limit_state() -> Option<RateLimitState> {
+    let s = load_settings();
+    runtime::pause_until(&get_settings_dir(), &s.provider_config().identity()).map(|until| {
+        RateLimitState {
+            until: until.to_rfc3339(),
+        }
+    })
+}
+
+/// 解除限流暂停并把攒下的改动补推，返回送走了几项。
+///
+/// 恢复是用户自己点的，撞上仍在生效的限流会再被记一次暂停。
+#[tauri::command]
+pub async fn sync_rate_limit_resume() -> Result<usize, String> {
+    let s = load_settings();
+    runtime::resume(&get_settings_dir(), &s.provider_config().identity());
+    Ok(autopush::flush().await)
+}
+
+/// 把攒下的改动送出去，返回送走了几项。
+#[tauri::command]
+pub async fn sync_flush_pending() -> Result<usize, String> {
+    Ok(autopush::flush().await)
 }
 
 /// 把云端设置拉回本机，机器相关字段保持本机那份。

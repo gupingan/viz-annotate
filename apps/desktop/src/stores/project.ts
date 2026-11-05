@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue';
 import { outermostGroupMemberIds, remapKeypoints, useToast } from '@viz-annotate/composables';
 import { i18n } from '@viz-annotate/i18n';
 import { tauri } from '@/api';
+import { announcePause } from '@/lib/syncPause';
 import { useAppStore } from '@/stores/app';
 import type {
   ProjectConfig,
@@ -394,6 +395,12 @@ export const useProjectStore = defineStore('project', () => {
     const s = useAppStore().settings;
     if (!s.autoPushProject || s.syncProvider === 'none') return;
     if (!config.value?.cloud_sync) return;
+    // 限流暂停中不发请求，改动攒着等恢复
+    const paused = await tauri.syncRateLimitState().catch(() => null);
+    if (paused) {
+      announcePause(paused.until);
+      return;
+    }
     try {
       const report = await tauri.syncAutoPushProject(id);
       const changed = report.remoteChanged;

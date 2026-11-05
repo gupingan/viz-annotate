@@ -371,6 +371,10 @@ pub struct WebDavSettings {
     pub password: String,
     /// 远端根路径，例：/viz-annotate/
     pub base_path: String,
+    /// 一次同步同时发多少个请求
+    pub concurrency: usize,
+    /// 触发限流后，自动推送静默暂停多少分钟
+    pub pause_minutes: u32,
 }
 
 impl Default for WebDavSettings {
@@ -380,6 +384,8 @@ impl Default for WebDavSettings {
             username: String::new(),
             password: String::new(),
             base_path: String::new(),
+            concurrency: 4,
+            pause_minutes: 10,
         }
     }
 }
@@ -415,8 +421,11 @@ impl Default for SyncProviders {
     fn default() -> Self {
         Self {
             webdav: WebDavSettings::default(),
+            // 坚果云对请求频率敏感，并发压低，被限流后多歇一会儿
             nutstore: WebDavSettings {
                 endpoint: NUTSTORE_ENDPOINT.to_string(),
+                concurrency: 2,
+                pause_minutes: 15,
                 ..WebDavSettings::default()
             },
         }

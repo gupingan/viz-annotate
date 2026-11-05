@@ -21,11 +21,6 @@ use super::images::{PART_SUFFIX, scan_local};
 use super::project::targets::remote_images_dir;
 use super::store::{PutOutcome, PutProgress, RemoteStore, TransferOutcome};
 
-/// 同一个任务里同时在传的文件数。
-///
-/// 压在 2：WebDAV 服务端对并发写不友好，2 条已经能把带宽吃满。
-const CONCURRENCY: usize = 2;
-
 /// 进度事件的最小间隔。段很小的时候每段都发会把 IPC 刷爆
 const EMIT_INTERVAL: Duration = Duration::from_millis(200);
 
@@ -482,7 +477,7 @@ async fn run(app: AppHandle, job: Arc<Job>, client: Arc<dyn RemoteStore>) {
             emit_item(&app, &job, &item);
         }
     }))
-    .buffer_unordered(CONCURRENCY);
+    .buffer_unordered(client.concurrency());
 
     while stream.next().await.is_some() {}
 

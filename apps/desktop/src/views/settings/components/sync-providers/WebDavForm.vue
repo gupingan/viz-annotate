@@ -16,7 +16,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { CheckIcon, Loader2Icon, XCircleIcon } from '@lucide/vue';
 
-import { Alert, AlertDescription, AlertTitle, Button, Input } from '@viz-annotate/ui';
+import { Alert, AlertDescription, AlertTitle, Button, Input, NumberField } from '@viz-annotate/ui';
 import type { ProviderBlock, WebDavSettings } from '@viz-annotate/types';
 import { tauri } from '@/api';
 
@@ -35,11 +35,22 @@ const { t } = useI18n();
 const { appStore, saveDebounced } = useSyncProviderForm();
 
 /** 本表单拥有的配置块 */
-const webdav = computed(() => appStore.settings.providers[props.block]);
+const webdav = computed<WebDavSettings>(() => appStore.settings.providers[props.block]);
+
+/** 文本字段 */
+type TextField = 'endpoint' | 'username' | 'password' | 'basePath';
 
 /** 改一个字段后防抖落盘 */
-function setWebdav(key: keyof WebDavSettings, v: string | number) {
+function setWebdav(key: TextField, v: string | number) {
   webdav.value[key] = String(v);
+  saveDebounced();
+}
+
+/** 数字字段。解析失败会 emit undefined，那种情况不动原值 */
+function setNumber(key: 'concurrency' | 'pauseMinutes', v: number | undefined) {
+  if (v === undefined || !Number.isFinite(v)) return;
+  const [min, max] = key === 'concurrency' ? [1, 32] : [1, 1440];
+  webdav.value[key] = Math.round(Math.min(max, Math.max(min, v)));
   saveDebounced();
 }
 
@@ -138,6 +149,36 @@ const testDetail = computed(() => {
       :placeholder="t('settings.sync.basePathPlaceholder')"
       class="h-8 w-full text-xs"
       @update:model-value="setWebdav('basePath', $event)"
+    />
+  </BaseSettingRow>
+
+  <BaseSettingDivider />
+
+  <BaseSettingRow
+    :label="t('settings.sync.concurrency')"
+    :hint="t('settings.sync.concurrencyHint')"
+  >
+    <NumberField
+      :model-value="webdav.concurrency"
+      :min="1"
+      :max="32"
+      class="w-[120px]"
+      @update:model-value="setNumber('concurrency', $event)"
+    />
+  </BaseSettingRow>
+
+  <BaseSettingDivider />
+
+  <BaseSettingRow
+    :label="t('settings.sync.pauseMinutes')"
+    :hint="t('settings.sync.pauseMinutesHint')"
+  >
+    <NumberField
+      :model-value="webdav.pauseMinutes"
+      :min="1"
+      :max="1440"
+      class="w-[120px]"
+      @update:model-value="setNumber('pauseMinutes', $event)"
     />
   </BaseSettingRow>
 

@@ -298,6 +298,10 @@ mod tests {
             "fake".to_string()
         }
 
+        fn concurrency(&self) -> usize {
+            1
+        }
+
         fn list<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
             Box::pin(async move { Ok(self.0.clone()) })
         }

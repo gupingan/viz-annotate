@@ -52,13 +52,22 @@ export const defaultSettings: AppSettings = {
   },
   syncProvider: 'none',
   providers: {
-    webdav: { endpoint: '', username: '', password: '', basePath: '' },
-    // 与 Rust 的 SyncProviders::default 对齐，落盘时才不会把预设地址写成空
+    webdav: {
+      endpoint: '',
+      username: '',
+      password: '',
+      basePath: '',
+      concurrency: 4,
+      pauseMinutes: 10,
+    },
+    // 与 Rust 的 SyncProviders::default 对齐，落盘时才不会把预设写成空
     nutstore: {
       endpoint: 'https://dav.jianguoyun.com/dav/',
       username: '',
       password: '',
       basePath: '',
+      concurrency: 2,
+      pauseMinutes: 15,
     },
   },
   syncSettings: false,

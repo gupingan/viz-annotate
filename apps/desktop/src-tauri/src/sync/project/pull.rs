@@ -24,9 +24,6 @@ use super::targets::{
     remote_target,
 };
 
-/// 同时在飞的下载数，避免被服务器限流。
-const MAX_INFLIGHT: usize = 4;
-
 /// 一次拉取的结果。
 ///
 /// 逐条列出成功、跳过与失败，不只给一个成败。
@@ -178,7 +175,7 @@ pub async fn pull_project(
             let r = pull_one(client, project_id, &target, local_clean).await;
             (rel, etag, r)
         })
-        .buffer_unordered(MAX_INFLIGHT)
+        .buffer_unordered(client.concurrency())
         .collect()
         .await;
 
@@ -354,6 +351,10 @@ mod tests {
     impl RemoteStore for FakeStore {
         fn identity(&self) -> String {
             REMOTE_ID.to_string()
+        }
+
+        fn concurrency(&self) -> usize {
+            1
         }
 
         fn list<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {

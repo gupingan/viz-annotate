@@ -1,12 +1,17 @@
 <script setup lang="ts">
+import { onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { Toaster } from '@viz-annotate/ui';
 import CloudImageModal from '@/views/home/components/CloudImageModal.vue';
 import ConfirmDialog from '@/components/shared/ConfirmDialog.vue';
 import TransferBar from '@/components/shared/TransferBar.vue';
+import { initSyncPause } from '@/lib/syncPause';
 import 'vue-sonner/style.css';
 
 const route = useRoute();
+
+// 上次攒下的推送与限流暂停都接着用，不能等用户再动一下才想起来
+onMounted(() => void initSyncPause());
 </script>
 
 <template>
