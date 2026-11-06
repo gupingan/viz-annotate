@@ -8,6 +8,21 @@ use super::obb::*;
 use super::segment::*;
 use ort::session::Session;
 
+/// test_models 有几百兆，不随仓库分发；拿到路径的同时确认两个文件都在。
+///
+/// 缺了就跳过这些用例，别让 clone 下来的人一跑测试就红。
+fn model_pair(model: &str, image: &str) -> Option<(String, String)> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test_models");
+    let m = root.join(model);
+    let i = root.join(image);
+    (m.exists() && i.exists()).then(|| {
+        (
+            m.to_string_lossy().into_owned(),
+            i.to_string_lossy().into_owned(),
+        )
+    })
+}
+
 #[test]
 fn test_sigmoid() {
     assert!((sigmoid(0.0) - 0.5).abs() < 1e-6);
@@ -91,16 +106,18 @@ fn point_line_distance_test(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 
 
 #[test]
 fn test_real_model_detection() {
-    let model_path = "D:/AppItems/Webfront/viz-annotate/test_models/onnx/yolo26n.onnx";
-    let image_path = "D:/AppItems/Webfront/viz-annotate/test_models/bus.jpg";
+    let Some((model_path, image_path)) = model_pair("onnx/yolo26n.onnx", "bus.jpg") else {
+        eprintln!("skip: test_models 不随仓库分发");
+        return;
+    };
 
     let mut session = Session::builder()
         .unwrap()
-        .commit_from_file(model_path)
+        .commit_from_file(&model_path)
         .unwrap();
 
     let (output, _orig_w, _orig_h, _scale, _pad_x, _pad_y) =
-        super::run_inference(&mut session, image_path, 640).unwrap();
+        super::run_inference(&mut session, &image_path, 640).unwrap();
 
     let detections = yolo_postprocess(&output, 0.25, 0.45);
     // Python: 5 detections
@@ -113,16 +130,18 @@ fn test_real_model_detection() {
 
 #[test]
 fn test_real_model_v8_detection() {
-    let model_path = "D:/AppItems/Webfront/viz-annotate/test_models/onnx/yolov8n.onnx";
-    let image_path = "D:/AppItems/Webfront/viz-annotate/test_models/bus.jpg";
+    let Some((model_path, image_path)) = model_pair("onnx/yolov8n.onnx", "bus.jpg") else {
+        eprintln!("skip: test_models 不随仓库分发");
+        return;
+    };
 
     let mut session = Session::builder()
         .unwrap()
-        .commit_from_file(model_path)
+        .commit_from_file(&model_path)
         .unwrap();
 
     let (output, orig_w, orig_h, scale, pad_x, pad_y) =
-        super::run_inference(&mut session, image_path, 640).unwrap();
+        super::run_inference(&mut session, &image_path, 640).unwrap();
 
     println!("[v8] output shape: {:?}", output.shape);
     println!(
@@ -167,16 +186,18 @@ fn test_real_model_v8_detection() {
 
 #[test]
 fn test_real_model_seg() {
-    let model_path = "D:/AppItems/Webfront/viz-annotate/test_models/onnx/yolo26n-seg.onnx";
-    let image_path = "D:/AppItems/Webfront/viz-annotate/test_models/bus.jpg";
+    let Some((model_path, image_path)) = model_pair("onnx/yolo26n-seg.onnx", "bus.jpg") else {
+        eprintln!("skip: test_models 不随仓库分发");
+        return;
+    };
 
     let mut session = Session::builder()
         .unwrap()
-        .commit_from_file(model_path)
+        .commit_from_file(&model_path)
         .unwrap();
 
     let (det_out, proto_out, orig_w, orig_h, scale, pad_x, pad_y) =
-        super::run_seg_inference(&mut session, image_path, 640).unwrap();
+        super::run_seg_inference(&mut session, &image_path, 640).unwrap();
 
     println!(
         "[seg] det shape: {:?}, proto shape: {:?}",
@@ -375,14 +396,16 @@ fn test_seg_output_parsing() {
 #[test]
 fn test_v8seg_model_seg_path() {
     // yolov8n-seg: raw tensor [1,116,8400] — 验证分割路径正确跳过 mask 系数
-    let model_path = "D:/AppItems/Webfront/viz-annotate/test_models/onnx/yolov8n-seg.onnx";
-    let image_path = "D:/AppItems/Webfront/viz-annotate/test_models/bus.jpg";
+    let Some((model_path, image_path)) = model_pair("onnx/yolov8n-seg.onnx", "bus.jpg") else {
+        eprintln!("skip: test_models 不随仓库分发");
+        return;
+    };
     let mut session = Session::builder()
         .unwrap()
-        .commit_from_file(model_path)
+        .commit_from_file(&model_path)
         .unwrap();
     let (det_out, proto_out, orig_w, orig_h, scale, pad_x, pad_y) =
-        super::run_seg_inference(&mut session, image_path, 640).unwrap();
+        super::run_seg_inference(&mut session, &image_path, 640).unwrap();
     println!(
         "[v8-seg] det shape: {:?}, proto shape: {:?}",
         det_out.shape, proto_out.shape
@@ -407,16 +430,18 @@ fn test_v8seg_model_seg_path() {
 
 #[test]
 fn test_obb_model_probe() {
-    let model_path = "D:/AppItems/Webfront/viz-annotate/test_models/onnx/yolov8m-obb.onnx";
-    let image_path = "D:/AppItems/Webfront/viz-annotate/test_models/obb.jpg";
+    let Some((model_path, image_path)) = model_pair("onnx/yolov8m-obb.onnx", "obb.jpg") else {
+        eprintln!("skip: test_models 不随仓库分发");
+        return;
+    };
 
     let mut session = Session::builder()
         .unwrap()
-        .commit_from_file(model_path)
+        .commit_from_file(&model_path)
         .unwrap();
 
     let (output, orig_w, orig_h, scale, pad_x, pad_y) =
-        super::run_inference(&mut session, image_path, 640).unwrap();
+        super::run_inference(&mut session, &image_path, 640).unwrap();
 
     println!("[obb] output shape: {:?}", output.shape);
     println!(
@@ -451,16 +476,18 @@ fn test_obb_model_probe() {
 
 #[test]
 fn test_obb_postprocess() {
-    let model_path = "D:/AppItems/Webfront/viz-annotate/test_models/onnx/yolov8m-obb.onnx";
-    let image_path = "D:/AppItems/Webfront/viz-annotate/test_models/obb.jpg";
+    let Some((model_path, image_path)) = model_pair("onnx/yolov8m-obb.onnx", "obb.jpg") else {
+        eprintln!("skip: test_models 不随仓库分发");
+        return;
+    };
 
     let mut session = Session::builder()
         .unwrap()
-        .commit_from_file(model_path)
+        .commit_from_file(&model_path)
         .unwrap();
 
     let (output, orig_w, orig_h, scale, pad_x, pad_y) =
-        super::run_inference(&mut session, image_path, 640).unwrap();
+        super::run_inference(&mut session, &image_path, 640).unwrap();
 
     let results = yolo_obb_postprocess(&output, 0.25, 0.45, orig_w, orig_h, scale, pad_x, pad_y);
 

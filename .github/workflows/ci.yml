@@ -34,4 +34,25 @@ jobs:
         run: pnpm --filter @viz-annotate/canvas-engine build && pnpm --filter @viz-annotate/canvas-vue build
 
       - name: Test
-        run: pnpm --filter @viz-annotate/canvas-engine test
+        run: pnpm -r test
+
+  # 桌面后端单独一个 job：Tauri 在 Linux 上要一串系统库，编译也不轻，
+  # 别把它拖进 Node 矩阵里让前端检查跟着等
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tauri build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      - name: Test
+        run: cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml
