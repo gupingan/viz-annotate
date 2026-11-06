@@ -19,7 +19,7 @@ use crate::versioned::adopt;
 use super::PushMode;
 use super::remote::AppSettingsRemote;
 use super::store::{PutOutcome, RemoteStore};
-use super::{is_conflict, same_content, save_copy, split_conflict_name};
+use super::{ConflictName, is_conflict, same_content, save_copy, split_conflict_name};
 
 /// 云端 settings.json 的相对路径，与本地 `<config>/settings.json` 对齐。
 const REMOTE_SETTINGS_FILE: &str = "config/settings.json";
@@ -135,6 +135,8 @@ pub struct SettingsSyncReport {
 pub struct SettingsConflict {
     /// 副本文件名，恢复与删除按它定位
     pub name: String,
+    /// 留下副本的是哪台同步方式。旧格式的副本没这一段
+    pub provider: Option<String>,
     /// 副本产生时间，秒级时间戳
     pub created_at: i64,
 }
@@ -211,7 +213,7 @@ async fn run_push_settings(
         }
         // 台账对得上就还是自己上次推的那份，覆盖它不必留底
         if moved {
-            let copy = save_copy(&path, old)?;
+            let copy = save_copy(&path, old, &client.provider())?;
             report.conflict_copy = Some(copy.to_string_lossy().into_owned());
         }
     }
@@ -230,7 +232,7 @@ async fn run_push_settings(
             // 推送是用户明确确认过的覆盖操作
             if let Ok((raced, _)) = client.get(REMOTE_SETTINGS_FILE).await {
                 if !same_content(&raced, &body) {
-                    let copy = save_copy(&path, &raced)?;
+                    let copy = save_copy(&path, &raced, &client.provider())?;
                     report.conflict_copy = Some(copy.to_string_lossy().into_owned());
                 }
             }
@@ -299,14 +301,23 @@ pub fn list_conflicts(config_dir: &Path) -> Result<Vec<SettingsConflict>, String
     for entry in fs::read_dir(config_dir).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        let Some((original, created_at)) = split_conflict_name(&name) else {
+        let Some(ConflictName {
+            original,
+            provider,
+            created_at,
+        }) = split_conflict_name(&name)
+        else {
             continue;
         };
         // 只认 settings.json 的副本，同目录别的文件不归这里管
         if original != SETTINGS_FILE {
             continue;
         }
-        out.push(SettingsConflict { name, created_at });
+        out.push(SettingsConflict {
+            name,
+            provider,
+            created_at,
+        });
     }
     out.sort_by(|a, b| b.created_at.cmp(&a.created_at));
     Ok(out)
@@ -315,7 +326,7 @@ pub fn list_conflicts(config_dir: &Path) -> Result<Vec<SettingsConflict>, String
 /// 副本文件名 → 绝对路径，只接受 `config_dir` 里 settings.json 的单个副本文件。
 fn resolve(config_dir: &Path, name: &str) -> Result<PathBuf, String> {
     let bad = "非法的副本路径".to_string();
-    let (original, _) = split_conflict_name(name).ok_or_else(|| bad.clone())?;
+    let ConflictName { original, .. } = split_conflict_name(name).ok_or_else(|| bad.clone())?;
     if original != SETTINGS_FILE || name.contains(['/', '\\']) || name.contains("..") {
         return Err(bad);
     }
@@ -414,6 +425,10 @@ mod tests {
     impl RemoteStore for MemStore {
         fn identity(&self) -> String {
             REMOTE_ID.to_string()
+        }
+
+        fn provider(&self) -> String {
+            "fake".to_string()
         }
 
         fn concurrency(&self) -> usize {

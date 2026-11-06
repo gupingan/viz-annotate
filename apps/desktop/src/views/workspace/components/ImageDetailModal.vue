@@ -12,6 +12,7 @@ import {
 } from '@viz-annotate/ui';
 import CheckList from '@/components/shared/CheckList.vue';
 import { Icon, type IconName } from '@/components/icons';
+import { providerLabel } from '@/lib/provider';
 
 const { t } = useI18n();
 const emit = defineEmits<{
@@ -206,8 +207,8 @@ function formatDate(ts: number): string {
             class="h-[176px]"
           >
             <template #row="{ item }">
-              <span class="truncate font-mono text-[11px] text-muted-foreground">
-                {{ formatDate(item.createdAt) }}
+              <span class="truncate text-[11px] text-muted-foreground">
+                {{ providerLabel(item.provider) }} · {{ formatDate(item.createdAt) }}
               </span>
             </template>
             <template #actions="{ item }">

@@ -361,6 +361,17 @@ impl Default for SyncProvider {
     }
 }
 
+impl SyncProvider {
+    /// settings.json 里那个小写写法。
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            SyncProvider::None => "none",
+            SyncProvider::WebDav => "webdav",
+            SyncProvider::Nutstore => "nutstore",
+        }
+    }
+}
+
 /// 一份 WebDAV 连接配置。
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]

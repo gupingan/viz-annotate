@@ -1,7 +1,7 @@
 //! 冲突副本的管理：列出、恢复、删除。
 //!
-//! 副本由推送覆盖前留底产生，命名 `<原名>.conflict-<秒级时间戳>`，与正主文件同目录。
-//! 它被 `sync_targets` 排除，不会被同步。
+//! 副本由推送覆盖前留底产生，命名 `<原名>.conflict-<来源>-<秒级时间戳>`，
+//! 与正主文件同目录。它被 `sync_targets` 排除，不会被同步。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,7 +13,7 @@ use crate::persist::{
     read_project_config, write_predict_config, write_project_config, write_record,
 };
 use crate::sync::remote::{PredictConfigRemote, ProjectConfigRemote};
-use crate::sync::{CONFLICT_MARK, split_conflict_name};
+use crate::sync::{CONFLICT_MARK, ConflictName, split_conflict_name};
 
 /// 副本对应的对象。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -37,6 +37,8 @@ pub struct ConflictItem {
     pub original_path: String,
     /// 副本产生时间，秒级时间戳
     pub created_at: i64,
+    /// 留下副本的是哪台同步方式。旧格式的副本没这一段
+    pub provider: Option<String>,
     /// 副本对应的对象
     pub kind: ConflictKind,
     /// 标注记录副本所属的图片文件名，其余两类为 `None`
@@ -76,7 +78,12 @@ fn collect(dir: &Path, prefix: &str, out: &mut Vec<ConflictItem>) -> Result<(), 
     for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        let Some((original, created_at)) = split_conflict_name(&name) else {
+        let Some(ConflictName {
+            original,
+            provider,
+            created_at,
+        }) = split_conflict_name(&name)
+        else {
             continue;
         };
         let join = |file: &str| {
@@ -91,6 +98,7 @@ fn collect(dir: &Path, prefix: &str, out: &mut Vec<ConflictItem>) -> Result<(), 
             relative_path: join(&name),
             original_path: join(&original),
             created_at,
+            provider,
             kind,
             image_filename,
         });
@@ -122,7 +130,7 @@ pub fn restore(project_dir: &Path, relative_path: &str) -> Result<(), String> {
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or("非法的副本路径")?;
-    let (original, _) = split_conflict_name(file_name).ok_or("非法的副本路径")?;
+    let ConflictName { original, .. } = split_conflict_name(file_name).ok_or("非法的副本路径")?;
     let target = copy.parent().unwrap_or(project_dir).join(&original);
     let body = fs::read_to_string(&copy).map_err(|e| e.to_string())?;
 

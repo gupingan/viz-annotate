@@ -475,6 +475,7 @@
       "conflicts": "冲突副本",
       "conflictsHint": "推送覆盖云端前留下的旧版本。恢复会覆盖当前设置，本机的凭据与数据目录不受影响。",
       "noConflicts": "暂无副本。",
+      "copyLegacy": "旧版",
       "restoreTitle": "恢复副本",
       "restoreConfirm": "要用这份副本覆盖当前设置吗？",
       "restoreDone": "已恢复。",

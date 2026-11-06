@@ -27,12 +27,14 @@ export type SyncConflictKind = 'config' | 'predict' | 'record';
 
 /** 一个冲突副本 */
 export interface SyncConflictItem {
-  /** 相对项目目录的副本路径，如 `records/a.jpg.json.conflict-1719000000` */
+  /** 相对项目目录的副本路径，如 `records/a.jpg.json.conflict-nutstore-1719000000` */
   relativePath: string;
   /** 它对应的正主文件相对路径 */
   originalPath: string;
   /** 副本产生时间，秒级时间戳 */
   createdAt: number;
+  /** 留下副本的是哪台同步方式。旧格式的副本为 null */
+  provider: string | null;
   /** 副本对应的对象 */
   kind: SyncConflictKind;
   /** 标注记录副本所属的图片文件名，其余两类为 null */
@@ -75,6 +77,8 @@ export interface SettingsSyncReport {
 export interface SettingsConflict {
   /** 副本文件名，恢复与删除按它定位 */
   name: string;
+  /** 留下副本的是哪台同步方式。旧格式的副本为 null */
+  provider: string | null;
   /** 副本产生时间，秒级时间戳 */
   createdAt: number;
 }

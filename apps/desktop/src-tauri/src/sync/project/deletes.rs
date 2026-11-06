@@ -121,6 +121,10 @@ mod tests {
             REMOTE_ID.to_string()
         }
 
+        fn provider(&self) -> String {
+            "fake".to_string()
+        }
+
         fn concurrency(&self) -> usize {
             1
         }

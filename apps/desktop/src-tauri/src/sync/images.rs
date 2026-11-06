@@ -298,6 +298,10 @@ mod tests {
             "fake".to_string()
         }
 
+        fn provider(&self) -> String {
+            "fake".to_string()
+        }
+
         fn concurrency(&self) -> usize {
             1
         }

@@ -47,6 +47,8 @@ pub struct WebDavClient {
     auth: Option<(String, String)>,
     /// 连接身份，同步台账按它分家
     identity: String,
+    /// 这台连接属于哪个同步方式
+    provider: String,
     /// 一次能扛几个并发请求
     concurrency: usize,
     /// 被限流后自动推送暂停多少分钟
@@ -59,7 +61,7 @@ pub struct WebDavClient {
 }
 
 impl WebDavClient {
-    pub fn new(cfg: &WebDavSettings) -> Result<Self, String> {
+    pub fn new(cfg: &WebDavSettings, provider: &str) -> Result<Self, String> {
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
             .connect_timeout(Duration::from_secs(10))
@@ -80,6 +82,7 @@ impl WebDavClient {
             base,
             auth,
             identity: cfg.identity(),
+            provider: provider.to_string(),
             concurrency: cfg.concurrency.max(1),
             pause_minutes: cfg.pause_minutes,
             http,
@@ -467,6 +470,10 @@ impl RemoteStore for WebDavClient {
         self.identity.clone()
     }
 
+    fn provider(&self) -> String {
+        self.provider.clone()
+    }
+
     fn concurrency(&self) -> usize {
         self.concurrency
     }
@@ -838,11 +845,14 @@ mod tests {
     /// 使 records 那一层 PROPFIND 从未发出。
     #[test]
     fn rel_of_is_relative_to_base_not_to_project() {
-        let c = WebDavClient::new(&WebDavSettings {
-            endpoint: "http://127.0.0.1:5244/dav".to_string(),
-            base_path: "/viz-annotate/".to_string(),
-            ..WebDavSettings::default()
-        })
+        let c = WebDavClient::new(
+            &WebDavSettings {
+                endpoint: "http://127.0.0.1:5244/dav".to_string(),
+                base_path: "/viz-annotate/".to_string(),
+                ..WebDavSettings::default()
+            },
+            "webdav",
+        )
         .unwrap();
         assert_eq!(
             c.rel_of("/dav/viz-annotate/demo-webdav/records/")

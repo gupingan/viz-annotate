@@ -53,7 +53,7 @@ async fn put_file(
             let (old, _) = client.get(&target.remote).await?;
             let replaced = !same_content(&old, body);
             if replaced {
-                save_copy(&target.local, &old)?;
+                save_copy(&target.local, &old, &client.provider())?;
             }
             match client.put(&target.remote, body, None).await? {
                 PutOutcome::Written { etag } => Ok((etag, replaced)),
@@ -215,7 +215,7 @@ async fn run_push(
         let replacing = old.is_some();
         if let Some(old) = old {
             // 留不下副本就不覆盖，否则远端那份就真没了
-            if let Err(e) = save_copy(&target.local, &old) {
+            if let Err(e) = save_copy(&target.local, &old, &client.provider()) {
                 report.errors.push(format!("{}: {}", target.remote, e));
                 continue;
             }
@@ -524,6 +524,10 @@ mod tests {
     impl RemoteStore for FakeStore {
         fn identity(&self) -> String {
             REMOTE_ID.to_string()
+        }
+
+        fn provider(&self) -> String {
+            "fake".to_string()
         }
 
         fn concurrency(&self) -> usize {

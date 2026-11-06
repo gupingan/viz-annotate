@@ -70,25 +70,58 @@ pub enum PushMode {
     Manual,
 }
 
-/// 把 `a.jpg.json.conflict-1719` 拆成 (`a.jpg.json`, 1719)。
-pub(crate) fn split_conflict_name(name: &str) -> Option<(String, i64)> {
-    let (original, ts) = name.rsplit_once(CONFLICT_MARK)?;
+/// 副本名拆出来的东西。
+pub(crate) struct ConflictName {
+    /// 正主文件名
+    pub original: String,
+    /// 留下副本的是哪台连接。旧格式没这一段
+    pub provider: Option<String>,
+    /// 产生时间，秒级时间戳
+    pub created_at: i64,
+}
+
+/// 把 `a.jpg.json.conflict-nutstore-1719` 拆开。
+///
+/// 旧格式 `a.jpg.json.conflict-1719` 不带来源，那种 `provider` 为 `None`，
+/// 仍然要认得出来，否则升级前留下的副本会从列表里消失。
+pub(crate) fn split_conflict_name(name: &str) -> Option<ConflictName> {
+    let (original, tail) = name.rsplit_once(CONFLICT_MARK)?;
     if original.is_empty() {
         return None;
     }
-    Some((original.to_string(), ts.parse().ok()?))
+    let (provider, ts) = match tail.rsplit_once('-') {
+        Some((p, t)) if !p.is_empty() => (Some(p.to_string()), t),
+        _ => (None, tail),
+    };
+    Some(ConflictName {
+        original: original.to_string(),
+        provider,
+        created_at: ts.parse().ok()?,
+    })
 }
 
 /// 把将被替换的那份存成正主旁边的副本，返回副本路径。
 ///
 /// 项目与 settings.json 共用这一份命名规则。写不下就报错：留不下副本就不该覆盖。
-pub(crate) fn save_copy(original: &Path, body: &str) -> Result<PathBuf, String> {
+pub(crate) fn save_copy(original: &Path, body: &str, provider: &str) -> Result<PathBuf, String> {
     let name = original
         .file_name()
         .ok_or_else(|| "副本要落在文件旁边".to_string())?
         .to_string_lossy()
         .into_owned();
-    let copy = original.with_file_name(format!("{name}{CONFLICT_MARK}{}", Utc::now().timestamp()));
+    // 来源进文件名后还得拆得回来：分隔符与非字母数字一律压掉
+    let tag: String = provider
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    let ts = Utc::now().timestamp();
+    // 来源空着就退回旧写法，免得写出 `conflict--123` 这种拆不回来的名字
+    let suffix = if tag.is_empty() {
+        format!("{ts}")
+    } else {
+        format!("{tag}-{ts}")
+    };
+    let copy = original.with_file_name(format!("{name}{CONFLICT_MARK}{suffix}"));
     write_atomic(&copy, body)?;
     Ok(copy)
 }
@@ -195,5 +228,62 @@ mod tests {
     #[test]
     fn matching_remote_id_is_accepted() {
         assert!(remote_id_conflict(r#"{"id":"b","name":"demo"}"#, "b").is_none());
+    }
+
+    /// 新名字带来源，升级前留下的旧名字也得认得出来
+    #[test]
+    fn conflict_name_splits_both_shapes() {
+        let tagged = split_conflict_name("a.jpg.json.conflict-nutstore-1719").unwrap();
+        assert_eq!(tagged.original, "a.jpg.json");
+        assert_eq!(tagged.provider.as_deref(), Some("nutstore"));
+        assert_eq!(tagged.created_at, 1719);
+
+        let legacy = split_conflict_name("a.jpg.json.conflict-1719").unwrap();
+        assert_eq!(legacy.original, "a.jpg.json");
+        assert_eq!(legacy.provider, None);
+        assert_eq!(legacy.created_at, 1719);
+    }
+
+    /// 写下去的名字必须拆得回来，正主名里带点也不例外
+    #[test]
+    fn conflict_name_round_trips_through_save_copy() {
+        let dir = std::env::temp_dir().join(format!("viz-copy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let copy = save_copy(&dir.join("a.jpg.json"), "body", "webdav").unwrap();
+        let name = copy.file_name().unwrap().to_string_lossy().into_owned();
+
+        let parsed = split_conflict_name(&name).unwrap();
+        assert_eq!(parsed.original, "a.jpg.json");
+        assert_eq!(parsed.provider.as_deref(), Some("webdav"));
+    }
+
+    /// 来源里的分隔符会被压掉，否则名字拆不回来
+    #[test]
+    fn conflict_name_survives_a_messy_provider() {
+        let dir = std::env::temp_dir().join(format!("viz-copy-messy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let copy = save_copy(&dir.join("cfg.json"), "body", "my-webdav/x").unwrap();
+        let name = copy.file_name().unwrap().to_string_lossy().into_owned();
+
+        let parsed = split_conflict_name(&name).unwrap();
+        assert_eq!(parsed.provider.as_deref(), Some("my_webdav_x"));
+    }
+
+    /// 来源空着就退回旧写法，`conflict--123` 那种拆不回来
+    #[test]
+    fn conflict_name_without_a_provider_keeps_the_old_shape() {
+        let dir = std::env::temp_dir().join(format!("viz-copy-blank-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let copy = save_copy(&dir.join("cfg.json"), "body", "").unwrap();
+        let name = copy.file_name().unwrap().to_string_lossy().into_owned();
+
+        let parsed = split_conflict_name(&name).unwrap();
+        assert_eq!(parsed.provider, None);
     }
 }

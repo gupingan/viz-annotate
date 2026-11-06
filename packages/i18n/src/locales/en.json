@@ -475,6 +475,7 @@
       "conflicts": "Conflict copies",
       "conflictsHint": "Old versions kept before a push overwrote the remote. Restoring replaces your current settings; credentials and the data directory are unaffected.",
       "noConflicts": "No copies.",
+      "copyLegacy": "Legacy",
       "restoreTitle": "Restore copy",
       "restoreConfirm": "Replace your current settings with this copy?",
       "restoreDone": "Restored.",

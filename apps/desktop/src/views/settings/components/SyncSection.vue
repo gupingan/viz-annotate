@@ -40,6 +40,7 @@ import type {
 } from '@viz-annotate/types';
 import { tauri } from '@/api';
 import CheckList from '@/components/shared/CheckList.vue';
+import { providerLabel } from '@/lib/provider';
 import { armPauseResume, pauseClock } from '@/lib/syncPause';
 import BaseSettingSection from './BaseSettingSection.vue';
 import BaseSettingCard from './BaseSettingCard.vue';
@@ -444,7 +445,7 @@ onMounted(() => {
             <div class="flex min-w-0 flex-col">
               <span class="truncate font-mono text-xs" :title="item.name">{{ item.name }}</span>
               <span class="text-[11px] text-muted-foreground">
-                {{ formatDate(item.createdAt) }}
+                {{ providerLabel(item.provider) }} · {{ formatDate(item.createdAt) }}
               </span>
             </div>
           </template>

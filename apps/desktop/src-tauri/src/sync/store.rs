@@ -47,6 +47,11 @@ pub trait RemoteStore: Send + Sync {
     /// 同步台账按它分家，换一台服务器就是另一本账。
     fn identity(&self) -> String;
 
+    /// 这台连接属于哪个同步方式，取它在 settings.json 里的 id。
+    ///
+    /// 冲突副本的文件名带它，一份份摆在一起才分得出是谁留下的。
+    fn provider(&self) -> String;
+
     /// 这台连接一次能扛几个并发请求，至少 1。
     fn concurrency(&self) -> usize;
 

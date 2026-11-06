@@ -241,7 +241,7 @@ async fn pull_one(
     let (body, _etag) = client.get(&target.remote).await?;
     if !local_clean && target.local.exists() {
         let old = fs::read_to_string(&target.local).map_err(|e| e.to_string())?;
-        save_copy(&target.local, &old)?;
+        save_copy(&target.local, &old, &client.provider())?;
     }
     let needs_relink = match &target.kind {
         SyncKind::Config => {
@@ -351,6 +351,10 @@ mod tests {
     impl RemoteStore for FakeStore {
         fn identity(&self) -> String {
             REMOTE_ID.to_string()
+        }
+
+        fn provider(&self) -> String {
+            "fake".to_string()
         }
 
         fn concurrency(&self) -> usize {

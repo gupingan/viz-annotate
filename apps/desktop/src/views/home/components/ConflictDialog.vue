@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import type { SyncConflictItem } from '@viz-annotate/types';
 import { useConfirm, useToast } from '@viz-annotate/composables';
 import { tauri } from '@/api';
+import { providerLabel } from '@/lib/provider';
 import {
   Button,
   Dialog,
@@ -149,6 +150,7 @@ function formatDate(ts: number): string {
               <div class="flex min-w-0 flex-col gap-0.5">
                 <span class="truncate font-mono text-xs">{{ displayName(item) }}</span>
                 <span class="text-[11px] text-muted-foreground">
+                  {{ providerLabel(item.provider) }} ·
                   {{ t('home.conflicts.createdAt', { date: formatDate(item.createdAt) }) }}
                 </span>
               </div>

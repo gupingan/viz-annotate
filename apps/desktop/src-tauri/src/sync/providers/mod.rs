@@ -15,10 +15,17 @@ use self::webdav::WebDavClient;
 ///
 /// 不写 `_ =>` 分支，新增同步方式时编译器会指出漏改的位置。
 pub fn client_for(s: &AppSettings) -> Result<Box<dyn RemoteStore>, String> {
-    match s.sync_provider {
+    let provider = s.sync_provider;
+    match provider {
         SyncProvider::None => Err("未启用云同步".to_string()),
         // 坚果云就是 WebDAV，传输上没有区别，各存一份连接配置
-        SyncProvider::WebDav => Ok(Box::new(WebDavClient::new(&s.providers.webdav)?)),
-        SyncProvider::Nutstore => Ok(Box::new(WebDavClient::new(&s.providers.nutstore)?)),
+        SyncProvider::WebDav => Ok(Box::new(WebDavClient::new(
+            &s.providers.webdav,
+            provider.as_str(),
+        )?)),
+        SyncProvider::Nutstore => Ok(Box::new(WebDavClient::new(
+            &s.providers.nutstore,
+            provider.as_str(),
+        )?)),
     }
 }
