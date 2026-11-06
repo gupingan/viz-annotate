@@ -1,4 +1,4 @@
-//! 项目目录下的 cfg.json 与 records/ 的读写。
+//! 项目目录下的 cfg.json、records/ 与 deleted.json 的读写。
 //!
 //! 目录名是项目 ID，不是项目名。名字只是显示标签，可以重名、可以随时改；
 //! 身份一律看 `id`，本地目录与云端目录都由它派生。
@@ -7,7 +7,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::models::{
-    AnnotationRecord, CURRENT_PROJECT_CONFIG_VERSION, CURRENT_RECORD_VERSION, ProjectConfig,
+    AnnotationRecord, CURRENT_PROJECT_CONFIG_VERSION, CURRENT_RECORD_VERSION, DeletedManifest,
+    ProjectConfig,
 };
 use crate::versioned::adopt;
 
@@ -15,6 +16,8 @@ use super::write_atomic;
 
 pub const CFG_FILE: &str = "cfg.json";
 pub const RECORDS_DIR: &str = "records";
+/// 删除墓碑清单，与 cfg.json 平级。
+pub const DELETED_FILE: &str = "deleted.json";
 
 /// 项目目录，即 `projects/<id>/`。
 pub fn project_dir(projects_dir: &Path, id: &str) -> PathBuf {
@@ -23,6 +26,11 @@ pub fn project_dir(projects_dir: &Path, id: &str) -> PathBuf {
 
 pub fn project_cfg_path(projects_dir: &Path, id: &str) -> PathBuf {
     project_dir(projects_dir, id).join(CFG_FILE)
+}
+
+/// 项目删除墓碑清单的绝对路径。
+pub fn project_deleted_path(projects_dir: &Path, id: &str) -> PathBuf {
+    project_dir(projects_dir, id).join(DELETED_FILE)
 }
 
 pub fn project_records_dir(projects_dir: &Path, id: &str) -> PathBuf {
@@ -129,6 +137,48 @@ pub fn migrate_projects_to_ids(projects_dir: &Path) -> Result<usize, String> {
 /// 同步层据此判断一个 `.json` 是否属于本项目。
 pub fn record_filename(image_filename: &str) -> String {
     format!("{image_filename}.json")
+}
+
+/// 读删除墓碑清单。
+pub fn read_deleted(path: &Path) -> Result<DeletedManifest, String> {
+    let raw: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(path).map_err(|e| e.to_string())?)
+            .map_err(|e| format!("[deleted] invalid JSON: {e}"))?;
+    adopt::<DeletedManifest>(raw)
+}
+
+/// 写删除墓碑清单。
+pub fn write_deleted(path: &Path, manifest: &DeletedManifest) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(manifest).map_err(|e| e.to_string())?;
+    write_atomic(path, &json)
+}
+
+/// 记下一张图的标注被删了。
+pub fn add_deleted(path: &Path, image_filename: &str) -> Result<(), String> {
+    let mut m = read_deleted(path).unwrap_or_default();
+    let at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    m.deleted.insert(image_filename.to_string(), at);
+    write_deleted(path, &m)
+}
+
+/// 把远端那份并进本地的清单并落盘，返回合并结果。
+///
+/// 推送与拉取都走它：两台机器各删各的，取并集才不会互相盖掉。
+/// 远端读不出来就当空的，本地的删除照样成立。
+pub fn merge_deleted(path: &Path, remote_body: Option<&str>) -> Result<DeletedManifest, String> {
+    let mut local = read_deleted(path).unwrap_or_default();
+    if let Some(body) = remote_body {
+        if let Ok(raw) = serde_json::from_str::<serde_json::Value>(body) {
+            if let Ok(other) = adopt::<DeletedManifest>(raw) {
+                local.merge(&other);
+            }
+        }
+    }
+    if local.deleted.is_empty() && !path.exists() {
+        return Ok(local);
+    }
+    write_deleted(path, &local)?;
+    Ok(local)
 }
 
 /// 把一条 records/*.json 的文本解析成 `AnnotationRecord`，走 `adopt`。

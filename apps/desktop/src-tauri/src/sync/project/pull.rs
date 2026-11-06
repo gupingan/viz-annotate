@@ -10,8 +10,8 @@ use futures_util::stream::{self, StreamExt};
 use serde::Serialize;
 
 use crate::persist::{
-    CFG_FILE, RECORDS_DIR, parse_record, read_predict_config, read_project_config,
-    write_predict_config, write_project_config, write_record,
+    CFG_FILE, DELETED_FILE, RECORDS_DIR, merge_deleted, parse_record, read_predict_config,
+    read_project_config, write_predict_config, write_project_config, write_record,
 };
 
 use crate::sync::remote::{PredictConfigRemote, ProjectConfigRemote};
@@ -135,6 +135,16 @@ pub async fn pull_project(
         }
     }
 
+    // 墓碑清单先落盘：它决定哪些记录不该被拉回来。
+    // 远端没有这份清单时不必为它发请求
+    let deleted_remote = format!("{remote_dir}/{DELETED_FILE}");
+    let remote_body = if items.iter().any(|(rel, _)| rel == &deleted_remote) {
+        client.get(&deleted_remote).await.ok().map(|(b, _)| b)
+    } else {
+        None
+    };
+    let deleted = merge_deleted(&project_dir.join(DELETED_FILE), remote_body.as_deref())?;
+
     // 分拣后再进下载队列
     let mut jobs: Vec<(SyncTarget, Option<String>, bool)> = Vec::new();
     for (rel, etag) in items {
@@ -142,9 +152,23 @@ pub async fn pull_project(
             report.skipped.push(rel);
             continue;
         };
+        // 清单本身刚才已经合并过，不再走下载
+        if matches!(target.kind, SyncKind::Tombstones) {
+            continue;
+        }
         if !include_predict && matches!(target.kind, SyncKind::Predict) {
             report.skipped.push(rel);
             continue;
+        }
+        // 已删的不复活；本地还留着的一并清掉，这就是删除的传播
+        if let SyncKind::Record { image_filename } = &target.kind {
+            if deleted.deleted.contains_key(image_filename) {
+                if target.local.exists() {
+                    let _ = fs::remove_file(&target.local);
+                }
+                report.deleted_locally.push(rel);
+                continue;
+            }
         }
         let entry = state.entries.get(&rel);
         // 墓碑是「真删」与「误删」的分界：应用删的不复活，其余照拉回来
@@ -244,6 +268,8 @@ async fn pull_one(
         save_copy(&target.local, &old, &client.provider())?;
     }
     let needs_relink = match &target.kind {
+        // 清单不走这条：分拣时已由 merge_deleted 合并落盘
+        SyncKind::Tombstones => false,
         SyncKind::Config => {
             let remote: ProjectConfigRemote = serde_json::from_str(&body)
                 .map_err(|e| format!("[cfg] 远端 JSON 解析失败: {e}"))?;
@@ -599,6 +625,7 @@ mod tests {
         std::fs::remove_file(&record).unwrap();
         crate::sync::project::state::mark_deleted(
             &dir.join("demo"),
+            "a.jpg",
             "projects/demo/records/a.jpg.json",
             REMOTE_ID,
         )

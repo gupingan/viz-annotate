@@ -4,6 +4,8 @@
 /// 标注记录（`AnnotationRecord`）、标注对象（`Annotation`）、
 /// 坐标点（`Point`）等类型。
 /// 项目配置持久化到 `cfg.json`，标注记录持久化到 `records/` 目录（每张图片一个文件）。
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::versioned::VersionedConfig;
@@ -12,6 +14,65 @@ use crate::versioned::VersionedConfig;
 pub const CURRENT_PROJECT_CONFIG_VERSION: u32 = 4;
 /// record/<image>.json 的 schema 版本
 pub const CURRENT_RECORD_VERSION: u32 = 1;
+/// deleted.json 的 schema 版本
+pub const CURRENT_DELETED_VERSION: u32 = 1;
+
+// ======================== 删除墓碑清单 ========================
+
+/// `deleted.json`：哪几张图的标注被删了，什么时候。
+///
+/// 它是同步事实，跟着项目一起推拉，两台机器因此对「删了什么」有一致看法。
+/// 用 [`BTreeMap`] 是为了序列化顺序稳定：内容没变哈希却在变，台账会一直误报。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct DeletedManifest {
+    #[serde(default)]
+    pub version: u32,
+    /// 图片文件名 → 删除时刻（RFC3339）
+    pub deleted: BTreeMap<String, String>,
+}
+
+impl DeletedManifest {
+    /// 与另一份合并，同一条取删除时刻较晚的。
+    ///
+    /// 删除是幂等的：两台都删了，谁的时间戳赢都是同一个结果，
+    /// 所以两台机器的时钟差在这里没有影响。
+    pub fn merge(&mut self, other: &Self) {
+        for (k, v) in &other.deleted {
+            let replace = match self.deleted.get(k) {
+                Some(cur) => is_later(v, cur),
+                None => true,
+            };
+            if replace {
+                self.deleted.insert(k.clone(), v.clone());
+            }
+        }
+    }
+}
+
+/// a 是否比 b 晚。解析不出来就退回字典序，两边格式一致时它等价。
+fn is_later(a: &str, b: &str) -> bool {
+    match (
+        chrono::DateTime::parse_from_rfc3339(a),
+        chrono::DateTime::parse_from_rfc3339(b),
+    ) {
+        (Ok(x), Ok(y)) => x > y,
+        _ => a > b,
+    }
+}
+
+impl VersionedConfig for DeletedManifest {
+    const CURRENT: u32 = CURRENT_DELETED_VERSION;
+    fn set_version(&mut self, v: u32) {
+        self.version = v;
+    }
+    fn fill_defaults(raw: &mut serde_json::Value) {
+        let def = serde_json::to_value(DeletedManifest::default()).expect("可序列化");
+        crate::versioned::merge_missing_fields(raw, &def);
+    }
+    fn migrate_step(_from: u32, _raw: &mut serde_json::Value) {}
+}
 
 // ======================== 项目配置 ========================
 
@@ -333,5 +394,55 @@ mod tests {
         let back: ProjectConfig = serde_json::from_str(&out).unwrap();
         assert_eq!(back.last_active_image.as_deref(), Some("b.jpg"));
         assert_eq!(back.last_active_draw_tool.as_deref(), Some("rectangle"));
+    }
+}
+
+#[cfg(test)]
+mod deleted_tests {
+    use super::*;
+
+    /// 同一条取删除时刻较晚的，不同的取并集。合并幂等，来回推拉不会抖
+    #[test]
+    fn merge_unions_and_keeps_the_later_stamp() {
+        let mut a = DeletedManifest::default();
+        a.deleted
+            .insert("a.jpg".into(), "2026-11-06T10:00:00.000Z".into());
+        a.deleted
+            .insert("b.jpg".into(), "2026-11-06T10:00:00.000Z".into());
+        let mut b = DeletedManifest::default();
+        b.deleted
+            .insert("a.jpg".into(), "2026-11-06T09:00:00.000Z".into());
+        b.deleted
+            .insert("c.jpg".into(), "2026-11-06T09:00:00.000Z".into());
+
+        a.merge(&b);
+        assert_eq!(a.deleted["a.jpg"], "2026-11-06T10:00:00.000Z", "取较晚的");
+        assert_eq!(a.deleted.len(), 3, "不同的各留各的");
+
+        let before = a.deleted.clone();
+        a.merge(&b);
+        assert_eq!(a.deleted, before, "再合一次不该有变化");
+    }
+
+    /// 时间戳解析不出来时退回字典序，别整份合并失败
+    #[test]
+    fn merge_tolerates_an_unparseable_stamp() {
+        let mut a = DeletedManifest::default();
+        a.deleted.insert("a.jpg".into(), "later".into());
+        let mut b = DeletedManifest::default();
+        b.deleted.insert("a.jpg".into(), "earlier".into());
+
+        a.merge(&b);
+        assert_eq!(a.deleted["a.jpg"], "later");
+    }
+
+    /// 序列化顺序必须稳定：内容没变哈希却在变，台账会一直误报本地改过
+    #[test]
+    fn manifest_serialises_in_key_order() {
+        let mut m = DeletedManifest::default();
+        m.deleted.insert("b.jpg".into(), "t".into());
+        m.deleted.insert("a.jpg".into(), "t".into());
+        let s = serde_json::to_string(&m).unwrap();
+        assert!(s.find("a.jpg").unwrap() < s.find("b.jpg").unwrap());
     }
 }

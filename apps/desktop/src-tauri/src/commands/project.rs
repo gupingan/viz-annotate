@@ -164,6 +164,7 @@ pub fn delete_project_record(project_id: String, image_filename: String) -> Resu
     let remote_id = load_settings().provider_config().identity();
     crate::sync::project::state::mark_deleted(
         &project_dir,
+        &image_filename,
         &crate::sync::project::targets::remote_record_path(&project_id, &file_name),
         &remote_id,
     )

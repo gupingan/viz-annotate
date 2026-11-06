@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::persist::{
-    CFG_FILE, PREDICT_CONFIG_FILE, RECORDS_DIR, parse_record, read_predict_config,
+    CFG_FILE, DELETED_FILE, PREDICT_CONFIG_FILE, RECORDS_DIR, parse_record, read_predict_config,
     read_project_config, write_predict_config, write_project_config, write_record,
 };
 use crate::sync::remote::{PredictConfigRemote, ProjectConfigRemote};
@@ -147,6 +147,8 @@ pub fn restore(project_dir: &Path, relative_path: &str) -> Result<(), String> {
             let local = read_predict_config(&target).ok();
             write_predict_config(&target, remote.into_local(local.as_ref()))?;
         }
+        // 清单没有本机字段，原样写回
+        DELETED_FILE => fs::write(&target, &body).map_err(|e| e.to_string())?,
         _ => write_record(&target, parse_record(&body)?)?,
     }
 

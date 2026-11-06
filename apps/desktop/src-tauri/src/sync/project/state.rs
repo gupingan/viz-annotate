@@ -57,10 +57,20 @@ pub fn cloud_body_hash(body: &str) -> String {
         .collect()
 }
 
-/// 记下应用删掉了这个文件。
+/// 记下应用删掉了这张图的标注。
 ///
-/// 墓碑是「真删」与「误删」的分界：有它拉取就不复活，没有就照拉回来。
-pub fn mark_deleted(project_dir: &Path, remote: &str, remote_id: &str) -> Result<(), String> {
+/// 台账里的墓碑是「真删」与「误删」的分界：有它拉取就不复活，没有就照拉回来。
+/// `deleted.json` 里那份是同步事实，另一台机器据此跟着删。
+pub fn mark_deleted(
+    project_dir: &Path,
+    image_filename: &str,
+    remote: &str,
+    remote_id: &str,
+) -> Result<(), String> {
+    crate::persist::add_deleted(
+        &project_dir.join(crate::persist::DELETED_FILE),
+        image_filename,
+    )?;
     let mut state = SyncState::load(project_dir, remote_id)?;
     state.entries.insert(
         remote.to_string(),

@@ -4,8 +4,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::persist::{
-    CFG_FILE, PREDICT_CONFIG_FILE, RECORDS_DIR, project_cfg_path, project_predict_path,
-    project_records_dir, read_predict_config, read_project_config, read_record, record_filename,
+    CFG_FILE, DELETED_FILE, PREDICT_CONFIG_FILE, RECORDS_DIR, project_cfg_path,
+    project_deleted_path, project_predict_path, project_records_dir, read_deleted,
+    read_predict_config, read_project_config, read_record, record_filename,
 };
 use crate::sync::remote::{PredictConfigRemote, ProjectConfigRemote};
 
@@ -39,6 +40,8 @@ pub enum SyncKind {
     Predict,
     /// records/<image_filename>.json
     Record { image_filename: String },
+    /// deleted.json
+    Tombstones,
 }
 
 /// 参与同步的一个文件：本地路径、远端路径和它的类型。
@@ -75,6 +78,10 @@ pub fn cloud_body(target: &SyncTarget) -> Result<String, String> {
         SyncKind::Record { .. } => {
             let record = read_record(&target.local)?;
             serde_json::to_string_pretty(&record).map_err(|e| e.to_string())
+        }
+        SyncKind::Tombstones => {
+            let manifest = read_deleted(&target.local)?;
+            serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())
         }
     }
 }
@@ -119,6 +126,15 @@ pub fn sync_targets(
             local: cfg,
             remote: format!("{remote_dir}/{CFG_FILE}"),
             kind: SyncKind::Config,
+        });
+    }
+
+    let deleted = project_deleted_path(projects_dir, project_id);
+    if deleted.exists() {
+        out.push(SyncTarget {
+            local: deleted,
+            remote: format!("{remote_dir}/{DELETED_FILE}"),
+            kind: SyncKind::Tombstones,
         });
     }
 
@@ -188,6 +204,13 @@ pub fn remote_target(projects_dir: &Path, remote: &str) -> Option<SyncTarget> {
             local: project_predict_path(projects_dir, project_id),
             remote: remote.to_string(),
             kind: SyncKind::Predict,
+        });
+    }
+    if rest == DELETED_FILE {
+        return Some(SyncTarget {
+            local: project_deleted_path(projects_dir, project_id),
+            remote: remote.to_string(),
+            kind: SyncKind::Tombstones,
         });
     }
 
@@ -322,6 +345,7 @@ mod tests {
         fs::create_dir_all(&records).unwrap();
         write_test_cfg(&dir, project_id, true);
         fs::write(project_predict_path(&dir, project_id), "{}").unwrap();
+        fs::write(project_deleted_path(&dir, project_id), "{}").unwrap();
         // 文件名带空格，同时覆盖 percent 解码
         fs::write(records.join(record_filename("a b.png")), "{}").unwrap();
 

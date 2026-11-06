@@ -8,7 +8,7 @@ use std::path::Path;
 use chrono::Utc;
 use serde::Serialize;
 
-use crate::persist::RECORDS_DIR;
+use crate::persist::{RECORDS_DIR, merge_deleted};
 
 use crate::sync::store::{PutOutcome, RemoteStore};
 use crate::sync::{PushMode, same_content, save_copy};
@@ -153,6 +153,15 @@ async fn run_push(
     let project_dir = projects_dir.join(project_id);
     let remote_id = client.identity();
     let mut state = SyncState::load(&project_dir, &remote_id)?;
+
+    // 墓碑清单先合并再推：两台机器各删各的，取并集才不会互相盖掉
+    if let Some(t) = targets
+        .iter()
+        .find(|t| matches!(t.kind, SyncKind::Tombstones))
+    {
+        let remote_body = client.get(&t.remote).await.ok().map(|(b, _)| b);
+        merge_deleted(&t.local, remote_body.as_deref())?;
+    }
 
     for target in targets {
         let entry = state.entries.get(&target.remote);

@@ -211,8 +211,8 @@ mod tests {
     #[test]
     fn cleanup_deleted_purges_the_remote_and_drops_the_tombstone() {
         let dir = scratch_dir("purge");
-        mark_deleted(&dir, "projects/demo/records/a.jpg.json", REMOTE_ID).unwrap();
-        mark_deleted(&dir, "projects/demo/records/z.jpg.json", REMOTE_ID).unwrap();
+        mark_deleted(&dir, "a.jpg", "projects/demo/records/a.jpg.json", REMOTE_ID).unwrap();
+        mark_deleted(&dir, "z.jpg", "projects/demo/records/z.jpg.json", REMOTE_ID).unwrap();
         let store = FakeStore::new(&[
             "projects/demo/records/a.jpg.json",
             "projects/demo/records/z.jpg.json",
@@ -243,8 +243,8 @@ mod tests {
     #[test]
     fn cleanup_keeps_going_when_one_delete_fails() {
         let dir = scratch_dir("partial");
-        mark_deleted(&dir, "projects/demo/records/a.jpg.json", REMOTE_ID).unwrap();
-        mark_deleted(&dir, "projects/demo/records/b.jpg.json", REMOTE_ID).unwrap();
+        mark_deleted(&dir, "a.jpg", "projects/demo/records/a.jpg.json", REMOTE_ID).unwrap();
+        mark_deleted(&dir, "b.jpg", "projects/demo/records/b.jpg.json", REMOTE_ID).unwrap();
         let store = FakeStore::new(&[
             "projects/demo/records/a.jpg.json",
             "projects/demo/records/b.jpg.json",
