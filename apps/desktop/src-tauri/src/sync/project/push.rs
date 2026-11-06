@@ -155,15 +155,23 @@ async fn run_push(
     let mut state = SyncState::load(&project_dir, &remote_id)?;
 
     // 墓碑清单先合并再推：两台机器各删各的，取并集才不会互相盖掉
-    if let Some(t) = targets
+    let deleted = if let Some(t) = targets
         .iter()
         .find(|t| matches!(t.kind, SyncKind::Tombstones))
     {
         let remote_body = client.get(&t.remote).await.ok().map(|(b, _)| b);
-        merge_deleted(&t.local, remote_body.as_deref())?;
-    }
+        merge_deleted(&t.local, remote_body.as_deref())?
+    } else {
+        Default::default()
+    };
 
     for target in targets {
+        // 清单里的记录不推：删了就别再送回云端
+        if let SyncKind::Record { image_filename } = &target.kind {
+            if deleted.deleted.contains_key(image_filename) {
+                continue;
+            }
+        }
         let entry = state.entries.get(&target.remote);
         let saw = state.etag(&remote_id, &target.remote);
         let now = remote_etag.get(&target.remote).and_then(|e| e.as_deref());
@@ -299,7 +307,10 @@ mod tests {
 
     use super::*;
     use crate::models::{CURRENT_PROJECT_CONFIG_VERSION, ProjectConfig, Task};
-    use crate::persist::{project_cfg_path, read_project_config, write_project_config};
+    use crate::persist::{
+        project_cfg_path, project_deleted_path, project_records_dir, read_project_config,
+        write_project_config,
+    };
     use crate::sync::store::{GetSink, PutProgress, RemoteEntry, TransferOutcome};
 
     /// 每条测试独立目录，测试并行跑会互相删文件
@@ -694,6 +705,41 @@ mod tests {
     }
 
     /// 远端那份已经没了，没有旧版可救，重建时不留副本
+    /// 清单里的记录不推：删了就别再送回云端
+    #[test]
+    fn push_skips_a_record_listed_in_the_manifest() {
+        let dir = scratch_dir("skip-deleted");
+        write_test_cfg(&dir, "demo");
+        let records = project_records_dir(&dir, "demo");
+        fs::create_dir_all(&records).unwrap();
+        let rec = |img: &str| {
+            format!(
+                r#"{{"image_filename":"{img}","image_width":10,"image_height":10,"annotations":[]}}"#
+            )
+        };
+        fs::write(records.join("a.jpg.json"), rec("a.jpg")).unwrap();
+        fs::write(records.join("b.jpg.json"), rec("b.jpg")).unwrap();
+        fs::write(
+            project_deleted_path(&dir, "demo"),
+            r#"{"version":1,"deleted":{"a.jpg":"2026-11-06T10:00:00.000Z"}}"#,
+        )
+        .unwrap();
+        let store = FakeStore::new();
+
+        let report =
+            tauri::async_runtime::block_on(push_project(&store, &dir, "demo", true)).unwrap();
+
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert!(
+            store.body("projects/demo/records/a.jpg.json").is_none(),
+            "已删的不该被推上去"
+        );
+        assert!(
+            store.body("projects/demo/records/b.jpg.json").is_some(),
+            "没删的照常推"
+        );
+    }
+
     #[test]
     fn push_recreates_deleted_remote_without_backup() {
         let dir = scratch_dir("resurrect");
