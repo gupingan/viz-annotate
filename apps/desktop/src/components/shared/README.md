@@ -6,119 +6,15 @@ Viz Annotate 项目通用 UI 组件库。
 
 | 组件                            | 用途                    |
 | ------------------------------- | ----------------------- |
-| [BaseModal](#basemodal)         | 模态弹窗                |
-| [BasePopover](#basepopover)     | 气泡卡片浮层            |
 | [BasePanel](#basepanel)         | 侧栏面板容器            |
-| [BaseSelect](#baseselect)       | 下拉选择器              |
 | [BaseEditor](#baseeditor)       | CodeMirror 通用编辑器壳 |
 | [JsonEditor](#jsoneditor)       | JSON 专用编辑器         |
 | [PythonEditor](#pythoneditor)   | Python 代码编辑器       |
-| [NumberInput](#numberinput)     | 数字输入框              |
 | [ConfirmDialog](#confirmdialog) | 确认对话框              |
-| [FileButton](#filebutton)       | 文件/目录选择按钮       |
-| [SliderInput](#sliderinput)     | 滑块输入                |
 | [LabelEditor](#labeleditor)     | 标签编辑器              |
-| [Toast](#toast)                 | 消息提示                |
-
----
-
-## BaseModal
-
-模态弹窗，Teleport 到 body。
-
-### Props
-
-| Prop             | 类型      | 默认值    | 说明               |
-| ---------------- | --------- | --------- | ------------------ |
-| `visible`        | `boolean` | —         | 显示状态           |
-| `title`          | `string`  | —         | 标题               |
-| `maxWidth`       | `string`  | `'520px'` | 最大宽度           |
-| `closeOnOverlay` | `boolean` | `false`   | 点击遮罩关闭       |
-| `escapeClose`    | `boolean` | `true`    | 按下 `escape` 关闭 |
-
-### Events
-
-| 事件    | 参数 | 说明 |
-| ------- | ---- | ---- |
-| `close` | —    | 关闭 |
-
-### Slots
-
-| Slot         | 说明                         |
-| ------------ | ---------------------------- |
-| `default`    | 弹窗内容                     |
-| `footer`     | 底部按钮区（有内容时才渲染） |
-| `close-icon` | 自定义关闭图标               |
-
-### 用法
-
-```vue
-<BaseModal :visible="show" title="Settings" @close="show = false">
-  <p>Content here</p>
-  <template #footer>
-    <button @click="show = false">Cancel</button>
-    <button class="primary" @click="save">Save</button>
-  </template>
-</BaseModal>
-```
-
----
-
-## BasePopover
-
-气泡卡片浮层，支持 hover/click/focus/contextMenu 触发，12 个弹出位置，空间不足时自动翻转。
-
-### Props
-
-| Prop             | 类型                                                                                                     | 默认值    | 说明                           |
-| ---------------- | -------------------------------------------------------------------------------------------------------- | --------- | ------------------------------ |
-| `trigger`        | `'hover' \| 'click' \| 'focus' \| 'contextMenu'`                                                         | `'hover'` | 触发方式                       |
-| `placement`      | `'top' \| 'tl' \| 'tr' \| 'bottom' \| 'bl' \| 'br' \| 'left' \| 'lt' \| 'lb' \| 'right' \| 'rt' \| 'rb'` | `'top'`   | 弹出位置（空间不足时自动翻转） |
-| `visible`        | `boolean`                                                                                                | —         | 受控显隐 (v-model)             |
-| `defaultVisible` | `boolean`                                                                                                | `false`   | 非受控默认值                   |
-| `title`          | `string`                                                                                                 | —         | 标题文本                       |
-| `content`        | `string`                                                                                                 | —         | 内容文本                       |
-| `offset`         | `number`                                                                                                 | `8`       | 与触发元素间距 (px)            |
-| `showArrow`      | `boolean`                                                                                                | `true`    | 显示箭头                       |
-| `contentClass`   | `string`                                                                                                 | —         | 内容区额外 class               |
-| `contentStyle`   | `Record<string, string>`                                                                                 | —         | 内容区额外 style               |
-| `arrowClass`     | `string`                                                                                                 | —         | 箭头额外 class                 |
-| `arrowStyleProp` | `Record<string, string>`                                                                                 | —         | 箭头额外 style                 |
-| `popupContainer` | `string`                                                                                                 | `'body'`  | Teleport 挂载容器              |
-
-### Events
-
-| 事件                 | 参数      | 说明         |
-| -------------------- | --------- | ------------ |
-| `update:visible`     | `boolean` | v-model 绑定 |
-| `popupVisibleChange` | `boolean` | 显隐变化回调 |
-
-### Slots
-
-| Slot      | 说明                            |
-| --------- | ------------------------------- |
-| `trigger` | 触发元素                        |
-| `title`   | 标题区域（覆盖 `title` prop）   |
-| `default` | 内容区域（覆盖 `content` prop） |
-
-### 用法
-
-```vue
-<!-- Hover 触发 -->
-<BasePopover trigger="hover" placement="bottom" title="提示">
-  <template #trigger><Icon name="info-circle" :size="14" /></template>
-  这是一段提示内容
-</BasePopover>
-
-<!-- Click 触发，受控模式 -->
-<BasePopover v-model:visible="show" trigger="click" placement="bottom-start">
-  <template #trigger><button>Options</button></template>
-  <div>复杂内容...</div>
-</BasePopover>
-
-<!-- 字符串 prop 简写 -->
-<BasePopover trigger="hover" title="Warning" content="Annotation is too small" />
-```
+| [FileButton](#filebutton)       | 文件/目录选择按钮       |
+| [CheckList](#checklist)         | 可勾选虚拟滚动列表      |
+| [TransferBar](#transferbar)     | 全局传输进度指示        |
 
 ---
 
@@ -148,55 +44,6 @@ Viz Annotate 项目通用 UI 组件库。
   </template>
   <div>...</div>
 </BasePanel>
-```
-
----
-
-## BaseSelect
-
-下拉选择器，支持自定义 trigger、options 渲染。
-
-### Props
-
-| Prop           | 类型                                        | 默认值        | 说明             |
-| -------------- | ------------------------------------------- | ------------- | ---------------- |
-| `modelValue`   | `string \| number \| boolean`               | —             | 选中值 (v-model) |
-| `options`      | `SelectOption[]`                            | —             | 选项列表         |
-| `placeholder`  | `string`                                    | `'Select...'` | 占位文本         |
-| `width`        | `string \| number`                          | `'auto'`      | 组件宽度         |
-| `gotoBlock`    | `'center' \| 'start' \| 'end' \| 'nearest'` | `'center'`    | 滚动定位 block   |
-| `gotoBehavior` | `'smooth' \| 'instant' \| 'auto'`           | `'instant'`   | 滚动行为         |
-
-`SelectOption` 类型: `{ value: string | number | boolean; label: string; [key: string]: any }`
-
-### Events
-
-| 事件                | 参数            | 说明                      |
-| ------------------- | --------------- | ------------------------- |
-| `update:modelValue` | `value`         | v-model 绑定              |
-| `change`            | `value, option` | 选中时触发，含完整 option |
-
-### Slots
-
-| Slot              | 作用域                | 说明               |
-| ----------------- | --------------------- | ------------------ |
-| `trigger`         | `{ option }`          | 自定义触发器显示   |
-| `dropdown-header` | —                     | 下拉框顶部区域     |
-| `options`         | `{ options, select }` | 自定义整个选项列表 |
-| `option`          | `{ option }`          | 自定义单个选项     |
-
-### 用法
-
-```vue
-<BaseSelect v-model="selected" :options="options" width="120px" />
-
-<!-- 自定义 trigger -->
-<BaseSelect v-model="labelId" :options="labelOptions">
-  <template #trigger="{ option }">
-    <span class="dot" :style="{ background: option?.color }" />
-    <span>{{ option?.label ?? 'None' }}</span>
-  </template>
-</BaseSelect>
 ```
 
 ---
@@ -331,30 +178,6 @@ Python 代码编辑器，基于 BaseEditor。提供 Python 语法高亮 + 基础
 
 ---
 
-## NumberInput
-
-数字输入框，支持鼠标滚轮调节，失焦时提交。
-
-### Props
-
-| Prop         | 类型     | 默认值 | 说明             |
-| ------------ | -------- | ------ | ---------------- |
-| `modelValue` | `number` | —      | 当前值 (v-model) |
-
-### Events
-
-| 事件                | 参数     | 说明             |
-| ------------------- | -------- | ---------------- |
-| `update:modelValue` | `number` | 失焦或滚轮时触发 |
-
-### 用法
-
-```vue
-<NumberInput v-model="point.x" />
-```
-
----
-
 ## ConfirmDialog
 
 确认对话框，基于 BaseModal。
@@ -420,38 +243,6 @@ const ok = await confirm({
 
 ---
 
-## Toast
-
-消息提示，配合 `useToast` composable 使用。
-
-### Props
-
-| Prop       | 类型            | 默认值        | 说明     |
-| ---------- | --------------- | ------------- | -------- |
-| `toasts`   | `ToastItem[]`   | —             | 消息列表 |
-| `position` | `ToastPosition` | `'top-right'` | 显示位置 |
-
-`ToastItem`: `{ id: number; type: 'success' | 'error' | 'info'; message: string }`
-
-`ToastPosition`: `'top-right' | 'top-left' | 'top-center' | 'bottom-right' | 'bottom-left' | 'bottom-center'`
-
-### Events
-
-| 事件      | 参数 | 说明     |
-| --------- | ---- | -------- |
-| `dismiss` | `id` | 点击关闭 |
-
-### 用法
-
-```typescript
-const toast = useToast();
-toast.success('Saved!');
-toast.error('Failed to load');
-toast.info('Tip: press L to lock');
-```
-
----
-
 ## FileButton
 
 文件/目录选择按钮，封装 `@tauri-apps/plugin-dialog` 的 `open()`。
@@ -496,67 +287,64 @@ toast.info('Tip: press L to lock');
 
 ---
 
-## SliderInput
+## CheckList
 
-滑块输入，封装 `<input type="range">` + 当前值显示。
+带勾选的虚拟滚动列表。行首勾选框，行尾单条操作；顶部是全选与已选计数，底部留给批量操作。
+行按虚拟窗口渲染，DOM 行数与条数无关。
+
+泛型组件（`generic="T"`），`items` 是什么类型，插槽里的 `item` 就是什么类型。
 
 ### Props
 
-| Prop         | 类型                        | 默认值   | 说明                                        |
-| ------------ | --------------------------- | -------- | ------------------------------------------- |
-| `modelValue` | `number`                    | —        | 当前值 (v-model)                            |
-| `min`        | `number`                    | —        | 最小值                                      |
-| `max`        | `number`                    | —        | 最大值                                      |
-| `step`       | `number`                    | `1`      | 步长                                        |
-| `label`      | `string`                    | `''`     | 标签文本                                    |
-| `width`      | `string \| number`          | `'100%'` | 组件宽度                                    |
-| `precision`  | `number`                    | `2`      | 值显示精度（小数位数）                      |
-| `format`     | `(value: number) => string` | —        | 自定义值的显示格式（设置后 precision 失效） |
+| Prop        | 类型                      | 默认值  | 说明                                   |
+| ----------- | ------------------------- | ------- | -------------------------------------- |
+| `items`     | `readonly T[]`            | —       | 列表数据                               |
+| `selected`  | `readonly string[]`       | —       | 选中项的 key                           |
+| `keyOf`     | `(item: T) => string`     | —       | 取项的稳定标识                         |
+| `disabled`  | `boolean`                 | `false` | 整表禁用                               |
+| `rowHeight` | `number`                  | `40`    | 行高，虚拟窗口按它算，要包得住行内容   |
+| `class`     | `HTMLAttributes['class']` | —       | 外层类名，定高用它给（超出在列表里滚） |
 
 ### Events
 
-| 事件                | 参数     | 说明                                       |
-| ------------------- | -------- | ------------------------------------------ |
-| `update:modelValue` | `number` | 拖拽过程中持续触发（v-model 绑定）         |
-| `input`             | `number` | 同 update:modelValue，便于直接监听原生语义 |
-| `change`            | `number` | 拖拽结束后触发（松开鼠标时）               |
+| 事件              | 参数       | 说明                              |
+| ----------------- | ---------- | --------------------------------- |
+| `update:selected` | `string[]` | 选中集变化，配 `v-model:selected` |
 
 ### Slots
 
-| Slot     | 作用域                 | 说明                                                           |
-| -------- | ---------------------- | -------------------------------------------------------------- |
-| `header` | `{ value, formatted }` | 自定义头部。`value` 为原始数值，`formatted` 为格式化后的字符串 |
+| 插槽      | 作用域        | 说明                 |
+| --------- | ------------- | -------------------- |
+| `header`  | —             | 全选行右侧的补充内容 |
+| `row`     | `{ item: T }` | 行主体               |
+| `actions` | `{ item: T }` | 行尾单条操作         |
+| `footer`  | —             | 底部批量操作区       |
 
 ### 用法
 
 ```vue
-<!-- 基础用法 -->
-<SliderInput v-model="width" :min="0.5" :max="4" :step="0.5" label="Width" />
-
-<!-- 自定义精度 -->
-<SliderInput
-  v-model="conf"
-  :min="0.01"
-  :max="0.95"
-  :step="0.01"
-  label="Confidence"
-  :precision="2"
-/>
-
-<!-- 自定义格式化 -->
-<SliderInput
-  v-model="ratio"
-  :min="0.5"
-  :max="0.95"
-  :step="0.05"
-  label="Split"
-  :format="v => `${Math.round(v * 100)}% train`"
-/>
-
-<!-- 自定义 header 插槽 -->
-<SliderInput v-model="val" :min="0" :max="100" label="Progress">
-  <template #header="{ value, formatted }">
-    <span>Custom: {{ formatted }} (raw: {{ value }})</span>
+<CheckList v-model:selected="selected" :items="images" :key-of="i => i.name" class="h-72">
+  <template #row="{ item }">{{ item.name }}</template>
+  <template #actions="{ item }">
+    <button @click.stop="remove(item)">删除</button>
   </template>
-</SliderInput>
+  <template #footer>
+    <button :disabled="!selected.length" @click="download">下载所选</button>
+  </template>
+</CheckList>
 ```
+
+行点击即切换选中，所以行内的交互元素要 `stopPropagation`。
+
+---
+
+## TransferBar
+
+全局传输进度指示：标题栏下沿一条细进度条，右上角一个可点的角标。
+
+传输在后台跑，关掉云管理弹窗也照跑，所以进度与收尾汇总不只活在弹窗里。
+无 props、无 emits、无插槽，挂上即用；`onMounted` 里自己调 `transfer.init()`。
+
+角标点击的行为按进行中的任务数分：单个任务直接打开该任务的云图面板，多个任务先出选择面板。
+
+完成、取消、失败的汇总 toast 也在这个组件里发，不在各调用点发。

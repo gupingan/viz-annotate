@@ -134,11 +134,18 @@ const {
 
 ### 1. 数据层
 
-`src/lib/tauri-bridge.ts` 加字段，`src-tauri/src/models.rs` 加对应字段 + Default，`src/stores/app.ts` 的 `createEmptySettings()` 加默认值。
+三处要一起改，缺一处前后端就对不上：
+
+- `packages/types/src/settings.ts` 的 `AppSettings` 加字段（TS 侧）
+- `apps/desktop/src-tauri/src/models/settings.rs` 的 `AppSettings` 加同名字段 + `Default`（Rust 侧）
+- `apps/desktop/src/lib/config.ts` 的 `defaultSettings` 加默认值（前端兜底，Rust 读不到时用它）
+
+字段名两边按 `#[serde(rename_all = "camelCase")]` 对齐：Rust 写 `my_field`，TS 写 `myField`。
+加字段要带 `Default`，否则老 `settings.json` 反序列化时读成零值。
 
 ### 2. i18n
 
-`src/locales/en.json` 和 `zh-cn.json` 加：
+`packages/i18n/src/locales/en.json` 和 `zh-cn.json` 加（两份键要同步）：
 
 ```json
 {
@@ -155,7 +162,7 @@ const {
 
 ### 3. 注册 section
 
-`src/composables/useSettingsSections.ts` 的 `sections` 数组中添加：
+`packages/composables/src/useSettingsSections.ts` 的 `sections` 数组中添加：
 
 ```typescript
 {

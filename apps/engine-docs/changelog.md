@@ -28,7 +28,7 @@
 - **辅助功能**：十字辅助线（Auxiliary）、光标管理（CursorManager）、剪贴板（ClipboardManager）
 - **动画系统**：AnimationManager + Easings 缓动函数
 - **几何工具**：SegmentBVH 加速、OBB 计算、pointInPolygon 等
-- **230 项单元测试**
+- **336 项单元测试**
 
 #### 修复
 

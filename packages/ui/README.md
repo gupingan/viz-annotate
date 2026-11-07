@@ -55,6 +55,9 @@ Viz-Annotate 项目内部组件库，基于 **Reka UI**（原 Radix Vue）构建
 29. [Toggle](#29-toggle) — 切换按钮
 30. [ToggleGroup](#30-togglegroup) — 切换按钮组
 31. [Tooltip](#31-tooltip) — 工具提示
+32. [NumberField](#32-numberfield) — 数字输入框
+33. [ColorPicker](#33-colorpicker) — 取色器
+34. [Checkbox](#34-checkbox) — 复选框
 
 ---
 
@@ -1873,6 +1876,52 @@ function handleError() {
 ### 样式说明
 
 预设色板使用 `inline style` 直接渲染每个色块的背景色（`:style="{ background: c }"`），不依赖 reka-ui 的 `ColorSwatch` CSS 变量机制，确保色块始终可见。选中指示器由 `ColorSwatchPickerItemIndicator` 提供。
+
+---
+
+## 34. Checkbox
+
+基于 reka-ui `CheckboxRoot` 的复选框，含勾选、未勾选、半选三态样式。
+
+### Checkbox Props
+
+继承 reka-ui `CheckboxRootProps`，额外加 `class`。
+
+| Prop         | 类型                         | 默认值  | 说明                         |
+| ------------ | ---------------------------- | ------- | ---------------------------- |
+| `modelValue` | `boolean \| 'indeterminate'` | —       | 三态，半选是字符串不是 false |
+| `disabled`   | `boolean`                    | `false` | 禁用                         |
+| `class`      | `HTMLAttributes['class']`    | —       | 附加类名                     |
+
+`modelValue` 可以是 `'indeterminate'`，当布尔值处理会把半选当未选。
+
+### Checkbox Emits
+
+继承 reka-ui `CheckboxRootEmits`。
+
+### Slots
+
+| 插槽 | 说明                                   |
+| ---- | -------------------------------------- |
+| 默认 | 指示器内容，缺省时半选画减号、其余画勾 |
+
+### 基础用法
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue';
+import { Checkbox } from '@viz-annotate/ui';
+
+const checked = ref<boolean | 'indeterminate'>(false);
+</script>
+
+<template>
+  <label class="flex items-center gap-2">
+    <Checkbox v-model="checked" />
+    <span>全选</span>
+  </label>
+</template>
+```
 
 ---
 

@@ -4,6 +4,9 @@ backup/
 .claude/
 .agents/
 
+# pnpm workspace 里出现 package-lock.json 就是 npm 跑过一次
+package-lock.json
+
 # Python
 __pycache__/
 *.py[cod]
