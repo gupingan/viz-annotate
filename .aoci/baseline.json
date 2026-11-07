@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-11-06T12:29:22Z",
+  "updated_at": "2026-11-07T05:54:59Z",
   "files": {
     ".changeset/config.json": {
       "sha256": "ea7faf0a08a3d5a96bceadc511459dbe891a8b5fa5c6288f87d8765c444d73c2",
@@ -47,15 +47,14 @@
       "normalized_sha256": "99f4ae8e28553310ed39fc96a2e0c0f72dc751769c9eedf3f368ee78f9a6497b"
     },
     ".github/workflows/release.yml": {
-      "role": "index",
-      "sha256": "f5b414c2d5b063db6abd4dc8441acc54733b57a952a6a666d174256c62541d30",
-      "size": 1146,
-      "normalized_sha256": "f5b414c2d5b063db6abd4dc8441acc54733b57a952a6a666d174256c62541d30"
+      "sha256": "809903d7615503e20f6ed6dfe7ec7860f37b391ffb971c95b01ec41d9e0e6616",
+      "size": 1112,
+      "normalized_sha256": "809903d7615503e20f6ed6dfe7ec7860f37b391ffb971c95b01ec41d9e0e6616"
     },
     ".gitignore": {
-      "sha256": "c46c25ab8bd32d2607a5ff6f6f3953b601e03aa3136619d57b56f1efc5060f35",
-      "size": 590,
-      "normalized_sha256": "c46c25ab8bd32d2607a5ff6f6f3953b601e03aa3136619d57b56f1efc5060f35"
+      "sha256": "d85205c107049b3561fc25758c0b78ae326a8d6eb1cf9079121a2575f05a88f4",
+      "size": 623,
+      "normalized_sha256": "d85205c107049b3561fc25758c0b78ae326a8d6eb1cf9079121a2575f05a88f4"
     },
     ".mcp.json": {
       "sha256": "1db9d3bc42d931e3adde3f49586782f5b8c8ee380be55020dfbcf3b26ea51966",
@@ -91,14 +90,14 @@
       "normalized_sha256": "088c9fdda819cdefc6f5423731c2d86d87ad1cc93a0892d7a95636f0eea7d6a0"
     },
     "README.md": {
-      "sha256": "903efb6a1786ba1b63626cf7eebc77fbdab8f1a8f3412d75aef1066269319134",
-      "size": 4176,
-      "normalized_sha256": "903efb6a1786ba1b63626cf7eebc77fbdab8f1a8f3412d75aef1066269319134"
+      "sha256": "b3bd59f4bd43b60cd2c1f5cf715e07ca56b1b399f9ba5e14d3a5c9dcd443fb6f",
+      "size": 10172,
+      "normalized_sha256": "b3bd59f4bd43b60cd2c1f5cf715e07ca56b1b399f9ba5e14d3a5c9dcd443fb6f"
     },
     "aoci.code.txt": {
-      "sha256": "e208ccb6572b2ac6a7f03c21366d0a8139905498b4b3cd77c4d1e585a9f1a7e0",
-      "size": 267131,
-      "normalized_sha256": "e208ccb6572b2ac6a7f03c21366d0a8139905498b4b3cd77c4d1e585a9f1a7e0"
+      "sha256": "152ff92ca44e9f3fd00bea15107122bfe124c9dbba51524892c4b76c63e4e619",
+      "size": 267584,
+      "normalized_sha256": "152ff92ca44e9f3fd00bea15107122bfe124c9dbba51524892c4b76c63e4e619"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -3374,28 +3373,24 @@
       "normalized_sha256": "84508fff8f0a5e2d6300c4fd90b6fead3f5b8bb923c546214c511481c1aad313"
     },
     "sdk_examples/inline_editor/detect.py": {
-      "role": "index",
-      "sha256": "d0483abc254f36a7b67bf28af7853d7ba7869ed795b393caf499e04d1c158288",
-      "size": 1446,
-      "normalized_sha256": "d0483abc254f36a7b67bf28af7853d7ba7869ed795b393caf499e04d1c158288"
+      "sha256": "017f6ed7e3360fe2746465bc54e2fcdeb4c8780fe074ae7d57d87830bfbf0f76",
+      "size": 1421,
+      "normalized_sha256": "017f6ed7e3360fe2746465bc54e2fcdeb4c8780fe074ae7d57d87830bfbf0f76"
     },
     "sdk_examples/inline_editor/obb.py": {
-      "role": "index",
-      "sha256": "dbdee4452a708a50355d41771de3ed79c03901a82ebab6f90df1be78f7381077",
-      "size": 1455,
-      "normalized_sha256": "dbdee4452a708a50355d41771de3ed79c03901a82ebab6f90df1be78f7381077"
+      "sha256": "521f889812699386cd906fd83adb1d69ca0b12852e5743cb9c2fc85d6b20bd00",
+      "size": 1507,
+      "normalized_sha256": "521f889812699386cd906fd83adb1d69ca0b12852e5743cb9c2fc85d6b20bd00"
     },
     "sdk_examples/inline_editor/pose.py": {
-      "role": "index",
-      "sha256": "57ad64303c0298ac4c49178b540afbdc5688c6a9b87c91f2edbba226cd7e0566",
-      "size": 1706,
-      "normalized_sha256": "57ad64303c0298ac4c49178b540afbdc5688c6a9b87c91f2edbba226cd7e0566"
+      "sha256": "13109655a95cfd42609908f71aa6a0358364ea8bfb166b38c168d5872921a68e",
+      "size": 1758,
+      "normalized_sha256": "13109655a95cfd42609908f71aa6a0358364ea8bfb166b38c168d5872921a68e"
     },
     "sdk_examples/inline_editor/segment.py": {
-      "role": "index",
-      "sha256": "a8c2925bb1acab86cd8ec4067ed45f7363a7f776777fa3a2a783079d269c1cc3",
-      "size": 1494,
-      "normalized_sha256": "a8c2925bb1acab86cd8ec4067ed45f7363a7f776777fa3a2a783079d269c1cc3"
+      "sha256": "2debbe83c225de0b7aad15ca2b7de3c8cbf9f01b79ef4bb64ba1c71fd1f6ec23",
+      "size": 1546,
+      "normalized_sha256": "2debbe83c225de0b7aad15ca2b7de3c8cbf9f01b79ef4bb64ba1c71fd1f6ec23"
     },
     "sdk_examples/obb_yolo.py": {
       "role": "index",
