@@ -4,6 +4,10 @@ backup/
 .claude/
 .agents/
 
+# Python
+__pycache__/
+*.py[cod]
+
 # Rust
 /target
 **/src-tauri/target/

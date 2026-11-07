@@ -5,10 +5,12 @@
 """
 
 import json
+from pathlib import Path
+
 from viz_sdk import parse_args, submit
 
-# 使用 *-seg.pt 分割模型
-MODEL_PATH = "D:\\AppItems\\Webfront\\viz-annotate\\test_models\\pt\\yolov8n-seg.pt"
+# 使用 *-seg.pt 分割模型，路径绝对或相对于本脚本
+MODEL_PATH = "../../test_models/pt/yolov8n-seg.pt"
 CONF = 0.25
 IOU_THRESH = 0.45
 
@@ -16,7 +18,7 @@ IOU_THRESH = 0.45
 def segment(image_path: str, labels: list[str]) -> list[dict]:
     from ultralytics import YOLO
 
-    model = YOLO(MODEL_PATH)
+    model = YOLO(Path(__file__).parent / MODEL_PATH)
     results = model(image_path, conf=CONF, iou=IOU_THRESH, verbose=False)
 
     detections = []
