@@ -1,7 +1,12 @@
 [package]
 name = "viz-annotate"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
+description = "Desktop image annotation tool built with Tauri v2 and Vue 3"
+authors = ["顾平安 (gupingan)"]
+license = "GPL-3.0-only"
+repository = "https://github.com/gupingan/viz-annotate"
+homepage = "https://github.com/gupingan/viz-annotate"
 
 [lib]
 name = "viz_annotate_lib"

@@ -1,6 +1,6 @@
 {
   "name": "@viz-annotate/canvas-engine",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Framework-agnostic 2D canvas annotation engine with scene graph, undo/redo, and tool system",
   "type": "module",
   "main": "./src/index.ts",
@@ -32,10 +32,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/gupingan/viz-annotate",
+    "url": "git+https://github.com/gupingan/viz-annotate.git",
     "directory": "packages/canvas-engine"
   },
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "scripts": {
     "build": "vite build",
     "type-check": "tsc --noEmit",
@@ -48,5 +48,9 @@
     "vite": "^6.0.0",
     "vite-plugin-dts": "^5.1.0",
     "vitest": "^4.1.10"
+  },
+  "homepage": "https://github.com/gupingan/viz-annotate",
+  "bugs": {
+    "url": "https://github.com/gupingan/viz-annotate/issues"
   }
 }

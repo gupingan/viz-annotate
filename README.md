@@ -232,4 +232,8 @@ git push -u origin public
 
 ## 许可证
 
-[MIT](LICENSE)
+[GPL-3.0-only](LICENSE)，并提供单独的商业许可。
+
+二次开发的衍生作品必须继续以 GPL-3.0-only 开源；想闭源集成进商业产品、或无法履行
+GPL 源码义务的企业用途，需要另行取得商业许可（有偿或无偿）。完整说明见
+[LICENSING.md](LICENSING.md)。

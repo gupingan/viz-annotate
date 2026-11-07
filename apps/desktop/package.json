@@ -1,6 +1,6 @@
 {
   "name": "@viz-annotate/desktop",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -55,5 +55,15 @@
     "vite": "^6.0.0",
     "vite-plugin-vue-devtools": "^8.1.2",
     "vue-tsc": "^3.3.4"
+  },
+  "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gupingan/viz-annotate.git",
+    "directory": "apps/desktop"
+  },
+  "homepage": "https://github.com/gupingan/viz-annotate",
+  "bugs": {
+    "url": "https://github.com/gupingan/viz-annotate/issues"
   }
 }

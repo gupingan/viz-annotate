@@ -1,6 +1,6 @@
 {
   "name": "@viz-annotate/types",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
@@ -16,5 +16,15 @@
   },
   "devDependencies": {
     "typescript": "~6.0.3"
+  },
+  "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gupingan/viz-annotate.git",
+    "directory": "packages/types"
+  },
+  "homepage": "https://github.com/gupingan/viz-annotate",
+  "bugs": {
+    "url": "https://github.com/gupingan/viz-annotate/issues"
   }
 }

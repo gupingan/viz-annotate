@@ -219,4 +219,5 @@ const engine = useCanvasEngine({ bindInput: false });
 
 ## License
 
-MIT
+GPL-3.0-only, with a separate commercial license available from the
+copyright holder. See [LICENSING.md](../../LICENSING.md).

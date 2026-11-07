@@ -9,5 +9,16 @@
   },
   "devDependencies": {
     "vitepress": "^1.6.0"
+  },
+  "version": "1.0.0",
+  "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gupingan/viz-annotate.git",
+    "directory": "apps/engine-docs"
+  },
+  "homepage": "https://github.com/gupingan/viz-annotate",
+  "bugs": {
+    "url": "https://github.com/gupingan/viz-annotate/issues"
   }
 }

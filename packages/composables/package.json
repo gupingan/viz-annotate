@@ -1,6 +1,6 @@
 {
   "name": "@viz-annotate/composables",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
@@ -32,5 +32,15 @@
     "typescript": "~6.0.3",
     "vite": "^6.0.0",
     "vitest": "^4.1.10"
+  },
+  "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gupingan/viz-annotate.git",
+    "directory": "packages/composables"
+  },
+  "homepage": "https://github.com/gupingan/viz-annotate",
+  "bugs": {
+    "url": "https://github.com/gupingan/viz-annotate/issues"
   }
 }
