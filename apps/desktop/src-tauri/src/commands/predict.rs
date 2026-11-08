@@ -12,7 +12,8 @@ use tauri::State;
 use crate::inference::yolo_onnx::{self, InferenceState};
 use crate::models::{PredictConfig, PredictResult};
 use crate::persist::{
-    get_projects_dir, project_predict_path, read_predict_config, write_predict_config,
+    CFG_FILE, get_projects_dir, project_cfg_path, project_predict_path, read_predict_config,
+    write_predict_config,
 };
 
 // ===================== 模型生命周期 =====================
@@ -553,6 +554,11 @@ pub async fn save_predict_config(
     config: PredictConfig,
 ) -> Result<(), String> {
     let projects_dir = get_projects_dir();
+    // 只认真正的项目目录：传错名字时写下去会在 projects/ 下造出一个没有 cfg.json 的空壳，
+    // list_projects 不认它，配置也就再也找不回来
+    if !project_cfg_path(&projects_dir, &project_id).exists() {
+        return Err(format!("项目「{project_id}」不存在"));
+    }
     let path = project_predict_path(&projects_dir, &project_id);
     crate::sync::autopush::mark_project(&project_id);
     write_predict_config(&path, config)

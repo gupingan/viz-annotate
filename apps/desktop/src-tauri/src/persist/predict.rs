@@ -10,8 +10,8 @@ use super::write_atomic;
 
 pub const PREDICT_CONFIG_FILE: &str = "predict.json";
 
-pub fn project_predict_path(projects_dir: &Path, name: &str) -> PathBuf {
-    projects_dir.join(name).join(PREDICT_CONFIG_FILE)
+pub fn project_predict_path(projects_dir: &Path, id: &str) -> PathBuf {
+    projects_dir.join(id).join(PREDICT_CONFIG_FILE)
 }
 
 /// 把 predict.json 的文本解析成 `PredictConfig`，走 `adopt` 补默认值和迁移。

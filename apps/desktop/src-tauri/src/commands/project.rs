@@ -41,18 +41,29 @@ pub fn list_projects() -> Result<Vec<ProjectConfig>, String> {
     if !projects_dir.exists() {
         return Ok(vec![]);
     }
+    scan_projects(&projects_dir)
+}
+
+/// 扫描 projects/ 下的项目，跳过非目录和没有 cfg.json 的空壳。
+fn scan_projects(projects_dir: &std::path::Path) -> Result<Vec<ProjectConfig>, String> {
     let mut projects = vec![];
-    for entry in fs::read_dir(&projects_dir).map_err(|e| e.to_string())? {
+    for entry in fs::read_dir(projects_dir).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
-        let cfg_path = entry.path().join(CFG_FILE);
+        let dir = entry.path();
+        if !dir.is_dir() {
+            continue;
+        }
         let dir_name = entry.file_name().to_string_lossy().into_owned();
+        let cfg_path = dir.join(CFG_FILE);
+        // 没有 cfg.json 就不是项目目录，跳过而不是报一次读取失败
+        if !cfg_path.exists() {
+            eprintln!("[projects] skip {dir_name}: 没有 {CFG_FILE}");
+            continue;
+        }
         match read_project_config(&cfg_path) {
             // 目录名就是 ID。对不上就不是这个项目的家，列进来会与正主撞身份
             Ok(cfg) if cfg.id == dir_name => projects.push(cfg),
-            Ok(cfg) => eprintln!(
-                "[projects] skip {}: cfg 里的 id 是 {}",
-                dir_name, cfg.id
-            ),
+            Ok(cfg) => eprintln!("[projects] skip {dir_name}: cfg 里的 id 是 {}", cfg.id),
             Err(e) => eprintln!("[projects] skip {}: {e}", cfg_path.display()),
         }
     }
@@ -258,4 +269,76 @@ pub fn delete_label(
         config,
         affected_annotations: affected,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{CURRENT_PROJECT_CONFIG_VERSION, Task};
+
+    fn sample_cfg(id: &str, name: &str) -> ProjectConfig {
+        ProjectConfig {
+            version: CURRENT_PROJECT_CONFIG_VERSION,
+            id: id.into(),
+            name: name.into(),
+            task: Task::Detect,
+            labels: vec![],
+            image_dir: r"D:\pics".into(),
+            created_at: "2026-01-01T00:00:00".into(),
+            last_used_at: None,
+            last_active_label_id: None,
+            last_active_image_index: None,
+            last_active_image: None,
+            last_active_draw_tool: None,
+            cloud_sync: true,
+            sync_predict: false,
+        }
+    }
+
+    fn scratch(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("viz-scan-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// 有名字没 cfg.json 的空壳不是项目：漏网目录会盖住正主，扫描必须跳过
+    #[test]
+    fn a_shell_directory_without_cfg_is_skipped() {
+        let dir = scratch("shell");
+        let good = dir.join("8f3c1a24");
+        fs::create_dir_all(&good).unwrap();
+        write_project_config(&good.join(CFG_FILE), &sample_cfg("8f3c1a24", "demo")).unwrap();
+
+        // 项目名同名的空壳，里面只有别的流程留下的散件
+        let shell = dir.join("demo");
+        fs::create_dir_all(&shell).unwrap();
+        fs::write(shell.join("predict.json"), "{}").unwrap();
+
+        let projects = scan_projects(&dir).unwrap();
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0].id, "8f3c1a24");
+    }
+
+    /// projects/ 里的散文件同样不是项目
+    #[test]
+    fn a_loose_file_is_skipped() {
+        let dir = scratch("file");
+        fs::write(dir.join("demo"), b"not a project").unwrap();
+
+        let projects = scan_projects(&dir).unwrap();
+        assert!(projects.is_empty());
+    }
+
+    /// 目录名是地址，cfg 里的 id 才是身份，两者对不上就不列
+    #[test]
+    fn a_mismatched_id_is_skipped() {
+        let dir = scratch("mismatch");
+        let wrong = dir.join("demo");
+        fs::create_dir_all(&wrong).unwrap();
+        write_project_config(&wrong.join(CFG_FILE), &sample_cfg("other-id", "demo")).unwrap();
+
+        let projects = scan_projects(&dir).unwrap();
+        assert!(projects.is_empty());
+    }
 }

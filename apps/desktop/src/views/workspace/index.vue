@@ -3326,7 +3326,7 @@ onUnmounted(() => {
     <!-- Predict config modal -->
     <PredictConfigModal
       v-model:visible="showPredictModal"
-      :project-id="store.config?.name ?? ''"
+      :project-id="store.config?.id ?? ''"
       :image-dir="store.config?.image_dir ?? ''"
       :task="store.task"
       :labels="store.labels"
