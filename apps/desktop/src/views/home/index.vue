@@ -347,6 +347,23 @@ function toggleSelect(id: string) {
   selectedIds.value = next;
 }
 
+/** 全选、反选都只作用于当前筛选后显示的这一批 */
+function selectAll() {
+  selectedIds.value = new Set(filteredProjects.value.map(p => p.id));
+}
+
+function invertSelection() {
+  const next = new Set<string>();
+  for (const p of filteredProjects.value) {
+    if (!selectedIds.value.has(p.id)) next.add(p.id);
+  }
+  selectedIds.value = next;
+}
+
+function clearSelection() {
+  selectedIds.value = new Set();
+}
+
 /** 只对勾选的那批做批量同步。过滤条件与一键推送一致 */
 async function runSelected(kind: 'push' | 'pull') {
   if (!selectedIds.value.size) {
@@ -780,8 +797,12 @@ async function handleSettingsSaved(config: ProjectConfig) {
       @purge-deleted="purgeDeletedAll"
       :multi="multiSelect"
       :selected-count="selectedIds.size"
+      :total-count="filteredProjects.length"
       @enter-multi="enterMulti"
       @exit-multi="exitMulti"
+      @select-all="selectAll"
+      @invert-selection="invertSelection"
+      @clear-selection="clearSelection"
       @push-selected="runSelected('push')"
       @pull-selected="runSelected('pull')"
       @delete-selected="deleteSelected"

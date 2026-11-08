@@ -11,7 +11,7 @@ import {
   TrashIcon,
   XIcon,
 } from '@lucide/vue';
-import { Button } from '@viz-annotate/ui';
+import { Button, Separator } from '@viz-annotate/ui';
 
 /**
  * 主页右下角的项目管理按钮。
@@ -34,6 +34,8 @@ defineProps<{
   multi?: boolean;
   /** 勾选了几个项目 */
   selectedCount?: number;
+  /** 列表里一共几个项目 */
+  totalCount?: number;
 }>();
 
 const emit = defineEmits<{
@@ -43,6 +45,9 @@ const emit = defineEmits<{
   refresh: [];
   'enter-multi': [];
   'exit-multi': [];
+  'select-all': [];
+  'invert-selection': [];
+  'clear-selection': [];
   'push-selected': [];
   'pull-selected': [];
   'delete-selected': [];
@@ -73,6 +78,43 @@ function fire(action: () => void) {
 
     <div v-show="open" class="flex flex-col items-end gap-2">
       <template v-if="multi">
+        <div
+          class="flex items-center gap-0.5 rounded-full border bg-background py-0.5 pl-3 pr-0.5 shadow-md"
+        >
+          <span class="text-xs tabular-nums text-muted-foreground">
+            {{
+              t('home.batch.selectedRatio', {
+                selected: selectedCount ?? 0,
+                total: totalCount ?? 0,
+              })
+            }}
+          </span>
+          <Separator orientation="vertical" class="mx-1 h-4" />
+          <Button
+            variant="ghost"
+            size="xs"
+            :disabled="busy || (totalCount ?? 0) === 0 || selectedCount === totalCount"
+            @click="fire(() => emit('select-all'))"
+          >
+            {{ t('home.batch.selectAll') }}
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
+            :disabled="busy || (totalCount ?? 0) === 0"
+            @click="fire(() => emit('invert-selection'))"
+          >
+            {{ t('home.batch.invertSelection') }}
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
+            :disabled="busy || !selectedCount"
+            @click="fire(() => emit('clear-selection'))"
+          >
+            {{ t('home.batch.clearSelection') }}
+          </Button>
+        </div>
         <Button
           variant="outline"
           size="sm"
