@@ -40,7 +40,7 @@ export interface UltralyticsApiConfig {
   mode: 'platform' | 'dedicated';
   /** API Key（ul_ 开头） */
   api_key: string;
-  /** 模型 ID（如 "ul://yolov8n" 或完整部署 URL） */
+  /** 模型标识 owner/project/model（自部署模式下是完整 URL） */
   model_id: string;
   /** 自部署专用端点 URL（dedicated 模式使用） */
   endpoint_url: string;

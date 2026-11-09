@@ -18,9 +18,13 @@ const BASE_URL: &str = "https://platform.ultralytics.com/api";
 pub struct UlProject {
     #[serde(alias = "_id", default)]
     pub id: String,
-    pub name: String,
+    /// 工作区名，也是 API 路径的第一段
     #[serde(default)]
-    pub slug: String,
+    pub owner: String,
+    /// 项目 slug，API 路径的第二段。名字可改可重，slug 才是地址
+    #[serde(default)]
+    pub project: String,
+    pub name: String,
     #[serde(default)]
     pub description: String,
 }
@@ -29,11 +33,23 @@ pub struct UlProject {
 pub struct UlModel {
     #[serde(alias = "_id", default)]
     pub id: String,
+    #[serde(default)]
+    pub owner: String,
+    #[serde(default)]
+    pub project: String,
+    /// 模型 slug，API 路径的第三段
+    #[serde(default)]
+    pub model: String,
     pub name: String,
     #[serde(default)]
     pub task: String,
     #[serde(default)]
     pub status: String,
+}
+
+#[derive(Deserialize)]
+struct AccountSummary {
+    username: String,
 }
 
 #[derive(Deserialize)]
@@ -44,6 +60,26 @@ struct ProjectsResponse {
 #[derive(Deserialize)]
 struct ModelsResponse {
     models: Vec<UlModel>,
+}
+
+/// 当前登录者的工作区名，即 `{owner}` 这一段。
+///
+/// 项目与模型都挂在 owner 下，没有它连列表都拼不出地址。
+async fn resolve_owner(client: &reqwest::Client, api_key: &str) -> Result<String, String> {
+    let resp = client
+        .get(format!("{}/account/summary", BASE_URL))
+        .header("Authorization", auth_header(api_key))
+        .send()
+        .await
+        .map_err(|e| format!("Request failed: {e}"))?;
+    let status = resp.status();
+    let text = resp.text().await.map_err(|e| format!("Read failed: {e}"))?;
+    if !status.is_success() {
+        return Err(format!("API error ({}): {}", status, truncate(&text, 300)));
+    }
+    serde_json::from_str::<AccountSummary>(&text)
+        .map(|a| a.username)
+        .map_err(|e| format!("Unexpected response: {e}. Body: {}", truncate(&text, 300)))
 }
 
 #[derive(Deserialize)]
@@ -109,11 +145,12 @@ fn auth_header(api_key: &str) -> String {
 
 // ======================== 项目 API ========================
 
-/// 获取用户的项目列表。
+/// 获取当前用户的项目列表。
 pub async fn list_projects(api_key: &str) -> Result<Vec<UlProject>, String> {
     let client = build_client()?;
+    let owner = resolve_owner(&client, api_key).await?;
     let resp = client
-        .get(format!("{}/projects", BASE_URL))
+        .get(format!("{}/projects/{}", BASE_URL, owner))
         .header("Authorization", auth_header(api_key))
         .send()
         .await
@@ -139,37 +176,16 @@ pub async fn list_projects(api_key: &str) -> Result<Vec<UlProject>, String> {
 // ======================== 模型 API ========================
 
 /// 获取指定项目下的模型列表。
-pub async fn list_models(api_key: &str, project_id: &str) -> Result<Vec<UlModel>, String> {
+///
+/// `owner` 与 `project` 都是路径段，取自 [`UlProject`]。
+pub async fn list_models(
+    api_key: &str,
+    owner: &str,
+    project: &str,
+) -> Result<Vec<UlModel>, String> {
     let client = build_client()?;
     let resp = client
-        .get(format!("{}/models", BASE_URL))
-        .query(&[("projectId", project_id), ("fields", "summary")])
-        .header("Authorization", auth_header(api_key))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-
-    let status = resp.status();
-    let text = resp.text().await.map_err(|e| format!("Read failed: {e}"))?;
-
-    if !status.is_success() {
-        return Err(format!("API error ({}): {}", status, truncate(&text, 300)));
-    }
-
-    if let Ok(data) = serde_json::from_str::<ModelsResponse>(&text) {
-        Ok(data.models)
-    } else if let Ok(models) = serde_json::from_str::<Vec<UlModel>>(&text) {
-        Ok(models)
-    } else {
-        Err(format!("Unexpected response: {}", truncate(&text, 300)))
-    }
-}
-
-/// 获取所有已完成的模型列表（跨项目）。
-pub async fn list_completed_models(api_key: &str) -> Result<Vec<UlModel>, String> {
-    let client = build_client()?;
-    let resp = client
-        .get(format!("{}/models/completed", BASE_URL))
+        .get(format!("{}/models/{}/{}", BASE_URL, owner, project))
         .header("Authorization", auth_header(api_key))
         .send()
         .await
@@ -239,7 +255,17 @@ pub async fn run_ultralytics_inference(
     let url = if clean_id.starts_with("http") {
         format!("{}/predict", clean_id.trim_end_matches('/'))
     } else {
-        format!("{}/models/{}/predict", BASE_URL, clean_id)
+        // model_id 是 owner/project/model 三段，缺一段就拼不出地址
+        let seg: Vec<&str> = clean_id.splitn(3, '/').collect();
+        if seg.len() != 3 {
+            return Err(format!(
+                "模型标识应为 owner/project/model，实际是「{clean_id}」"
+            ));
+        }
+        format!(
+            "{}/models/{}/{}/{}/predict",
+            BASE_URL, seg[0], seg[1], seg[2]
+        )
     };
 
     let client = reqwest::Client::builder()
@@ -289,8 +315,9 @@ pub async fn run_ultralytics_inference(
                         && b["y2"].as_f64().unwrap_or(2.0) <= 1.0
                 })
             });
+        // shape 是 [height, width]，反了会把 x 按高度缩放
         let (img_w, img_h) = if is_normalized && image.shape.len() >= 2 {
-            (image.shape[0] as f32, image.shape[1] as f32)
+            (image.shape[1] as f32, image.shape[0] as f32)
         } else {
             (1.0, 1.0)
         };

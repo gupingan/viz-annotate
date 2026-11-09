@@ -464,17 +464,10 @@ pub async fn ultralytics_list_projects(
 #[tauri::command]
 pub async fn ultralytics_list_models(
     api_key: String,
-    project_id: String,
+    owner: String,
+    project: String,
 ) -> Result<Vec<crate::inference::ultralytics_api::UlModel>, String> {
-    crate::inference::ultralytics_api::list_models(&api_key, &project_id).await
-}
-
-/// 获取 Ultralytics 平台所有已完成的模型列表（跨项目）。
-#[tauri::command]
-pub async fn ultralytics_list_completed_models(
-    api_key: String,
-) -> Result<Vec<crate::inference::ultralytics_api::UlModel>, String> {
-    crate::inference::ultralytics_api::list_completed_models(&api_key).await
+    crate::inference::ultralytics_api::list_models(&api_key, &owner, &project).await
 }
 
 // ===================== 配置持久化 =====================

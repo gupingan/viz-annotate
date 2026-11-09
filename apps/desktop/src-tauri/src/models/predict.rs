@@ -68,7 +68,7 @@ pub struct UltralyticsApiConfig {
     pub mode: String,
     /// API Key（`ul_` 开头，从平台 Settings → API Keys 获取）
     pub api_key: String,
-    /// 模型 ID（平台模式下从项目/模型选择）
+    /// 模型标识 `owner/project/model`（平台模式下从项目/模型选择）
     pub model_id: String,
     /// 自部署专用端点 URL（dedicated 模式使用）
     pub endpoint_url: String,

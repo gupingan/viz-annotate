@@ -27,20 +27,22 @@ const api = {
     }),
   getDefaultPython: () => invoke<string>('get_default_python'),
   ultralyticsListProjects: (apiKey: string) =>
-    invoke<{ id: string; name: string; slug: string; description: string }[]>(
+    invoke<{ id: string; owner: string; project: string; name: string; description: string }[]>(
       'ultralytics_list_projects',
       { apiKey },
     ),
-  ultralyticsListModels: (apiKey: string, projectId: string) =>
-    invoke<{ id: string; name: string; task: string; status: string }[]>(
-      'ultralytics_list_models',
-      { apiKey, projectId },
-    ),
-  ultralyticsListCompletedModels: (apiKey: string) =>
-    invoke<{ id: string; name: string; task: string; status: string }[]>(
-      'ultralytics_list_completed_models',
-      { apiKey },
-    ),
+  ultralyticsListModels: (apiKey: string, owner: string, project: string) =>
+    invoke<
+      {
+        id: string;
+        owner: string;
+        project: string;
+        model: string;
+        name: string;
+        task: string;
+        status: string;
+      }[]
+    >('ultralytics_list_models', { apiKey, owner, project }),
 };
 
 export default api;

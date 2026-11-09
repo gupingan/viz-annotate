@@ -78,7 +78,6 @@ pub fn run() {
             commands::predict::get_default_python,
             commands::predict::ultralytics_list_projects,
             commands::predict::ultralytics_list_models,
-            commands::predict::ultralytics_list_completed_models,
             commands::sync::sync_test_connection,
             commands::sync::sync_list_remote_projects,
             commands::sync::sync_pull_project,

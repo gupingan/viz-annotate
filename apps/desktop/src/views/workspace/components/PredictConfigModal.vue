@@ -87,8 +87,18 @@ const mappingClassSearch = ref('');
 const mappingLabelSearch = ref('');
 
 // ---- Ultralytics API 状态 ----
-const ulProjects = ref<{ id: string; name: string; slug: string }[]>([]);
-const ulModels = ref<{ id: string; name: string; task: string; status: string }[]>([]);
+const ulProjects = ref<{ id: string; owner: string; project: string; name: string }[]>([]);
+const ulModels = ref<
+  {
+    id: string;
+    owner: string;
+    project: string;
+    model: string;
+    name: string;
+    task: string;
+    status: string;
+  }[]
+>([]);
 const ulSelectedProjectId = ref('');
 const ulLoading = ref(false);
 const ulError = ref('');
@@ -112,14 +122,16 @@ async function loadUlProjects() {
 }
 
 async function loadUlModels(projectId: string) {
-  if (!config.value.ultralytics_api.api_key.trim() || !projectId) return;
+  const picked = ulProjects.value.find(p => p.id === projectId);
+  if (!config.value.ultralytics_api.api_key.trim() || !picked) return;
   ulSelectedProjectId.value = projectId;
   ulLoading.value = true;
   ulError.value = '';
   try {
     ulModels.value = await tauri.ultralyticsListModels(
       config.value.ultralytics_api.api_key,
-      projectId,
+      picked.owner,
+      picked.project,
     );
     if (ulModels.value.length === 0) {
       ulError.value = t('predict.ulNoModels');
@@ -131,7 +143,9 @@ async function loadUlModels(projectId: string) {
 }
 
 function selectUlModel(modelId: string) {
-  config.value.ultralytics_api.model_id = modelId;
+  const m = ulModels.value.find(x => x.id === modelId);
+  // 标识存成 owner/project/model，推理时直接当路径段用
+  config.value.ultralytics_api.model_id = m ? `${m.owner}/${m.project}/${m.model}` : '';
 }
 
 function defaultConfig(): PredictConfig {
