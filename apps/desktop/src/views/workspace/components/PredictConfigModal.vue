@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { InfoIcon, PlusIcon, XIcon, Loader2Icon } from '@lucide/vue';
+import { InfoIcon, PlusIcon, XIcon, Loader2Icon, ListChecksIcon, SearchIcon } from '@lucide/vue';
 import { useToast } from '@viz-annotate/composables';
 import type { PredictConfig } from '@viz-annotate/types';
 import {
@@ -24,10 +24,14 @@ import {
   ScrollArea,
   ToggleGroup,
   ToggleGroupItem,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
 } from '@viz-annotate/ui';
 import { tauri } from '@/api';
 import { PYTHON_SDK_TEMPLATE } from '@/assets/python-sdk-template';
 import FileButton from '@/components/shared/FileButton.vue';
+import CheckList from '@/components/shared/CheckList.vue';
 import PythonEditor from '@/components/shared/PythonEditor.vue';
 import ClassNameEditor from './ClassNameEditor.vue';
 
@@ -39,16 +43,44 @@ const props = defineProps<{
   /** 项目 ID */
   projectId: string;
   imageDir: string;
+  /** 项目里的图片文件名，选图区用它，不依赖图片列表面板 */
+  images: string[];
+  /** 当前打开的图，默认只选它 */
+  currentImage: string;
   task: string;
   labels: { id: string; name: string; color: string }[];
 }>();
 
 const emit = defineEmits<{
   'update:visible': [value: boolean];
-  saved: [config: PredictConfig];
+  saved: [config: PredictConfig, images: string[]];
 }>();
 
 const config = ref<PredictConfig>(defaultConfig());
+
+// ---- 选图 ----
+/** 勾中的图片文件名。默认只勾当前这张，多选是用户自己加的 */
+const selectedImages = ref<string[]>([]);
+const imageSearch = ref('');
+
+const filteredImages = computed(() => {
+  const q = imageSearch.value.trim().toLowerCase();
+  if (!q) return props.images;
+  return props.images.filter(n => n.toLowerCase().includes(q));
+});
+
+function selectAllImages() {
+  selectedImages.value = [...filteredImages.value];
+}
+
+function invertImages() {
+  const on = new Set(selectedImages.value);
+  selectedImages.value = filteredImages.value.filter(n => !on.has(n));
+}
+
+function clearImages() {
+  selectedImages.value = [];
+}
 const loadingClasses = ref(false);
 const showClassEditor = ref(false);
 const mappingClassSearch = ref('');
@@ -207,6 +239,8 @@ watch(
       } catch {
         config.value = defaultConfig();
       }
+      selectedImages.value = props.currentImage ? [props.currentImage] : [];
+      imageSearch.value = '';
       // ultralytics_mode 为空时默认 'platform'
       if (!config.value.ultralytics_api.mode) {
         config.value.ultralytics_api.mode = 'platform';
@@ -240,7 +274,7 @@ async function handlePredict() {
   }
   try {
     await tauri.savePredictConfig(props.projectId, { ...config.value });
-    emit('saved', config.value);
+    emit('saved', config.value, selectedImages.value);
     emit('update:visible', false);
   } catch (e) {
     toast.error(t('predict.saveError', { error: String(e) }));
@@ -329,6 +363,63 @@ function insertSdkTemplate() {
         <DialogTitle>{{ t('predict.title') }}</DialogTitle>
         <DialogDescription class="sr-only">{{ t('predict.title') }}</DialogDescription>
       </DialogHeader>
+
+      <!-- 选图：钉在顶部，配置再长也不会把它滚走 -->
+      <div class="flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2">
+        <ListChecksIcon class="size-3.5 shrink-0 text-muted-foreground" />
+        <span class="text-xs text-muted-foreground">{{ t('predict.targetImages') }}</span>
+        <Popover>
+          <PopoverTrigger as-child>
+            <Button variant="outline" size="xs" class="ml-auto gap-1.5" :disabled="!images.length">
+              {{ t('predict.selectedImages', { count: selectedImages.length }) }}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" class="w-[280px] p-0">
+            <div class="flex items-center gap-2 border-b p-2">
+              <SearchIcon class="size-3.5 shrink-0 text-muted-foreground" />
+              <Input
+                v-model="imageSearch"
+                :placeholder="t('predict.searchImages')"
+                class="h-7 flex-1 border-0 px-0 text-xs focus-visible:ring-0"
+              />
+            </div>
+            <CheckList
+              v-model:selected="selectedImages"
+              :items="filteredImages"
+              :key-of="(n: string) => n"
+              :row-height="32"
+              class="h-[220px]"
+            >
+              <template #row="{ item }">
+                <span class="truncate text-xs">{{ item }}</span>
+              </template>
+              <template #footer>
+                <div class="flex items-center gap-1">
+                  <Button variant="ghost" size="xs" @click="selectAllImages">
+                    {{ t('predict.selectAllImages') }}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    :disabled="!filteredImages.length"
+                    @click="invertImages"
+                  >
+                    {{ t('predict.invertImages') }}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    :disabled="!selectedImages.length"
+                    @click="clearImages"
+                  >
+                    {{ t('predict.clearImages') }}
+                  </Button>
+                </div>
+              </template>
+            </CheckList>
+          </PopoverContent>
+        </Popover>
+      </div>
 
       <ScrollArea class="max-h-[65vh] pr-4">
         <div class="flex flex-col gap-4">

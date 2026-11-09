@@ -730,7 +730,10 @@
     },
     "imageDirMissing": "Image directory not found: {dir}. Please update it in project settings.",
     "loadProjectError": "Failed to load project: {error}",
-    "imageGone": "Last opened image {file} is no longer in the folder. Now showing image {index}."
+    "imageGone": "Last opened image {file} is no longer in the folder. Now showing image {index}.",
+    "assistBatchDone": "Assisted annotation done: {ok}/{total} images, {count} annotations",
+    "assistRevertBatch": "Undo this batch",
+    "assistBatchReverted": "The batch was undone"
   },
   "predict": {
     "title": "Assisted Annotation Config",
@@ -801,7 +804,13 @@
     "clearClassNamesConfirm": "Are you sure you want to clear all class names?",
     "classNamesInvalidRoot": "Must be a JSON object, e.g. \"0\": \"person\", \"1\": \"bicycle\"",
     "classNamesInvalidKey": "Key \"{key}\" is not a valid class ID (must be a number)",
-    "classNamesInvalidValue": "Value at key \"{key}\" must be a string"
+    "classNamesInvalidValue": "Value at key \"{key}\" must be a string",
+    "targetImages": "Target images",
+    "selectedImages": "{count} selected",
+    "searchImages": "Search images",
+    "selectAllImages": "Select all",
+    "invertImages": "Invert",
+    "clearImages": "Clear"
   },
   "pose": {
     "kptNamePlaceholder": "Keypoint name (e.g. nose)",

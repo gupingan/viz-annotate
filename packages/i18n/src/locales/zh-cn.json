@@ -730,7 +730,10 @@
     },
     "imageDirMissing": "图片目录不存在：{dir}，请在项目设置中重新选择",
     "loadProjectError": "加载项目失败：{error}",
-    "imageGone": "上次打开的图片 {file} 已不在图片目录中，已定位到第 {index} 张"
+    "imageGone": "上次打开的图片 {file} 已不在图片目录中，已定位到第 {index} 张",
+    "assistBatchDone": "辅助标注完成：{ok}/{total} 张，共 {count} 个标注",
+    "assistRevertBatch": "撤销本批",
+    "assistBatchReverted": "本批辅助标注已撤销"
   },
   "predict": {
     "title": "辅助标注配置",
@@ -801,7 +804,13 @@
     "clearClassNamesConfirm": "确定要清空所有类别名吗？",
     "classNamesInvalidRoot": "必须是 JSON 对象格式，如 \"0\": \"person\", \"1\": \"bicycle\"",
     "classNamesInvalidKey": "键 \"{key}\" 不是有效的类别 ID（必须是数字）",
-    "classNamesInvalidValue": "键 \"{key}\" 对应的值必须是字符串"
+    "classNamesInvalidValue": "键 \"{key}\" 对应的值必须是字符串",
+    "targetImages": "标注图片",
+    "selectedImages": "已选 {count} 张",
+    "searchImages": "搜索图片",
+    "selectAllImages": "全选",
+    "invertImages": "反选",
+    "clearImages": "清空"
   },
   "pose": {
     "kptNamePlaceholder": "关键点名称（如 nose）",

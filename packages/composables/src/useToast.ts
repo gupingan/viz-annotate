@@ -12,5 +12,8 @@ export function useToast() {
     error: (msg: string) => toast.error(msg),
     info: (msg: string) => toast.info(msg),
     warning: (msg: string) => toast.warning(msg),
+    /** 带一个可点动作的提示，用于「刚做完，要不要反悔」 */
+    successAction: (msg: string, label: string, onClick: () => void) =>
+      toast.success(msg, { action: { label, onClick } }),
   };
 }

@@ -81,6 +81,7 @@ import type {
   DrawTool,
   LabelDef,
   PredictConfig,
+  PredictResult,
   ExportFormat,
   KeypointInstance,
   SyncConflictItem,
@@ -350,139 +351,187 @@ function handleAssistClick() {
   showPredictModal.value = true;
 }
 
+/** 一批辅助标注的回滚点：记住每张图动手前的标注，撤销时原样写回。 */
+interface PredictBatchSnapshot {
+  at: number;
+  images: { filename: string; before: Annotation[] }[];
+}
+
+/** 只留最近几批。回滚点存的是全量标注，攒多了吃内存。 */
+const MAX_PREDICT_BATCHES = 10;
+const predictBatches = ref<PredictBatchSnapshot[]>([]);
+
+/** 把上一批的每张图写回动手前的样子。跨图也能撤：命令本来就按文件名寻址。 */
+function revertLastPredictBatch() {
+  const batch = predictBatches.value.pop();
+  if (!batch) return false;
+  for (const { filename, before } of batch.images) {
+    const after = store.records.find(r => r.image_filename === filename)?.annotations ?? [];
+    writeRecordAnnotations('revert-predict', filename, after, before);
+  }
+  return true;
+}
+
 /**
- * 配置弹窗中点击「预测」→ 用配置执行推理 → 结果添加为标注。
- * 保存配置到 predict.json 并用 run_predict_with_config 走配置化推理。
+ * 推理结果按项目任务类型换成标注：detect / segment / obb / pose 四种，
+ * 其余跳过并计数，不做「猜一个类型画上去」的兜底。
  */
-async function handlePredictRun(config: PredictConfig) {
-  if (!store.config) return;
-  const filename = store.images[store.currentImageIndex];
-  if (!filename) return;
-
-  predictConfig.value = config;
-  showPredictModal.value = false;
-  predicting.value = true;
-
-  try {
-    const imagePath = store.config.image_dir + '/' + filename;
-    const taskType = store.config.task || 'detect';
-    const results = await tauri.runPredictWithConfig(
-      imagePath,
-      store.config.image_dir,
-      config,
-      taskType,
-    );
-
-    if (results.length === 0) {
-      toast.info(t('workspace.assistNoResults'));
-      predicting.value = false;
-      return;
-    }
-
-    // 将 PredictResult 转为 Annotation
-    // 严格按项目任务类型决定绘制何种几何：detect / segment / obb / pose 四种，
-    // 其余任务跳过并计数（skipped），不做「猜一个类型画上去」的兜底
-    const task = store.config.task || 'detect';
-    const annotations: Annotation[] = [];
-    let skipped = 0;
-    for (const r of results) {
-      if (task === 'detect') {
+function resultsToAnnotations(results: PredictResult[], task: string) {
+  const annotations: Annotation[] = [];
+  let skipped = 0;
+  for (const r of results) {
+    if (task === 'detect') {
+      annotations.push({
+        id: crypto.randomUUID(),
+        annotation_type: 'rectangle',
+        label_id: r.label_name,
+        points: [
+          { x: r.bbox[0], y: r.bbox[1] },
+          { x: r.bbox[2], y: r.bbox[3] },
+        ],
+        locked: false,
+        hidden: false,
+        from_predict: true,
+      });
+    } else if (task === 'segment') {
+      if (r.polygon && r.polygon.length >= 3) {
         annotations.push({
           id: crypto.randomUUID(),
-          annotation_type: 'rectangle',
+          annotation_type: 'polygon',
+          label_id: r.label_name,
+          points: r.polygon.map(([x, y]) => ({ x, y })),
+          locked: false,
+          hidden: false,
+          from_predict: true,
+        });
+      } else {
+        skipped++;
+      }
+    } else if (task === 'obb') {
+      if (r.obb && r.obb.length === 8) {
+        const o = r.obb;
+        annotations.push({
+          id: crypto.randomUUID(),
+          annotation_type: 'obb',
           label_id: r.label_name,
           points: [
-            { x: r.bbox[0], y: r.bbox[1] },
-            { x: r.bbox[2], y: r.bbox[3] },
+            { x: o[0]!, y: o[1]! },
+            { x: o[2]!, y: o[3]! },
+            { x: o[4]!, y: o[5]! },
+            { x: o[6]!, y: o[7]! },
           ],
           locked: false,
           hidden: false,
           from_predict: true,
         });
-      } else if (task === 'segment') {
-        if (r.polygon && r.polygon.length >= 3) {
-          annotations.push({
-            id: crypto.randomUUID(),
-            annotation_type: 'polygon',
-            label_id: r.label_name,
-            points: r.polygon.map(([x, y]) => ({ x, y })),
-            locked: false,
-            hidden: false,
-            from_predict: true,
-          });
-        } else {
-          skipped++;
-        }
-      } else if (task === 'obb') {
-        if (r.obb && r.obb.length === 8) {
-          const o = r.obb;
-          annotations.push({
-            id: crypto.randomUUID(),
-            annotation_type: 'obb',
-            label_id: r.label_name,
-            points: [
-              { x: o[0]!, y: o[1]! },
-              { x: o[2]!, y: o[3]! },
-              { x: o[4]!, y: o[5]! },
-              { x: o[6]!, y: o[7]! },
-            ],
-            locked: false,
-            hidden: false,
-            from_predict: true,
-          });
-        } else {
-          skipped++;
-        }
-      } else if (task === 'pose') {
-        if (r.bbox && r.keypoints && r.keypoints.length > 0) {
-          annotations.push({
-            id: crypto.randomUUID(),
-            annotation_type: 'pose',
-            label_id: r.label_name,
-            points: [
-              { x: r.bbox[0], y: r.bbox[1] },
-              { x: r.bbox[2], y: r.bbox[3] },
-            ],
-            keypoints: r.keypoints.map(([x, y, vis]) => ({
-              x,
-              y,
-              visibility: vis < 0.2 ? 0 : vis < 0.6 ? 1 : 2,
-            })),
-            locked: false,
-            hidden: false,
-            from_predict: true,
-          });
-        } else {
-          skipped++;
-        }
       } else {
         skipped++;
       }
-    }
-    if (skipped > 0) {
-      toast.warning(t('workspace.assistSkipped', { count: skipped }, skipped));
-    }
-    if (annotations.length === 0) {
-      predicting.value = false;
-      return;
-    }
-
-    // 写入预测时的原始图片，而非当前图片（预测期间用户可能已切换）；
-    // 撤销栈同样归那张图，见 writeRecordAnnotations
-    const before = store.records.find(r => r.image_filename === filename)?.annotations ?? [];
-    // label_id 先解析成标签 id：命令存的是整表快照，边写边解析会让 redo 拿 uuid 当类别名
-    const predicted = store.resolvePredictionLabels(annotations);
-    writeRecordAnnotations('predict', filename, before, [...before, ...predicted]);
-    // 仅当用户仍在同一张图片上时才刷新画布
-    if (store.images[store.currentImageIndex] === filename) {
-      toast.success(t('workspace.assistSuccess', { count: annotations.length }));
+    } else if (task === 'pose') {
+      if (r.bbox && r.keypoints && r.keypoints.length > 0) {
+        annotations.push({
+          id: crypto.randomUUID(),
+          annotation_type: 'pose',
+          label_id: r.label_name,
+          points: [
+            { x: r.bbox[0], y: r.bbox[1] },
+            { x: r.bbox[2], y: r.bbox[3] },
+          ],
+          keypoints: r.keypoints.map(([x, y, vis]) => ({
+            x,
+            y,
+            visibility: vis < 0.2 ? 0 : vis < 0.6 ? 1 : 2,
+          })),
+          locked: false,
+          hidden: false,
+          from_predict: true,
+        });
+      } else {
+        skipped++;
+      }
     } else {
-      toast.success(t('workspace.assistSuccess', { count: annotations.length }) + ` (${filename})`);
+      skipped++;
     }
-  } catch (e) {
-    toast.error(t('workspace.assistError', { error: String(e) }));
   }
-  predicting.value = false;
+  return { annotations, skipped };
+}
+
+/**
+ * 配置弹窗中点击「预测」→ 用配置执行推理 → 结果添加为标注。
+ *
+ * 一张直接上画布；多张逐个跑完一起落地，并记一个批次回滚点。
+ * 只追加不覆盖：已有的人工标注原样留着，那是别人的劳动成果。
+ */
+async function handlePredictRun(config: PredictConfig, images: string[]) {
+  if (!store.config || images.length === 0) return;
+
+  predictConfig.value = config;
+  showPredictModal.value = false;
+  predicting.value = true;
+
+  const task = store.config.task || 'detect';
+  const imageDir = store.config.image_dir;
+  const touched: { filename: string; before: Annotation[] }[] = [];
+  let ok = 0;
+  let added = 0;
+  let skipped = 0;
+  const failed: string[] = [];
+
+  try {
+    for (const filename of images) {
+      try {
+        const results = await tauri.runPredictWithConfig(
+          imageDir + '/' + filename,
+          imageDir,
+          config,
+          task,
+        );
+        const made = resultsToAnnotations(results, task);
+        skipped += made.skipped;
+        if (made.annotations.length === 0) continue;
+
+        // 写入预测时的那张图，而非当前图（跑批期间用户可能已切走）；
+        // 撤销栈同样归那张图，见 writeRecordAnnotations
+        const before = store.records.find(r => r.image_filename === filename)?.annotations ?? [];
+        // label_id 先解析成标签 id：命令存的是整表快照，边写边解析会让 redo 拿 uuid 当类别名
+        const predicted = store.resolvePredictionLabels(made.annotations);
+        writeRecordAnnotations('predict', filename, before, [...before, ...predicted]);
+        touched.push({ filename, before });
+        ok++;
+        added += made.annotations.length;
+      } catch (e) {
+        failed.push(`${filename}: ${String(e)}`);
+      }
+    }
+  } finally {
+    predicting.value = false;
+  }
+
+  if (skipped > 0) toast.warning(t('workspace.assistSkipped', { count: skipped }, skipped));
+  if (failed.length > 0) {
+    toast.error(t('workspace.assistError', { error: failed.slice(0, 3).join('\n') }));
+  }
+
+  if (ok === 0) {
+    if (failed.length === 0) toast.info(t('workspace.assistNoResults'));
+    return;
+  }
+
+  // 回滚点只记动手过的图，没动的不用占地方
+  predictBatches.value.push({ at: Date.now(), images: touched });
+  if (predictBatches.value.length > MAX_PREDICT_BATCHES) predictBatches.value.shift();
+
+  if (images.length === 1) {
+    toast.success(t('workspace.assistSuccess', { count: added }));
+  } else {
+    toast.successAction(
+      t('workspace.assistBatchDone', { ok, total: images.length, count: added }),
+      t('workspace.assistRevertBatch'),
+      () => {
+        if (revertLastPredictBatch()) toast.info(t('workspace.assistBatchReverted'));
+      },
+    );
+  }
 }
 
 /**
@@ -3327,6 +3376,8 @@ onUnmounted(() => {
       v-model:visible="showPredictModal"
       :project-id="store.config?.id ?? ''"
       :image-dir="store.config?.image_dir ?? ''"
+      :images="store.images"
+      :current-image="store.images[store.currentImageIndex] ?? ''"
       :task="store.task"
       :labels="store.labels"
       @saved="handlePredictRun"
