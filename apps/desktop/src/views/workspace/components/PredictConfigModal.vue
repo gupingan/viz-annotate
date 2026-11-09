@@ -14,7 +14,6 @@ import {
   Button,
   Input,
   Label,
-  Textarea,
   Slider,
   Select,
   SelectContent,
@@ -46,7 +45,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:visible': [value: boolean];
-  saved: [config: PredictConfig, prompt: string];
+  saved: [config: PredictConfig];
 }>();
 
 const config = ref<PredictConfig>(defaultConfig());
@@ -62,29 +61,15 @@ const ulSelectedProjectId = ref('');
 const ulLoading = ref(false);
 const ulError = ref('');
 
-/** 按任务类型加载默认 prompt（不持久化，每次打开弹窗重置） */
-const PROMPT_DETECT =
-  '检测图片中的{targets}，以JSON数组输出每个物体的bbox_2d和label。格式：[{"bbox_2d":[x1,y1,x2,y2],"label":"名称"}]，坐标归一化到[0,1000]整数。bbox_2d为物体外接矩形的左上角和右下角坐标。仅返回JSON。';
-const PROMPT_SEGMENT =
-  '检测图片中的{targets}，以JSON数组输出每个物体的bbox_2d和label。格式：[{"bbox_2d":[x1,y1,x2,y2],"label":"名称"}]，坐标归一化到[0,1000]整数。bbox_2d为物体外接矩形的左上角和右下角坐标。仅返回JSON。';
-const PROMPT_POSE =
-  '检测图片中的{targets}，以JSON数组输出每个物体的bbox_2d、label和keypoints。格式：[{"bbox_2d":[x1,y1,x2,y2],"label":"名称","keypoints":[[x,y,v],...]}]，bbox坐标归一化到[0,1000]整数，keypoints为像素坐标，v为可见性(0=不可见,1=遮挡,2=可见)。仅返回JSON。';
-
-function getPromptForTask(task: string): string {
-  if (task === 'segment') return PROMPT_SEGMENT;
-  if (task === 'pose') return PROMPT_POSE;
-  return PROMPT_DETECT;
-}
-
 async function loadUlProjects() {
-  if (!config.value.ultralytics_api_key.trim()) return;
+  if (!config.value.ultralytics_api.api_key.trim()) return;
   ulLoading.value = true;
   ulError.value = '';
   try {
-    ulProjects.value = await tauri.ultralyticsListProjects(config.value.ultralytics_api_key);
+    ulProjects.value = await tauri.ultralyticsListProjects(config.value.ultralytics_api.api_key);
     ulModels.value = [];
     ulSelectedProjectId.value = '';
-    config.value.ultralytics_model_id = '';
+    config.value.ultralytics_api.model_id = '';
     if (ulProjects.value.length === 0) {
       ulError.value = t('predict.ulNoProjects');
     }
@@ -95,12 +80,15 @@ async function loadUlProjects() {
 }
 
 async function loadUlModels(projectId: string) {
-  if (!config.value.ultralytics_api_key.trim() || !projectId) return;
+  if (!config.value.ultralytics_api.api_key.trim() || !projectId) return;
   ulSelectedProjectId.value = projectId;
   ulLoading.value = true;
   ulError.value = '';
   try {
-    ulModels.value = await tauri.ultralyticsListModels(config.value.ultralytics_api_key, projectId);
+    ulModels.value = await tauri.ultralyticsListModels(
+      config.value.ultralytics_api.api_key,
+      projectId,
+    );
     if (ulModels.value.length === 0) {
       ulError.value = t('predict.ulNoModels');
     }
@@ -111,40 +99,40 @@ async function loadUlModels(projectId: string) {
 }
 
 function selectUlModel(modelId: string) {
-  config.value.ultralytics_model_id = modelId;
+  config.value.ultralytics_api.model_id = modelId;
 }
-
-/** 本地 prompt（不持久化，每次按任务类型重置） */
-const visionPrompt = ref(PROMPT_DETECT);
 
 function defaultConfig(): PredictConfig {
   return {
     provider: 'yolo-onnx',
-    model_path: '',
-    input_size: 640,
-    conf_threshold: 0.25,
-    iou_threshold: 0.45,
-    seg_simplify: 0.5,
-    label_mapping: {},
-    class_names: {},
-    api_endpoint: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    api_key: '',
-    vision_model: '',
-    vision_targets: '',
-    ultralytics_mode: 'platform' as 'platform' | 'dedicated',
-    ultralytics_api_key: '',
-    ultralytics_model_id: '',
-    ultralytics_endpoint_url: '',
-    python_executable: '',
-    python_inline: false,
-    python_script: '',
-    python_code: '',
+    common: {
+      conf_threshold: 0.25,
+      iou_threshold: 0.45,
+      seg_simplify: 0.5,
+      class_names: {},
+      label_mapping: {},
+    },
+    yolo_onnx: {
+      model_path: '',
+      input_size: 640,
+    },
+    ultralytics_api: {
+      mode: 'platform' as 'platform' | 'dedicated',
+      api_key: '',
+      model_id: '',
+      endpoint_url: '',
+    },
+    python_script: {
+      python_executable: '',
+      inline: false,
+      code: '',
+      script_path: '',
+    },
   };
 }
 
 const providerOptions = [
   { value: 'yolo-onnx', label: 'YOLO ONNX' },
-  { value: 'vision-api', label: 'Vision API' },
   { value: 'ultralytics-api', label: 'Ultralytics API' },
   { value: 'python-script', label: 'Python Script' },
 ];
@@ -157,7 +145,7 @@ const inputSizeOptions = [
 ];
 
 const classNameOptions = computed(() =>
-  Object.entries(config.value.class_names)
+  Object.entries(config.value.common.class_names)
     .filter(([, name]) => name.trim().length > 0)
     .map(([id, name]) => ({ value: name, label: `${id}: ${name}` }))
     .sort((a, b) => Number(a.value) - Number(b.value)),
@@ -219,11 +207,9 @@ watch(
       } catch {
         config.value = defaultConfig();
       }
-      // prompt 不持久化，每次按任务类型重置（用户可临时修改）
-      visionPrompt.value = getPromptForTask(props.task);
-      // 旧配置迁移：ultralytics_mode 为空时默认 'platform'
-      if (!config.value.ultralytics_mode) {
-        config.value.ultralytics_mode = 'platform';
+      // ultralytics_mode 为空时默认 'platform'
+      if (!config.value.ultralytics_api.mode) {
+        config.value.ultralytics_api.mode = 'platform';
       }
     }
   },
@@ -247,16 +233,6 @@ onUnmounted(() => {
 });
 watch(config, scheduleSave, { deep: true });
 
-// 切换到 vision-api 时提示仅支持目标检测
-watch(
-  () => config.value.provider,
-  p => {
-    if (p === 'vision-api') {
-      toast.warning(t('predict.visionDetectOnly'));
-    }
-  },
-);
-
 async function handlePredict() {
   if (saveTimer) {
     clearTimeout(saveTimer);
@@ -264,7 +240,7 @@ async function handlePredict() {
   }
   try {
     await tauri.savePredictConfig(props.projectId, { ...config.value });
-    emit('saved', config.value, visionPrompt.value);
+    emit('saved', config.value);
     emit('update:visible', false);
   } catch (e) {
     toast.error(t('predict.saveError', { error: String(e) }));
@@ -272,14 +248,14 @@ async function handlePredict() {
 }
 
 async function loadClassNames() {
-  if (!config.value.model_path) {
+  if (!config.value.yolo_onnx.model_path) {
     toast.error(t('predict.modelPathPlaceholder'));
     return;
   }
   loadingClasses.value = true;
   try {
-    const names = await tauri.loadClassNamesFromModel(config.value.model_path);
-    config.value.class_names = names;
+    const names = await tauri.loadClassNamesFromModel(config.value.yolo_onnx.model_path);
+    config.value.common.class_names = names;
     toast.success(t('predict.classNamesLoaded', { count: Object.keys(names).length }));
   } catch (e) {
     toast.error(t('predict.classNamesLoadError', { error: String(e) }));
@@ -288,20 +264,20 @@ async function loadClassNames() {
 }
 
 function addMapping() {
-  config.value.label_mapping = { ...config.value.label_mapping, '': '' };
+  config.value.common.label_mapping = { ...config.value.common.label_mapping, '': '' };
 }
 function removeMapping(key: string) {
-  const { [key]: _, ...rest } = config.value.label_mapping;
-  config.value.label_mapping = rest;
+  const { [key]: _, ...rest } = config.value.common.label_mapping;
+  config.value.common.label_mapping = rest;
 }
 function updateMappingKey(oldKey: string, newKey: string) {
   const updated: Record<string, string> = {};
-  for (const [k, v] of Object.entries(config.value.label_mapping))
+  for (const [k, v] of Object.entries(config.value.common.label_mapping))
     updated[k === oldKey ? newKey : k] = v;
-  config.value.label_mapping = updated;
+  config.value.common.label_mapping = updated;
 }
 function updateMappingValue(key: string, value: string) {
-  config.value.label_mapping = { ...config.value.label_mapping, [key]: value };
+  config.value.common.label_mapping = { ...config.value.common.label_mapping, [key]: value };
 }
 
 const SDK_DOCS = `viz_sdk — Python Detection/Segmentation/OBB/Pose SDK
@@ -342,7 +318,7 @@ const SDK_DOCS = `viz_sdk — Python Detection/Segmentation/OBB/Pose SDK
 
 const showSdkDocs = ref(false);
 function insertSdkTemplate() {
-  config.value.python_code = PYTHON_SDK_TEMPLATE;
+  config.value.python_script.code = PYTHON_SDK_TEMPLATE;
 }
 </script>
 
@@ -381,14 +357,14 @@ function insertSdkTemplate() {
               }}</Label>
               <div class="flex gap-2">
                 <Input
-                  v-model="config.model_path"
+                  v-model="config.yolo_onnx.model_path"
                   readonly
                   :placeholder="t('predict.modelPathPlaceholder')"
                   class="h-8 min-w-0 flex-1 text-xs"
                 />
                 <FileButton
                   :filters="[{ name: 'ONNX Model', extensions: ['onnx'] }]"
-                  @change="v => (config.model_path = v as string)"
+                  @change="v => (config.yolo_onnx.model_path = v as string)"
                 />
               </div>
             </div>
@@ -396,7 +372,7 @@ function insertSdkTemplate() {
               <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
                 t('predict.inputSize')
               }}</Label>
-              <Select v-model="config.input_size">
+              <Select v-model="config.yolo_onnx.input_size">
                 <SelectTrigger class="h-8 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
@@ -413,104 +389,32 @@ function insertSdkTemplate() {
             <div class="grid grid-cols-2 gap-4">
               <div class="flex flex-col gap-1.5">
                 <Label class="text-xs text-secondary-foreground"
-                  >{{ t('predict.confThreshold') }} ({{ config.conf_threshold }})</Label
+                  >{{ t('predict.confThreshold') }} ({{ config.common.conf_threshold }})</Label
                 >
                 <Slider
-                  :model-value="[config.conf_threshold]"
+                  :model-value="[config.common.conf_threshold]"
                   :min="0.01"
                   :max="0.95"
                   :step="0.01"
-                  @update:model-value="(v: any) => (config.conf_threshold = v[0])"
+                  @update:model-value="(v: any) => (config.common.conf_threshold = v[0])"
                 />
               </div>
               <div class="flex flex-col gap-1.5">
                 <Label class="text-xs text-secondary-foreground"
-                  >{{ t('predict.iouThreshold') }} ({{ config.iou_threshold }})</Label
+                  >{{ t('predict.iouThreshold') }} ({{ config.common.iou_threshold }})</Label
                 >
                 <Slider
-                  :model-value="[config.iou_threshold]"
+                  :model-value="[config.common.iou_threshold]"
                   :min="0.1"
                   :max="0.95"
                   :step="0.01"
-                  @update:model-value="(v: any) => (config.iou_threshold = v[0])"
+                  @update:model-value="(v: any) => (config.common.iou_threshold = v[0])"
                 />
               </div>
             </div>
           </template>
 
           <!-- Vision API -->
-          <template v-if="config.provider === 'vision-api'">
-            <div class="flex flex-col gap-1.5">
-              <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
-                t('predict.apiEndpoint')
-              }}</Label>
-              <span class="text-[11px] text-muted-foreground">{{
-                t('predict.apiEndpointHint')
-              }}</span>
-              <Input
-                v-model="config.api_endpoint"
-                :placeholder="t('predict.apiEndpointPlaceholder')"
-                class="h-8 text-xs"
-              />
-            </div>
-            <div class="flex flex-col gap-1.5">
-              <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
-                t('predict.apiKey')
-              }}</Label>
-              <Input
-                v-model="config.api_key"
-                type="password"
-                placeholder="sk-..."
-                class="h-8 text-xs"
-              />
-            </div>
-            <div class="flex flex-col gap-1.5">
-              <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
-                t('predict.visionModel')
-              }}</Label>
-              <Input
-                v-model="config.vision_model"
-                :placeholder="t('predict.visionModelPlaceholder')"
-                class="h-8 text-xs"
-              />
-            </div>
-            <div class="flex flex-col gap-1.5">
-              <Label class="text-xs text-secondary-foreground">{{
-                t('predict.confThreshold')
-              }}</Label>
-              <Slider
-                :model-value="[config.conf_threshold]"
-                :min="0"
-                :max="1"
-                :step="0.05"
-                @update:model-value="(v: any) => (config.conf_threshold = v[0])"
-              />
-            </div>
-            <div class="flex flex-col gap-1.5">
-              <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
-                t('predict.visionTargets')
-              }}</Label>
-              <span class="text-[11px] text-muted-foreground">{{
-                t('predict.visionTargetsHint')
-              }}</span>
-              <Input
-                v-model="config.vision_targets"
-                :placeholder="t('predict.visionTargetsPlaceholder')"
-                class="h-8 text-xs"
-              />
-            </div>
-            <div class="flex flex-col gap-1.5">
-              <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
-                t('predict.visionPrompt')
-              }}</Label>
-              <span class="text-[11px] text-muted-foreground">{{
-                t('predict.visionPromptHint')
-              }}</span>
-              <Textarea v-model="visionPrompt" rows="3" class="font-mono text-xs" />
-            </div>
-          </template>
-
-          <!-- Ultralytics API -->
           <template v-if="config.provider === 'ultralytics-api'">
             <!-- 模式切换：平台 / 自部署 -->
             <div class="flex flex-col gap-1.5">
@@ -518,10 +422,10 @@ function insertSdkTemplate() {
               <ToggleGroup
                 type="single"
                 variant="outline"
-                :model-value="config.ultralytics_mode"
+                :model-value="config.ultralytics_api.mode"
                 @update:model-value="
                   (v: any) => {
-                    if (v) config.ultralytics_mode = v;
+                    if (v) config.ultralytics_api.mode = v;
                   }
                 "
               >
@@ -535,7 +439,7 @@ function insertSdkTemplate() {
             </div>
 
             <!-- ===== 平台模式 ===== -->
-            <template v-if="config.ultralytics_mode === 'platform'">
+            <template v-if="config.ultralytics_api.mode === 'platform'">
               <!-- API Key + 加载项目 -->
               <div class="flex flex-col gap-1.5">
                 <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
@@ -543,7 +447,7 @@ function insertSdkTemplate() {
                 }}</Label>
                 <div class="flex gap-2">
                   <Input
-                    v-model="config.ultralytics_api_key"
+                    v-model="config.ultralytics_api.api_key"
                     type="password"
                     placeholder="ul_..."
                     class="h-8 min-w-0 flex-1 text-xs"
@@ -551,7 +455,7 @@ function insertSdkTemplate() {
                   <Button
                     variant="outline"
                     size="sm"
-                    :disabled="ulLoading || !config.ultralytics_api_key.trim()"
+                    :disabled="ulLoading || !config.ultralytics_api.api_key.trim()"
                     @click="loadUlProjects"
                   >
                     {{ t('predict.ulLoadProjects') }}
@@ -594,7 +498,7 @@ function insertSdkTemplate() {
                     t('predict.ulSelectModel')
                   }}</Label>
                   <Select
-                    :model-value="config.ultralytics_model_id"
+                    :model-value="config.ultralytics_api.model_id"
                     @update:model-value="(v: any) => selectUlModel(v)"
                   >
                     <SelectTrigger class="h-8 w-full text-xs">
@@ -622,7 +526,7 @@ function insertSdkTemplate() {
                   t('predict.ultralyticsModelId')
                 }}</Label>
                 <Input
-                  v-model="config.ultralytics_model_id"
+                  v-model="config.ultralytics_api.model_id"
                   placeholder="model_id"
                   class="h-8 text-xs"
                 />
@@ -630,7 +534,7 @@ function insertSdkTemplate() {
             </template>
 
             <!-- ===== 自部署模式 ===== -->
-            <template v-if="config.ultralytics_mode === 'dedicated'">
+            <template v-if="config.ultralytics_api.mode === 'dedicated'">
               <div class="flex flex-col gap-1.5">
                 <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
                   t('predict.ulEndpointUrl')
@@ -639,7 +543,7 @@ function insertSdkTemplate() {
                   t('predict.ulEndpointUrlHint')
                 }}</span>
                 <Input
-                  v-model="config.ultralytics_endpoint_url"
+                  v-model="config.ultralytics_api.endpoint_url"
                   placeholder="https://predict-abc123.run.app"
                   class="h-8 text-xs"
                 />
@@ -652,7 +556,7 @@ function insertSdkTemplate() {
                   t('predict.ulDedicatedApiKeyHint')
                 }}</span>
                 <Input
-                  v-model="config.ultralytics_api_key"
+                  v-model="config.ultralytics_api.api_key"
                   type="password"
                   placeholder="ul_... (可选)"
                   class="h-8 text-xs"
@@ -664,26 +568,26 @@ function insertSdkTemplate() {
             <div class="grid grid-cols-2 gap-4">
               <div class="flex flex-col gap-1.5">
                 <Label class="text-xs text-secondary-foreground"
-                  >{{ t('predict.confThreshold') }} ({{ config.conf_threshold }})</Label
+                  >{{ t('predict.confThreshold') }} ({{ config.common.conf_threshold }})</Label
                 >
                 <Slider
-                  :model-value="[config.conf_threshold]"
+                  :model-value="[config.common.conf_threshold]"
                   :min="0.01"
                   :max="0.95"
                   :step="0.01"
-                  @update:model-value="(v: any) => (config.conf_threshold = v[0])"
+                  @update:model-value="(v: any) => (config.common.conf_threshold = v[0])"
                 />
               </div>
               <div class="flex flex-col gap-1.5">
                 <Label class="text-xs text-secondary-foreground"
-                  >{{ t('predict.iouThreshold') }} ({{ config.iou_threshold }})</Label
+                  >{{ t('predict.iouThreshold') }} ({{ config.common.iou_threshold }})</Label
                 >
                 <Slider
-                  :model-value="[config.iou_threshold]"
+                  :model-value="[config.common.iou_threshold]"
                   :min="0.1"
                   :max="0.95"
                   :step="0.01"
-                  @update:model-value="(v: any) => (config.iou_threshold = v[0])"
+                  @update:model-value="(v: any) => (config.common.iou_threshold = v[0])"
                 />
               </div>
             </div>
@@ -700,14 +604,14 @@ function insertSdkTemplate() {
               }}</span>
               <div class="flex gap-2">
                 <Input
-                  v-model="config.python_executable"
+                  v-model="config.python_script.python_executable"
                   readonly
                   :placeholder="t('predict.pythonExecutablePlaceholder')"
                   class="h-8 min-w-0 flex-1 text-xs"
                 />
                 <FileButton
                   :filters="[{ name: 'Python', extensions: ['exe', ''] }]"
-                  @change="v => (config.python_executable = v as string)"
+                  @change="v => (config.python_script.python_executable = v as string)"
                 />
               </div>
             </div>
@@ -716,7 +620,7 @@ function insertSdkTemplate() {
                 t('predict.pythonScriptSource')
               }}</Label>
               <span class="text-[11px] text-muted-foreground">{{
-                config.python_inline
+                config.python_script.inline
                   ? t('predict.pythonScriptSourceInlineHint')
                   : t('predict.pythonScriptSourceFileHint')
               }}</span>
@@ -724,8 +628,8 @@ function insertSdkTemplate() {
                 <ToggleGroup
                   type="single"
                   variant="outline"
-                  :model-value="config.python_inline ? 'inline' : 'file'"
-                  @update:model-value="(v: any) => (config.python_inline = v === 'inline')"
+                  :model-value="config.python_script.inline ? 'inline' : 'file'"
+                  @update:model-value="(v: any) => (config.python_script.inline = v === 'inline')"
                 >
                   <ToggleGroupItem value="file" class="h-8 text-xs">{{
                     t('predict.pythonScriptFile')
@@ -750,24 +654,24 @@ function insertSdkTemplate() {
                 class="max-h-[280px] overflow-y-auto whitespace-pre-wrap rounded-md border bg-muted p-3 font-mono text-[11px] leading-relaxed text-secondary-foreground"
                 >{{ SDK_DOCS }}</pre>
             </div>
-            <div v-if="!config.python_inline" class="flex flex-col gap-1.5">
+            <div v-if="!config.python_script.inline" class="flex flex-col gap-1.5">
               <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
                 t('predict.pythonScriptPath')
               }}</Label>
               <div class="flex gap-2">
                 <Input
-                  v-model="config.python_script"
+                  v-model="config.python_script.script_path"
                   readonly
                   placeholder="/path/to/detect.py"
                   class="h-8 min-w-0 flex-1 text-xs"
                 />
                 <FileButton
                   :filters="[{ name: 'Python Script', extensions: ['py'] }]"
-                  @change="v => (config.python_script = v as string)"
+                  @change="v => (config.python_script.script_path = v as string)"
                 />
               </div>
             </div>
-            <div v-if="config.python_inline" class="flex flex-col gap-1.5">
+            <div v-if="config.python_script.inline" class="flex flex-col gap-1.5">
               <div class="flex items-center justify-between">
                 <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
                   t('predict.pythonInlineEditor')
@@ -782,7 +686,7 @@ function insertSdkTemplate() {
                   {{ t('predict.insertSdkTemplate') }}
                 </Button>
               </div>
-              <PythonEditor v-model="config.python_code" min-height="250px" />
+              <PythonEditor v-model="config.python_script.code" min-height="250px" />
             </div>
           </template>
 
@@ -795,14 +699,14 @@ function insertSdkTemplate() {
             class="flex flex-col gap-1.5"
           >
             <Label class="text-xs text-secondary-foreground"
-              >{{ t('predict.segSimplify') }} ({{ config.seg_simplify.toFixed(2) }})</Label
+              >{{ t('predict.segSimplify') }} ({{ config.common.seg_simplify.toFixed(2) }})</Label
             >
             <Slider
-              :model-value="[config.seg_simplify]"
+              :model-value="[config.common.seg_simplify]"
               :min="0.01"
               :max="1"
               :step="0.01"
-              @update:model-value="(v: any) => (config.seg_simplify = v[0])"
+              @update:model-value="(v: any) => (config.common.seg_simplify = v[0])"
             />
           </div>
 
@@ -817,7 +721,7 @@ function insertSdkTemplate() {
                 v-if="config.provider === 'yolo-onnx'"
                 variant="outline"
                 size="sm"
-                :disabled="loadingClasses || !config.model_path"
+                :disabled="loadingClasses || !config.yolo_onnx.model_path"
                 @click="loadClassNames"
               >
                 {{ t('predict.loadClassNames') }}
@@ -826,9 +730,9 @@ function insertSdkTemplate() {
               <Button variant="outline" size="sm" @click="showClassEditor = true">
                 {{ t('predict.editClassNames') }}
                 <span
-                  v-if="Object.keys(config.class_names).length"
+                  v-if="Object.keys(config.common.class_names).length"
                   class="ml-1 font-mono text-[11px] text-muted-foreground"
-                  >({{ Object.keys(config.class_names).length }})</span
+                  >({{ Object.keys(config.common.class_names).length }})</span
                 >
               </Button>
             </div>
@@ -844,7 +748,7 @@ function insertSdkTemplate() {
             }}</span>
             <div class="flex flex-col gap-1.5">
               <div
-                v-for="(_, key, idx) in config.label_mapping"
+                v-for="(_, key, idx) in config.common.label_mapping"
                 :key="idx"
                 class="flex items-center gap-2"
               >
@@ -873,23 +777,26 @@ function insertSdkTemplate() {
                 <span class="shrink-0 text-xs text-muted-foreground">→</span>
                 <div class="min-w-0 flex-1">
                   <Select
-                    :model-value="toSelectVal(config.label_mapping[key]!)"
+                    :model-value="toSelectVal(config.common.label_mapping[key]!)"
                     @update:model-value="(v: any) => updateMappingValue(key, fromSelectVal(v))"
                   >
                     <SelectTrigger class="h-7 w-full text-xs">
                       <SelectValue>
                         <div class="flex items-center gap-1.5">
                           <span
-                            v-if="labelOptionsMap[toSelectVal(config.label_mapping[key]!)]?.color"
+                            v-if="
+                              labelOptionsMap[toSelectVal(config.common.label_mapping[key]!)]?.color
+                            "
                             class="size-2 shrink-0 rounded-full"
                             :style="{
                               background:
-                                labelOptionsMap[toSelectVal(config.label_mapping[key]!)]!.color,
+                                labelOptionsMap[toSelectVal(config.common.label_mapping[key]!)]!
+                                  .color,
                             }"
                           />
                           <span>{{
-                            labelOptionsMap[toSelectVal(config.label_mapping[key]!)]?.label ??
-                            t('predict.useActiveLabel')
+                            labelOptionsMap[toSelectVal(config.common.label_mapping[key]!)]
+                              ?.label ?? t('predict.useActiveLabel')
                           }}</span>
                         </div>
                       </SelectValue>
@@ -953,7 +860,7 @@ function insertSdkTemplate() {
         <DialogTitle>{{ t('predict.classNamesEditor') }}</DialogTitle>
         <DialogDescription class="sr-only">{{ t('predict.classNamesEditor') }}</DialogDescription>
       </DialogHeader>
-      <ClassNameEditor v-model="config.class_names" />
+      <ClassNameEditor v-model="config.common.class_names" />
     </DialogContent>
   </Dialog>
 </template>

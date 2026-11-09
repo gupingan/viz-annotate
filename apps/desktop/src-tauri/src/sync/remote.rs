@@ -8,8 +8,9 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    AppSettings, LabelDef, Locale, PredictConfig, ProjectConfig, ShortcutConfig, SyncProvider,
-    SyncProviders, Task, Theme, WorkspaceSettings,
+    AppSettings, LabelDef, Locale, PredictCommon, PredictConfig, ProjectConfig, PythonScriptConfig,
+    ShortcutConfig, SyncProvider, SyncProviders, Task, Theme, UltralyticsApiConfig,
+    WorkspaceSettings, YoloOnnxConfig,
 };
 
 /// `ProjectConfig` 中不上云的字段名。
@@ -31,8 +32,11 @@ pub const LOCAL_ONLY_CFG_FIELDS: &[&str] = &[
 /// `PredictConfig` 中不上云的字段名（都是路径，不是密钥）。
 /// 约束同 `LOCAL_ONLY_CFG_FIELDS`。
 #[cfg(test)]
-pub const LOCAL_ONLY_PREDICT_FIELDS: &[&str] =
-    &["model_path", "python_executable", "python_script"];
+pub const LOCAL_ONLY_PREDICT_FIELDS: &[&str] = &[
+    "yolo_onnx.model_path",
+    "python_script.python_executable",
+    "python_script.script_path",
+];
 
 /// `AppSettings` 中不上云的字段名。
 ///
@@ -120,28 +124,51 @@ impl ProjectConfigRemote {
 
 /// `PredictConfig` 的云端形态。
 ///
-/// api_key、ultralytics_api_key 上云，可撤销；路径类字段不走。
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct PredictConfigRemote {
-    #[serde(default)]
-    pub version: u32,
-    pub provider: String,
-    pub input_size: u32,
+/// 形状与本地一致，只是不含机器字段：路径不走，密钥上云、可撤销。
+/// 每个分组都是独立类型，本地加字段不会自动跟着上云。
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct PredictCommonRemote {
     pub conf_threshold: f32,
     pub iou_threshold: f32,
     pub seg_simplify: f32,
     pub label_mapping: HashMap<String, String>,
-    pub api_endpoint: String,
-    pub api_key: String,
-    pub vision_model: String,
-    pub vision_targets: String,
-    pub ultralytics_mode: String,
-    pub ultralytics_api_key: String,
-    pub ultralytics_model_id: String,
-    pub ultralytics_endpoint_url: String,
-    pub python_inline: bool,
-    pub python_code: String,
     pub class_names: HashMap<String, String>,
+}
+
+/// 只有输入尺寸上云，模型路径是本机的。
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct YoloOnnxRemote {
+    pub input_size: u32,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct UltralyticsApiRemote {
+    pub mode: String,
+    pub api_key: String,
+    pub model_id: String,
+    pub endpoint_url: String,
+}
+
+/// 只有脚本内容上云，解释器与脚本路径是本机的。
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct PythonScriptRemote {
+    pub inline: bool,
+    pub code: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct PredictConfigRemote {
+    pub version: u32,
+    pub provider: String,
+    pub common: PredictCommonRemote,
+    pub yolo_onnx: YoloOnnxRemote,
+    pub ultralytics_api: UltralyticsApiRemote,
+    pub python_script: PythonScriptRemote,
 }
 
 impl From<&PredictConfig> for PredictConfigRemote {
@@ -149,22 +176,26 @@ impl From<&PredictConfig> for PredictConfigRemote {
         Self {
             version: c.version,
             provider: c.provider.clone(),
-            input_size: c.input_size,
-            conf_threshold: c.conf_threshold,
-            iou_threshold: c.iou_threshold,
-            seg_simplify: c.seg_simplify,
-            label_mapping: c.label_mapping.clone(),
-            api_endpoint: c.api_endpoint.clone(),
-            api_key: c.api_key.clone(),
-            vision_model: c.vision_model.clone(),
-            vision_targets: c.vision_targets.clone(),
-            ultralytics_mode: c.ultralytics_mode.clone(),
-            ultralytics_api_key: c.ultralytics_api_key.clone(),
-            ultralytics_model_id: c.ultralytics_model_id.clone(),
-            ultralytics_endpoint_url: c.ultralytics_endpoint_url.clone(),
-            python_inline: c.python_inline,
-            python_code: c.python_code.clone(),
-            class_names: c.class_names.clone(),
+            common: PredictCommonRemote {
+                conf_threshold: c.common.conf_threshold,
+                iou_threshold: c.common.iou_threshold,
+                seg_simplify: c.common.seg_simplify,
+                label_mapping: c.common.label_mapping.clone(),
+                class_names: c.common.class_names.clone(),
+            },
+            yolo_onnx: YoloOnnxRemote {
+                input_size: c.yolo_onnx.input_size,
+            },
+            ultralytics_api: UltralyticsApiRemote {
+                mode: c.ultralytics_api.mode.clone(),
+                api_key: c.ultralytics_api.api_key.clone(),
+                model_id: c.ultralytics_api.model_id.clone(),
+                endpoint_url: c.ultralytics_api.endpoint_url.clone(),
+            },
+            python_script: PythonScriptRemote {
+                inline: c.python_script.inline,
+                code: c.python_script.code.clone(),
+            },
         }
     }
 }
@@ -172,36 +203,40 @@ impl From<&PredictConfig> for PredictConfigRemote {
 impl PredictConfigRemote {
     /// 合回本地形态，机器字段的取法同 [`ProjectConfigRemote::into_local`]。
     pub fn into_local(self, local: Option<&PredictConfig>) -> PredictConfig {
-        let (model_path, python_exec, python_script) = match local {
+        let (model_path, python_executable, script_path) = match local {
             Some(l) => (
-                l.model_path.clone(),
-                l.python_executable.clone(),
-                l.python_script.clone(),
+                l.yolo_onnx.model_path.clone(),
+                l.python_script.python_executable.clone(),
+                l.python_script.script_path.clone(),
             ),
             None => (String::new(), String::new(), String::new()),
         };
         PredictConfig {
             version: self.version,
             provider: self.provider,
-            model_path,
-            input_size: self.input_size,
-            conf_threshold: self.conf_threshold,
-            iou_threshold: self.iou_threshold,
-            seg_simplify: self.seg_simplify,
-            label_mapping: self.label_mapping,
-            api_endpoint: self.api_endpoint,
-            api_key: self.api_key,
-            vision_model: self.vision_model,
-            vision_targets: self.vision_targets,
-            ultralytics_mode: self.ultralytics_mode,
-            ultralytics_api_key: self.ultralytics_api_key,
-            ultralytics_model_id: self.ultralytics_model_id,
-            ultralytics_endpoint_url: self.ultralytics_endpoint_url,
-            python_executable: python_exec,
-            python_inline: self.python_inline,
-            python_script,
-            python_code: self.python_code,
-            class_names: self.class_names,
+            common: PredictCommon {
+                conf_threshold: self.common.conf_threshold,
+                iou_threshold: self.common.iou_threshold,
+                seg_simplify: self.common.seg_simplify,
+                class_names: self.common.class_names,
+                label_mapping: self.common.label_mapping,
+            },
+            yolo_onnx: YoloOnnxConfig {
+                model_path,
+                input_size: self.yolo_onnx.input_size,
+            },
+            ultralytics_api: UltralyticsApiConfig {
+                mode: self.ultralytics_api.mode,
+                api_key: self.ultralytics_api.api_key,
+                model_id: self.ultralytics_api.model_id,
+                endpoint_url: self.ultralytics_api.endpoint_url,
+            },
+            python_script: PythonScriptConfig {
+                python_executable,
+                inline: self.python_script.inline,
+                code: self.python_script.code,
+                script_path,
+            },
         }
     }
 }
@@ -318,6 +353,22 @@ mod tests {
         v.as_object().unwrap().keys().cloned().collect()
     }
 
+    /// 取到叶子的点路径。每层键都记，空对象也记，否则漏一个分组看不出来。
+    fn keys_deep(v: &serde_json::Value, prefix: &str, out: &mut BTreeSet<String>) {
+        let Some(map) = v.as_object() else {
+            return;
+        };
+        for (k, child) in map {
+            let path = if prefix.is_empty() {
+                k.clone()
+            } else {
+                format!("{prefix}.{k}")
+            };
+            out.insert(path.clone());
+            keys_deep(child, &path, out);
+        }
+    }
+
     #[test]
     fn cfg_remote_covers_exactly_the_shared_fields() {
         let local = sample_local_cfg();
@@ -337,8 +388,12 @@ mod tests {
     #[test]
     fn predict_remote_covers_exactly_the_shared_fields() {
         let p = PredictConfig::default();
-        let lk = keys(&serde_json::to_value(&p).unwrap());
-        let rk = keys(&serde_json::to_value(&PredictConfigRemote::from(&p)).unwrap());
+        let pv = serde_json::to_value(&p).unwrap();
+        let rv = serde_json::to_value(&PredictConfigRemote::from(&p)).unwrap();
+        let mut lk = BTreeSet::new();
+        keys_deep(&pv, "", &mut lk);
+        let mut rk = BTreeSet::new();
+        keys_deep(&rv, "", &mut rk);
 
         let mut missing: Vec<_> = lk.difference(&rk).cloned().collect();
         missing.sort();
@@ -353,13 +408,15 @@ mod tests {
     #[test]
     fn predict_remote_keeps_keys_but_drops_paths() {
         let mut p = PredictConfig::default();
-        p.api_key = "sk-secret".into();
-        p.model_path = r"D:\models\x.onnx".into();
+        p.ultralytics_api.api_key = "ul-secret".into();
+        p.yolo_onnx.model_path = r"D:\models\x.onnx".into();
+        p.python_script.python_executable = r"D:\py\python.exe".into();
+        p.python_script.script_path = "detect.py".into();
         let r = serde_json::to_value(&PredictConfigRemote::from(&p)).unwrap();
-        assert_eq!(r["api_key"], "sk-secret");
-        assert!(r.get("model_path").is_none());
-        assert!(r.get("python_executable").is_none());
-        assert!(r.get("python_script").is_none());
+        assert_eq!(r["ultralytics_api"]["api_key"], "ul-secret");
+        assert!(r["yolo_onnx"].get("model_path").is_none());
+        assert!(r["python_script"].get("python_executable").is_none());
+        assert!(r["python_script"].get("script_path").is_none());
     }
 
     #[test]
@@ -393,12 +450,13 @@ mod tests {
     #[test]
     fn predict_round_trip_keeps_local_fields() {
         let mut p = PredictConfig::default();
-        p.model_path = r"D:\models\x.onnx".into();
-        p.api_key = "sk-secret".into();
+        p.yolo_onnx.model_path = r"D:\models\x.onnx".into();
+        p.ultralytics_api.api_key = "ul-secret".into();
+        p.python_script.code = "print(1)".into();
         let back = PredictConfigRemote::from(&p).into_local(Some(&p));
-        assert_eq!(back.model_path, p.model_path);
-        assert_eq!(back.api_key, p.api_key);
-        assert_eq!(back.python_code, p.python_code);
+        assert_eq!(back.yolo_onnx.model_path, p.yolo_onnx.model_path);
+        assert_eq!(back.ultralytics_api.api_key, p.ultralytics_api.api_key);
+        assert_eq!(back.python_script.code, p.python_script.code);
     }
 
     /// 本地没有那份时机器字段留空
@@ -415,9 +473,9 @@ mod tests {
         assert_eq!(back.labels, local.labels);
 
         let p = PredictConfigRemote::from(&PredictConfig::default()).into_local(None);
-        assert_eq!(p.model_path, "");
-        assert_eq!(p.python_executable, "");
-        assert_eq!(p.python_script, "");
+        assert_eq!(p.yolo_onnx.model_path, "");
+        assert_eq!(p.python_script.python_executable, "");
+        assert_eq!(p.python_script.script_path, "");
     }
 
     /// 本地形态的 cfg 原样放上云也能读：多余字段忽略，机器字段仍以本地为准

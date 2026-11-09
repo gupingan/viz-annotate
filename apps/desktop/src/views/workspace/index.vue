@@ -354,7 +354,7 @@ function handleAssistClick() {
  * 配置弹窗中点击「预测」→ 用配置执行推理 → 结果添加为标注。
  * 保存配置到 predict.json 并用 run_predict_with_config 走配置化推理。
  */
-async function handlePredictRun(config: PredictConfig, prompt: string) {
+async function handlePredictRun(config: PredictConfig) {
   if (!store.config) return;
   const filename = store.images[store.currentImageIndex];
   if (!filename) return;
@@ -371,7 +371,6 @@ async function handlePredictRun(config: PredictConfig, prompt: string) {
       store.config.image_dir,
       config,
       taskType,
-      prompt,
     );
 
     if (results.length === 0) {

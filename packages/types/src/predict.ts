@@ -12,50 +12,68 @@ export interface PredictResult {
   keypoints?: [number, number, number][];
 }
 
-/** 辅助标注配置（持久化到 predict.json） */
-export interface PredictConfig {
-  /** 配置 schema 版本。0 = 版本化之前的老文件；由 Rust 侧维护，前端只读不写，因此构造时可不给 */
-  version?: number;
-  /** 推理提供者类型 */
-  provider: 'yolo-onnx' | 'vision-api' | 'ultralytics-api' | 'python-script';
-  /** 模型文件路径（.onnx，yolo-onnx 专用） */
-  model_path: string;
-  /** 模型输入尺寸（yolo-onnx 专用） */
-  input_size: number;
+/** 三种推理接口共用的参数 */
+export interface PredictCommon {
   /** 置信度阈值 */
   conf_threshold: number;
-  /** NMS IoU 阈值（yolo-onnx 专用） */
+  /** NMS IoU 阈值 */
   iou_threshold: number;
   /** 分割多边形简化精度 0.01~1.0（仅 segment 任务生效） */
   seg_simplify: number;
+  /** 模型类别名（class_id → class_name），从模型元数据加载后持久化 */
+  class_names: Record<string, string>;
   /** 模型类别名 → 项目标签名映射 */
   label_mapping: Record<string, string>;
-  /** 视觉模型 API 基础 URL（OpenAI 兼容格式） */
-  api_endpoint: string;
-  /** API 密钥 */
+}
+
+/** 本地 ONNX 推理参数 */
+export interface YoloOnnxConfig {
+  /** 模型文件路径（.onnx） */
+  model_path: string;
+  /** 模型输入尺寸 */
+  input_size: number;
+}
+
+/** Ultralytics Cloud REST API 参数 */
+export interface UltralyticsApiConfig {
+  /** platform=平台 REST API，dedicated=自部署专用端点 */
+  mode: 'platform' | 'dedicated';
+  /** API Key（ul_ 开头） */
   api_key: string;
-  /** 视觉模型名称（如 qwen3-vl-plus） */
-  vision_model: string;
-  /** 视觉模型检测目标（逗号分类别名，替换 prompt 中的 {targets}；为空则检测所有物体） */
-  vision_targets: string;
-  // ---- Ultralytics API ----
-  /** Ultralytics API 模式：platform=平台REST API，dedicated=自部署专用端点 */
-  ultralytics_mode: 'platform' | 'dedicated';
-  /** Ultralytics API Key（ul_ 开头） */
-  ultralytics_api_key: string;
-  /** Ultralytics 模型 ID（如 "ul://yolov8n" 或完整部署 URL） */
-  ultralytics_model_id: string;
-  /** Ultralytics 自部署专用端点 URL（dedicated 模式使用） */
-  ultralytics_endpoint_url: string;
-  // ---- Python Script ----
+  /** 模型 ID（如 "ul://yolov8n" 或完整部署 URL） */
+  model_id: string;
+  /** 自部署专用端点 URL（dedicated 模式使用） */
+  endpoint_url: string;
+}
+
+/** 用户自定义 Python 脚本参数 */
+export interface PythonScriptConfig {
   /** Python 可执行文件路径（venv 或系统 python） */
   python_executable: string;
   /** 脚本来源模式：true=内联编辑，false=文件路径 */
-  python_inline: boolean;
-  /** 脚本文件路径（python_inline=false 时使用） */
-  python_script: string;
-  /** 内联脚本代码（python_inline=true 时使用） */
-  python_code: string;
-  /** 模型类别名（class_id → class_name），从模型元数据加载后持久化 */
-  class_names: Record<string, string>;
+  inline: boolean;
+  /** 内联脚本代码（inline=true 时使用） */
+  code: string;
+  /** 脚本文件路径（inline=false 时使用） */
+  script_path: string;
+}
+
+/**
+ * 辅助标注配置（持久化到 predict.json）。
+ *
+ * 顶层只留「用哪个接口」，参数按接口分组。
+ */
+export interface PredictConfig {
+  /** 配置文件 schema 版本。0 = 版本化之前的老文件；由 Rust 侧维护，前端只读不写 */
+  version?: number;
+  /** 推理接口类型 */
+  provider: 'yolo-onnx' | 'ultralytics-api' | 'python-script';
+  /** 三种接口共用的阈值与类别表 */
+  common: PredictCommon;
+  /** 本地 ONNX 参数 */
+  yolo_onnx: YoloOnnxConfig;
+  /** Ultralytics Cloud 参数 */
+  ultralytics_api: UltralyticsApiConfig;
+  /** 自定义 Python 脚本参数 */
+  python_script: PythonScriptConfig;
 }

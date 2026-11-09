@@ -14,14 +14,12 @@ const api = {
     projectDir: string,
     config: PredictConfig,
     taskType?: string,
-    prompt?: string,
   ) =>
     invoke<PredictResult[]>('run_predict_with_config', {
       imagePath,
       projectDir,
       config,
       taskType,
-      prompt,
     }),
   loadClassNamesFromModel: (modelPath: string) =>
     invoke<Record<string, string>>('load_class_names_from_model', {

@@ -90,7 +90,7 @@ pub fn run_python_script(
     config: &PredictConfig,
 ) -> Result<Vec<PredictResult>, String> {
     // 1. 确定 Python 可执行文件（必须已填写，不在执行时回退检测）
-    let python = config.python_executable.trim();
+    let python = config.python_script.python_executable.trim();
     if python.is_empty() {
         return Err("Python 可执行文件路径未配置".to_string());
     }
@@ -100,8 +100,9 @@ pub fn run_python_script(
     let sdk_path = write_sdk()?;
 
     // 3. 构造标签列表 JSON
-    let labels_json = serde_json::to_string(&config.class_names.values().collect::<Vec<_>>())
-        .unwrap_or_else(|_| "[]".to_string());
+    let labels_json =
+        serde_json::to_string(&config.common.class_names.values().collect::<Vec<_>>())
+            .unwrap_or_else(|_| "[]".to_string());
 
     // 4. 执行 Python 进程（PYTHONPATH 包含工作目录，使 viz_sdk 可 import）
     let python_owned = python.to_string();
@@ -196,17 +197,18 @@ fn sdk_dir() -> PathBuf {
 /// - inline 模式：两者都在临时目录
 /// - 文件模式：脚本路径为用户指定的 .py 文件，工作目录为其所在目录
 fn prepare_script(config: &PredictConfig) -> Result<(PathBuf, PathBuf), String> {
-    if config.python_inline {
-        if config.python_code.trim().is_empty() {
+    if config.python_script.inline {
+        if config.python_script.code.trim().is_empty() {
             return Err("Python 脚本内容为空".to_string());
         }
         let dir = sdk_dir();
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let path = dir.join("__inline_script__.py");
-        std::fs::write(&path, &config.python_code).map_err(|e| format!("写入临时脚本失败: {e}"))?;
+        std::fs::write(&path, &config.python_script.code)
+            .map_err(|e| format!("写入临时脚本失败: {e}"))?;
         Ok((path, dir))
     } else {
-        let p = PathBuf::from(config.python_script.trim());
+        let p = PathBuf::from(config.python_script.script_path.trim());
         if !p.exists() {
             return Err(format!("脚本文件不存在: {}", p.display()));
         }

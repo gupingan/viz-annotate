@@ -12,7 +12,7 @@ use tauri::State;
 use crate::inference::yolo_onnx::{self, InferenceState};
 use crate::models::{PredictConfig, PredictResult};
 use crate::persist::{
-    CFG_FILE, get_projects_dir, project_cfg_path, project_predict_path, read_predict_config,
+    get_projects_dir, project_cfg_path, project_predict_path, read_predict_config,
     write_predict_config,
 };
 
@@ -98,64 +98,14 @@ fn ensure_loaded(
 ///
 /// 根据 `config.provider` 分发：
 /// - `yolo-onnx` → 本地 ONNX 推理（task_type=segment 时走分割后处理）
-/// - `vision-api` → 远程视觉大模型 API 推理
 #[tauri::command]
 pub async fn run_predict_with_config(
     image_path: String,
     project_dir: String,
     config: PredictConfig,
     task_type: Option<String>,
-    prompt: Option<String>,
     state: State<'_, InferenceState>,
 ) -> Result<Vec<PredictResult>, String> {
-    // ---- vision-api：调用远程视觉大模型 ----
-    if config.provider == "vision-api" {
-        let endpoint = config.api_endpoint.trim();
-        let api_key = config.api_key.trim();
-        let model = config.vision_model.trim();
-        if endpoint.is_empty() || api_key.is_empty() || model.is_empty() {
-            return Err("Vision API 配置不完整：需要 endpoint、api_key、model".to_string());
-        }
-
-        // 构造最终 prompt：根据 targets 是否为空选择不同策略
-        let has_targets = !config.vision_targets.trim().is_empty();
-        let targets = config.vision_targets.trim();
-        let tpl = prompt.unwrap_or_default();
-        let final_prompt = if has_targets {
-            // 有 targets：替换占位符 + 追加 label 约束
-            let p = tpl
-                .replace("{targets}", targets)
-                .replace("检测图片中", "仅检测图片中");
-            if p.contains("必须来自") {
-                p
-            } else {
-                format!("{p}label必须来自[{targets}]。")
-            }
-        } else {
-            // 无 targets：替换为"所有物体"，移除"仅"限定
-            tpl.replace("{targets}", "所有物体")
-                .replace("仅检测", "检测")
-        };
-
-        let mut results = crate::inference::vision_api::run_vision_inference(
-            &image_path,
-            endpoint,
-            api_key,
-            model,
-            &final_prompt,
-            config.conf_threshold,
-        )
-        .await?;
-
-        // 应用标签映射（视觉模型返回的 label → 项目标签名）
-        for r in &mut results {
-            if let Some(mapped) = config.label_mapping.get(&r.label_name) {
-                r.label_name = mapped.clone();
-            }
-        }
-        return Ok(results);
-    }
-
     // ---- python-script：执行 Python 脚本 ----
     if config.provider == "python-script" {
         let mut results = {
@@ -171,7 +121,7 @@ pub async fn run_predict_with_config(
 
         // 应用标签映射
         for r in &mut results {
-            if let Some(mapped) = config.label_mapping.get(&r.label_name) {
+            if let Some(mapped) = config.common.label_mapping.get(&r.label_name) {
                 r.label_name = mapped.clone();
             }
         }
@@ -180,11 +130,11 @@ pub async fn run_predict_with_config(
 
     // ---- ultralytics-api：Ultralytics Cloud API 推理 ----
     if config.provider == "ultralytics-api" {
-        let api_key = config.ultralytics_api_key.trim();
-        let model_id = if config.ultralytics_mode == "dedicated" {
-            config.ultralytics_endpoint_url.trim()
+        let api_key = config.ultralytics_api.api_key.trim();
+        let model_id = if config.ultralytics_api.mode == "dedicated" {
+            config.ultralytics_api.endpoint_url.trim()
         } else {
-            config.ultralytics_model_id.trim()
+            config.ultralytics_api.model_id.trim()
         };
 
         if api_key.is_empty() || model_id.is_empty() {
@@ -195,15 +145,15 @@ pub async fn run_predict_with_config(
             &image_path,
             api_key,
             model_id,
-            config.conf_threshold,
-            config.iou_threshold,
-            config.seg_simplify,
+            config.common.conf_threshold,
+            config.common.iou_threshold,
+            config.common.seg_simplify,
         )
         .await?;
 
         // 应用标签映射
         for r in &mut results {
-            if let Some(mapped) = config.label_mapping.get(&r.label_name) {
+            if let Some(mapped) = config.common.label_mapping.get(&r.label_name) {
                 r.label_name = mapped.clone();
             }
         }
@@ -211,7 +161,7 @@ pub async fn run_predict_with_config(
     }
 
     // ---- yolo-onnx：本地 ONNX 推理 ----
-    ensure_loaded(&state, &project_dir, Some(&config.model_path))?;
+    ensure_loaded(&state, &project_dir, Some(&config.yolo_onnx.model_path))?;
 
     let is_seg = task_type.as_deref() == Some("segment");
     let is_obb = task_type.as_deref() == Some("obb");
@@ -223,12 +173,14 @@ pub async fn run_predict_with_config(
     let resolve_label = |class_id: usize| -> String {
         let id_key = class_id.to_string();
         let raw_label = config
+            .common
             .class_names
             .get(&id_key)
             .or_else(|| state_names.get(&class_id))
             .cloned()
             .unwrap_or_else(|| format!("class_{}", class_id));
         config
+            .common
             .label_mapping
             .get(&raw_label)
             .cloned()
@@ -238,12 +190,12 @@ pub async fn run_predict_with_config(
     if is_obb {
         // OBB 推理：单输出 tensor + obb 后处理
         let (output, orig_w, orig_h, scale, pad_x, pad_y) =
-            yolo_onnx::run_inference(session, &image_path, config.input_size)?;
+            yolo_onnx::run_inference(session, &image_path, config.yolo_onnx.input_size)?;
 
         let obb_dets = yolo_onnx::yolo_obb_postprocess(
             &output,
-            config.conf_threshold,
-            config.iou_threshold,
+            config.common.conf_threshold,
+            config.common.iou_threshold,
             orig_w,
             orig_h,
             scale,
@@ -283,7 +235,7 @@ pub async fn run_predict_with_config(
     if is_pose {
         // Pose 推理：单输出 tensor + pose 后处理
         let (output, orig_w, orig_h, scale, pad_x, pad_y) =
-            yolo_onnx::run_inference(session, &image_path, config.input_size)?;
+            yolo_onnx::run_inference(session, &image_path, config.yolo_onnx.input_size)?;
 
         // 从 class_names 推断关键点数量：features = 4 + 1 + nk*3
         let features = if output.shape.len() == 3 {
@@ -295,8 +247,8 @@ pub async fn run_predict_with_config(
 
         let pose_dets = yolo_onnx::yolo_pose_postprocess(
             &output,
-            config.conf_threshold,
-            config.iou_threshold,
+            config.common.conf_threshold,
+            config.common.iou_threshold,
             orig_w,
             orig_h,
             scale,
@@ -331,20 +283,20 @@ pub async fn run_predict_with_config(
     if is_seg {
         // 分割推理
         let (det_out, proto_out, orig_w, orig_h, scale, pad_x, pad_y) =
-            yolo_onnx::run_seg_inference(session, &image_path, config.input_size)?;
+            yolo_onnx::run_seg_inference(session, &image_path, config.yolo_onnx.input_size)?;
 
         let seg_dets = yolo_onnx::yolo_seg_postprocess(
             &det_out,
             &proto_out,
-            config.conf_threshold,
-            config.iou_threshold,
+            config.common.conf_threshold,
+            config.common.iou_threshold,
             orig_w,
             orig_h,
             scale,
             pad_x,
             pad_y,
-            config.input_size,
-            config.seg_simplify,
+            config.yolo_onnx.input_size,
+            config.common.seg_simplify,
         );
 
         let det_count = seg_dets.len();
@@ -366,25 +318,25 @@ pub async fn run_predict_with_config(
 
         println!(
             "[predict:seg] {} → {} segments (conf={:.2}, input={})",
-            image_path, det_count, config.conf_threshold, config.input_size
+            image_path, det_count, config.common.conf_threshold, config.yolo_onnx.input_size
         );
         Ok(results)
     } else {
         // 检测推理：优先尝试 seg 推理（2 输出模型可正确跳过 mask 系数）
-        match yolo_onnx::run_seg_inference(session, &image_path, config.input_size) {
+        match yolo_onnx::run_seg_inference(session, &image_path, config.yolo_onnx.input_size) {
             Ok((det_out, proto_out, orig_w, orig_h, scale, pad_x, pad_y)) => {
                 // 分割模型用于检测：用 seg 后处理，只取 bbox
                 let seg_dets = yolo_onnx::yolo_seg_postprocess(
                     &det_out,
                     &proto_out,
-                    config.conf_threshold,
-                    config.iou_threshold,
+                    config.common.conf_threshold,
+                    config.common.iou_threshold,
                     orig_w,
                     orig_h,
                     scale,
                     pad_x,
                     pad_y,
-                    config.input_size,
+                    config.yolo_onnx.input_size,
                     1.0,
                 );
                 let results: Vec<PredictResult> = seg_dets
@@ -406,18 +358,18 @@ pub async fn run_predict_with_config(
                     "[predict] {} → {} detections (seg model, conf={:.2})",
                     image_path,
                     results.len(),
-                    config.conf_threshold
+                    config.common.conf_threshold
                 );
                 Ok(results)
             }
             Err(_) => {
                 // 标准检测模型（单输出）
                 let (output, orig_w, orig_h, scale, pad_x, pad_y) =
-                    yolo_onnx::run_inference(session, &image_path, config.input_size)?;
+                    yolo_onnx::run_inference(session, &image_path, config.yolo_onnx.input_size)?;
                 let detections = yolo_onnx::yolo_postprocess(
                     &output,
-                    config.conf_threshold,
-                    config.iou_threshold,
+                    config.common.conf_threshold,
+                    config.common.iou_threshold,
                 );
                 let results: Vec<PredictResult> = detections
                     .into_iter()
@@ -460,8 +412,8 @@ pub async fn run_predict_with_config(
                     "[predict] {} → {} detections (conf={:.2}, input={})",
                     image_path,
                     results.len(),
-                    config.conf_threshold,
-                    config.input_size
+                    config.common.conf_threshold,
+                    config.yolo_onnx.input_size
                 );
                 Ok(results)
             }
@@ -540,8 +492,9 @@ pub async fn load_predict_config(project_id: String) -> Result<PredictConfig, St
     };
 
     // 自动检测 Python 路径（仅为空时）
-    if config.python_executable.is_empty() {
-        config.python_executable = crate::inference::python_script::get_default_python();
+    if config.python_script.python_executable.is_empty() {
+        config.python_script.python_executable =
+            crate::inference::python_script::get_default_python();
     }
 
     Ok(config)
@@ -549,10 +502,7 @@ pub async fn load_predict_config(project_id: String) -> Result<PredictConfig, St
 
 /// 保存项目的预测配置（predict.json）。
 #[tauri::command]
-pub async fn save_predict_config(
-    project_id: String,
-    config: PredictConfig,
-) -> Result<(), String> {
+pub async fn save_predict_config(project_id: String, config: PredictConfig) -> Result<(), String> {
     let projects_dir = get_projects_dir();
     // 只认真正的项目目录：传错名字时写下去会在 projects/ 下造出一个没有 cfg.json 的空壳，
     // list_projects 不认它，配置也就再也找不回来
