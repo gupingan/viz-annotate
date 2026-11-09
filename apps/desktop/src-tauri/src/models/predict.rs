@@ -155,8 +155,77 @@ impl VersionedConfig for PredictConfig {
     fn set_version(&mut self, v: u32) {
         self.version = v;
     }
-    fn migrate_step(_from: u32, _raw: &mut serde_json::Value) {
-        // v1 是扁平结构，v2 按接口分组。两版形状对不上，不做字段搬运。
+    fn migrate_step(from: u32, raw: &mut serde_json::Value) {
+        if from != 1 {
+            return;
+        }
+        // v1 是扁平结构：字段按接口归位。vision-api 连同它的四个字段一起退场，
+        // 那一档只能重选接口，没有可搬运的东西。
+        let Some(obj) = raw.as_object_mut() else {
+            return;
+        };
+        if obj.get("provider").and_then(|v| v.as_str()) == Some("vision-api") {
+            obj.insert("provider".into(), serde_json::json!("yolo-onnx"));
+        }
+        for gone in ["api_endpoint", "api_key", "vision_model", "vision_targets"] {
+            obj.remove(gone);
+        }
+        regroup(
+            obj,
+            "common",
+            &[
+                ("conf_threshold", "conf_threshold"),
+                ("iou_threshold", "iou_threshold"),
+                ("seg_simplify", "seg_simplify"),
+                ("class_names", "class_names"),
+                ("label_mapping", "label_mapping"),
+            ],
+        );
+        regroup(
+            obj,
+            "yolo_onnx",
+            &[("model_path", "model_path"), ("input_size", "input_size")],
+        );
+        regroup(
+            obj,
+            "ultralytics_api",
+            &[
+                ("ultralytics_mode", "mode"),
+                ("ultralytics_api_key", "api_key"),
+                ("ultralytics_model_id", "model_id"),
+                ("ultralytics_endpoint_url", "endpoint_url"),
+            ],
+        );
+        regroup(
+            obj,
+            "python_script",
+            &[
+                ("python_executable", "python_executable"),
+                ("python_inline", "inline"),
+                ("python_code", "code"),
+                ("python_script", "script_path"),
+            ],
+        );
+    }
+}
+
+/// 把 v1 的扁平键挪进一个分组，键名按 `keys` 改写。
+///
+/// 先全部取走再放回去：`python_script` 既是 v1 的字段名又是 v2 的分组名，
+/// 边取边放会把刚建好的分组又当成旧字段取走。
+fn regroup(
+    obj: &mut serde_json::Map<String, serde_json::Value>,
+    block: &str,
+    keys: &[(&str, &str)],
+) {
+    let mut out = serde_json::Map::new();
+    for (old, new) in keys {
+        if let Some(v) = obj.remove(*old) {
+            out.insert((*new).to_string(), v);
+        }
+    }
+    if !out.is_empty() {
+        obj.insert(block.to_string(), serde_json::Value::Object(out));
     }
 }
 
@@ -215,5 +284,83 @@ mod tests {
         ] {
             assert!(json.get(gone).is_none(), "{gone} 不该出现在顶层");
         }
+    }
+}
+
+#[cfg(test)]
+mod migrate_tests {
+    use super::*;
+
+    /// v1 的扁平字段要按接口归位，一个都不能丢
+    #[test]
+    fn v1_flat_fields_move_into_provider_groups() {
+        let v1 = serde_json::json!({
+            "version": 1,
+            "provider": "python-script",
+            "model_path": r"D:\models\m.onnx",
+            "input_size": 320,
+            "conf_threshold": 0.4,
+            "iou_threshold": 0.6,
+            "seg_simplify": 0.25,
+            "label_mapping": {"car": "vehicle"},
+            "class_names": {"0": "car"},
+            "ultralytics_mode": "dedicated",
+            "ultralytics_api_key": "ul-1",
+            "ultralytics_model_id": "m1",
+            "ultralytics_endpoint_url": "https://u",
+            "python_executable": "python3",
+            "python_inline": true,
+            "python_script": "detect.py",
+            "python_code": "print(1)"
+        });
+        let cfg: PredictConfig = crate::versioned::adopt(v1).unwrap();
+
+        assert_eq!(cfg.version, CURRENT_PREDICT_CONFIG_VERSION);
+        assert_eq!(cfg.provider, "python-script");
+        assert_eq!(cfg.common.conf_threshold, 0.4);
+        assert_eq!(cfg.common.iou_threshold, 0.6);
+        assert_eq!(cfg.common.seg_simplify, 0.25);
+        assert_eq!(cfg.common.label_mapping["car"], "vehicle");
+        assert_eq!(cfg.common.class_names["0"], "car");
+        assert_eq!(cfg.yolo_onnx.model_path, r"D:\models\m.onnx");
+        assert_eq!(cfg.yolo_onnx.input_size, 320);
+        assert_eq!(cfg.ultralytics_api.mode, "dedicated");
+        assert_eq!(cfg.ultralytics_api.api_key, "ul-1");
+        assert_eq!(cfg.ultralytics_api.model_id, "m1");
+        assert_eq!(cfg.ultralytics_api.endpoint_url, "https://u");
+        assert_eq!(cfg.python_script.python_executable, "python3");
+        assert!(cfg.python_script.inline);
+        assert_eq!(cfg.python_script.script_path, "detect.py");
+        assert_eq!(cfg.python_script.code, "print(1)");
+    }
+
+    /// v1 的 python_script 是字段名，v2 是分组名：改名后不能串味
+    #[test]
+    fn v1_script_path_does_not_come_back_as_the_group() {
+        let v1 = serde_json::json!({
+            "version": 1,
+            "provider": "python-script",
+            "python_script": "detect.py"
+        });
+        let cfg: PredictConfig = crate::versioned::adopt(v1).unwrap();
+        assert_eq!(cfg.python_script.script_path, "detect.py");
+        assert_eq!(cfg.python_script.code, "");
+    }
+
+    /// vision 接口退场：字段丢弃，落到那一档的配置退回 ONNX
+    #[test]
+    fn v1_vision_fields_are_dropped_and_the_provider_falls_back() {
+        let v1 = serde_json::json!({
+            "version": 1,
+            "provider": "vision-api",
+            "api_endpoint": "https://v",
+            "api_key": "sk-1",
+            "vision_model": "qwen-vl",
+            "vision_targets": "car",
+            "model_path": r"D:\models\m.onnx"
+        });
+        let cfg: PredictConfig = crate::versioned::adopt(v1).unwrap();
+        assert_eq!(cfg.provider, "yolo-onnx");
+        assert_eq!(cfg.yolo_onnx.model_path, r"D:\models\m.onnx");
     }
 }

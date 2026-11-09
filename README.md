@@ -2,7 +2,7 @@
 
 跨平台桌面图像标注工具，基于 **Tauri v2 + Vue 3 + TypeScript + Rust**。
 
-支持矩形、多边形、点、线段、OBB、姿态关键点六类标注，导出 YOLO / COCO / VOC / CSV / JSON，内置四种 AI 辅助标注后端，并通过 WebDAV 做多设备云同步。
+支持矩形、多边形、点、线段、OBB、姿态关键点六类标注，导出 YOLO / COCO / VOC / CSV / JSON，内置三种 AI 辅助标注后端，并通过 WebDAV 做多设备云同步。
 
 ## 功能
 
@@ -27,12 +27,11 @@
 
 ### AI 辅助标注
 
-四个推理后端互不依赖，按项目配置选择：
+三个推理后端互不依赖，按项目配置选择：
 
 - **本地 ONNX** — YOLO 系列 detect / segment / obb / pose，走 ONNX Runtime，无需 Python
-- **远程视觉大模型** — OpenAI 兼容的视觉 API
-- **自定义 Python 脚本** — 用户脚本经 `viz_sdk` 的 stdout 哨兵协议回传结果
 - **Ultralytics Cloud** — Ultralytics REST API
+- **自定义 Python 脚本** — 用户脚本经 `viz_sdk` 的 stdout 哨兵协议回传结果
 
 ### 云同步
 

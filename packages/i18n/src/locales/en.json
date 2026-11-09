@@ -759,14 +759,6 @@
     "apiEndpointHint": "OpenAI-compatible format only (/chat/completions)",
     "apiKey": "API Key",
     "customEndpoint": "Custom Endpoint",
-    "visionModel": "Vision Model",
-    "visionModelPlaceholder": "Required. e.g. qwen3-vl-plus",
-    "visionPrompt": "Detection Prompt",
-    "visionPromptHint": "Instructs the model how to detect targets. {targets} is a placeholder for class names (detects all objects when empty).",
-    "visionTargets": "Detection Targets",
-    "visionTargetsHint": "Specify target classes, comma-separated. Leave empty to detect all objects.",
-    "visionTargetsPlaceholder": "person, car, dog (empty = detect all)",
-    "visionTargetsAll": "all objects",
     "ultralyticsApiKey": "API Key",
     "ultralyticsApiKeyHint": "From Ultralytics Platform → Settings → API Keys (ul_...)",
     "ultralyticsModelId": "Model",
@@ -809,8 +801,7 @@
     "clearClassNamesConfirm": "Are you sure you want to clear all class names?",
     "classNamesInvalidRoot": "Must be a JSON object, e.g. \"0\": \"person\", \"1\": \"bicycle\"",
     "classNamesInvalidKey": "Key \"{key}\" is not a valid class ID (must be a number)",
-    "classNamesInvalidValue": "Value at key \"{key}\" must be a string",
-    "visionDetectOnly": "Vision API only supports object detection (detect) tasks. It does not support segmentation (segment), rotated boxes (obb), pose estimation (pose), etc."
+    "classNamesInvalidValue": "Value at key \"{key}\" must be a string"
   },
   "pose": {
     "kptNamePlaceholder": "Keypoint name (e.g. nose)",

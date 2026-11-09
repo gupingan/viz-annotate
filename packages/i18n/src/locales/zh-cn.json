@@ -759,14 +759,6 @@
     "apiEndpointHint": "仅支持 OpenAI 兼容格式（/chat/completions）",
     "apiKey": "API 密钥",
     "customEndpoint": "自定义端点",
-    "visionModel": "视觉模型",
-    "visionModelPlaceholder": "必须填写视觉模型名称，例如：qwen3-vl-plus",
-    "visionPrompt": "检测 Prompt",
-    "visionPromptHint": "指导模型如何检测图片中的目标。{targets} 为类别名占位符（未设置时检测所有物体）。",
-    "visionTargets": "检测目标",
-    "visionTargetsHint": "指定要检测的类别，逗号分隔。留空则检测所有物体。",
-    "visionTargetsPlaceholder": "person, car, dog（留空检测全部）",
-    "visionTargetsAll": "所有物体",
     "ultralyticsApiKey": "API Key",
     "ultralyticsApiKeyHint": "从 Ultralytics Platform → Settings → API Keys 获取（ul_...）",
     "ultralyticsModelId": "模型",
@@ -809,8 +801,7 @@
     "clearClassNamesConfirm": "确定要清空所有类别名吗？",
     "classNamesInvalidRoot": "必须是 JSON 对象格式，如 \"0\": \"person\", \"1\": \"bicycle\"",
     "classNamesInvalidKey": "键 \"{key}\" 不是有效的类别 ID（必须是数字）",
-    "classNamesInvalidValue": "键 \"{key}\" 对应的值必须是字符串",
-    "visionDetectOnly": "Vision API 仅支持目标检测（detect）任务，不支持分割（segment）、旋转框（obb）、姿态估计（pose）等类型。"
+    "classNamesInvalidValue": "键 \"{key}\" 对应的值必须是字符串"
   },
   "pose": {
     "kptNamePlaceholder": "关键点名称（如 nose）",
