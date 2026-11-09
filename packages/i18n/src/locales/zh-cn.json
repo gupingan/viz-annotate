@@ -733,7 +733,9 @@
     "imageGone": "上次打开的图片 {file} 已不在图片目录中，已定位到第 {index} 张",
     "assistBatchDone": "辅助标注完成：{ok}/{total} 张，共 {count} 个标注",
     "assistRevertBatch": "撤销本批",
-    "assistBatchReverted": "本批辅助标注已撤销"
+    "assistBatchReverted": "本批辅助标注已撤销",
+    "assistRunning": "辅助标注进行中，这张图暂时锁住",
+    "assistBatchRevertedKept": "已撤销 {reverted} 张；{kept} 在那之后被改过，我没动"
   },
   "predict": {
     "title": "辅助标注配置",

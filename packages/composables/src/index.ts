@@ -5,6 +5,7 @@ export * from './debugData';
 export * from './usePanelResize';
 export * from './useToast';
 export * from './useConfirm';
+export * from './useTaskLock';
 export * from './useTheme';
 export * from './useImagePreload';
 export * from './useSettingsSections';

@@ -29,6 +29,7 @@ import {
   makeDebugImages,
   makeDebugRecords,
   isDebugId,
+  useTaskLock,
 } from '@viz-annotate/composables';
 import {
   installDebugConsole,
@@ -93,6 +94,7 @@ import { matchShortcut } from '@/lib/shortcuts';
 import type { IconName } from '@/components/icons';
 import TitleBar from '@/layouts/TitleBar.vue';
 import AnnotationCanvas from './components/AnnotationCanvas.vue';
+import TaskLockMask from '@/components/shared/TaskLockMask.vue';
 import PanelRenderer from './components/PanelRenderer.vue';
 import WorkspaceToolbar from './components/WorkspaceToolbar.vue';
 import ExportModal from './components/ExportModal.vue';
@@ -345,6 +347,12 @@ const predictConfig = ref<PredictConfig | null>(null);
 const predicting = ref(false);
 const showShortcutPreview = ref(false);
 
+/** 任务锁：跑批期间这批图蒙上、改不了，别的图照常 */
+const taskLock = useTaskLock();
+const currentImageLocked = computed(() =>
+  taskLock.locked.value.includes(store.images[store.currentImageIndex] ?? ''),
+);
+
 /** 打开辅助标注配置弹窗 */
 function handleAssistClick() {
   if (!store.config) return;
@@ -354,22 +362,32 @@ function handleAssistClick() {
 /** 一批辅助标注的回滚点：记住每张图动手前的标注，撤销时原样写回。 */
 interface PredictBatchSnapshot {
   at: number;
-  images: { filename: string; before: Annotation[] }[];
+  images: { filename: string; before: Annotation[]; after: Annotation[] }[];
 }
 
 /** 只留最近几批。回滚点存的是全量标注，攒多了吃内存。 */
 const MAX_PREDICT_BATCHES = 10;
 const predictBatches = ref<PredictBatchSnapshot[]>([]);
 
-/** 把上一批的每张图写回动手前的样子。跨图也能撤：命令本来就按文件名寻址。 */
+/**
+ * 把上一批的每张图写回动手前的样子。跨图也能撤：命令本来就按文件名寻址。
+ *
+ * 撤销前先看一眼现在的标注还成不成立：跑批到撤销之间有人动过这张图，
+ * 盲目写回会把他的一起抹掉。改过的跳过，并把名字报回去。
+ */
 function revertLastPredictBatch() {
   const batch = predictBatches.value.pop();
-  if (!batch) return false;
-  for (const { filename, before } of batch.images) {
-    const after = store.records.find(r => r.image_filename === filename)?.annotations ?? [];
-    writeRecordAnnotations('revert-predict', filename, after, before);
+  if (!batch) return null;
+  const kept: string[] = [];
+  for (const { filename, before, after } of batch.images) {
+    const now = store.records.find(r => r.image_filename === filename)?.annotations ?? [];
+    if (JSON.stringify(now) !== JSON.stringify(after)) {
+      kept.push(filename);
+      continue;
+    }
+    writeRecordAnnotations('revert-predict', filename, now, before);
   }
-  return true;
+  return { reverted: batch.images.length - kept.length, kept };
 }
 
 /**
@@ -471,38 +489,41 @@ async function handlePredictRun(config: PredictConfig, images: string[]) {
 
   const task = store.config.task || 'detect';
   const imageDir = store.config.image_dir;
-  const touched: { filename: string; before: Annotation[] }[] = [];
+  const touched: { filename: string; before: Annotation[]; after: Annotation[] }[] = [];
   let ok = 0;
   let added = 0;
   let skipped = 0;
   const failed: string[] = [];
 
   try {
-    for (const filename of images) {
-      try {
-        const results = await tauri.runPredictWithConfig(
-          imageDir + '/' + filename,
-          imageDir,
-          config,
-          task,
-        );
-        const made = resultsToAnnotations(results, task);
-        skipped += made.skipped;
-        if (made.annotations.length === 0) continue;
+    await taskLock.withLock(images, async () => {
+      for (const filename of images) {
+        try {
+          const results = await tauri.runPredictWithConfig(
+            imageDir + '/' + filename,
+            imageDir,
+            config,
+            task,
+          );
+          const made = resultsToAnnotations(results, task);
+          skipped += made.skipped;
+          if (made.annotations.length === 0) continue;
 
-        // 写入预测时的那张图，而非当前图（跑批期间用户可能已切走）；
-        // 撤销栈同样归那张图，见 writeRecordAnnotations
-        const before = store.records.find(r => r.image_filename === filename)?.annotations ?? [];
-        // label_id 先解析成标签 id：命令存的是整表快照，边写边解析会让 redo 拿 uuid 当类别名
-        const predicted = store.resolvePredictionLabels(made.annotations);
-        writeRecordAnnotations('predict', filename, before, [...before, ...predicted]);
-        touched.push({ filename, before });
-        ok++;
-        added += made.annotations.length;
-      } catch (e) {
-        failed.push(`${filename}: ${String(e)}`);
+          // 写入预测时的那张图，而非当前图（跑批期间用户可能已切走）；
+          // 撤销栈同样归那张图，见 writeRecordAnnotations
+          const before = store.records.find(r => r.image_filename === filename)?.annotations ?? [];
+          // label_id 先解析成标签 id：命令存的是整表快照，边写边解析会让 redo 拿 uuid 当类别名
+          const predicted = store.resolvePredictionLabels(made.annotations);
+          const merged = [...before, ...predicted];
+          writeRecordAnnotations('predict', filename, before, merged);
+          touched.push({ filename, before, after: merged });
+          ok++;
+          added += made.annotations.length;
+        } catch (e) {
+          failed.push(`${filename}: ${String(e)}`);
+        }
       }
-    }
+    });
   } finally {
     predicting.value = false;
   }
@@ -527,7 +548,15 @@ async function handlePredictRun(config: PredictConfig, images: string[]) {
       ? t('workspace.assistSuccess', { count: added })
       : t('workspace.assistBatchDone', { ok, total: images.length, count: added });
   toast.successAction(summary, t('workspace.assistRevertBatch'), () => {
-    if (revertLastPredictBatch()) toast.info(t('workspace.assistBatchReverted'));
+    const r = revertLastPredictBatch();
+    if (!r) return;
+    if (r.kept.length === 0) {
+      toast.info(t('workspace.assistBatchReverted'));
+    } else {
+      toast.warning(
+        t('workspace.assistBatchRevertedKept', { reverted: r.reverted, kept: r.kept.join('、') }),
+      );
+    }
   });
 }
 
@@ -1972,6 +2001,8 @@ function _exitUnselectableEditGroup() {
  * - 最后兜底检查标签自定义快捷键（用户可为每个标签绑定单键）
  */
 function handleKeyDown(e: KeyboardEvent) {
+  // 任务跑着的图不收按键：蒙版拦得住鼠标，拦不住快捷键
+  if (currentImageLocked.value) return;
   // 每次取最新的：重置所有会整体换掉 shortcuts 对象，缓存引用会一直按旧键工作
   const shortcuts = appStore.settings.shortcuts;
   const s = engine.stage.value;
@@ -3262,6 +3293,7 @@ onUnmounted(() => {
         class="canvas-bg relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-y"
       >
         <AnnotationCanvas :ruler-config="rulerConfig" @container-ready="handleContainerReady" />
+        <TaskLockMask v-if="currentImageLocked" :label="t('workspace.assistRunning')" />
       </main>
 
       <!-- Right resize bar -->

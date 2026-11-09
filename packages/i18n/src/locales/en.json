@@ -733,7 +733,9 @@
     "imageGone": "Last opened image {file} is no longer in the folder. Now showing image {index}.",
     "assistBatchDone": "Assisted annotation done: {ok}/{total} images, {count} annotations",
     "assistRevertBatch": "Undo this batch",
-    "assistBatchReverted": "The batch was undone"
+    "assistBatchReverted": "The batch was undone",
+    "assistRunning": "Assisted annotation running — this image is locked",
+    "assistBatchRevertedKept": "Undone {reverted}; {kept} changed since, left untouched"
   },
   "predict": {
     "title": "Assisted Annotation Config",
