@@ -521,17 +521,14 @@ async function handlePredictRun(config: PredictConfig, images: string[]) {
   predictBatches.value.push({ at: Date.now(), images: touched });
   if (predictBatches.value.length > MAX_PREDICT_BATCHES) predictBatches.value.shift();
 
-  if (images.length === 1) {
-    toast.success(t('workspace.assistSuccess', { count: added }));
-  } else {
-    toast.successAction(
-      t('workspace.assistBatchDone', { ok, total: images.length, count: added }),
-      t('workspace.assistRevertBatch'),
-      () => {
-        if (revertLastPredictBatch()) toast.info(t('workspace.assistBatchReverted'));
-      },
-    );
-  }
+  // 一张和多张走同一条收尾：回滚点单张也记了，按钮就没有理由区别对待
+  const summary =
+    images.length === 1
+      ? t('workspace.assistSuccess', { count: added })
+      : t('workspace.assistBatchDone', { ok, total: images.length, count: added });
+  toast.successAction(summary, t('workspace.assistRevertBatch'), () => {
+    if (revertLastPredictBatch()) toast.info(t('workspace.assistBatchReverted'));
+  });
 }
 
 /**
