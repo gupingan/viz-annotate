@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="T">
 import type { HTMLAttributes } from 'vue';
-import { computed, ref, toRef } from 'vue';
+import { computed, ref, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useVirtualRange } from '@viz-annotate/composables';
 import { Checkbox } from '@viz-annotate/ui';
@@ -28,12 +28,16 @@ const props = defineProps<{
   class?: HTMLAttributes['class'];
 }>();
 
-const emit = defineEmits<{ 'update:selected': [keys: string[]] }>();
+const emit = defineEmits<{
+  'update:selected': [keys: string[]];
+  /** 当前渲染窗口里的项，随滚动变。外面要按可见区取资源就听它 */
+  visible: [items: unknown[]];
+}>();
 
 const rowHeight = computed(() => props.rowHeight ?? 40);
 
 const scroller = ref<HTMLElement | null>(null);
-const { rows, padTop, padBottom, onScroll, rowAttrs } = useVirtualRange(
+const { rows, padTop, padBottom, onScroll, scrollToIndex, rowAttrs } = useVirtualRange(
   scroller,
   toRef(props, 'items'),
 );
@@ -61,6 +65,19 @@ function toggleAll() {
   if (props.disabled) return;
   emit('update:selected', allSelected.value ? [] : props.items.map(i => props.keyOf(i)));
 }
+
+// 定位走 ref，窗口走 visible 事件：状态往外发，指令往里走
+defineExpose({ scrollToIndex });
+
+watch(
+  rows,
+  r =>
+    emit(
+      'visible',
+      r.map(x => x.item as unknown),
+    ),
+  { immediate: true },
+);
 </script>
 
 <template>

@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { InfoIcon, PlusIcon, XIcon, Loader2Icon, ListChecksIcon, SearchIcon } from '@lucide/vue';
 import { useToast } from '@viz-annotate/composables';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { THUMBNAIL_READY, type ThumbnailReadyEvent } from '@/api/image';
 import type { PredictConfig } from '@viz-annotate/types';
 import {
   Dialog,
@@ -80,6 +82,47 @@ function invertImages() {
 
 function clearImages() {
   selectedImages.value = [];
+}
+
+// ---- 缩略图 ----
+/** 只给窗口里那几张要图：整表上千行，全量取是卡顿的直接来源 */
+// CheckList 是泛型组件，InstanceType 套不住它；按用到的两样描述就够
+const imageListRef = ref<{
+  rows: { item: unknown }[];
+  scrollToIndex: (index: number) => void;
+} | null>(null);
+const thumbs = ref<Map<string, string>>(new Map());
+/** 已经报给后端的文件（含正在生成的），去重用 */
+const requested = new Set<string>();
+let pending: string[] = [];
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+const thumbUnlisteners: UnlistenFn[] = [];
+
+function scheduleThumbFlush() {
+  if (flushTimer || pending.length === 0) return;
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    const batch = pending;
+    pending = [];
+    if (batch.length > 0) void tauri.requestThumbnails(props.imageDir, batch);
+  }, 120);
+}
+
+function handleVisible(items: unknown[]) {
+  for (const item of items) {
+    const file = item as string;
+    if (thumbs.value.has(file) || requested.has(file)) continue;
+    requested.add(file);
+    pending.push(file);
+  }
+  scheduleThumbFlush();
+}
+
+/** 打开列表就停到当前图那儿，省得自己找 */
+function handleImageListOpen(open: boolean) {
+  if (!open) return;
+  const index = props.images.indexOf(props.currentImage);
+  if (index >= 0) imageListRef.value?.scrollToIndex(index);
 }
 const loadingClasses = ref(false);
 const showClassEditor = ref(false);
@@ -276,8 +319,19 @@ function scheduleSave() {
   }, 500);
 }
 
+onMounted(async () => {
+  thumbUnlisteners.push(
+    await listen<ThumbnailReadyEvent>(THUMBNAIL_READY, e => {
+      const { file, dataUrl } = e.payload;
+      if (dataUrl) thumbs.value.set(file, dataUrl);
+    }),
+  );
+});
+
 onUnmounted(() => {
   if (saveTimer) clearTimeout(saveTimer);
+  if (flushTimer) clearTimeout(flushTimer);
+  for (const off of thumbUnlisteners) off();
 });
 watch(config, scheduleSave, { deep: true });
 
@@ -382,7 +436,7 @@ function insertSdkTemplate() {
       <div class="flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2">
         <ListChecksIcon class="size-3.5 shrink-0 text-muted-foreground" />
         <span class="text-xs text-muted-foreground">{{ t('predict.targetImages') }}</span>
-        <Popover>
+        <Popover @update:open="handleImageListOpen">
           <PopoverTrigger as-child>
             <Button variant="outline" size="xs" class="ml-auto gap-1.5" :disabled="!images.length">
               {{ t('predict.selectedImages', { count: selectedImages.length }) }}
@@ -398,14 +452,26 @@ function insertSdkTemplate() {
               />
             </div>
             <CheckList
+              ref="imageListRef"
               v-model:selected="selectedImages"
               :items="filteredImages"
               :key-of="(n: string) => n"
               :row-height="32"
               class="h-[220px]"
+              @visible="handleVisible"
             >
               <template #row="{ item }">
-                <span class="truncate text-xs">{{ item }}</span>
+                <div class="flex items-center gap-2">
+                  <div class="h-[22px] w-7 shrink-0 overflow-hidden rounded-sm">
+                    <img
+                      v-if="thumbs.has(item)"
+                      :src="thumbs.get(item)"
+                      class="h-full w-full object-cover"
+                    />
+                    <span v-else class="block h-full w-full bg-muted"></span>
+                  </div>
+                  <span class="truncate text-xs">{{ item }}</span>
+                </div>
               </template>
               <template #footer>
                 <div class="flex items-center gap-1">
