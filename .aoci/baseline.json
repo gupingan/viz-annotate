@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-11-09T15:07:04Z",
+  "updated_at": "2026-11-10T15:47:23Z",
   "files": {
     ".changeset/config.json": {
       "sha256": "ea7faf0a08a3d5a96bceadc511459dbe891a8b5fa5c6288f87d8765c444d73c2",
@@ -100,9 +100,9 @@
       "normalized_sha256": "d8b21a7da83e0ca83ed7573cdcebefed34dd60327fadb6771e2e6ee1f318c024"
     },
     "aoci.code.txt": {
-      "sha256": "4e31566821ecad0869e2cc66c4f80fd8463815d6cb02adb218e67f765ea1feb2",
-      "size": 268891,
-      "normalized_sha256": "4e31566821ecad0869e2cc66c4f80fd8463815d6cb02adb218e67f765ea1feb2"
+      "sha256": "3c9d7863b7208f24005da52ac49d94cce2f61cae1142d29952e9a759541a81c0",
+      "size": 269021,
+      "normalized_sha256": "3c9d7863b7208f24005da52ac49d94cce2f61cae1142d29952e9a759541a81c0"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -1063,9 +1063,9 @@
       "normalized_sha256": "8e9716a0871971a8512ba2eb6abf786428a300efbca9c55e66098143dc9f3333"
     },
     "apps/desktop/src/views/workspace/components/PredictConfigModal.vue": {
-      "sha256": "05dc016edf9abaf8318751e06d8c39299c945b648c8fb7e93e3deb6011a6c7eb",
-      "size": 38843,
-      "normalized_sha256": "05dc016edf9abaf8318751e06d8c39299c945b648c8fb7e93e3deb6011a6c7eb"
+      "sha256": "78c294ce88432a3d78805fc8bc0e7392a1048b999a11c18b756a6fe3802482f8",
+      "size": 39368,
+      "normalized_sha256": "78c294ce88432a3d78805fc8bc0e7392a1048b999a11c18b756a6fe3802482f8"
     },
     "apps/desktop/src/views/workspace/components/RelabelModal.vue": {
       "role": "index",
@@ -2219,9 +2219,9 @@
       "normalized_sha256": "12a2cb94d73a9800336895e6e43a26b172f10af126ae2879884a36bfc35e7b8b"
     },
     "packages/composables/src/useVirtualRange.ts": {
-      "sha256": "56a9500483e31dae8d2accf40f58eadd686ded333e4ef538482013d20c6b6d2b",
-      "size": 8349,
-      "normalized_sha256": "56a9500483e31dae8d2accf40f58eadd686ded333e4ef538482013d20c6b6d2b"
+      "sha256": "e429feefdece74f96a30ed171cb62c3824a7b9d5680fd603efc37fa15e0f691e",
+      "size": 8580,
+      "normalized_sha256": "e429feefdece74f96a30ed171cb62c3824a7b9d5680fd603efc37fa15e0f691e"
     },
     "packages/composables/tsconfig.json": {
       "role": "index",
