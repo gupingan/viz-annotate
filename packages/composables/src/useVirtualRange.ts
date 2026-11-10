@@ -132,12 +132,15 @@ export function useVirtualRange<T>(
    * 把待滚的目标行放进视口。**量到真实行高之前不滚** ——
    * 用兜底行高算出来的位置会偏，而且滚完就把目标丢了，之后没人纠偏。
    *
+   * 视口高度为 0 时同样不落地：元素还没显示出来（`display:none`、弹层没展开），
+   * 量出来的高度是假的，而且显示出来时浏览器会把 scrollTop 归零。
+   *
    * @returns 是否真的定位了
    */
   function applyPendingScroll(): boolean {
     const el = scroller.value;
     const target = pendingScroll;
-    if (!el || target === null || !measured.value) return false;
+    if (!el || target === null || !measured.value || el.clientHeight <= 0) return false;
     el.scrollTop = virtualScrollTop(target, rowHeight.value, el.clientHeight, el.scrollHeight);
     scrollTop.value = el.scrollTop;
     pendingScroll = null;

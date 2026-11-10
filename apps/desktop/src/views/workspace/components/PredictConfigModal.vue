@@ -86,11 +86,9 @@ function clearImages() {
 
 // ---- 缩略图 ----
 /** 只给窗口里那几张要图：整表上千行，全量取是卡顿的直接来源 */
-// CheckList 是泛型组件，InstanceType 套不住它；按用到的两样描述就够
-const imageListRef = ref<{
-  rows: { item: unknown }[];
-  scrollToIndex: (index: number) => void;
-} | null>(null);
+// CheckList 是泛型组件，InstanceType 套不住它；按用到的那一样描述就够
+type ImageListApi = { scrollToIndex: (index: number) => void };
+const imageListRef = ref<ImageListApi | null>(null);
 const thumbs = ref<Map<string, string>>(new Map());
 /** 已经报给后端的文件（含正在生成的），去重用 */
 const requested = new Set<string>();
@@ -118,11 +116,24 @@ function handleVisible(items: unknown[]) {
   scheduleThumbFlush();
 }
 
-/** 打开列表就停到当前图那儿，省得自己找 */
-function handleImageListOpen(open: boolean) {
-  if (!open) return;
-  const index = props.images.indexOf(props.currentImage);
+/** 停到当前图那一行。行号按过滤后的列表算，搜索之后和 props.images 的下标不是一回事 */
+function scrollToCurrentImage() {
+  const index = filteredImages.value.indexOf(props.currentImage);
   if (index >= 0) imageListRef.value?.scrollToIndex(index);
+}
+
+/**
+ * 弹层内容比 `update:open` 晚一拍挂载，事件那一拍 ref 还是 null。
+ * 回调 ref 由 DOM 直接通知，组件一出现就定位，不猜它落在哪一拍。
+ */
+function bindImageList(el: unknown) {
+  imageListRef.value = el as ImageListApi | null;
+  if (el) scrollToCurrentImage();
+}
+
+/** 弹层把同一份内容留在 DOM 时不会再走挂载，打开事件补一次 */
+function handleImageListOpen(open: boolean) {
+  if (open) scrollToCurrentImage();
 }
 const loadingClasses = ref(false);
 const showClassEditor = ref(false);
@@ -452,7 +463,7 @@ function insertSdkTemplate() {
               />
             </div>
             <CheckList
-              ref="imageListRef"
+              :ref="bindImageList"
               v-model:selected="selectedImages"
               :items="filteredImages"
               :key-of="(n: string) => n"
