@@ -34,7 +34,7 @@ import { useProjectStore } from '@/stores/project';
 import TitleBar from '@/layouts/TitleBar.vue';
 import ProjectCard from './components/ProjectCard.vue';
 import ProjectFab from './components/ProjectFab.vue';
-import MultiSelectBar from './components/MultiSelectBar.vue';
+import MultiSelectBar from '@/components/shared/MultiSelectBar.vue';
 import CreateProjectModal from './components/CreateProjectModal.vue';
 import ProjectSettingsModal from './components/ProjectSettingsModal.vue';
 import ConflictDialog from './components/ConflictDialog.vue';

@@ -14,6 +14,14 @@
       "deleteSelected": "删除选中 ({count})",
       "clearAll": "清空全部"
     },
+    "multiSelect": {
+      "selectAll": "全选",
+      "invertSelection": "反选",
+      "clearSelection": "清空",
+      "exit": "退出",
+      "exitFull": "退出多选",
+      "selectedRatio": "{selected}/{total}"
+    },
     "save": "保存",
     "search": "搜索",
     "reset": "重置",
@@ -103,14 +111,9 @@
       "purgeDeleted": "清理已删标注",
       "purgeDeletedTitle": "清理所有项目的已删标注备份？",
       "multi": "多选",
-      "exitMulti": "退出多选",
       "pushSelected": "推送选中 ({count})",
       "pullSelected": "拉取选中 ({count})",
       "deleteSelected": "删除选中 ({count})",
-      "selectedRatio": "{selected}/{total}",
-      "selectAll": "全选",
-      "invertSelection": "反选",
-      "clearSelection": "清空",
       "noSelected": "还没有勾选项目。",
       "deleteSelectedConfirm": "要删除选中的 {count} 个项目吗？",
       "deleteSelectedRemoteTitle": "其中 {count} 个在云端有副本",
@@ -552,6 +555,7 @@
       "import": "导入图片",
       "search": "搜索图片",
       "locate": "定位到当前图片",
+      "multi": "多选",
       "openInExplorer": "在资源管理器中打开",
       "hasConflict": "这张图有冲突副本，点缩略图查看",
       "noImages": "未找到图片",
@@ -572,7 +576,9 @@
       "hints": {
         "total": "图片总数",
         "filter": "已筛选图片"
-      }
+      },
+      "deleteSelectedTitle": "删除选中的图片",
+      "deleteSelectedMsg": "要删除选中的 {count} 张图片吗？这会永久删除磁盘上的文件和对应的标注数据，无法恢复。"
     },
     "annotations": {
       "title": "标注",

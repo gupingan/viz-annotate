@@ -9,12 +9,14 @@ import {
   Trash2Icon,
   LocateFixedIcon,
   TriangleAlertIcon,
+  ListChecksIcon,
 } from '@lucide/vue';
 import { open } from '@tauri-apps/plugin-dialog';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { useConfirm, useToast, useVirtualRange } from '@viz-annotate/composables';
 import {
   Button,
+  Checkbox,
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
@@ -31,6 +33,7 @@ import {
   Badge,
 } from '@viz-annotate/ui';
 import BasePanel from '@/components/shared/BasePanel.vue';
+import MultiSelectBar from '@/components/shared/MultiSelectBar.vue';
 import { tauri } from '@/api';
 import { THUMBNAIL_READY, type ThumbnailReadyEvent } from '@/api/image';
 import { useProjectStore } from '@/stores/project';
@@ -355,6 +358,54 @@ async function handleOpenInExplorer(filename: string) {
     console.error('Failed to open in explorer:', e);
   }
 }
+
+/**
+ * 行点击。
+ *
+ * 普通点击永远只换当前图，多选时也不动勾选 —— 否则一路点过去会把攒起来的勾选冲掉。
+ * Ctrl 与 Shift 才动勾选，没进过多选就顺带进。
+ */
+function handleRowClick(index: number, e: MouseEvent) {
+  const additive = e.ctrlKey || e.metaKey;
+  if (e.shiftKey && !additive) {
+    if (!store.imageMultiSelect) store.enterImageMulti();
+    store.selectImageRange(index);
+    return;
+  }
+  if (additive) {
+    if (!store.imageMultiSelect) store.enterImageMulti();
+    store.toggleImageSelected(index);
+    return;
+  }
+  emit('select', index);
+}
+
+/** 批量删除勾中的图片。倒着删，删前面那张不会让后面的目标下标前移 */
+async function handleDeleteSelected() {
+  const names = [...store.selectedImageFilenames];
+  if (names.length === 0) return;
+  const confirmed = await confirm({
+    title: t('workspace.imageList.deleteSelectedTitle'),
+    message: t('workspace.imageList.deleteSelectedMsg', { count: names.length }),
+    confirmText: t('common.delete'),
+    cancelText: t('common.cancel'),
+    danger: true,
+  });
+  if (!confirmed) return;
+  const indices = names
+    .map(n => store.images.indexOf(n))
+    .filter(i => i >= 0)
+    .sort((a, b) => b - a);
+  for (const index of indices) {
+    deletingIndex.value = index;
+    try {
+      await store.deleteImage(index);
+    } finally {
+      deletingIndex.value = null;
+    }
+  }
+  emit('select', store.currentImageIndex);
+}
 </script>
 
 <template>
@@ -427,6 +478,20 @@ async function handleOpenInExplorer(filename: string) {
           </TooltipTrigger>
           <TooltipContent>{{ t('workspace.imageList.locate') }}</TooltipContent>
         </Tooltip>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              :class="store.imageMultiSelect && 'bg-primary/10 text-primary'"
+              :disabled="store.images.length === 0"
+              @click="store.imageMultiSelect ? store.exitImageMulti() : store.enterImageMulti()"
+            >
+              <ListChecksIcon />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{{ t('workspace.imageList.multi') }}</TooltipContent>
+        </Tooltip>
       </TooltipProvider>
     </template>
 
@@ -444,6 +509,31 @@ async function handleOpenInExplorer(filename: string) {
       </InputGroup>
     </div>
 
+    <div v-if="store.imageMultiSelect" class="shrink-0 pb-2">
+      <MultiSelectBar
+        compact
+        :selected-count="store.selectedImageCount"
+        :total-count="filterImages.length"
+        @select-all="store.selectAllImages"
+        @invert-selection="store.invertImageSelection"
+        @clear-selection="store.clearImageSelection"
+        @exit-multi="store.exitImageMulti"
+      >
+        <template #actions>
+          <Button
+            variant="ghost"
+            size="xs"
+            class="px-1 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            :disabled="!store.selectedImageCount"
+            :title="t('workspace.imageList.deleteSelectedTitle')"
+            @click="handleDeleteSelected"
+          >
+            <Trash2Icon />
+          </Button>
+        </template>
+      </MultiSelectBar>
+    </div>
+
     <div :ref="bindListRef" class="min-h-0 flex-1 overflow-y-auto py-1" @scroll="onScroll">
       <div :style="{ height: `${padTop}px` }" aria-hidden="true" />
       <div
@@ -453,12 +543,14 @@ async function handleOpenInExplorer(filename: string) {
         class="group flex cursor-pointer select-none items-center gap-2 px-3 py-1.5 transition-all"
         :class="{
           'border-r-2 border-r-primary bg-primary/10': originalIndex === store.currentImageIndex,
+          'bg-primary/5':
+            originalIndex !== store.currentImageIndex && store.selectedImageFilenames.has(filename),
           'pointer-events-none opacity-50': deletingIndex === originalIndex,
           'hover:bg-muted': originalIndex !== store.currentImageIndex,
         }"
         :data-filename="filename"
         :ref="el => bindThumbObserver(filename, el)"
-        @click="emit('select', originalIndex)"
+        @click="handleRowClick(originalIndex, $event)"
       >
         <div
           class="relative flex h-[27px] w-9 shrink-0 items-center justify-center overflow-hidden rounded-sm"
@@ -479,7 +571,19 @@ async function handleOpenInExplorer(filename: string) {
             <TriangleAlertIcon :size="8" />
           </span>
         </div>
-        <span class="min-w-[10px] text-right font-mono text-[11px] text-muted-foreground">{{
+        <!-- 多选时勾选框占掉序号那一格：行宽不变，文件名不会被挤窄 -->
+        <div
+          v-if="store.imageMultiSelect"
+          class="flex w-[18px] shrink-0 items-center justify-center"
+          @click.stop
+        >
+          <Checkbox
+            :model-value="store.selectedImageFilenames.has(filename)"
+            tabindex="-1"
+            @update:model-value="store.toggleImageSelected(originalIndex)"
+          />
+        </div>
+        <span v-else class="min-w-[10px] text-right font-mono text-[11px] text-muted-foreground">{{
           index + 1
         }}</span>
         <span

@@ -2007,6 +2007,14 @@ function handleKeyDown(e: KeyboardEvent) {
   const shortcuts = appStore.settings.shortcuts;
   const s = engine.stage.value;
 
+  // 图片多选开着时 Ctrl+A 与 Esc 归选择控制条，这里不能先吃掉
+  if (
+    store.imageMultiSelect &&
+    (matchShortcut(e, shortcuts.selectAll) || matchShortcut(e, shortcuts.escape))
+  ) {
+    return;
+  }
+
   // ---- 剪贴板 ----
   if (matchShortcut(e, shortcuts.copy)) {
     store.copySelectedAnnotations();

@@ -220,6 +220,7 @@ export const useProjectStore = defineStore('project', () => {
     showSearch.value = false;
     currentImageIndex.value = 0;
     selectedAnnotationIds.value = new Set();
+    exitImageMulti();
   }
 
   /**
@@ -830,6 +831,90 @@ export const useProjectStore = defineStore('project', () => {
     selectedAnnotationIds.value = new Set(record.annotations.map(a => a.id));
   }
 
+  // ---- 图片多选 ----
+  /**
+   * 勾中的图片按文件名记，不按下标。
+   *
+   * 删一张图后面所有下标就前移一位，按下标存就得跟着重排。文件名在图片目录里唯一。
+   */
+  const imageMultiSelect = ref(false);
+  const selectedImageFilenames = ref<Set<string>>(new Set());
+  /** 上次勾中的文件名，范围选择的锚点 */
+  const lastSelectedImage = ref<string | null>(null);
+  const selectedImageCount = computed(() => selectedImageFilenames.value.size);
+
+  function enterImageMulti() {
+    imageMultiSelect.value = true;
+  }
+
+  function exitImageMulti() {
+    imageMultiSelect.value = false;
+    selectedImageFilenames.value = new Set();
+    lastSelectedImage.value = null;
+  }
+
+  /** 勾选或取消一张图，并把它设为范围锚点 */
+  function toggleImageSelected(index: number) {
+    const name = images.value[index];
+    if (!name) return;
+    const next = new Set(selectedImageFilenames.value);
+    if (next.has(name)) next.delete(name);
+    else next.add(name);
+    selectedImageFilenames.value = next;
+    lastSelectedImage.value = name;
+  }
+
+  /**
+   * 从锚点到这一张整段勾选，段按过滤后的顺序取。
+   *
+   * 锚点不动，连续 Shift 点几处都从同一起点铺开；没有锚点就退化成单张勾选。
+   */
+  function selectImageRange(index: number) {
+    const list = filteredImageIndices.value;
+    const end = list.indexOf(index);
+    const start = lastSelectedImage.value
+      ? list.findIndex(i => images.value[i] === lastSelectedImage.value)
+      : -1;
+    if (start === -1 || end === -1) {
+      toggleImageSelected(index);
+      return;
+    }
+    const [from, to] = start < end ? [start, end] : [end, start];
+    selectedImageFilenames.value = new Set(list.slice(from, to + 1).map(i => images.value[i]!));
+  }
+
+  /** 全选与反选都只作用于当前筛选后显示的这一批 */
+  function selectAllImages() {
+    selectedImageFilenames.value = new Set(filteredImageIndices.value.map(i => images.value[i]!));
+    lastSelectedImage.value = null;
+  }
+
+  function invertImageSelection() {
+    const next = new Set<string>();
+    for (const i of filteredImageIndices.value) {
+      const name = images.value[i]!;
+      if (!selectedImageFilenames.value.has(name)) next.add(name);
+    }
+    selectedImageFilenames.value = next;
+    lastSelectedImage.value = null;
+  }
+
+  function clearImageSelection() {
+    selectedImageFilenames.value = new Set();
+    lastSelectedImage.value = null;
+  }
+
+  /** 图片列表变动后丢掉已经不在的勾选，计数才不会虚高 */
+  function pruneImageSelection() {
+    const alive = new Set(images.value);
+    selectedImageFilenames.value = new Set(
+      [...selectedImageFilenames.value].filter(n => alive.has(n)),
+    );
+    if (lastSelectedImage.value && !alive.has(lastSelectedImage.value)) {
+      lastSelectedImage.value = null;
+    }
+  }
+
   /**
    * 跳转到指定图片
    * @param index - 目标图片索引
@@ -865,6 +950,7 @@ export const useProjectStore = defineStore('project', () => {
 
     const newImages = await tauri.listImagesInDir(config.value.image_dir);
     images.value = newImages;
+    pruneImageSelection();
     // Reload latest annotation records from disk to sync with external changes
     records.value = await tauri.getProjectRecords(config.value.id);
 
@@ -971,6 +1057,7 @@ export const useProjectStore = defineStore('project', () => {
     await tauri.deleteProjectRecord(config.value.id, filename);
     images.value.splice(index, 1);
     records.value = records.value.filter(r => r.image_filename !== filename);
+    pruneImageSelection();
     saveRecords();
     if (currentImageIndex.value === index) {
       if (currentImageIndex.value >= images.value.length) {
@@ -1111,6 +1198,16 @@ export const useProjectStore = defineStore('project', () => {
     clearSelection,
     setSelection,
     selectAllAnnotations,
+    imageMultiSelect,
+    selectedImageFilenames,
+    selectedImageCount,
+    enterImageMulti,
+    exitImageMulti,
+    toggleImageSelected,
+    selectImageRange,
+    selectAllImages,
+    invertImageSelection,
+    clearImageSelection,
     goToImage,
     nextImage,
     prevImage,

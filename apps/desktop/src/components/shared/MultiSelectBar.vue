@@ -6,9 +6,10 @@ import { Button, Separator } from '@viz-annotate/ui';
 import { formatShortcut, matchShortcut } from '@/lib/shortcuts';
 
 /**
- * 多选时的选择控制条，钉在页面左下角。
+ * 多选时的选择控制条。
  *
- * 只放选择类动作：勾选计数、全选、反选、清空、退出多选。批量动作仍在右下角的按钮组里。
+ * 自己只放选择类动作：勾选计数、全选、反选、清空、退出多选。
+ * 批量动作由调用方塞进 actions 槽，摆在选择动作与退出之间。
  * 三个快捷键写死在此，不进快捷键系统：它们跟这套控件是一体的。
  */
 const { t } = useI18n();
@@ -20,6 +21,8 @@ const props = defineProps<{
   totalCount: number;
   /** 批量操作进行中，选择动作让路，退出不让 */
   busy?: boolean;
+  /** 窄容器里用短文案、更紧的内边距，并占满整行 */
+  compact?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -71,51 +74,75 @@ function handleKeyDown(e: KeyboardEvent) {
 
 onMounted(() => window.addEventListener('keydown', handleKeyDown));
 onUnmounted(() => window.removeEventListener('keydown', handleKeyDown));
+
+const titleAll = computed(
+  () => `${t('common.multiSelect.selectAll')} (${formatShortcut(KEY_ALL)})`,
+);
+const titleInvert = computed(
+  () => `${t('common.multiSelect.invertSelection')} (${formatShortcut(KEY_INVERT)})`,
+);
+const titleExit = computed(() => {
+  const label = props.compact ? 'exit' : 'exitFull';
+  return `${t(`common.multiSelect.${label}`)} (${formatShortcut(KEY_EXIT)})`;
+});
+
+/** 容器再窄也只是把计数截短，按钮不会被挤变形 */
+const countClass = computed(() =>
+  props.compact
+    ? 'min-w-0 flex-1 truncate text-[11px] tabular-nums text-muted-foreground'
+    : 'shrink-0 text-xs tabular-nums text-muted-foreground',
+);
 </script>
 
 <template>
   <div
-    class="absolute bottom-6 left-6 z-40 flex items-center gap-0.5 rounded-full border bg-background py-0.5 pl-3 pr-0.5 shadow-md"
+    class="flex items-center gap-0.5 rounded-full border bg-background shadow-md"
+    :class="compact ? 'w-full py-0.5 pl-1.5 pr-0.5' : 'py-0.5 pl-3 pr-0.5'"
   >
-    <span class="text-xs tabular-nums text-muted-foreground">
-      {{ t('home.batch.selectedRatio', { selected: selectedCount, total: totalCount }) }}
+    <span :class="countClass">
+      {{ t('common.multiSelect.selectedRatio', { selected: selectedCount, total: totalCount }) }}
     </span>
-    <Separator orientation="vertical" class="mx-1 h-4" />
+    <Separator v-if="!compact" orientation="vertical" class="mx-1 h-4" />
     <Button
       variant="ghost"
       size="xs"
+      :class="compact && 'px-1'"
       :disabled="selectDisabled"
-      :title="`${t('home.batch.selectAll')} (${formatShortcut(KEY_ALL)})`"
+      :title="titleAll"
       @click="toggleSelectAll"
     >
-      {{ t('home.batch.selectAll') }}
+      {{ t('common.multiSelect.selectAll') }}
     </Button>
     <Button
       variant="ghost"
       size="xs"
+      :class="compact && 'px-1'"
       :disabled="selectDisabled"
-      :title="`${t('home.batch.invertSelection')} (${formatShortcut(KEY_INVERT)})`"
+      :title="titleInvert"
       @click="emit('invert-selection')"
     >
-      {{ t('home.batch.invertSelection') }}
+      {{ t('common.multiSelect.invertSelection') }}
     </Button>
     <Button
       variant="ghost"
       size="xs"
+      :class="compact && 'px-1'"
       :disabled="busy || !selectedCount"
       @click="emit('clear-selection')"
     >
-      {{ t('home.batch.clearSelection') }}
+      {{ t('common.multiSelect.clearSelection') }}
     </Button>
-    <Separator orientation="vertical" class="mx-1 h-4" />
+    <slot name="actions" />
+    <Separator v-if="!compact" orientation="vertical" class="mx-1 h-4" />
     <Button
       variant="ghost"
       size="xs"
-      :title="`${t('home.batch.exitMulti')} (${formatShortcut(KEY_EXIT)})`"
+      :class="compact && 'px-1'"
+      :title="titleExit"
       @click="emit('exit-multi')"
     >
-      <XIcon data-icon="inline-start" />
-      {{ t('home.batch.exitMulti') }}
+      <XIcon v-if="!compact" data-icon="inline-start" />
+      {{ t(compact ? 'common.multiSelect.exit' : 'common.multiSelect.exitFull') }}
     </Button>
   </div>
 </template>
