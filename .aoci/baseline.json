@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-11-11T04:31:47Z",
+  "updated_at": "2026-11-11T10:57:11Z",
   "files": {
     ".changeset/config.json": {
       "sha256": "ea7faf0a08a3d5a96bceadc511459dbe891a8b5fa5c6288f87d8765c444d73c2",
@@ -100,9 +100,9 @@
       "normalized_sha256": "d8b21a7da83e0ca83ed7573cdcebefed34dd60327fadb6771e2e6ee1f318c024"
     },
     "aoci.code.txt": {
-      "sha256": "8315107f4137559090062c604537ff9a93bc66be55bae72e1ad42f106343c0e0",
-      "size": 269737,
-      "normalized_sha256": "8315107f4137559090062c604537ff9a93bc66be55bae72e1ad42f106343c0e0"
+      "sha256": "21220e5eedea88937cfd4457a86b865edc9032aa7b803caf990650f4a86a2a08",
+      "size": 269905,
+      "normalized_sha256": "21220e5eedea88937cfd4457a86b865edc9032aa7b803caf990650f4a86a2a08"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -776,15 +776,20 @@
       "size": 5433,
       "normalized_sha256": "aea37344a921a201d5b61558be24f4fd171c25780e19a48c181a0d7820cf1401"
     },
+    "apps/desktop/src/components/shared/MultiSelectBar.vue": {
+      "sha256": "fcd51a29cf26a9b5fc7457f67c5bdff7235213e0c9781f1e359b3902f7836ca4",
+      "size": 4720,
+      "normalized_sha256": "fcd51a29cf26a9b5fc7457f67c5bdff7235213e0c9781f1e359b3902f7836ca4"
+    },
     "apps/desktop/src/components/shared/PythonEditor.vue": {
       "sha256": "7e2c13ec4e2b2397e51df682ef8cec3e8412d373fcbde8544153b8b3f8b3e928",
       "size": 4123,
       "normalized_sha256": "7e2c13ec4e2b2397e51df682ef8cec3e8412d373fcbde8544153b8b3f8b3e928"
     },
     "apps/desktop/src/components/shared/README.md": {
-      "sha256": "901490ca60c3e0069667033a1286e8988a83fb1b2e31b162dd78f68858eec401",
-      "size": 13078,
-      "normalized_sha256": "901490ca60c3e0069667033a1286e8988a83fb1b2e31b162dd78f68858eec401"
+      "sha256": "69ef9d1120bb4753ca99d41f92bb80b4b61ee2a9c99edc8477ab2eafa6e88632",
+      "size": 15813,
+      "normalized_sha256": "69ef9d1120bb4753ca99d41f92bb80b4b61ee2a9c99edc8477ab2eafa6e88632"
     },
     "apps/desktop/src/components/shared/TaskLockMask.vue": {
       "sha256": "975fcd29ffaf786d019a84a00238c92fda57f59bfc285a257f72e3f7194dbd7f",
@@ -849,9 +854,9 @@
       "normalized_sha256": "332410c51a7a1ef42f7e63a138b7fdd35757be841d6b5bb0c5949047848fb6e1"
     },
     "apps/desktop/src/stores/project.ts": {
-      "sha256": "939f9eea1751dfbeee72b008b196a2514e6b728401c17608444297b82fb7d2f7",
-      "size": 40163,
-      "normalized_sha256": "939f9eea1751dfbeee72b008b196a2514e6b728401c17608444297b82fb7d2f7"
+      "sha256": "8ec0fcc903db6c2d2087d3bb7d869fdf7d5e4211d9ad1d2a3b3d8367f5bcc6bd",
+      "size": 43383,
+      "normalized_sha256": "8ec0fcc903db6c2d2087d3bb7d869fdf7d5e4211d9ad1d2a3b3d8367f5bcc6bd"
     },
     "apps/desktop/src/stores/transfer.ts": {
       "sha256": "34c147410b47c316532cf1d8e3a2b60db280278d4b82cbbca5561a2016be25e7",
@@ -904,9 +909,9 @@
       "normalized_sha256": "44dc78d2d193d86020b713e3b96ffcf08ab8ff4c7094091387419455f5ad986d"
     },
     "apps/desktop/src/views/home/index.vue": {
-      "sha256": "d57cb05b8a59cf4f2c4ee9f2a4475ec4d1881b18bac17e4289dc3d59ca655d0e",
-      "size": 26978,
-      "normalized_sha256": "d57cb05b8a59cf4f2c4ee9f2a4475ec4d1881b18bac17e4289dc3d59ca655d0e"
+      "sha256": "31c4b963139e111804e7ad2a110d22e35a47bfa23f3a91d929b9360bb4b4e6bd",
+      "size": 26985,
+      "normalized_sha256": "31c4b963139e111804e7ad2a110d22e35a47bfa23f3a91d929b9360bb4b4e6bd"
     },
     "apps/desktop/src/views/settings/components/AdvancedSection.vue": {
       "role": "index",
@@ -1028,9 +1033,9 @@
       "normalized_sha256": "e357da97cf40c9eb5b1098c31e42ce37a63e35710cc5a2b2d37719ab4d2e14cd"
     },
     "apps/desktop/src/views/workspace/components/ImageListPanel.vue": {
-      "sha256": "3800b2c023385b0450ed0bb55b9ebc681532445ba2ba678ec28d508c09820181",
-      "size": 17969,
-      "normalized_sha256": "3800b2c023385b0450ed0bb55b9ebc681532445ba2ba678ec28d508c09820181"
+      "sha256": "783f32b23d4f5e056cda866f2662b6b2e1e074b23219bed301ca5bedaa58331d",
+      "size": 21569,
+      "normalized_sha256": "783f32b23d4f5e056cda866f2662b6b2e1e074b23219bed301ca5bedaa58331d"
     },
     "apps/desktop/src/views/workspace/components/KeypointEditDialog.vue": {
       "sha256": "2ae458cfb9eaf373e6116e00a17fd20be5a405589323face28daa23444d9f7a7",
@@ -1096,9 +1101,9 @@
       "normalized_sha256": "6e30ffcd9c572dabfc76dccdecf7f1cd80cb677f5d2bd0039086bd7f775cb961"
     },
     "apps/desktop/src/views/workspace/index.vue": {
-      "sha256": "a224f395acc9a71396d6fada9a0c0d8c20751b23c2fb5e3942a9072eac6d041b",
-      "size": 128917,
-      "normalized_sha256": "a224f395acc9a71396d6fada9a0c0d8c20751b23c2fb5e3942a9072eac6d041b"
+      "sha256": "dd0910a2ab1ce55f44b6480399f4cdfd5229ee5cb20a7ae1a86e65a0f51c5c81",
+      "size": 129144,
+      "normalized_sha256": "dd0910a2ab1ce55f44b6480399f4cdfd5229ee5cb20a7ae1a86e65a0f51c5c81"
     },
     "apps/desktop/src/vue-attrs.d.ts": {
       "sha256": "01f326456dbc38c027b87d49989489f5f4f3e8e56b19b25afb8221746711c649",
@@ -2246,14 +2251,14 @@
       "normalized_sha256": "6bd930aa15514a74b941e0fef1b001c4151b65e661caf2ffa88ffbe1bc96877f"
     },
     "packages/i18n/src/locales/en.json": {
-      "sha256": "3a7a83b0a18b75f4fe9a2e41a0f412812157671430bab40ee7ae82f6d4583eeb",
-      "size": 36401,
-      "normalized_sha256": "3a7a83b0a18b75f4fe9a2e41a0f412812157671430bab40ee7ae82f6d4583eeb"
+      "sha256": "feaa1cdfc8dd1aa8ea34e9679d58eaa5dd2639a89863c6cdacfa15aa258f14e9",
+      "size": 36658,
+      "normalized_sha256": "feaa1cdfc8dd1aa8ea34e9679d58eaa5dd2639a89863c6cdacfa15aa258f14e9"
     },
     "packages/i18n/src/locales/zh-cn.json": {
-      "sha256": "035fdd4122cb07bf0176bff124115397baee07ea5a968eff9169166fe535c5c1",
-      "size": 35670,
-      "normalized_sha256": "035fdd4122cb07bf0176bff124115397baee07ea5a968eff9169166fe535c5c1"
+      "sha256": "4685b00ff74836c9f0b3b1b68e9787862303f1785c17880de71aeb7c0362cf85",
+      "size": 35950,
+      "normalized_sha256": "4685b00ff74836c9f0b3b1b68e9787862303f1785c17880de71aeb7c0362cf85"
     },
     "packages/i18n/tsconfig.json": {
       "role": "index",
