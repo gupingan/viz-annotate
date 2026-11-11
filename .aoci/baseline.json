@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-11-10T15:47:23Z",
+  "updated_at": "2026-11-11T04:31:47Z",
   "files": {
     ".changeset/config.json": {
       "sha256": "ea7faf0a08a3d5a96bceadc511459dbe891a8b5fa5c6288f87d8765c444d73c2",
@@ -100,9 +100,9 @@
       "normalized_sha256": "d8b21a7da83e0ca83ed7573cdcebefed34dd60327fadb6771e2e6ee1f318c024"
     },
     "aoci.code.txt": {
-      "sha256": "3c9d7863b7208f24005da52ac49d94cce2f61cae1142d29952e9a759541a81c0",
-      "size": 269021,
-      "normalized_sha256": "3c9d7863b7208f24005da52ac49d94cce2f61cae1142d29952e9a759541a81c0"
+      "sha256": "8315107f4137559090062c604537ff9a93bc66be55bae72e1ad42f106343c0e0",
+      "size": 269737,
+      "normalized_sha256": "8315107f4137559090062c604537ff9a93bc66be55bae72e1ad42f106343c0e0"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -883,15 +883,20 @@
       "size": 2200,
       "normalized_sha256": "67b44131ee383f1b6cf1cef7e4b77292a848390d4bc60c7ab509b6eaf492a7fb"
     },
+    "apps/desktop/src/views/home/components/MultiSelectBar.vue": {
+      "sha256": "64fd090ee4da6e1c2c851c4da50435ade1ea2297ec9495eefaf622c27ae95629",
+      "size": 3820,
+      "normalized_sha256": "64fd090ee4da6e1c2c851c4da50435ade1ea2297ec9495eefaf622c27ae95629"
+    },
     "apps/desktop/src/views/home/components/ProjectCard.vue": {
       "sha256": "4f6939f51b1488329c50d251c1797b0d102cc10eb3cfbebd5513fd1a7e8dac38",
       "size": 7796,
       "normalized_sha256": "4f6939f51b1488329c50d251c1797b0d102cc10eb3cfbebd5513fd1a7e8dac38"
     },
     "apps/desktop/src/views/home/components/ProjectFab.vue": {
-      "sha256": "9198f8e0be224b7e3d9d1c8c8c0bcbcb539bf1438a70c14f540fa83114d350d2",
-      "size": 6834,
-      "normalized_sha256": "9198f8e0be224b7e3d9d1c8c8c0bcbcb539bf1438a70c14f540fa83114d350d2"
+      "sha256": "dd082c422544e524cf2cd5157160aedfac69bb35d857c4f8d0de8dd08ef7eeba",
+      "size": 5214,
+      "normalized_sha256": "dd082c422544e524cf2cd5157160aedfac69bb35d857c4f8d0de8dd08ef7eeba"
     },
     "apps/desktop/src/views/home/components/ProjectSettingsModal.vue": {
       "sha256": "44dc78d2d193d86020b713e3b96ffcf08ab8ff4c7094091387419455f5ad986d",
@@ -899,9 +904,9 @@
       "normalized_sha256": "44dc78d2d193d86020b713e3b96ffcf08ab8ff4c7094091387419455f5ad986d"
     },
     "apps/desktop/src/views/home/index.vue": {
-      "sha256": "c0cfd6b78a74be8bffbd895506ca0cfafa0ebb70e04f5fc3740c3c250bff4709",
-      "size": 26793,
-      "normalized_sha256": "c0cfd6b78a74be8bffbd895506ca0cfafa0ebb70e04f5fc3740c3c250bff4709"
+      "sha256": "d57cb05b8a59cf4f2c4ee9f2a4475ec4d1881b18bac17e4289dc3d59ca655d0e",
+      "size": 26978,
+      "normalized_sha256": "d57cb05b8a59cf4f2c4ee9f2a4475ec4d1881b18bac17e4289dc3d59ca655d0e"
     },
     "apps/desktop/src/views/settings/components/AdvancedSection.vue": {
       "role": "index",
