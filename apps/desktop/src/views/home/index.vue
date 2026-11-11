@@ -34,6 +34,7 @@ import { useProjectStore } from '@/stores/project';
 import TitleBar from '@/layouts/TitleBar.vue';
 import ProjectCard from './components/ProjectCard.vue';
 import ProjectFab from './components/ProjectFab.vue';
+import MultiSelectBar from './components/MultiSelectBar.vue';
 import CreateProjectModal from './components/CreateProjectModal.vue';
 import ProjectSettingsModal from './components/ProjectSettingsModal.vue';
 import ConflictDialog from './components/ConflictDialog.vue';
@@ -788,6 +789,17 @@ async function handleSettingsSaved(config: ProjectConfig) {
       </template>
     </main>
 
+    <MultiSelectBar
+      v-if="multiSelect"
+      :selected-count="selectedIds.size"
+      :total-count="filteredProjects.length"
+      :busy="batch !== null"
+      @select-all="selectAll"
+      @invert-selection="invertSelection"
+      @clear-selection="clearSelection"
+      @exit-multi="exitMulti"
+    />
+
     <ProjectFab
       :sync-on="appStore.settings.syncProvider !== 'none'"
       :busy="batch !== null"
@@ -797,12 +809,7 @@ async function handleSettingsSaved(config: ProjectConfig) {
       @purge-deleted="purgeDeletedAll"
       :multi="multiSelect"
       :selected-count="selectedIds.size"
-      :total-count="filteredProjects.length"
       @enter-multi="enterMulti"
-      @exit-multi="exitMulti"
-      @select-all="selectAll"
-      @invert-selection="invertSelection"
-      @clear-selection="clearSelection"
       @push-selected="runSelected('push')"
       @pull-selected="runSelected('pull')"
       @delete-selected="deleteSelected"

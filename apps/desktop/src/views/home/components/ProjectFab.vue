@@ -9,9 +9,8 @@ import {
   RefreshCwIcon,
   Trash2Icon,
   TrashIcon,
-  XIcon,
 } from '@lucide/vue';
-import { Button, Separator } from '@viz-annotate/ui';
+import { Button } from '@viz-annotate/ui';
 
 /**
  * 主页右下角的项目管理按钮。
@@ -19,6 +18,7 @@ import { Button, Separator } from '@viz-annotate/ui';
  * 悬停展开菜单，按钮本身只是菜单的开关，图标不随状态变。
  * 同步相关的批量操作只在总开关打开时出现，刷新列表始终可用。
  * 清理已删标注对所有开了云同步的项目一起做，不是单个项目的事。
+ * 多选时这里只剩批量动作，选择类动作在左下角的 MultiSelectBar 上。
  * 动作由父组件执行，这里只管外观与开合。
  */
 const { t } = useI18n();
@@ -32,10 +32,8 @@ defineProps<{
   progress?: { done: number; total: number } | null;
   /** 多选模式，菜单整套换掉 */
   multi?: boolean;
-  /** 勾选了几个项目 */
+  /** 勾选了几个项目，批量动作的文案里带它 */
   selectedCount?: number;
-  /** 列表里一共几个项目 */
-  totalCount?: number;
 }>();
 
 const emit = defineEmits<{
@@ -44,10 +42,6 @@ const emit = defineEmits<{
   'purge-deleted': [];
   refresh: [];
   'enter-multi': [];
-  'exit-multi': [];
-  'select-all': [];
-  'invert-selection': [];
-  'clear-selection': [];
   'push-selected': [];
   'pull-selected': [];
   'delete-selected': [];
@@ -78,43 +72,6 @@ function fire(action: () => void) {
 
     <div v-show="open" class="flex flex-col items-end gap-2">
       <template v-if="multi">
-        <div
-          class="flex items-center gap-0.5 rounded-full border bg-background py-0.5 pl-3 pr-0.5 shadow-md"
-        >
-          <span class="text-xs tabular-nums text-muted-foreground">
-            {{
-              t('home.batch.selectedRatio', {
-                selected: selectedCount ?? 0,
-                total: totalCount ?? 0,
-              })
-            }}
-          </span>
-          <Separator orientation="vertical" class="mx-1 h-4" />
-          <Button
-            variant="ghost"
-            size="xs"
-            :disabled="busy || (totalCount ?? 0) === 0 || selectedCount === totalCount"
-            @click="fire(() => emit('select-all'))"
-          >
-            {{ t('home.batch.selectAll') }}
-          </Button>
-          <Button
-            variant="ghost"
-            size="xs"
-            :disabled="busy || (totalCount ?? 0) === 0"
-            @click="fire(() => emit('invert-selection'))"
-          >
-            {{ t('home.batch.invertSelection') }}
-          </Button>
-          <Button
-            variant="ghost"
-            size="xs"
-            :disabled="busy || !selectedCount"
-            @click="fire(() => emit('clear-selection'))"
-          >
-            {{ t('home.batch.clearSelection') }}
-          </Button>
-        </div>
         <Button
           variant="outline"
           size="sm"
@@ -144,15 +101,6 @@ function fire(action: () => void) {
         >
           <TrashIcon data-icon="inline-start" />
           {{ t('home.batch.deleteSelected', { count: selectedCount ?? 0 }) }}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
-          @click="fire(() => emit('exit-multi'))"
-        >
-          <XIcon data-icon="inline-start" />
-          {{ t('home.batch.exitMulti') }}
         </Button>
       </template>
       <template v-else>
