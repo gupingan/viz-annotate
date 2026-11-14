@@ -4,11 +4,12 @@ use std::collections::HashMap;
 
 use tauri::AppHandle;
 
-use crate::models::AppSettings;
+use crate::models::{AgentConfig, AppSettings};
 use crate::persist::{
-    PREDICT_CONFIG_FILE, get_projects_dir, get_settings_dir, load_settings, project_cfg_path,
-    read_project_config,
+    PREDICT_CONFIG_FILE, get_projects_dir, get_settings_dir, load_agent, load_settings,
+    project_cfg_path, read_project_config,
 };
+use crate::sync::agent::{self, AgentConflict, AgentSyncReport};
 use crate::sync::autopush;
 use crate::sync::images::{self, CloudImageList};
 use crate::sync::project::conflicts::{self, ConflictItem};
@@ -436,4 +437,86 @@ pub async fn sync_delete_settings_conflict(name: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn sync_clear_settings_conflicts() -> Result<usize, String> {
     settings::clear_conflicts(&get_settings_dir())
+}
+
+/// 本机没开 Agent 配置同步时，推送与拉取都拒绝。
+fn require_agent_sync(c: &AgentConfig) -> Result<(), String> {
+    if c.sync_agent {
+        Ok(())
+    } else {
+        Err("本机未开启 Agent 配置同步".to_string())
+    }
+}
+
+/// 把本机 Agent 配置推送到云端，覆盖前留底。
+#[tauri::command]
+pub async fn sync_push_agent() -> Result<AgentSyncReport, String> {
+    let c = load_agent();
+    require_agent_sync(&c)?;
+    let s = load_settings();
+    let client = client_for(&s)?;
+    agent::push_agent(client.as_ref(), &get_settings_dir(), &c).await
+}
+
+/// 把云端 Agent 配置拉回本机，两个同步开关保持本机那份。
+#[tauri::command]
+pub async fn sync_pull_agent() -> Result<AgentSyncReport, String> {
+    let c = load_agent();
+    require_agent_sync(&c)?;
+    let s = load_settings();
+    let client = client_for(&s)?;
+    agent::pull_agent(client.as_ref(), &get_settings_dir(), &c).await
+}
+
+/// 删掉云端的 agent.json。本机那份与副本不动。
+///
+/// 不看 `syncAgent`：这一步就是关掉同步之后来收拾残局的。
+#[tauri::command]
+pub async fn sync_delete_remote_agent() -> Result<(), String> {
+    let s = load_settings();
+    let client = client_for(&s)?;
+    agent::delete_remote_agent(client.as_ref(), &get_settings_dir()).await
+}
+
+/// 自动推送本机 Agent 配置。两个开关没开就一个请求都不发。
+#[tauri::command]
+pub async fn sync_auto_push_agent() -> Result<AgentSyncReport, String> {
+    let c = load_agent();
+    if !c.sync_agent || !c.auto_push_agent {
+        return Ok(AgentSyncReport::default());
+    }
+    let s = load_settings();
+    // 暂停中一个请求都不发，改动攒在会话里等恢复
+    if autopush::paused_until().is_some() {
+        return Ok(AgentSyncReport {
+            message: "自动推送暂停中，未发送请求".to_string(),
+            ..Default::default()
+        });
+    }
+    let client = client_for(&s)?;
+    agent::auto_push_agent(client.as_ref(), &get_settings_dir(), &c).await
+}
+
+/// agent.json 的冲突副本，按产生时间倒序。
+#[tauri::command]
+pub async fn sync_list_agent_conflicts() -> Result<Vec<AgentConflict>, String> {
+    agent::list_conflicts(&get_settings_dir())
+}
+
+/// 把副本写回 agent.json，成功后删除副本。
+#[tauri::command]
+pub async fn sync_restore_agent_conflict(name: String) -> Result<(), String> {
+    agent::restore_conflict(&get_settings_dir(), &name, &load_agent())
+}
+
+/// 删掉一个 Agent 配置副本。
+#[tauri::command]
+pub async fn sync_delete_agent_conflict(name: String) -> Result<(), String> {
+    agent::delete_conflict(&get_settings_dir(), &name)
+}
+
+/// 删掉全部 Agent 配置副本，返回删除条数。
+#[tauri::command]
+pub async fn sync_clear_agent_conflicts() -> Result<usize, String> {
+    agent::clear_conflicts(&get_settings_dir())
 }

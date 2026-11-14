@@ -5,6 +5,7 @@
 //! | `settings` | settings.json，以及数据根目录      |
 //! | `project`  | 项目目录下的 cfg.json 与 records/ |
 //! | `predict`  | 项目目录下的 predict.json        |
+//! | `agent`    | config/agent.json 与本机会话记录   |
 //!
 //! 两条约定：
 //!
@@ -13,6 +14,7 @@
 //!
 //! 磁盘布局只在这里拼路径，其他地方不重复 `cfg.json`、`records` 这类字面量。
 
+pub mod agent;
 pub mod predict;
 pub mod project;
 pub mod settings;
@@ -20,6 +22,7 @@ pub mod settings;
 use std::fs;
 use std::path::Path;
 
+pub use agent::*;
 pub use predict::*;
 pub use project::*;
 pub use settings::*;

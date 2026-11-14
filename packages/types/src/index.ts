@@ -1,3 +1,4 @@
+export * from './agent';
 export * from './annotation';
 export * from './canvas';
 export * from './export';

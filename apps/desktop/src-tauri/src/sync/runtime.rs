@@ -68,11 +68,12 @@ pub fn resume(config_dir: &Path, remote_id: &str) {
 pub struct Pending {
     pub projects: Vec<String>,
     pub settings: bool,
+    pub agent: bool,
 }
 
 impl Pending {
     pub fn is_empty(&self) -> bool {
-        !self.settings && self.projects.is_empty()
+        !self.settings && !self.agent && self.projects.is_empty()
     }
 }
 
@@ -83,6 +84,7 @@ pub fn stash_pending(config_dir: &Path, pending: Pending) {
     }
     let mut state = State::load(config_dir);
     state.pending.settings |= pending.settings;
+    state.pending.agent |= pending.agent;
     for id in pending.projects {
         if !state.pending.projects.contains(&id) {
             state.pending.projects.push(id);
@@ -170,12 +172,14 @@ mod tests {
             Pending {
                 projects: vec!["a".into(), "a".into()],
                 settings: true,
+                agent: false,
             },
         );
 
         let got = take_pending(&dir);
         assert_eq!(got.projects, vec!["a".to_string()]);
         assert!(got.settings);
+        assert!(!got.agent);
         assert!(take_pending(&dir).is_empty());
     }
 }

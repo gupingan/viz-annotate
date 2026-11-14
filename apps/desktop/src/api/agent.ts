@@ -1,0 +1,38 @@
+import { invoke } from '@tauri-apps/api/core';
+import type { AgentConfig, AgentSession, AgentSessionSummary } from '@viz-annotate/types';
+
+/**
+ * agent.json 改动后的自动推送。
+ *
+ * 写盘就排一次，五秒内连着改只推最后一次。没开那两个开关时命令自己返回，
+ * 这里不用替它判断。写在这个模块里，调用方没有机会漏掉。
+ */
+let autoPushTimer: ReturnType<typeof setTimeout> | undefined;
+
+function scheduleAutoPush() {
+  clearTimeout(autoPushTimer);
+  autoPushTimer = setTimeout(() => {
+    void invoke('sync_auto_push_agent').catch(e => console.error('[agent] 自动推送失败:', e));
+  }, 5000);
+}
+
+/** agent.json 与本机会话。会话一个字节都不上云 */
+const api = {
+  loadAgentConfig: () => invoke<AgentConfig>('load_agent_config'),
+  saveAgentConfig: async (config: AgentConfig) => {
+    await invoke('save_agent_config', { config });
+    scheduleAutoPush();
+  },
+
+  listAgentSessions: (projectId: string) =>
+    invoke<AgentSessionSummary[]>('list_agent_sessions', { projectId }),
+  createAgentSession: (projectId: string, title: string) =>
+    invoke<AgentSession>('create_agent_session', { projectId, title }),
+  loadAgentSession: (projectId: string, sessionId: string) =>
+    invoke<AgentSession>('load_agent_session', { projectId, sessionId }),
+  saveAgentSession: (session: AgentSession) => invoke('save_agent_session', { session }),
+  deleteAgentSession: (projectId: string, sessionId: string) =>
+    invoke('delete_agent_session', { projectId, sessionId }),
+};
+
+export default api;

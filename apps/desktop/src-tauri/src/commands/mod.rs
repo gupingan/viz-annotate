@@ -1,3 +1,5 @@
+/// Agent 配置与本机会话命令
+pub mod agent;
 /// 导出命令（YOLO/COCO/VOC/CSV/JSON，逻辑委托给 export/ 子模块）
 pub mod export;
 /// 文件操作命令（删除）

@@ -1,5 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
+  AgentConflict,
+  AgentSyncReport,
   CloudDuplicatePolicy,
   CloudImageList,
   RateLimitState,
@@ -140,6 +142,32 @@ const api = {
 
   /** 把攒下的改动送出去，返回送走了几项 */
   syncFlushPending: () => invoke<number>('sync_flush_pending'),
+
+  // ---- agent.json：与 settings.json 同一套语义 ----
+
+  /** 把本机 Agent 配置推送到云端，覆盖前留底 */
+  syncPushAgent: () => invoke<AgentSyncReport>('sync_push_agent'),
+
+  /** 自动推送本机 Agent 配置，两个开关没开就一个请求都不发 */
+  syncAutoPushAgent: () => invoke<AgentSyncReport>('sync_auto_push_agent'),
+
+  /** 把云端 Agent 配置拉回本机，两个同步开关保持本机那份 */
+  syncPullAgent: () => invoke<AgentSyncReport>('sync_pull_agent'),
+
+  /** 删掉云端的 agent.json，本机那份与副本不动 */
+  syncDeleteRemoteAgent: () => invoke<void>('sync_delete_remote_agent'),
+
+  /** agent.json 的冲突副本，按产生时间倒序 */
+  syncListAgentConflicts: () => invoke<AgentConflict[]>('sync_list_agent_conflicts'),
+
+  /** 把副本写回 agent.json，成功后删除副本 */
+  syncRestoreAgentConflict: (name: string) => invoke<void>('sync_restore_agent_conflict', { name }),
+
+  /** 删掉一个 Agent 配置副本 */
+  syncDeleteAgentConflict: (name: string) => invoke<void>('sync_delete_agent_conflict', { name }),
+
+  /** 删掉全部 Agent 配置副本，返回删除条数 */
+  syncClearAgentConflicts: () => invoke<number>('sync_clear_agent_conflicts'),
 };
 
 export default api;

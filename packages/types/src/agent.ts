@@ -1,0 +1,134 @@
+import type { Annotation } from './annotation';
+
+/**
+ * 一条模型配置。
+ *
+ * `provider` 是接口方言：`anthropic` 走 Messages，`openai` 走 Chat Completions。
+ * Ollama、vLLM 这类本地端点也走 `openai`，靠 `baseUrl` 指过去。
+ */
+export interface AgentModel {
+  /** 稳定标识，`activeModel` 引用的就是它 */
+  id: string;
+  /** 列表里显示的名字 */
+  name: string;
+  provider: string;
+  /** 模型 ID，原样存原样发 */
+  model: string;
+  /** 自部署端点，留空走官方端点 */
+  baseUrl: string;
+  apiKey: string;
+  /** 能不能读图 */
+  supportsImages: boolean;
+  /** 单次回复的输出 token 上限 */
+  maxTokens: number;
+}
+
+/**
+ * 权限开关。L0 只读类永远放行，不在此列。
+ *
+ * 开关的含义是「免确认」：关着就每次问，开着才直接做。
+ */
+export interface AgentPermissions {
+  /** L1：增删改标注 */
+  editAnnotations: boolean;
+  /** L1：回滚 Agent 自己改过的标注 */
+  revertChanges: boolean;
+  /** L2：删除图片与它的标注记录 */
+  deleteImages: boolean;
+  /** L2：触发云同步推送 */
+  pushSync: boolean;
+}
+
+/** `config/agent.json`。换台机器仍然成立的那部分 */
+export interface AgentConfig {
+  version: number;
+  models: AgentModel[];
+  /** 当前用哪条，空串表示还没选 */
+  activeModel: string;
+  permissions: AgentPermissions;
+  /** 一个会话保留多少个可回滚点，超出的从最老一端丢 */
+  revertSteps: number;
+  /** agent.json 同步。机器字段，不上云 */
+  syncAgent: boolean;
+  /** 配置变动后自动推送。机器字段，不上云 */
+  autoPushAgent: boolean;
+}
+
+/** 一次工具调用的记录 */
+export interface SessionToolCall {
+  name: string;
+  /** 模型给的入参，形状随工具而变 */
+  input: unknown;
+  ok: boolean;
+  /** 回给模型的那段结果 */
+  output: string;
+}
+
+/** 会话里的一条消息 */
+export interface SessionMessage {
+  role: string;
+  text: string;
+  /** 这条消息带了哪几张图，只记文件名 */
+  images: string[];
+  tool: SessionToolCall | null;
+  at: string;
+}
+
+/** 一张图在某一步前后的标注，回滚就是把 before 写回去 */
+export interface SessionImageChange {
+  filename: string;
+  before: Annotation[];
+  after: Annotation[];
+}
+
+/** 一个可回滚点 */
+export interface SessionSnapshot {
+  at: string;
+  summary: string;
+  images: SessionImageChange[];
+}
+
+/**
+ * 一个 Agent 会话。
+ *
+ * 单文件放在 `agent-sessions/<projectId>/` 下，一个项目可以有很多个。
+ * 这个目录不参与任何同步。
+ */
+export interface AgentSession {
+  version: number;
+  id: string;
+  projectId: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: SessionMessage[];
+  /** 可回滚点，最新的在最后。长度由 AgentConfig.revertSteps 控住 */
+  snapshots: SessionSnapshot[];
+}
+
+/** 会话列表用的摘要。对话本身可以很大，列表不搬它 */
+export interface AgentSessionSummary {
+  id: string;
+  projectId: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messageCount: number;
+  snapshotCount: number;
+}
+
+/** 一次 Agent 配置同步的结果 */
+export interface AgentSyncReport {
+  changed: boolean;
+  /** 云端被别的设备改过，自动推送没有覆盖 */
+  remoteChanged: boolean;
+  conflictCopy: string | null;
+  message: string;
+}
+
+/** agent.json 的一个冲突副本 */
+export interface AgentConflict {
+  name: string;
+  provider: string | null;
+  createdAt: number;
+}

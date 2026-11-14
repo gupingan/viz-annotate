@@ -22,8 +22,10 @@
 //! `remote`、`project`、`settings` 不认识任何传输协议，可脱离 Tauri 单测。
 //! 协议细节关在 [`providers`] 里，编排层只对 [`store::RemoteStore`] 说话。
 
+pub mod agent;
 pub mod autopush;
 pub mod images;
+pub mod ledger;
 pub mod project;
 pub mod providers;
 pub mod remote;
@@ -31,6 +33,10 @@ pub mod runtime;
 pub mod settings;
 pub mod store;
 pub mod transfer;
+
+/// 单测用的假远端与临时目录。
+#[cfg(test)]
+pub(crate) mod testutil;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

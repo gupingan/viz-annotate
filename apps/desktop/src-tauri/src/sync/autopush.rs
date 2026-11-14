@@ -10,7 +10,8 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use tauri::AppHandle;
 
-use crate::persist::{get_projects_dir, get_settings_dir, load_settings};
+use crate::persist::{get_projects_dir, get_settings_dir, load_agent, load_settings};
+use crate::sync::agent::auto_push_agent;
 use crate::sync::project::auto_push_project;
 use crate::sync::project::targets::{is_predict_sync_enabled, is_sync_enabled};
 use crate::sync::project_sync_lock;
@@ -25,6 +26,7 @@ const EXIT_BUDGET: Duration = Duration::from_secs(5);
 struct Touched {
     projects: HashSet<String>,
     settings: bool,
+    agent: bool,
 }
 
 static TOUCHED: LazyLock<Mutex<Touched>> = LazyLock::new(|| Mutex::new(Touched::default()));
@@ -43,10 +45,15 @@ pub fn mark_settings() {
     touched().settings = true;
 }
 
+/// 记下 agent.json 被写过。
+pub fn mark_agent() {
+    touched().agent = true;
+}
+
 /// 有没有等着推出去的改动。没有就不该拖住退出。
 pub fn is_dirty() -> bool {
     let t = touched();
-    t.settings || !t.projects.is_empty()
+    t.settings || t.agent || !t.projects.is_empty()
 }
 
 /// 自动推送暂停到哪一刻。`None` 表示现在可以推。
@@ -63,6 +70,7 @@ fn drain_touched() -> Pending {
     Pending {
         projects,
         settings: std::mem::take(&mut t.settings),
+        agent: std::mem::take(&mut t.agent),
     }
 }
 
@@ -107,6 +115,23 @@ pub async fn flush() -> usize {
         }
     }
 
+    let agent_cfg = load_agent();
+    if pending.agent && agent_cfg.sync_agent && agent_cfg.auto_push_agent {
+        if let Ok(client) = client_for(&cfg) {
+            match auto_push_agent(client.as_ref(), &config_dir, &agent_cfg).await {
+                Ok(_) => sent += 1,
+                Err(e) => {
+                    eprintln!("[sync] Agent 配置推送失败: {e}");
+                    if runtime::is_rate_limited(&e) {
+                        // 收手：这一项和剩下的都留到恢复后再推
+                        runtime::stash_pending(&config_dir, pending);
+                        return sent;
+                    }
+                }
+            }
+        }
+    }
+
     if !cfg.auto_push_project {
         return sent;
     }
@@ -141,6 +166,7 @@ pub async fn flush() -> usize {
                 Pending {
                     projects: ids[i..].to_vec(),
                     settings: false,
+                    agent: false,
                 },
             );
             return sent;

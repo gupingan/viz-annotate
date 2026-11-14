@@ -8,9 +8,9 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    AppSettings, LabelDef, Locale, PredictCommon, PredictConfig, ProjectConfig, PythonScriptConfig,
-    ShortcutConfig, SyncProvider, SyncProviders, Task, Theme, UltralyticsApiConfig,
-    WorkspaceSettings, YoloOnnxConfig,
+    AgentConfig, AgentModel, AgentPermissions, AppSettings, LabelDef, Locale, PredictCommon,
+    PredictConfig, ProjectConfig, PythonScriptConfig, ShortcutConfig, SyncProvider, SyncProviders,
+    Task, Theme, UltralyticsApiConfig, WorkspaceSettings, YoloOnnxConfig,
 };
 
 /// `ProjectConfig` 中不上云的字段名。
@@ -37,6 +37,13 @@ pub const LOCAL_ONLY_PREDICT_FIELDS: &[&str] = &[
     "python_script.python_executable",
     "python_script.script_path",
 ];
+
+/// `AgentConfig` 中不上云的字段名。
+///
+/// 两个同步开关是这台机器自己的意愿，跟着配置上云就会被别的机器改掉。
+/// 约束同 [`LOCAL_ONLY_CFG_FIELDS`]。
+#[cfg(test)]
+pub const LOCAL_ONLY_AGENT_FIELDS: &[&str] = &["syncAgent", "autoPushAgent"];
 
 /// `AppSettings` 中不上云的字段名。
 ///
@@ -268,6 +275,133 @@ impl From<&AppSettings> for AppSettingsRemote {
             show_recent_projects: s.show_recent_projects,
             workspace: s.workspace.clone(),
             shortcuts: s.shortcuts.clone(),
+        }
+    }
+}
+
+/// `AgentModel` 的云端形态。
+///
+/// 模型表整条上云，含密钥 —— 密钥跟着配置走，可撤销。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentModelRemote {
+    pub id: String,
+    pub name: String,
+    pub provider: String,
+    pub model: String,
+    pub base_url: String,
+    pub api_key: String,
+    pub supports_images: bool,
+    pub max_tokens: u32,
+}
+
+impl From<&AgentModel> for AgentModelRemote {
+    fn from(m: &AgentModel) -> Self {
+        Self {
+            id: m.id.clone(),
+            name: m.name.clone(),
+            provider: m.provider.clone(),
+            model: m.model.clone(),
+            base_url: m.base_url.clone(),
+            api_key: m.api_key.clone(),
+            supports_images: m.supports_images,
+            max_tokens: m.max_tokens,
+        }
+    }
+}
+
+/// 缺字段时按本地默认值补，不能读出 0 —— 云端那份可能出自少一个字段的老客户端。
+impl Default for AgentModelRemote {
+    fn default() -> Self {
+        Self::from(&AgentModel::default())
+    }
+}
+
+/// `AgentPermissions` 的云端形态：权限策略是偏好，换台机器照样成立。
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentPermissionsRemote {
+    pub edit_annotations: bool,
+    pub revert_changes: bool,
+    pub delete_images: bool,
+    pub push_sync: bool,
+}
+
+impl From<&AgentPermissions> for AgentPermissionsRemote {
+    fn from(p: &AgentPermissions) -> Self {
+        Self {
+            edit_annotations: p.edit_annotations,
+            revert_changes: p.revert_changes,
+            delete_images: p.delete_images,
+            push_sync: p.push_sync,
+        }
+    }
+}
+
+/// `AgentConfig` 的云端形态：模型表、权限与回滚深度。两个同步开关不上云。
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentConfigRemote {
+    #[serde(default)]
+    pub version: u32,
+    pub models: Vec<AgentModelRemote>,
+    pub active_model: String,
+    pub permissions: AgentPermissionsRemote,
+    pub revert_steps: u32,
+}
+
+impl From<&AgentConfig> for AgentConfigRemote {
+    fn from(c: &AgentConfig) -> Self {
+        Self {
+            version: c.version,
+            models: c.models.iter().map(AgentModelRemote::from).collect(),
+            active_model: c.active_model.clone(),
+            permissions: AgentPermissionsRemote::from(&c.permissions),
+            revert_steps: c.revert_steps,
+        }
+    }
+}
+
+impl AgentConfigRemote {
+    /// 合回本地形态。两个同步开关跟本机走：它们说的是「这台机器要不要同步」。
+    pub fn into_local(self, local: Option<&AgentConfig>) -> AgentConfig {
+        let (sync_agent, auto_push_agent) = local
+            .map(|l| (l.sync_agent, l.auto_push_agent))
+            .unwrap_or_else(|| {
+                let d = AgentConfig::default();
+                (d.sync_agent, d.auto_push_agent)
+            });
+        AgentConfig {
+            version: self.version,
+            models: self.models.into_iter().map(Into::into).collect(),
+            active_model: self.active_model,
+            permissions: AgentPermissions {
+                edit_annotations: self.permissions.edit_annotations,
+                revert_changes: self.permissions.revert_changes,
+                delete_images: self.permissions.delete_images,
+                push_sync: self.permissions.push_sync,
+            },
+            revert_steps: self.revert_steps,
+            sync_agent,
+            auto_push_agent,
+        }
+    }
+}
+
+impl From<AgentModelRemote> for AgentModel {
+    fn from(m: AgentModelRemote) -> Self {
+        Self {
+            id: m.id,
+            name: m.name,
+            provider: m.provider,
+            model: m.model,
+            base_url: m.base_url,
+            api_key: m.api_key,
+            supports_images: m.supports_images,
+            max_tokens: m.max_tokens,
         }
     }
 }

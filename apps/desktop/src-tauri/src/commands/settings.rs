@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use crate::models::AppSettings;
-use crate::persist::{PROJECTS_DIR, load_settings, save_settings};
+use crate::persist::{AGENT_SESSIONS_DIR, PROJECTS_DIR, load_settings, save_settings};
 
 /// 获取当前应用设置（从 settings.json 加载）
 #[tauri::command]
@@ -54,15 +54,18 @@ pub fn migrate_data_dir(new_path: String) -> Result<(), String> {
     let new_projects = new_dir.join(PROJECTS_DIR);
 
     if old_dir.exists() && old_dir != new_dir {
-        let old_projects = old_dir.join(PROJECTS_DIR);
-        if old_projects.exists() {
-            // 原路径有 projects 目录，只迁移 projects 到新路径
-            copy_dir_all(&old_projects, &new_projects)?;
-            let _ = std::fs::remove_dir_all(&old_projects);
-            // 如果原目录为空则删除
-            if old_dir.read_dir().map_or(false, |mut d| d.next().is_none()) {
-                let _ = std::fs::remove_dir(&old_dir);
+        // 根目录下按名字起的子目录都跟着走：会话留在原地就等于丢了
+        for sub in [PROJECTS_DIR, AGENT_SESSIONS_DIR] {
+            let from = old_dir.join(sub);
+            if !from.exists() {
+                continue;
             }
+            copy_dir_all(&from, &new_dir.join(sub))?;
+            let _ = std::fs::remove_dir_all(&from);
+        }
+        // 如果原目录为空则删除
+        if old_dir.read_dir().map_or(false, |mut d| d.next().is_none()) {
+            let _ = std::fs::remove_dir(&old_dir);
         }
     } else if new_projects.exists() {
         // 原路径已不存在，但新路径已有 projects 目录，直接切换

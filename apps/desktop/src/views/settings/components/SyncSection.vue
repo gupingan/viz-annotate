@@ -33,6 +33,7 @@ import {
 } from '@viz-annotate/ui';
 import { useConfirm, useToast } from '@viz-annotate/composables';
 import type {
+  AgentConfig,
   ProviderBlock,
   RateLimitState,
   SettingsConflict,
@@ -73,9 +74,33 @@ const provider = computed(() => appStore.settings.syncProvider);
 const activeForm = computed(() => providerForm[provider.value] ?? null);
 
 /** 正在推、拉或删远端。任一动作跑着时按钮都锁住，设置是同一份文件 */
-const busy = ref<'push' | 'pull' | 'remove' | ''>('');
+const busy = ref<'push' | 'pull' | 'remove' | 'pushAgent' | 'pullAgent' | 'removeAgent' | ''>('');
 const conflicts = ref<SettingsConflict[]>([]);
 const selectedCopies = ref<string[]>([]);
+
+/**
+ * agent.json 的两个同步开关。
+ *
+ * 它们在 agent.json 里，不在 settings.json：每个配置文件自带自己的同步意愿。
+ */
+const agentConfig = ref<AgentConfig | null>(null);
+
+async function reloadAgent() {
+  try {
+    agentConfig.value = await tauri.loadAgentConfig();
+  } catch (e) {
+    console.error('[sync] Agent 配置读取失败:', e);
+  }
+}
+
+async function saveAgent() {
+  if (!agentConfig.value) return;
+  try {
+    await tauri.saveAgentConfig(agentConfig.value);
+  } catch (e) {
+    toast.error(String(e));
+  }
+}
 
 /** 限流暂停的状态。有它就说明自动推送在歇 */
 const rateLimit = ref<RateLimitState | null>(null);
@@ -102,6 +127,11 @@ const canSync = computed(
   () => appStore.settings.syncSettings && appStore.settings.syncProvider !== 'none',
 );
 
+/** Agent 配置同样只在开了自己那把锁、且连着远端时才能推拉 */
+const canSyncAgent = computed(
+  () => (agentConfig.value?.syncAgent ?? false) && appStore.settings.syncProvider !== 'none',
+);
+
 /** 远端清理不需要开同步：这一步就是关掉同步后来收拾残局的 */
 const canManageRemote = computed(() => appStore.settings.syncProvider !== 'none');
 
@@ -112,7 +142,12 @@ function setProvider(v: string) {
 
 async function reloadConflicts() {
   try {
-    conflicts.value = await tauri.syncListSettingsConflicts();
+    // 两个配置文件的副本都放在 config/ 下，一起列出来，行里写着是谁的
+    const [settings, agent] = await Promise.all([
+      tauri.syncListSettingsConflicts(),
+      tauri.syncListAgentConflicts(),
+    ]);
+    conflicts.value = [...settings, ...agent].sort((a, b) => b.createdAt - a.createdAt);
     // 换了一份数据，勾选态按旧 key 留着会指向别的副本
     selectedCopies.value = [];
   } catch (e) {
@@ -191,7 +226,8 @@ async function restore(name: string) {
   });
   if (!ok) return;
   try {
-    await tauri.syncRestoreSettingsConflict(name);
+    if (name.startsWith('agent.json')) await tauri.syncRestoreAgentConflict(name);
+    else await tauri.syncRestoreSettingsConflict(name);
     await appStore.loadSettings();
     toast.success(t('settings.sync.restoreDone'));
   } catch (e) {
@@ -203,7 +239,8 @@ async function restore(name: string) {
 
 async function remove(name: string) {
   try {
-    await tauri.syncDeleteSettingsConflict(name);
+    if (name.startsWith('agent.json')) await tauri.syncDeleteAgentConflict(name);
+    else await tauri.syncDeleteSettingsConflict(name);
     toast.success(t('settings.sync.deleteDone'));
   } catch (e) {
     toast.error(String(e));
@@ -216,7 +253,8 @@ async function removeSelected() {
   const names = [...selectedCopies.value];
   try {
     for (const name of names) {
-      await tauri.syncDeleteSettingsConflict(name);
+      if (name.startsWith('agent.json')) await tauri.syncDeleteAgentConflict(name);
+      else await tauri.syncDeleteSettingsConflict(name);
     }
     toast.success(t('settings.sync.deleteDone'));
   } catch (e) {
@@ -234,7 +272,7 @@ async function clearAll() {
   });
   if (!ok) return;
   try {
-    const n = await tauri.syncClearSettingsConflicts();
+    const n = (await tauri.syncClearSettingsConflicts()) + (await tauri.syncClearAgentConflicts());
     toast.success(t('settings.sync.clearDone', { count: n }));
   } catch (e) {
     toast.error(String(e));
@@ -243,8 +281,59 @@ async function clearAll() {
   }
 }
 
+async function pushAgent() {
+  busy.value = 'pushAgent';
+  try {
+    const report = await tauri.syncPushAgent();
+    toast.success(report.message);
+    if (report.conflictCopy)
+      toast.warning(t('settings.sync.copySaved', { path: report.conflictCopy }));
+  } catch (e) {
+    toast.error(String(e));
+  } finally {
+    busy.value = '';
+    await reloadConflicts();
+    await reloadRateLimit();
+  }
+}
+
+async function pullAgent() {
+  busy.value = 'pullAgent';
+  try {
+    const report = await tauri.syncPullAgent();
+    toast.success(report.message);
+  } catch (e) {
+    toast.error(String(e));
+  } finally {
+    busy.value = '';
+    await reloadRateLimit();
+  }
+}
+
+async function removeRemoteAgent() {
+  const ok = await confirm({
+    title: t('settings.sync.removeAgentTitle'),
+    message: t('settings.sync.removeAgentConfirm'),
+    confirmText: t('settings.sync.removeRemote'),
+    danger: true,
+  });
+  if (!ok) return;
+  busy.value = 'removeAgent';
+  try {
+    await tauri.syncDeleteRemoteAgent();
+    toast.success(t('settings.sync.removeAgentDone'));
+  } catch (e) {
+    toast.error(String(e));
+  } finally {
+    busy.value = '';
+    await reloadRateLimit();
+  }
+}
+
 onMounted(() => {
   void reloadConflicts();
+  void reloadRateLimit();
+  void reloadAgent();
   void reloadRateLimit();
 });
 </script>
@@ -288,6 +377,83 @@ onMounted(() => {
         <BaseSettingDivider />
         <BaseSettingRow :hint="t('settings.sync.providerNoneHint')" />
       </template>
+    </BaseSettingCard>
+
+    <!-- Agent 配置 -->
+    <BaseSettingCard card-id="sync-agent" :title="t('settings.sync.agentCard')">
+      <BaseSettingRow
+        :label="t('settings.sync.syncAgent')"
+        :hint="t('settings.sync.syncAgentHint')"
+      >
+        <Switch
+          :model-value="agentConfig?.syncAgent ?? false"
+          @update:model-value="
+            (v: boolean) => {
+              if (!agentConfig) return;
+              agentConfig.syncAgent = v;
+              saveAgent();
+            }
+          "
+        />
+      </BaseSettingRow>
+
+      <BaseSettingDivider />
+
+      <BaseSettingRow
+        :label="t('settings.sync.autoPushAgent')"
+        :hint="t('settings.sync.autoPushAgentHint')"
+      >
+        <Switch
+          :model-value="agentConfig?.autoPushAgent ?? false"
+          @update:model-value="
+            (v: boolean) => {
+              if (!agentConfig) return;
+              agentConfig.autoPushAgent = v;
+              saveAgent();
+            }
+          "
+        />
+      </BaseSettingRow>
+
+      <BaseSettingDivider />
+
+      <BaseSettingRow
+        :label="t('settings.sync.agentTransfer')"
+        :hint="t('settings.sync.agentTransferHint')"
+        actions
+      >
+        <template #actions>
+          <div class="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              class="h-7 px-3 text-xs"
+              :disabled="!canSyncAgent || busy !== ''"
+              @click="pushAgent"
+            >
+              {{ busy === 'pushAgent' ? t('settings.sync.pushing') : t('settings.sync.pushBtn') }}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              class="h-7 px-3 text-xs"
+              :disabled="!canSyncAgent || busy !== ''"
+              @click="pullAgent"
+            >
+              {{ busy === 'pullAgent' ? t('settings.sync.pulling') : t('settings.sync.pullBtn') }}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              class="h-7 px-3 text-xs"
+              :disabled="!canManageRemote || busy !== ''"
+              @click="removeRemoteAgent"
+            >
+              {{ t('settings.sync.removeRemote') }}
+            </Button>
+          </div>
+        </template>
+      </BaseSettingRow>
     </BaseSettingCard>
 
     <!-- 同步内容 -->
