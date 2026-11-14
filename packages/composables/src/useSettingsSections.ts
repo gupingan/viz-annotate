@@ -87,7 +87,14 @@ const sections: SettingsSections[] = [
       {
         id: 'sync-connection',
         titleKey: 'settings.sidebar.syncConnection',
-        searchKey: 'cloud sync webdav server endpoint url username password remote path test connection',
+        searchKey:
+          'cloud sync webdav server endpoint url username password remote path test connection',
+      },
+      {
+        id: 'sync-agent',
+        titleKey: 'settings.sync.agentCard',
+        searchKey:
+          'agent model api key anthropic openai permission revert session config sync push pull',
       },
       {
         id: 'sync-options',
