@@ -314,7 +314,6 @@ async function removeRemoteAgent() {
   const ok = await confirm({
     title: t('settings.sync.removeAgentTitle'),
     message: t('settings.sync.removeAgentConfirm'),
-    confirmText: t('settings.sync.removeRemote'),
     danger: true,
   });
   if (!ok) return;
@@ -449,7 +448,7 @@ onMounted(() => {
               :disabled="!canManageRemote || busy !== ''"
               @click="removeRemoteAgent"
             >
-              {{ t('settings.sync.removeRemote') }}
+              {{ t('settings.sync.removeRemoteBtn') }}
             </Button>
           </div>
         </template>
