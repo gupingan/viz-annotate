@@ -27,6 +27,7 @@ export const defaultSettings: AppSettings = {
         rightLayout: ['detail', 'annotations', 'keypoints'],
       },
       selectedPresetId: 'default',
+      agentWidth: 360,
     },
   },
   shortcuts: {

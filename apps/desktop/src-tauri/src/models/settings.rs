@@ -176,6 +176,8 @@ pub struct PanelSettings {
     pub custom_layout: CustomLayout,
     /// 用户主动选择的预设 ID
     pub selected_preset_id: String,
+    /// Agent 面板宽度（像素）。它盖在右侧区上，宽度单独记
+    pub agent_width: f32,
 }
 
 /// 用户自定义布局面板配置
@@ -210,6 +212,7 @@ impl Default for PanelSettings {
             panel_ratios: std::collections::HashMap::new(),
             custom_layout: CustomLayout::default(),
             selected_preset_id: "default".to_string(),
+            agent_width: 360.0,
         }
     }
 }

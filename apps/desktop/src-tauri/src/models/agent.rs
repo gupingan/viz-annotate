@@ -226,6 +226,26 @@ impl Default for SessionSnapshot {
     }
 }
 
+/// 审计记录的种类。完整取值见 `packages/types` 的 `SessionAuditKind`，
+/// 这里只留 Rust 侧自己会写的那一个。
+pub const AUDIT_REVERT: &str = "revert";
+
+/// 审计日志里的一条。
+///
+/// 只记消息里看不到的事：权限判定、回滚、配置改动。工具调用本身在
+/// [`SessionMessage::tool`] 里，日志视图按时间把它和这里合并。
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionAuditEntry {
+    pub at: String,
+    pub kind: String,
+    /// 目标：权限键、回滚点摘要、配置项
+    pub target: String,
+    pub detail: String,
+    pub ok: bool,
+}
+
 /// 一个 Agent 会话，单文件放在 `agent-sessions/<project_id>/` 下。
 ///
 /// 一个项目可以有很多个会话。这个目录不参与任何同步：会话随对话长，
@@ -246,6 +266,8 @@ pub struct AgentSession {
     pub messages: Vec<SessionMessage>,
     /// 可回滚点，最新的在最后。长度由 [`AgentConfig::revert_steps`] 控住
     pub snapshots: Vec<SessionSnapshot>,
+    /// 审计记录。工具调用不在这里，看 `messages` 里的 `tool`
+    pub audit: Vec<SessionAuditEntry>,
 }
 
 impl Default for AgentSession {
@@ -259,6 +281,7 @@ impl Default for AgentSession {
             updated_at: String::new(),
             messages: Vec::new(),
             snapshots: Vec::new(),
+            audit: Vec::new(),
         }
     }
 }
@@ -359,5 +382,23 @@ mod tests {
         assert_eq!(s.id, "s1");
         assert!(s.messages.is_empty());
         assert!(s.snapshots.is_empty());
+        assert!(s.audit.is_empty());
+    }
+
+    /// 审计记录 round trip 后字段不丢
+    #[test]
+    fn audit_entry_round_trips() {
+        let e = SessionAuditEntry {
+            at: "2026-11-15T00:00:00Z".into(),
+            kind: AUDIT_REVERT.into(),
+            target: "2026-11-14T10:00:00Z".into(),
+            detail: "撤销这一步".into(),
+            ok: true,
+        };
+        let back: SessionAuditEntry =
+            serde_json::from_str(&serde_json::to_string(&e).unwrap()).unwrap();
+        assert_eq!(back.kind, AUDIT_REVERT);
+        assert_eq!(back.target, e.target);
+        assert!(back.ok);
     }
 }

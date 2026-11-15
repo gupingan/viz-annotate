@@ -1,0 +1,82 @@
+<script setup lang="ts">
+/**
+ * 权限矩阵。
+ *
+ * L0 只读永远放行，界面上不给开关。L1/L2 每条一个开关，开关的含义是
+ * 「免确认」：关着每次问，开着直接做。没有总开关。
+ */
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { Separator, Switch, Input, Label } from '@viz-annotate/ui';
+import { AGENT_PERMISSION_DEFS, type AgentPermissionKey } from '@viz-annotate/types';
+import { useAgentStore } from '@/stores/agent';
+
+const { t } = useI18n();
+const agent = useAgentStore();
+
+const rows = AGENT_PERMISSION_DEFS;
+
+/** 行文案按权限键取，键变了这里跟着变，不会漏行 */
+function labelOf(key: AgentPermissionKey) {
+  return t(`agent.permissions.${key}.label`);
+}
+function hintOf(key: AgentPermissionKey) {
+  return t(`agent.permissions.${key}.hint`);
+}
+
+const revertSteps = computed({
+  get: () => String(agent.config?.revertSteps ?? 20),
+  set: (v: string) => {
+    const n = Math.max(1, Math.min(200, Number(v) || 0));
+    if (agent.config && n !== agent.config.revertSteps) void agent.setRevertSteps(n);
+  },
+});
+</script>
+
+<template>
+  <div v-if="agent.config" class="flex h-full flex-col gap-0 overflow-y-auto p-2">
+    <!-- L0 是只读，不给开关，只说明它永远放行 -->
+    <div class="flex flex-col gap-0.5 py-1.5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium">{{ t('agent.permissions.readonly.label') }}</span>
+        <span class="text-[11px] text-muted-foreground">{{
+          t('agent.permissions.readonly.state')
+        }}</span>
+      </div>
+      <p class="m-0 text-[11px] leading-snug text-muted-foreground">
+        {{ t('agent.permissions.readonly.hint') }}
+      </p>
+    </div>
+
+    <Separator />
+
+    <template v-for="row in rows" :key="row.key">
+      <div class="flex flex-col gap-0.5 py-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-1.5">
+            <span
+              class="rounded border px-1 text-[10px] leading-4 text-muted-foreground"
+              :title="t('agent.permissions.levelHint', { level: row.level })"
+              >{{ row.level }}</span
+            >
+            <span class="truncate text-xs font-medium">{{ labelOf(row.key) }}</span>
+          </div>
+          <Switch
+            :model-value="agent.config.permissions[row.key]"
+            @update:model-value="(v: boolean) => agent.setPermission(row.key, v)"
+          />
+        </div>
+        <p class="m-0 text-[11px] leading-snug text-muted-foreground">{{ hintOf(row.key) }}</p>
+      </div>
+      <Separator />
+    </template>
+
+    <div class="flex flex-col gap-1 py-2">
+      <Label class="text-xs font-medium">{{ t('agent.revertSteps.label') }}</Label>
+      <p class="m-0 text-[11px] leading-snug text-muted-foreground">
+        {{ t('agent.revertSteps.hint') }}
+      </p>
+      <Input v-model="revertSteps" type="number" class="h-7 w-[120px] text-xs" />
+    </div>
+  </div>
+</template>

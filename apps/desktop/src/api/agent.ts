@@ -33,6 +33,9 @@ const api = {
   saveAgentSession: (session: AgentSession) => invoke('save_agent_session', { session }),
   deleteAgentSession: (projectId: string, sessionId: string) =>
     invoke('delete_agent_session', { projectId, sessionId }),
+  /** 撤销一个回滚点，返回撤销后的会话 */
+  revertAgentSnapshot: (projectId: string, sessionId: string, at: string) =>
+    invoke<AgentSession>('revert_agent_snapshot', { projectId, sessionId, at }),
 };
 
 export default api;

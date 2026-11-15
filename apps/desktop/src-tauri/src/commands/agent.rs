@@ -6,6 +6,8 @@ use crate::models::{AgentConfig, AgentSession, AgentSessionSummary};
 use crate::persist;
 use crate::sync::autopush;
 
+use super::project::validate_project_id;
+
 /// 会话根目录。每次都重取：`migrate_data_dir` 会在运行时改 `data_dir`。
 fn sessions_root() -> std::path::PathBuf {
     persist::get_agent_sessions_dir()
@@ -57,4 +59,27 @@ pub fn save_agent_session(session: AgentSession) -> Result<(), String> {
 #[tauri::command]
 pub fn delete_agent_session(project_id: String, session_id: String) -> Result<(), String> {
     persist::delete_session(&sessions_root(), &project_id, &session_id)
+}
+
+/// 撤销一个回滚点，把那一步动过的图写回 `before`。
+///
+/// 逻辑在 [`persist::revert_snapshot`]，这里只负责取全局路径。
+#[tauri::command]
+pub fn revert_agent_snapshot(
+    project_id: String,
+    session_id: String,
+    at: String,
+) -> Result<AgentSession, String> {
+    validate_project_id(&project_id)?;
+    let records_dir = persist::project_records_dir(&persist::get_projects_dir(), &project_id);
+    let session = persist::revert_snapshot(
+        &sessions_root(),
+        &records_dir,
+        &project_id,
+        &session_id,
+        &at,
+        persist::load_agent().revert_steps,
+    )?;
+    autopush::mark_project(&project_id);
+    Ok(session)
 }

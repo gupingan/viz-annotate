@@ -7,8 +7,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::models::{
-    AnnotationRecord, CURRENT_PROJECT_CONFIG_VERSION, CURRENT_RECORD_VERSION, DeletedManifest,
-    ProjectConfig,
+    Annotation, AnnotationRecord, CURRENT_PROJECT_CONFIG_VERSION, CURRENT_RECORD_VERSION,
+    DeletedManifest, ProjectConfig,
 };
 use crate::versioned::adopt;
 
@@ -201,6 +201,34 @@ pub fn write_record(path: &Path, mut record: AnnotationRecord) -> Result<(), Str
     write_atomic(path, &content)
 }
 
+/// 把一批图的标注整份换掉，图片尺寸不动。
+///
+/// 先把要改的记录全部读出来，有一条读不到就整批不动，免得只回滚了一半。
+/// 记录还没有、且要写的是空标注的图跳过：那张图本来就没有标注，
+/// 造一份空记录只是在 records/ 里多一个空壳。
+pub fn restore_records(
+    records_dir: &Path,
+    changes: &[(String, Vec<Annotation>)],
+) -> Result<(), String> {
+    let mut staged = Vec::with_capacity(changes.len());
+    for (image_filename, before) in changes {
+        let path = records_dir.join(record_filename(image_filename));
+        if !path.exists() {
+            if before.is_empty() {
+                continue;
+            }
+            return Err(format!("record of {image_filename} is missing"));
+        }
+        let mut record = read_record(&path)?;
+        record.annotations = before.clone();
+        staged.push((path, record));
+    }
+    for (path, record) in staged {
+        write_record(&path, record)?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -230,6 +258,72 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    fn sample_annotation(i: usize) -> Annotation {
+        serde_json::from_value(serde_json::json!({
+            "id": format!("a{i}"),
+            "annotation_type": "point",
+            "label_id": "l1",
+            "points": [],
+            "locked": false,
+        }))
+        .unwrap()
+    }
+
+    fn sample_record(image: &str, n: usize) -> AnnotationRecord {
+        AnnotationRecord {
+            version: CURRENT_RECORD_VERSION,
+            image_filename: image.into(),
+            image_width: 100,
+            image_height: 80,
+            annotations: (0..n).map(sample_annotation).collect(),
+        }
+    }
+
+    /// 整批回滚先读全再写全：中途读不到就一条都不动
+    #[test]
+    fn restore_records_is_all_or_nothing() {
+        let dir = scratch("restore");
+        let records = dir.join(RECORDS_DIR);
+        fs::create_dir_all(&records).unwrap();
+        write_record(
+            &records.join(record_filename("a.png")),
+            sample_record("a.png", 3),
+        )
+        .unwrap();
+
+        let before = read_record(&records.join(record_filename("a.png"))).unwrap();
+        let changes = vec![
+            ("a.png".to_string(), vec![]),
+            // 这条记录不存在，而它又要恢复出标注，整批要退掉
+            ("ghost.png".to_string(), vec![sample_annotation(9)]),
+        ];
+        assert!(restore_records(&records, &changes).is_err());
+        let after = read_record(&records.join(record_filename("a.png"))).unwrap();
+        assert_eq!(after.annotations.len(), 3, "失败的批次不许留下半截改动");
+        assert_eq!(before.image_width, after.image_width);
+
+        // 整批都读得到时要真的落盘
+        restore_records(&records, &[("a.png".to_string(), vec![])]).unwrap();
+        let done = read_record(&records.join(record_filename("a.png"))).unwrap();
+        assert!(done.annotations.is_empty());
+        assert_eq!(done.image_width, 100, "尺寸不许跟着标注一起换掉");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// 记录不存在、要写的是空标注时跳过，不留空壳
+    #[test]
+    fn restore_records_skips_a_missing_record_for_an_empty_before() {
+        let dir = scratch("restore-skip");
+        let records = dir.join(RECORDS_DIR);
+        fs::create_dir_all(&records).unwrap();
+
+        restore_records(&records, &[("gone.png".to_string(), vec![])]).unwrap();
+        assert!(fs::read_dir(&records).unwrap().next().is_none());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// id 与 name 都归文件管：目录名只是地址，读写都不许拿它覆盖字段

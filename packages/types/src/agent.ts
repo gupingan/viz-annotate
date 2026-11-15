@@ -39,6 +39,30 @@ export interface AgentPermissions {
   pushSync: boolean;
 }
 
+/** 权限键。级别表按它取值 */
+export type AgentPermissionKey = keyof AgentPermissions;
+
+/**
+ * 权限级别。
+ *
+ * L0 是只读，永远放行，不在开关表里。L1 改标注，L2 动到数据或云端。
+ */
+export type AgentPermissionLevel = 'L1' | 'L2';
+
+/** 权限矩阵的一行：哪条权限、几级 */
+export interface AgentPermissionDef {
+  key: AgentPermissionKey;
+  level: AgentPermissionLevel;
+}
+
+/** 权限矩阵的完整定义，顺序即界面上的行序 */
+export const AGENT_PERMISSION_DEFS: readonly AgentPermissionDef[] = [
+  { key: 'editAnnotations', level: 'L1' },
+  { key: 'revertChanges', level: 'L1' },
+  { key: 'deleteImages', level: 'L2' },
+  { key: 'pushSync', level: 'L2' },
+] as const;
+
 /** `config/agent.json`。换台机器仍然成立的那部分 */
 export interface AgentConfig {
   version: number;
@@ -88,6 +112,24 @@ export interface SessionSnapshot {
   images: SessionImageChange[];
 }
 
+/** 审计日志里一条记录的种类 */
+export type SessionAuditKind = 'permission' | 'revert' | 'config';
+
+/**
+ * 审计日志里的一条。
+ *
+ * 只记消息里看不到的事：权限判定、回滚、配置改动。工具调用本身在
+ * `SessionMessage.tool` 里，日志视图按时间把它和这里合并。
+ */
+export interface SessionAuditEntry {
+  at: string;
+  kind: SessionAuditKind;
+  /** 目标：权限键、回滚点摘要、配置项 */
+  target: string;
+  detail: string;
+  ok: boolean;
+}
+
 /**
  * 一个 Agent 会话。
  *
@@ -104,6 +146,8 @@ export interface AgentSession {
   messages: SessionMessage[];
   /** 可回滚点，最新的在最后。长度由 AgentConfig.revertSteps 控住 */
   snapshots: SessionSnapshot[];
+  /** 审计记录。工具调用不在这里，看 messages 里的 tool */
+  audit: SessionAuditEntry[];
 }
 
 /** 会话列表用的摘要。对话本身可以很大，列表不搬它 */

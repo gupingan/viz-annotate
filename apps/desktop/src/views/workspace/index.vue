@@ -89,6 +89,7 @@ import type {
 } from '@viz-annotate/types';
 import { Button } from '@viz-annotate/ui';
 import { useProjectStore } from '@/stores/project';
+import { useAgentStore } from '@/stores/agent';
 import { useAppStore } from '@/stores/app';
 import { matchShortcut } from '@/lib/shortcuts';
 import type { IconName } from '@/components/icons';
@@ -97,6 +98,7 @@ import AnnotationCanvas from './components/AnnotationCanvas.vue';
 import TaskLockMask from '@/components/shared/TaskLockMask.vue';
 import PanelRenderer from './components/PanelRenderer.vue';
 import WorkspaceToolbar from './components/WorkspaceToolbar.vue';
+import AgentPanel from './components/AgentPanel.vue';
 import ExportModal from './components/ExportModal.vue';
 import PredictConfigModal from './components/PredictConfigModal.vue';
 import ImageDetailModal from './components/ImageDetailModal.vue';
@@ -110,6 +112,7 @@ const router = useRouter();
 const { t } = useI18n();
 const store = useProjectStore();
 const appStore = useAppStore();
+const agentStore = useAgentStore();
 
 // ===================== 工具注册表 =====================
 
@@ -3227,7 +3230,7 @@ onUnmounted(() => {
     </TitleBar>
 
     <!-- Main content -->
-    <div class="flex min-h-0 flex-1 overflow-hidden">
+    <div class="relative flex min-h-0 flex-1 overflow-hidden">
       <!-- Left sidebar -->
       <div
         v-show="leftPanelVisible"
@@ -3370,6 +3373,9 @@ onUnmounted(() => {
           />
         </template>
       </div>
+
+      <!-- Agent 面板：盖在右侧区上，不参与布局 -->
+      <AgentPanel v-if="agentStore.panelVisible" />
     </div>
 
     <!-- Bottom toolbar -->
@@ -3387,6 +3393,7 @@ onUnmounted(() => {
       :fixed-settings="fixedDrawSettings"
       :left-panel-visible="leftPanelVisible"
       :right-panel-visible="rightPanelVisible"
+      :agent-panel-visible="agentStore.panelVisible"
       @select-tool="selectTool"
       @update-fixed-settings="(s: any) => Object.assign(fixedDrawSettings, s)"
       @zoom-set="handleZoomSet"
@@ -3394,6 +3401,7 @@ onUnmounted(() => {
       @zoom-fit="handleZoomFit"
       @toggle-left-panel="toggleLeftPanel"
       @toggle-right-panel="toggleRightPanel"
+      @toggle-agent-panel="agentStore.panelVisible = !agentStore.panelVisible"
     />
 
     <!-- Export modal -->

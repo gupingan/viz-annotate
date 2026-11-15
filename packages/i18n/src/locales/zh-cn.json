@@ -544,7 +544,8 @@
       "nextLabel": "下一个标签",
       "mouse": "鼠标 — 左: 绘制  中: 平移  滚轮: 缩放  右: 选择",
       "leftPanel": "左侧面板",
-      "rightPanel": "右侧面板"
+      "rightPanel": "右侧面板",
+      "agentPanel": "Agent 面板"
     },
     "tools": {
       "rectangle": "矩形",
@@ -752,6 +753,106 @@
     "assistBatchReverted": "本批辅助标注已撤销",
     "assistRunning": "辅助标注进行中，这张图暂时锁住",
     "assistBatchRevertedKept": "已撤销 {reverted} 张；{kept} 在那之后被改过，我没动"
+  },
+  "agent": {
+    "title": "Agent",
+    "close": "关闭面板",
+    "noModel": "未选模型",
+    "tabs": {
+      "session": "会话",
+      "model": "模型",
+      "permission": "权限",
+      "log": "日志"
+    },
+    "provider": {
+      "anthropic": "Anthropic（Messages）",
+      "openai": "OpenAI 兼容（Chat Completions）"
+    },
+    "permissions": {
+      "readonly": {
+        "label": "查看图片与标注",
+        "hint": "读当前项目的内容，不做改动。永远放行，不设开关。",
+        "state": "始终允许"
+      },
+      "levelHint": "{level} 级权限",
+      "editAnnotations": {
+        "label": "增删改标注",
+        "hint": "关着每次问，开着直接做。"
+      },
+      "revertChanges": {
+        "label": "回滚改动",
+        "hint": "撤销 Agent 自己改过的标注。"
+      },
+      "deleteImages": {
+        "label": "删除图片",
+        "hint": "连同图片的标注记录一起删。"
+      },
+      "pushSync": {
+        "label": "云同步推送",
+        "hint": "把改动推到远端。"
+      }
+    },
+    "revertSteps": {
+      "label": "保留的回滚点",
+      "hint": "一个会话最多留这么多步，超出的从最老一端丢。"
+    },
+    "model": {
+      "list": "模型表",
+      "add": "新增",
+      "current": "当前",
+      "empty": "还没有模型",
+      "name": "显示名",
+      "namePh": "比如 本地 Qwen",
+      "nameRequired": "显示名不能为空",
+      "provider": "接口方言",
+      "providerHint": "决定请求怎么组包，不是厂商名。自部署端点一律选 OpenAI 兼容。",
+      "modelId": "模型 ID",
+      "modelIdPh": "原样填，原样发",
+      "baseUrl": "请求地址",
+      "baseUrlPh": "留空走官方端点",
+      "baseUrlHint": "自部署的 Ollama、vLLM 填在这里，比如 http://127.0.0.1:11434/v1",
+      "apiKey": "API 密钥",
+      "supportsImages": "能读图",
+      "supportsImagesHint": "发图前先确认，不是每个模型都收图。",
+      "maxTokens": "输出上限",
+      "save": "保存",
+      "activate": "设为当前",
+      "saved": "已保存",
+      "removed": "已删除",
+      "activated": "已设为当前"
+    },
+    "session": {
+      "list": "会话",
+      "create": "新建",
+      "defaultTitle": "未命名会话",
+      "titlePh": "会话标题",
+      "empty": "还没有会话",
+      "counts": "{m} 条消息 · {s} 个回滚点",
+      "deleteTitle": "删除会话",
+      "deleteConfirm": "会话记录只在本机，删掉就没了。",
+      "snapshots": "回滚点",
+      "untitledStep": "未命名的一步",
+      "imagesChanged": "动了 {count} 张图",
+      "noSnapshots": "还没有回滚点",
+      "revert": "撤销",
+      "revertHint": "撤销这一步，之后的几步一并撤掉",
+      "revertTitle": "撤销这一步",
+      "revertConfirm": "会把这一步动过的图改回去，之后的几个回滚点一并丢掉。",
+      "revertDone": "已撤销"
+    },
+    "log": {
+      "hint": "工具调用与权限判定、回滚、配置改动合在一起看，跟着会话走。",
+      "kind": {
+        "permission": "权限",
+        "revert": "回滚",
+        "config": "配置"
+      },
+      "ok": "成功",
+      "failed": "失败",
+      "noDetail": "（无内容）",
+      "empty": "这个会话还没有记录",
+      "noSession": "先选一个会话"
+    }
   },
   "predict": {
     "title": "辅助标注配置",

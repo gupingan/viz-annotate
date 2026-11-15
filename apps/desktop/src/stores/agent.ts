@@ -1,0 +1,210 @@
+import { defineStore, acceptHMRUpdate } from 'pinia';
+import { computed, ref, toRaw } from 'vue';
+import type {
+  AgentConfig,
+  AgentModel,
+  AgentPermissionKey,
+  AgentSession,
+  AgentSessionSummary,
+} from '@viz-annotate/types';
+import { tauri } from '@/api';
+
+/** Agent 面板的页签 */
+export type AgentTab = 'session' | 'model' | 'permission' | 'log';
+
+/** 日志视图的一行 */
+export interface AgentLogRow {
+  at: string;
+  /** 工具调用还是审计记录 */
+  source: 'tool' | 'audit';
+  /** 工具名，或审计种类 */
+  kind: string;
+  /** 审计目标。工具调用没有 */
+  target: string;
+  detail: string;
+  ok: boolean;
+}
+
+/**
+ * Agent 面板的状态。
+ *
+ * 配置一份、一个项目多个会话。面板显隐与页签是纯界面状态，
+ * 不落盘；宽度记在 settings 的 `workspace.panel.agentWidth`。
+ */
+export const useAgentStore = defineStore('agent', () => {
+  const panelVisible = ref(false);
+  const activeTab = ref<AgentTab>('session');
+
+  // ==================== 配置 ====================
+
+  const config = ref<AgentConfig | null>(null);
+
+  async function loadConfig() {
+    config.value = await tauri.loadAgentConfig();
+    return config.value;
+  }
+
+  /** 保存整个配置。改一个字段也整份写，读改写是一趟，不并发 */
+  async function saveConfig(next: AgentConfig) {
+    config.value = next;
+    await tauri.saveAgentConfig(next);
+  }
+
+  /** 当前用哪条模型。找不到就是还没选 */
+  const activeModel = computed(
+    () => config.value?.models.find(m => m.id === config.value!.activeModel) ?? null,
+  );
+
+  /** 配置没读进来时什么都改不了，先读再改 */
+  function draft(): AgentConfig {
+    if (!config.value) throw new Error('[agent] 配置尚未加载');
+    // toRaw 先脱掉响应式外壳，克隆出来的是纯数据，改它不会动到 store
+    return structuredClone(toRaw(config.value));
+  }
+
+  function upsertModel(model: AgentModel) {
+    const next = draft();
+    const i = next.models.findIndex(m => m.id === model.id);
+    if (i >= 0) next.models[i] = model;
+    else next.models.push(model);
+    return saveConfig(next);
+  }
+
+  function removeModel(id: string) {
+    const next = draft();
+    next.models = next.models.filter(m => m.id !== id);
+    // 删掉的正是当前那条就退回「还没选」，不留悬空引用
+    if (next.activeModel === id) next.activeModel = '';
+    return saveConfig(next);
+  }
+
+  function setActiveModel(id: string) {
+    const next = draft();
+    next.activeModel = id;
+    return saveConfig(next);
+  }
+
+  function setPermission(key: AgentPermissionKey, on: boolean) {
+    const next = draft();
+    next.permissions[key] = on;
+    return saveConfig(next);
+  }
+
+  function setRevertSteps(steps: number) {
+    const next = draft();
+    next.revertSteps = steps;
+    return saveConfig(next);
+  }
+
+  // ==================== 会话 ====================
+
+  const sessions = ref<AgentSessionSummary[]>([]);
+  const activeSessionId = ref<string | null>(null);
+  const activeSession = ref<AgentSession | null>(null);
+  const busy = ref(false);
+
+  async function loadSessions(projectId: string) {
+    sessions.value = await tauri.listAgentSessions(projectId);
+    // 换了项目，原来的选中项不指向这儿的任何会话
+    if (!sessions.value.some(s => s.id === activeSessionId.value)) {
+      activeSessionId.value = null;
+      activeSession.value = null;
+    }
+    return sessions.value;
+  }
+
+  async function selectSession(projectId: string, id: string | null) {
+    activeSessionId.value = id;
+    activeSession.value = id ? await tauri.loadAgentSession(projectId, id) : null;
+    return activeSession.value;
+  }
+
+  async function createSession(projectId: string, title: string) {
+    const session = await tauri.createAgentSession(projectId, title);
+    await loadSessions(projectId);
+    await selectSession(projectId, session.id);
+    return session;
+  }
+
+  async function removeSession(projectId: string, id: string) {
+    await tauri.deleteAgentSession(projectId, id);
+    if (activeSessionId.value === id) await selectSession(projectId, null);
+    await loadSessions(projectId);
+  }
+
+  /** 撤销一个回滚点。返回的会话已经写盘，直接换掉内存里那份 */
+  async function revertSnapshot(projectId: string, at: string) {
+    if (!activeSessionId.value) return null;
+    busy.value = true;
+    try {
+      const session = await tauri.revertAgentSnapshot(projectId, activeSessionId.value, at);
+      activeSession.value = session;
+      await loadSessions(projectId);
+      return session;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  /**
+   * 日志视图的行：工具调用与审计记录按时间合在一起。
+   *
+   * 工具调用在消息里，审计记录是消息里看不到的事（权限判定、回滚、配置改动）。
+   * 两条来源各自有序，这里做一次归并。
+   */
+  const logRows = computed<AgentLogRow[]>(() => {
+    const session = activeSession.value;
+    if (!session) return [];
+    const rows: AgentLogRow[] = [];
+    for (const m of session.messages) {
+      if (!m.tool) continue;
+      rows.push({
+        at: m.at,
+        source: 'tool',
+        kind: m.tool.name,
+        target: '',
+        detail: m.tool.output,
+        ok: m.tool.ok,
+      });
+    }
+    for (const a of session.audit) {
+      rows.push({
+        at: a.at,
+        source: 'audit',
+        kind: a.kind,
+        target: a.target,
+        detail: a.detail,
+        ok: a.ok,
+      });
+    }
+    return rows.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  });
+
+  return {
+    panelVisible,
+    activeTab,
+    config,
+    loadConfig,
+    saveConfig,
+    activeModel,
+    upsertModel,
+    removeModel,
+    setActiveModel,
+    setPermission,
+    setRevertSteps,
+    sessions,
+    activeSessionId,
+    activeSession,
+    busy,
+    loadSessions,
+    selectSession,
+    createSession,
+    removeSession,
+    revertSnapshot,
+    logRows,
+  };
+});
+
+if (import.meta.hot) {
+  import.meta.hot.accept(acceptHMRUpdate(useAgentStore, import.meta.hot));
+}

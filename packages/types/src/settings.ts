@@ -103,6 +103,8 @@ export interface PanelSettings {
   customLayout: { leftLayout: PanelKey[]; rightLayout: PanelKey[] };
   /** 用户主动选择的预设 ID（用于 Custom 与预设布局相同时区分） */
   selectedPresetId: string;
+  /** Agent 面板宽度（像素）。它盖在右侧区上，宽度单独记 */
+  agentWidth: number;
 }
 
 /** 工作区设置（绘制 + 面板布局） */

@@ -544,7 +544,8 @@
       "nextLabel": "Next Label",
       "mouse": "Mouse — L: Draw  M: Pan  Scroll: Zoom  R: Select",
       "leftPanel": "Left Panel",
-      "rightPanel": "Right Panel"
+      "rightPanel": "Right Panel",
+      "agentPanel": "Agent panel"
     },
     "tools": {
       "rectangle": "Rectangle",
@@ -752,6 +753,106 @@
     "assistBatchReverted": "The batch was undone",
     "assistRunning": "Assisted annotation running — this image is locked",
     "assistBatchRevertedKept": "Undone {reverted}; {kept} changed since, left untouched"
+  },
+  "agent": {
+    "title": "Agent",
+    "close": "Close panel",
+    "noModel": "No model selected",
+    "tabs": {
+      "session": "Sessions",
+      "model": "Models",
+      "permission": "Permissions",
+      "log": "Log"
+    },
+    "provider": {
+      "anthropic": "Anthropic (Messages)",
+      "openai": "OpenAI-compatible (Chat Completions)"
+    },
+    "permissions": {
+      "readonly": {
+        "label": "View images and annotations",
+        "hint": "Reads the current project without changing it. Always allowed, no switch.",
+        "state": "Always allowed"
+      },
+      "levelHint": "Level {level}",
+      "editAnnotations": {
+        "label": "Edit annotations",
+        "hint": "Off means ask every time, on means just do it."
+      },
+      "revertChanges": {
+        "label": "Revert changes",
+        "hint": "Undoes annotation edits the agent made."
+      },
+      "deleteImages": {
+        "label": "Delete images",
+        "hint": "Removes the image together with its annotation record."
+      },
+      "pushSync": {
+        "label": "Push sync",
+        "hint": "Sends changes to the remote."
+      }
+    },
+    "revertSteps": {
+      "label": "Rollback points kept",
+      "hint": "A session keeps at most this many steps; the oldest are dropped first."
+    },
+    "model": {
+      "list": "Models",
+      "add": "Add",
+      "current": "Current",
+      "empty": "No models yet",
+      "name": "Display name",
+      "namePh": "e.g. Local Qwen",
+      "nameRequired": "Display name is required",
+      "provider": "Wire dialect",
+      "providerHint": "Decides how the request is shaped, not the vendor. Self-hosted endpoints always use OpenAI-compatible.",
+      "modelId": "Model ID",
+      "modelIdPh": "Stored and sent verbatim",
+      "baseUrl": "Request URL",
+      "baseUrlPh": "Leave empty for the official endpoint",
+      "baseUrlHint": "Point self-hosted Ollama or vLLM here, e.g. http://127.0.0.1:11434/v1",
+      "apiKey": "API key",
+      "supportsImages": "Reads images",
+      "supportsImagesHint": "Confirm before sending images; not every model accepts them.",
+      "maxTokens": "Output limit",
+      "save": "Save",
+      "activate": "Make current",
+      "saved": "Saved",
+      "removed": "Removed",
+      "activated": "Now current"
+    },
+    "session": {
+      "list": "Sessions",
+      "create": "New",
+      "defaultTitle": "Untitled session",
+      "titlePh": "Session title",
+      "empty": "No sessions yet",
+      "counts": "{m} messages · {s} rollback points",
+      "deleteTitle": "Delete session",
+      "deleteConfirm": "Session records live only on this machine; deleting them is final.",
+      "snapshots": "Rollback points",
+      "untitledStep": "Untitled step",
+      "imagesChanged": "{count} images touched",
+      "noSnapshots": "No rollback points yet",
+      "revert": "Undo",
+      "revertHint": "Undoes this step and the ones after it",
+      "revertTitle": "Undo this step",
+      "revertConfirm": "Restores the images this step touched, and drops the rollback points after it.",
+      "revertDone": "Undone"
+    },
+    "log": {
+      "hint": "Tool calls, permission decisions, reverts and config changes together, per session.",
+      "kind": {
+        "permission": "Permission",
+        "revert": "Revert",
+        "config": "Config"
+      },
+      "ok": "OK",
+      "failed": "Failed",
+      "noDetail": "(nothing)",
+      "empty": "Nothing recorded in this session",
+      "noSession": "Pick a session first"
+    }
   },
   "predict": {
     "title": "Assisted Annotation Config",

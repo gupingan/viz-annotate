@@ -37,6 +37,7 @@ const props = defineProps<{
   mousePos: { x: number; y: number } | null;
   leftPanelVisible: boolean;
   rightPanelVisible: boolean;
+  agentPanelVisible: boolean;
   fixedSettings: {
     width: number;
     height: number;
@@ -60,7 +61,15 @@ const emit = defineEmits<{
   zoomFit: [];
   toggleLeftPanel: [];
   toggleRightPanel: [];
+  toggleAgentPanel: [];
 }>();
+
+/** L/R/A 面板开关按钮的配色，亮起表示面板开着 */
+function panelBtnClass(active: boolean) {
+  return active
+    ? 'border-primary/30 bg-primary/15 text-primary hover:border-primary/40 hover:bg-primary/20 hover:text-primary'
+    : 'border-transparent bg-transparent text-secondary-foreground hover:border-border hover:bg-muted hover:text-foreground';
+}
 
 // ── 可配置工具的预设参数：改由工具按钮 hover 悬浮弹出 ──
 
@@ -157,11 +166,7 @@ watch(
         variant="ghost"
         size="sm"
         class="h-6 min-w-6 border text-xs"
-        :class="
-          leftPanelVisible
-            ? 'border-primary/30 bg-primary/15 text-primary hover:border-primary/40 hover:bg-primary/20 hover:text-primary'
-            : 'border-transparent bg-transparent text-secondary-foreground hover:border-border hover:bg-muted hover:text-foreground'
-        "
+        :class="panelBtnClass(leftPanelVisible)"
         :title="t('workspace.hints.leftPanel')"
         @click="emit('toggleLeftPanel')"
         >L</Button
@@ -170,14 +175,19 @@ watch(
         variant="ghost"
         size="sm"
         class="h-6 min-w-6 border text-xs"
-        :class="
-          rightPanelVisible
-            ? 'border-primary/30 bg-primary/15 text-primary hover:border-primary/40 hover:bg-primary/20 hover:text-primary'
-            : 'border-transparent bg-transparent text-secondary-foreground hover:border-border hover:bg-muted hover:text-foreground'
-        "
+        :class="panelBtnClass(rightPanelVisible)"
         :title="t('workspace.hints.rightPanel')"
         @click="emit('toggleRightPanel')"
         >R</Button
+      >
+      <Button
+        variant="ghost"
+        size="sm"
+        class="h-6 min-w-6 border text-xs"
+        :class="panelBtnClass(agentPanelVisible)"
+        :title="t('workspace.hints.agentPanel')"
+        @click="emit('toggleAgentPanel')"
+        >A</Button
       >
       <Separator orientation="vertical" class="mx-0.5 h-4" />
       <!-- 实际显示的可见按钮 -->
