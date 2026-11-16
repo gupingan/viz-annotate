@@ -105,7 +105,8 @@ const tabs = computed(() => [
       </div>
       <Separator />
 
-      <Tabs v-model="tab" class="min-h-0 flex-1">
+      <!-- 页签内容不卸载：切回来时草稿、输入到一半的标题都还在 -->
+      <Tabs v-model="tab" :unmount-on-hide="false" class="min-h-0 flex-1">
         <TabsList variant="line" class="mx-2 h-7 shrink-0 justify-start">
           <TabsTrigger
             v-for="item in tabs"

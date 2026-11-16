@@ -46,7 +46,7 @@ function blank(): AgentModel {
     baseUrl: '',
     apiKey: '',
     supportsImages: false,
-    maxTokens: 16000,
+    maxTokens: 8192,
   };
 }
 
@@ -90,7 +90,7 @@ async function save() {
   const model: AgentModel = {
     ...copy(draft),
     id: editingId.value ?? crypto.randomUUID(),
-    maxTokens: Math.max(1, Math.min(200_000, Number(draft.maxTokens) || 16000)),
+    maxTokens: Math.max(1, Math.min(200_000, Number(draft.maxTokens) || 8192)),
   };
   try {
     await agent.upsertModel(model);

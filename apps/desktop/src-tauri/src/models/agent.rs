@@ -49,7 +49,7 @@ pub struct AgentModel {
     pub api_key: String,
     /// 能不能读图
     pub supports_images: bool,
-    /// 单次回复的输出 token 上限
+    /// 单次回复的输出 token 上限。不是上下文长度，填得比模型自己的上限大会被接口拒
     pub max_tokens: u32,
 }
 
@@ -64,7 +64,7 @@ impl Default for AgentModel {
             api_key: String::new(),
             // 默认不读图：不是每个模型都收图，发了才报错不如先问过
             supports_images: false,
-            max_tokens: 16000,
+            max_tokens: 8192,
         }
     }
 }
@@ -370,7 +370,7 @@ mod tests {
         assert!(!cfg.sync_agent);
         assert_eq!(cfg.models.len(), 1);
         assert_eq!(cfg.models[0].provider, PROVIDER_ANTHROPIC);
-        assert_eq!(cfg.models[0].max_tokens, 16000);
+        assert_eq!(cfg.models[0].max_tokens, 8192);
     }
 
     /// 会话同样走 adopt，缺字段补默认值

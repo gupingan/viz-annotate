@@ -815,6 +815,7 @@
       "supportsImages": "能读图",
       "supportsImagesHint": "发图前先确认，不是每个模型都收图。",
       "maxTokens": "输出上限",
+      "maxTokensHint": "单次回复最多生成多少 token。这不是上下文长度。填得比模型自己的上限大会被接口拒绝。",
       "save": "保存",
       "activate": "设为当前",
       "saved": "已保存",

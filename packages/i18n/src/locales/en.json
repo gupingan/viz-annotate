@@ -815,6 +815,7 @@
       "supportsImages": "Reads images",
       "supportsImagesHint": "Confirm before sending images; not every model accepts them.",
       "maxTokens": "Output limit",
+      "maxTokensHint": "How many tokens one reply may generate. This is not the context length. Values above the model own cap are rejected.",
       "save": "Save",
       "activate": "Make current",
       "saved": "Saved",

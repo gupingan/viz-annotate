@@ -1,12 +1,18 @@
 //! `agent.json` 的读写，以及本机会话记录的存放。
 //!
 //! 配置在 `<config>/agent.json`，跟 settings.json 同一目录；会话在
-//! `<data_dir>/agent-sessions/<project_id>/` 下，一个项目一个目录、一个会话一个文件。
+//! `<data_dir>/agent-sessions/<project_id>/` 下，一个项目一个目录、一个会话一个子目录，
+//! 里面按寿命拆成元信息与消息、回滚点、审计三份文件。
 //! 会话目录不进任何同步清单，它随对话长，云上放不下。
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::models::{AgentConfig, AgentSession, CURRENT_SESSION_VERSION};
+use serde::{Deserialize, Serialize};
+
+use crate::models::{
+    AgentConfig, AgentSession, AgentSessionSummary, CURRENT_SESSION_VERSION, SessionAuditEntry,
+    SessionMessage, SessionSnapshot,
+};
 use crate::versioned::{VersionedConfig, adopt};
 
 use super::write_atomic;
@@ -42,11 +48,27 @@ fn session_dir(root: &Path, project_id: &str) -> Result<PathBuf, String> {
     Ok(root.join(safe_segment(project_id)?))
 }
 
-/// 会话文件路径。
-fn session_path(root: &Path, project_id: &str, session_id: &str) -> Result<PathBuf, String> {
+/// 一个会话自己的目录，目录名就是会话 id。
+///
+/// 一个会话分三个文件放：元信息与消息、回滚点、审计各占一份。三者寿命不同 ——
+/// 消息跟着对话长但被模型上下文卡住、回滚点按 [`AgentConfig::revert_steps`] 裁、
+/// 审计只增不减，塞一个文件里就得整份重写。
+fn session_root(root: &Path, project_id: &str, session_id: &str) -> Result<PathBuf, String> {
+    Ok(session_dir(root, project_id)?.join(safe_segment(session_id)?))
+}
+
+/// 老布局的单文件会话。读到就认，下次保存时写成目录。
+fn legacy_session_path(root: &Path, project_id: &str, session_id: &str) -> Result<PathBuf, String> {
     let name = format!("{}.{SESSION_FILE_EXT}", safe_segment(session_id)?);
     Ok(session_dir(root, project_id)?.join(name))
 }
+
+/// 元信息与消息
+const META_FILE: &str = "session.json";
+/// 回滚点
+const SNAPSHOTS_FILE: &str = "snapshots.json";
+/// 审计日志，一行一条
+const AUDIT_FILE: &str = "audit.jsonl";
 
 // ======================== agent.json ========================
 
@@ -104,6 +126,38 @@ pub fn save_agent_to(path: &Path, config: &AgentConfig) -> Result<(), String> {
 
 // ======================== 会话 ========================
 
+/// `session.json` 的形状：元信息与消息。
+#[derive(Debug, Serialize, Deserialize, Default)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+struct SessionFile {
+    version: u32,
+    id: String,
+    project_id: String,
+    title: String,
+    created_at: String,
+    updated_at: String,
+    messages: Vec<SessionMessage>,
+}
+
+/// `snapshots.json` 的形状。
+#[derive(Debug, Serialize, Deserialize, Default)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+struct SnapshotsFile {
+    version: u32,
+    snapshots: Vec<SessionSnapshot>,
+}
+
+fn to_json<T: Serialize>(value: &T) -> Result<String, String> {
+    serde_json::to_string_pretty(value).map_err(|e| e.to_string())
+}
+
+fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
+    let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    serde_json::from_str(&content).map_err(|e| format!("[agent] 解析失败 {}: {e}", path.display()))
+}
+
 /// 新建一个会话并落盘。
 pub fn create_session(
     root: &Path,
@@ -112,7 +166,7 @@ pub fn create_session(
     revert_steps: u32,
 ) -> Result<AgentSession, String> {
     let now = chrono::Utc::now().to_rfc3339();
-    let session = AgentSession {
+    let mut session = AgentSession {
         id: uuid::Uuid::new_v4().to_string(),
         project_id: safe_segment(project_id)?.to_string(),
         title: title.to_string(),
@@ -120,14 +174,15 @@ pub fn create_session(
         updated_at: now,
         ..AgentSession::default()
     };
-    save_session(root, &session, revert_steps)?;
+    save_session(root, &mut session, revert_steps)?;
     Ok(session)
 }
 
-/// 列出一个项目的全部会话，按更新时间倒序。
+/// 一个项目的会话摘要列表，按更新时间倒序。
 ///
-/// 单个坏文件跳过，不该让整个列表读不出来。
-pub fn list_sessions(root: &Path, project_id: &str) -> Result<Vec<AgentSession>, String> {
+/// 不读 `audit.jsonl`：摘要用不上它，而那份文件只增不减，是会话里最容易长大的一份。
+/// 单个坏会话跳过，不该让整个列表读不出来。
+pub fn list_sessions(root: &Path, project_id: &str) -> Result<Vec<AgentSessionSummary>, String> {
     let dir = session_dir(root, project_id)?;
     if !dir.is_dir() {
         return Ok(vec![]);
@@ -136,56 +191,150 @@ pub fn list_sessions(root: &Path, project_id: &str) -> Result<Vec<AgentSession>,
     for entry in fs::read_dir(&dir).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
         let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
         let name = entry.file_name().to_string_lossy().into_owned();
-        if Path::new(&name).extension().and_then(|e| e.to_str()) != Some(SESSION_FILE_EXT) {
-            continue;
-        }
-        let Ok(content) = fs::read_to_string(&path) else {
+        let summary = if path.is_dir() {
+            summary_of_dir(&path)
+        } else if Path::new(&name).extension().and_then(|e| e.to_str()) == Some(SESSION_FILE_EXT) {
+            summary_of_legacy(&path)
+        } else {
             continue;
         };
-        match load_session_json(&content) {
+        match summary {
             Ok(s) => out.push(s),
-            Err(e) => eprintln!("[agent] 会话解析失败 {}: {e}", path.display()),
+            Err(e) => eprintln!("[agent] 会话读取失败 {}: {e}", path.display()),
         }
     }
     out.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
     Ok(out)
 }
 
-/// 读一个会话。
+/// 新布局：读元信息与回滚点两份凑出摘要。
+fn summary_of_dir(dir: &Path) -> Result<AgentSessionSummary, String> {
+    let meta: SessionFile = read_json(&dir.join(META_FILE))?;
+    let snaps: SnapshotsFile = read_json(&dir.join(SNAPSHOTS_FILE))?;
+    Ok(AgentSessionSummary {
+        id: meta.id,
+        project_id: meta.project_id,
+        title: meta.title,
+        created_at: meta.created_at,
+        updated_at: meta.updated_at,
+        message_count: meta.messages.len(),
+        snapshot_count: snaps.snapshots.len(),
+    })
+}
+
+/// 老布局：整个文件读出来数一数。
+fn summary_of_legacy(path: &Path) -> Result<AgentSessionSummary, String> {
+    let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    Ok(AgentSessionSummary::from(&load_session_json(&content)?))
+}
+
+/// 读一个会话。老布局的单文件也认。
 pub fn load_session(
     root: &Path,
     project_id: &str,
     session_id: &str,
 ) -> Result<AgentSession, String> {
-    let path = session_path(root, project_id, session_id)?;
-    let content = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    load_session_json(&content)
+    let dir = session_root(root, project_id, session_id)?;
+    if dir.is_dir() {
+        return read_session_dir(&dir);
+    }
+    let legacy = legacy_session_path(root, project_id, session_id)?;
+    if legacy.is_file() {
+        return load_session_json(&fs::read_to_string(&legacy).map_err(|e| e.to_string())?);
+    }
+    Err(format!("[agent] 会话不存在：{session_id}"))
 }
 
-/// 写一个会话：裁掉超出的回滚点，盖上版本号与更新时间。
+/// 从一个会话目录拼出完整的会话。
+fn read_session_dir(dir: &Path) -> Result<AgentSession, String> {
+    let meta: SessionFile = read_json(&dir.join(META_FILE))?;
+    let snaps: SnapshotsFile = read_json(&dir.join(SNAPSHOTS_FILE))?;
+    Ok(AgentSession {
+        version: CURRENT_SESSION_VERSION,
+        id: meta.id,
+        project_id: meta.project_id,
+        title: meta.title,
+        created_at: meta.created_at,
+        updated_at: meta.updated_at,
+        messages: meta.messages,
+        snapshots: snaps.snapshots,
+        audit: read_audit(&dir.join(AUDIT_FILE)),
+    })
+}
+
+/// 写一个会话：元信息与消息写 `session.json`，裁好的回滚点写 `snapshots.json`。
 ///
-/// 回滚点带的是每张图动手前后的整份标注，不裁就是看着它长满磁盘。
-pub fn save_session(root: &Path, session: &AgentSession, revert_steps: u32) -> Result<(), String> {
-    let mut session = session.clone();
-    trim_snapshots(&mut session, revert_steps);
-    session.version = CURRENT_SESSION_VERSION;
+/// 审计不在这儿写：它只增不减，走 [`append_audit`]。回滚点带的是每张图动手前后的
+/// 整份标注，不裁就是看着它长满磁盘。
+pub fn save_session(
+    root: &Path,
+    session: &mut AgentSession,
+    revert_steps: u32,
+) -> Result<(), String> {
+    let dir = session_root(root, &session.project_id, &session.id)?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+
+    trim_snapshots(&mut session.snapshots, revert_steps);
     session.updated_at = chrono::Utc::now().to_rfc3339();
-    let json = serde_json::to_string_pretty(&session).map_err(|e| e.to_string())?;
-    write_atomic(
-        &session_path(root, &session.project_id, &session.id)?,
-        &json,
-    )
+
+    let meta = SessionFile {
+        version: CURRENT_SESSION_VERSION,
+        id: session.id.clone(),
+        project_id: session.project_id.clone(),
+        title: session.title.clone(),
+        created_at: session.created_at.clone(),
+        updated_at: session.updated_at.clone(),
+        messages: session.messages.clone(),
+    };
+    let snaps = SnapshotsFile {
+        version: CURRENT_SESSION_VERSION,
+        snapshots: session.snapshots.clone(),
+    };
+    write_atomic(&dir.join(META_FILE), &to_json(&meta)?)?;
+    write_atomic(&dir.join(SNAPSHOTS_FILE), &to_json(&snaps)?)
 }
 
-/// 删掉一个会话。不存在视为成功。
+/// 往审计日志追加一行。一个会话一份 `audit.jsonl`，只增不减。
+pub fn append_audit(
+    root: &Path,
+    project_id: &str,
+    session_id: &str,
+    entry: &SessionAuditEntry,
+) -> Result<(), String> {
+    let dir = session_root(root, project_id, session_id)?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let line = serde_json::to_string(entry).map_err(|e| e.to_string())?;
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join(AUDIT_FILE))
+        .map_err(|e| e.to_string())?;
+    use std::io::Write;
+    writeln!(file, "{line}").map_err(|e| e.to_string())
+}
+
+/// 读审计日志。坏行跳过：日志是流水，一行坏了不该整份作废。
+fn read_audit(path: &Path) -> Vec<SessionAuditEntry> {
+    let Ok(content) = fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    content
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect()
+}
+
+/// 删掉一个会话。不存在视为成功。老布局的单文件一并删。
 pub fn delete_session(root: &Path, project_id: &str, session_id: &str) -> Result<(), String> {
-    let path = session_path(root, project_id, session_id)?;
-    if path.exists() {
-        fs::remove_file(&path).map_err(|e| e.to_string())?;
+    let dir = session_root(root, project_id, session_id)?;
+    if dir.is_dir() {
+        fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+    }
+    let legacy = legacy_session_path(root, project_id, session_id)?;
+    if legacy.exists() {
+        fs::remove_file(&legacy).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -219,25 +368,28 @@ pub fn revert_snapshot(
 
     let dropped = session.snapshots.len() - idx;
     session.snapshots.truncate(idx);
-    session.audit.push(crate::models::SessionAuditEntry {
+    let entry = crate::models::SessionAuditEntry {
         at: chrono::Utc::now().to_rfc3339(),
         kind: crate::models::AUDIT_REVERT.to_string(),
         target: at.to_string(),
         detail: format!("撤销这一步，连同之后的 {} 个回滚点", dropped - 1),
         ok: true,
-    });
-    save_session(root, &session, revert_steps)?;
+    };
+    // 追加写盘，同时带进返回值，两边对得上
+    session.audit.push(entry.clone());
+    append_audit(root, project_id, session_id, &entry)?;
+    save_session(root, &mut session, revert_steps)?;
     Ok(session)
 }
 
 /// 只保留最新的 `keep` 个回滚点，最老的先走。
-fn trim_snapshots(session: &mut AgentSession, keep: u32) {
+fn trim_snapshots(snapshots: &mut Vec<SessionSnapshot>, keep: u32) {
     let keep = keep as usize;
-    if session.snapshots.len() <= keep {
+    if snapshots.len() <= keep {
         return;
     }
-    let drop = session.snapshots.len() - keep;
-    session.snapshots.drain(..drop);
+    let drop = snapshots.len() - keep;
+    snapshots.drain(..drop);
 }
 
 /// 从一段 JSON 读会话。读不出来要报错：会话是用户的内容，
@@ -272,7 +424,7 @@ mod tests {
             });
         }
 
-        save_session(&root, &s, 2).unwrap();
+        save_session(&root, &mut s, 2).unwrap();
 
         let back = load_session(&root, "p1", &s.id).unwrap();
         assert_eq!(back.snapshots.len(), 2, "只留最新的两个");
@@ -361,7 +513,7 @@ mod tests {
                 }],
             });
         }
-        save_session(&root, &s, 20).unwrap();
+        save_session(&root, &mut s, 20).unwrap();
         crate::persist::project::write_record(
             &records.join(crate::persist::project::record_filename("a.png")),
             record_with("a.png", 3),
@@ -403,11 +555,94 @@ mod tests {
                 after: vec![anno(0)],
             }],
         });
-        save_session(&root, &s, 20).unwrap();
+        save_session(&root, &mut s, 20).unwrap();
 
         let back = revert_snapshot(&root, &records, "p1", &s.id, "t1", 20).unwrap();
 
         assert!(back.snapshots.is_empty());
         assert!(fs::read_dir(&records).unwrap().next().is_none());
+    }
+
+    fn audit_at(at: &str) -> crate::models::SessionAuditEntry {
+        crate::models::SessionAuditEntry {
+            at: at.into(),
+            kind: crate::models::AUDIT_REVERT.into(),
+            target: "x".into(),
+            detail: "d".into(),
+            ok: true,
+        }
+    }
+
+    /// 会话拆成三份文件：元信息与消息、回滚点、审计各有各的
+    #[test]
+    fn session_splits_into_three_files() {
+        let root = scratch("split");
+        let mut s = create_session(&root, "p1", "标题", 20).unwrap();
+        s.messages.push(crate::models::SessionMessage {
+            role: "user".into(),
+            text: "你好".into(),
+            ..crate::models::SessionMessage::default()
+        });
+        s.snapshots.push(crate::models::SessionSnapshot {
+            at: "t1".into(),
+            summary: "第一步".into(),
+            ..crate::models::SessionSnapshot::default()
+        });
+        save_session(&root, &mut s, 20).unwrap();
+        append_audit(&root, "p1", &s.id, &audit_at("t1")).unwrap();
+
+        let dir = root.join("p1").join(&s.id);
+        for name in [META_FILE, SNAPSHOTS_FILE, AUDIT_FILE] {
+            assert!(dir.join(name).is_file(), "{name} 要落盘");
+        }
+
+        let back = load_session(&root, "p1", &s.id).unwrap();
+        assert_eq!(back.messages.len(), 1);
+        assert_eq!(back.snapshots.len(), 1);
+        assert_eq!(back.audit.len(), 1);
+    }
+
+    /// 审计只增不减：save_session 不碰它，追加过的都要留下
+    #[test]
+    fn save_session_leaves_the_audit_log_alone() {
+        let root = scratch("audit");
+        let s = create_session(&root, "p1", "t", 20).unwrap();
+        for i in 0..3 {
+            append_audit(&root, "p1", &s.id, &audit_at(&format!("t{i}"))).unwrap();
+        }
+        let mut s = load_session(&root, "p1", &s.id).unwrap();
+        save_session(&root, &mut s, 20).unwrap();
+
+        assert_eq!(load_session(&root, "p1", &s.id).unwrap().audit.len(), 3);
+    }
+
+    /// 老布局的单文件会话照样读得出、列得出
+    #[test]
+    fn reads_the_legacy_single_file_layout() {
+        let root = scratch("legacy");
+        let dir = root.join("p1");
+        fs::create_dir_all(&dir).unwrap();
+        let legacy = r#"{"id":"old","projectId":"p1","title":"老会话","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z","messages":[],"snapshots":[],"audit":[]}"#;
+        fs::write(dir.join("old.json"), legacy).unwrap();
+
+        let got = list_sessions(&root, "p1").unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].id, "old");
+        assert_eq!(got[0].title, "老会话");
+
+        assert_eq!(load_session(&root, "p1", "old").unwrap().project_id, "p1");
+    }
+
+    /// 删掉连整个目录一起
+    #[test]
+    fn delete_removes_the_session_directory() {
+        let root = scratch("delete-dir");
+        let s = create_session(&root, "p1", "t", 20).unwrap();
+        append_audit(&root, "p1", &s.id, &audit_at("t1")).unwrap();
+        let dir = root.join("p1").join(&s.id);
+        assert!(dir.join(AUDIT_FILE).is_file());
+
+        delete_session(&root, "p1", &s.id).unwrap();
+        assert!(!dir.exists());
     }
 }

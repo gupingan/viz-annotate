@@ -5,9 +5,8 @@
  * L0 只读永远放行，界面上不给开关。L1/L2 每条一个开关，开关的含义是
  * 「免确认」：关着每次问，开着直接做。没有总开关。
  */
-import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Separator, Switch, Input, Label } from '@viz-annotate/ui';
+import { NumberField, Separator, Switch, Label } from '@viz-annotate/ui';
 import { AGENT_PERMISSION_DEFS, type AgentPermissionKey } from '@viz-annotate/types';
 import { useAgentStore } from '@/stores/agent';
 
@@ -24,13 +23,12 @@ function hintOf(key: AgentPermissionKey) {
   return t(`agent.permissions.${key}.hint`);
 }
 
-const revertSteps = computed({
-  get: () => String(agent.config?.revertSteps ?? 20),
-  set: (v: string) => {
-    const n = Math.max(1, Math.min(200, Number(v) || 0));
-    if (agent.config && n !== agent.config.revertSteps) void agent.setRevertSteps(n);
-  },
-});
+/** 解析不出来的输入 reka 会发 undefined，这种不认，停在原值 */
+function setRevertSteps(v: number | undefined) {
+  if (v === undefined || !Number.isFinite(v)) return;
+  const n = Math.max(1, Math.min(200, Math.round(v)));
+  if (n !== agent.config?.revertSteps) void agent.setRevertSteps(n);
+}
 </script>
 
 <template>
@@ -76,7 +74,14 @@ const revertSteps = computed({
       <p class="m-0 text-[11px] leading-snug text-muted-foreground">
         {{ t('agent.revertSteps.hint') }}
       </p>
-      <Input v-model="revertSteps" type="number" class="h-7 w-[120px] text-xs" />
+      <NumberField
+        :model-value="agent.config.revertSteps"
+        :min="1"
+        :max="200"
+        size="sm"
+        class="w-[130px]"
+        @update:model-value="setRevertSteps"
+      />
     </div>
   </div>
 </template>

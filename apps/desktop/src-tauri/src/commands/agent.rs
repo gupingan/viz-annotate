@@ -29,10 +29,7 @@ pub fn save_agent_config(config: AgentConfig) -> Result<(), String> {
 /// 列出一个项目的会话摘要，按更新时间倒序。
 #[tauri::command]
 pub fn list_agent_sessions(project_id: String) -> Result<Vec<AgentSessionSummary>, String> {
-    Ok(persist::list_sessions(&sessions_root(), &project_id)?
-        .iter()
-        .map(AgentSessionSummary::from)
-        .collect())
+    persist::list_sessions(&sessions_root(), &project_id)
 }
 
 /// 新建一个会话。
@@ -48,11 +45,13 @@ pub fn load_agent_session(project_id: String, session_id: String) -> Result<Agen
     persist::load_session(&sessions_root(), &project_id, &session_id)
 }
 
-/// 写一个会话。回滚点超出上限的会被裁掉，上限读自 agent.json。
+/// 写一个会话的元信息、消息与回滚点。回滚点超出上限的会被裁掉，上限读自 agent.json。
+///
+/// 审计日志不从这里写：它只增不减，由各条会动到数据的命令自己追加。
 #[tauri::command]
-pub fn save_agent_session(session: AgentSession) -> Result<(), String> {
+pub fn save_agent_session(mut session: AgentSession) -> Result<(), String> {
     let config = persist::load_agent();
-    persist::save_session(&sessions_root(), &session, config.revert_steps)
+    persist::save_session(&sessions_root(), &mut session, config.revert_steps)
 }
 
 /// 删掉一个会话。
