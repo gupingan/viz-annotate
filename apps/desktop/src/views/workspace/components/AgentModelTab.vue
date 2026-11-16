@@ -11,6 +11,7 @@ import {
   Button,
   Input,
   Label,
+  NumberField,
   Select,
   SelectContent,
   SelectGroup,
@@ -82,6 +83,12 @@ const canSave = computed(
   () => draft.name.trim().length > 0 && (editingId.value === null || dirty.value),
 );
 
+/** 解析不出来的输入 reka 会发 undefined，这种不认，停在原值 */
+function setMaxTokens(v: number | undefined) {
+  if (v === undefined || !Number.isFinite(v)) return;
+  draft.maxTokens = Math.max(1, Math.min(200_000, Math.round(v)));
+}
+
 async function save() {
   if (!draft.name.trim()) {
     toast.error(t('agent.model.nameRequired'));
@@ -90,7 +97,7 @@ async function save() {
   const model: AgentModel = {
     ...copy(draft),
     id: editingId.value ?? crypto.randomUUID(),
-    maxTokens: Math.max(1, Math.min(200_000, Number(draft.maxTokens) || 8192)),
+    maxTokens: Math.max(1, Math.min(200_000, Math.round(draft.maxTokens) || 8192)),
   };
   try {
     await agent.upsertModel(model);
@@ -230,13 +237,17 @@ async function activate() {
 
       <div class="flex flex-col gap-1">
         <Label class="text-xs">{{ t('agent.model.maxTokens') }}</Label>
-        <Input
+        <NumberField
           :model-value="draft.maxTokens"
-          type="number"
-          class="h-7 w-[120px] text-xs"
-          min="1"
-          @update:model-value="(v: string | number) => (draft.maxTokens = Number(v) || 0)"
+          :min="1"
+          :max="200000"
+          size="sm"
+          class="w-[130px]"
+          @update:model-value="setMaxTokens"
         />
+        <p class="m-0 text-[11px] leading-snug text-muted-foreground">
+          {{ t('agent.model.maxTokensHint') }}
+        </p>
       </div>
 
       <div class="mt-1 flex items-center gap-1.5">
