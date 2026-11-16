@@ -206,6 +206,7 @@ mod tests {
                     name: "annotation_add".into(),
                     input: serde_json::json!({}),
                 }],
+                cancelled: false,
             },
         );
 
@@ -229,6 +230,7 @@ mod tests {
                     name: "n".into(),
                     input: serde_json::json!({}),
                 }],
+                cancelled: false,
             },
         );
 

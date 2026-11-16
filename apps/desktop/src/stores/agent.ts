@@ -1,3 +1,4 @@
+import { listen } from '@tauri-apps/api/event';
 import { defineStore, acceptHMRUpdate } from 'pinia';
 import { computed, ref, toRaw } from 'vue';
 import type {
@@ -98,6 +99,16 @@ export const useAgentStore = defineStore('agent', () => {
 
   // ==================== 会话 ====================
 
+  /** 流式到手的文字，收完换成本地会话里的正式那条 */
+  const streamingText = ref('');
+  /** 上一轮还跑着时打的字，排在这等 */
+  const queue = ref<{ text: string; images: string[] }[]>([]);
+
+  // 文字是后端一段段推来的，注册一次，进程内一直用它
+  void listen<string>('agent:delta', e => {
+    streamingText.value += e.payload;
+  });
+
   const sessions = ref<AgentSessionSummary[]>([]);
   const activeSessionId = ref<string | null>(null);
   const activeSession = ref<AgentSession | null>(null);
@@ -132,17 +143,37 @@ export const useAgentStore = defineStore('agent', () => {
     await loadSessions(projectId);
   }
 
-  /** 发一轮消息。返回的会话已经写好回答，直接换掉内存里那份 */
+  /**
+   * 发一轮消息。返回的会话已经写好回答，直接换掉内存里那份。
+   *
+   * 上一轮还跑着时打的字先排队，跑完接着发：对话不因为模型在想就停住。
+   * 列表刷新不占着「在想」——它挂了也不该把按钮一直锁住。
+   */
   async function sendMessage(projectId: string, text: string, images: string[]) {
     if (!activeSessionId.value) throw new Error('[agent] 先选一个会话');
-    busy.value = true;
-    try {
-      activeSession.value = await tauri.sendMessage(projectId, activeSessionId.value, text, images);
-      await loadSessions(projectId);
+    if (busy.value) {
+      queue.value.push({ text, images });
       return activeSession.value;
+    }
+    busy.value = true;
+    streamingText.value = '';
+    let session: AgentSession;
+    try {
+      session = await tauri.sendMessage(projectId, activeSessionId.value, text, images);
+      activeSession.value = session;
     } finally {
       busy.value = false;
+      streamingText.value = '';
     }
+    void loadSessions(projectId).catch(e => console.error('[agent] 会话列表刷新失败:', e));
+    const next = queue.value.shift();
+    if (next) void sendMessage(projectId, next.text, next.images);
+    return session;
+  }
+
+  /** 打断正在跑的那次调用。到手的那部分文字照样留下 */
+  function interrupt() {
+    return tauri.interruptAgent();
   }
 
   /** 撤销一个回滚点。返回的会话已经写盘，直接换掉内存里那份 */
@@ -205,6 +236,8 @@ export const useAgentStore = defineStore('agent', () => {
     setActiveModel,
     setPermission,
     setRevertSteps,
+    streamingText,
+    queue,
     sessions,
     activeSessionId,
     activeSession,
@@ -214,6 +247,7 @@ export const useAgentStore = defineStore('agent', () => {
     createSession,
     removeSession,
     sendMessage,
+    interrupt,
     revertSnapshot,
     logRows,
   };

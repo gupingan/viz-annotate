@@ -44,6 +44,9 @@ const api = {
    */
   sendMessage: (projectId: string, sessionId: string, text: string, images: string[]) =>
     invoke<AgentSession>('agent_send_message', { projectId, sessionId, text, images }),
+
+  /** 打断正在跑的那次调用 */
+  interruptAgent: () => invoke('agent_interrupt'),
 };
 
 export default api;

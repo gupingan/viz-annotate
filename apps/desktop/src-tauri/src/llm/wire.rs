@@ -75,10 +75,14 @@ pub struct ChatRequest {
 }
 
 /// 模型的一次回答。
+///
+/// 中断时照样返回，只是 `cancelled` 为真，到手的那部分文字还在 `text` 里。
 #[derive(Debug, Default)]
 pub struct ChatReply {
     /// 回答里的文字，几段文字块拼在一起
     pub text: String,
     /// 这一轮要跑的工具
     pub tool_calls: Vec<ToolCall>,
+    /// 是不是被中断的
+    pub cancelled: bool,
 }

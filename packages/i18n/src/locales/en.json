@@ -843,12 +843,15 @@
       "you": "You",
       "sayPh": "Say something, Enter to send",
       "send": "Send",
-      "sending": "Thinking…",
       "withImage": "Attach {file}",
       "attached": "with {files}",
       "toolPending": "not run yet",
       "noMessages": "No messages yet",
-      "pickSession": "Pick a session first"
+      "pickSession": "Pick a session first",
+      "thinking": "Thinking…",
+      "stop": "Stop",
+      "queued": "Queued",
+      "sendQueued": "Queue"
     },
     "log": {
       "hint": "Tool calls, permission decisions, reverts and config changes together, per session.",

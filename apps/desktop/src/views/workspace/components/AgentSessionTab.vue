@@ -73,7 +73,7 @@ async function select(id: string) {
 
 async function send() {
   const text = draft.value.trim();
-  if (!text || agent.busy) return;
+  if (!text) return;
   const images =
     canReadImages.value && withImage.value && currentImage.value ? [currentImage.value] : [];
   draft.value = '';
@@ -84,6 +84,11 @@ async function send() {
     draft.value = text;
     toast.error(String(e));
   }
+}
+
+/** 打断正在跑的那次。到手的那部分文字照样留在对话里 */
+function stop() {
+  void agent.interrupt();
 }
 
 async function revert(at: string) {
@@ -201,9 +206,46 @@ onMounted(() => void reload());
           </p>
         </div>
       </template>
+      <!-- 流式到手的一段，收完换成本地会话里的正式那条 -->
+      <div v-if="agent.streamingText" class="flex flex-col items-start gap-0.5">
+        <p class="m-0 text-[10px] text-muted-foreground">{{ t('agent.title') }}</p>
+        <div
+          class="max-w-[92%] whitespace-pre-wrap break-words rounded-lg bg-muted px-2.5 py-1.5 text-xs leading-snug"
+        >
+          {{ agent.streamingText }}<span class="animate-pulse">▍</span>
+        </div>
+      </div>
       <p v-if="!messages.length" class="m-0 text-[11px] text-muted-foreground">
         {{ agent.activeSession ? t('agent.session.noMessages') : t('agent.session.pickSession') }}
       </p>
+    </div>
+
+    <!-- 跑着的时候在这里说话，不占按钮 -->
+    <div
+      v-if="agent.busy"
+      class="flex shrink-0 items-center gap-1.5 rounded-md border border-primary/30 bg-primary/5 px-2 py-1"
+    >
+      <span class="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary"></span>
+      <span class="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+        {{ t('agent.session.thinking') }}
+      </span>
+      <Button size="sm" variant="outline" class="h-6 px-2 text-[11px]" @click="stop">
+        {{ t('agent.session.stop') }}
+      </Button>
+    </div>
+
+    <!-- 等着发的 -->
+    <div v-if="agent.queue.length" class="flex shrink-0 flex-col gap-1">
+      <div
+        v-for="(q, i) in agent.queue"
+        :key="i"
+        class="flex items-center gap-1.5 rounded-md border border-dashed px-2 py-1"
+      >
+        <Badge variant="secondary" class="shrink-0 px-1 text-[10px]">
+          {{ t('agent.session.queued') }}
+        </Badge>
+        <p class="m-0 min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{{ q.text }}</p>
+      </div>
     </div>
 
     <!-- 输入 -->
@@ -226,12 +268,15 @@ onMounted(() => void reload());
         <Button
           size="sm"
           class="h-7 px-3 text-xs"
-          :disabled="!draft.trim() || agent.busy || !agent.activeSessionId"
+          :disabled="!draft.trim() || !agent.activeSessionId"
           @click="send"
         >
-          {{ agent.busy ? t('agent.session.sending') : t('agent.session.send') }}
+          {{ agent.busy ? t('agent.session.sendQueued') : t('agent.session.send') }}
         </Button>
       </div>
+      <p v-if="!agent.activeSessionId" class="m-0 text-[11px] text-muted-foreground">
+        {{ t('agent.session.pickSession') }}
+      </p>
     </div>
 
     <Separator />

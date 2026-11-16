@@ -121,12 +121,40 @@ fn task_name(task: &crate::models::Task) -> &'static str {
     }
 }
 
+/// 一次模型调用的现场。
+///
+/// 一次只有一个调用在跑，所以只留一个中断位。
+pub struct AgentRuntime {
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Default for AgentRuntime {
+    fn default() -> Self {
+        Self {
+            cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        }
+    }
+}
+
+/// 流式推给前端的那条事件。文字一段一条
+pub const AGENT_DELTA_EVENT: &str = "agent:delta";
+
+/// 打断正在跑的那次调用。没人在跑时什么都不做。
+#[tauri::command]
+pub fn agent_interrupt(runtime: tauri::State<'_, AgentRuntime>) {
+    runtime
+        .cancel
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// 发一轮消息给模型，把回答写进会话。
 ///
 /// 只跑一趟网络往返，不代跑工具：改动要走前端的命令层才能进撤销栈、才能刷新画布，
-/// 跑完再把结果带回来。用户那条先落盘，网络挂了也不丢。
+/// 跑完再把结果带回来。用户那条先落盘，网络挂了也不丢。文字边到边推给前端。
 #[tauri::command]
 pub async fn agent_send_message(
+    app: tauri::AppHandle,
+    runtime: tauri::State<'_, AgentRuntime>,
     project_id: String,
     session_id: String,
     text: String,
@@ -181,9 +209,20 @@ pub async fn agent_send_message(
         turns: crate::llm::transcript::to_turns(&session, &payloads),
         tools,
     };
-    let reply = crate::llm::send(&model.provider, &request, 120).await?;
 
-    crate::llm::transcript::push_reply(&mut session, &reply);
-    persist::save_session(&root, &mut session, config.revert_steps)?;
+    // 把 Arc 摘出来再 await，不把 State 拖过 await 点
+    let cancel = std::sync::Arc::clone(&runtime.cancel);
+    cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+    let pusher = app.clone();
+    let reply = crate::llm::send(&model.provider, &request, 120, &cancel, move |delta| {
+        let _ = tauri::Emitter::emit(&pusher, AGENT_DELTA_EVENT, delta);
+    })
+    .await?;
+
+    // 被打断时到手的那部分照样留着，只是别为一片空白记一条
+    if !reply.text.is_empty() || !reply.tool_calls.is_empty() {
+        crate::llm::transcript::push_reply(&mut session, &reply);
+        persist::save_session(&root, &mut session, config.revert_steps)?;
+    }
     Ok(session)
 }

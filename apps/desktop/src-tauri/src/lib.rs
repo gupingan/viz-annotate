@@ -41,6 +41,7 @@ pub fn run() {
             }
         }))
         .manage(InferenceState::new())
+        .manage(commands::agent::AgentRuntime::default())
         .invoke_handler(tauri::generate_handler![
             commands::settings::get_app_settings,
             commands::settings::get_default_settings,
@@ -53,6 +54,7 @@ pub fn run() {
             commands::agent::delete_agent_session,
             commands::agent::revert_agent_snapshot,
             commands::agent::agent_send_message,
+            commands::agent::agent_interrupt,
             commands::settings::save_app_settings,
             commands::settings::migrate_data_dir,
             commands::settings::open_in_explorer,
