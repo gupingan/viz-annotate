@@ -78,8 +78,14 @@ export interface AgentConfig {
   autoPushAgent: boolean;
 }
 
-/** 一次工具调用的记录 */
+/**
+ * 一次工具调用的记录。
+ *
+ * `output` 还是空串表示这条还没跑过，此时 `ok` 不代表结果。
+ */
 export interface SessionToolCall {
+  /** 模型给的 tool_use id，回填 tool_result 时要对上 */
+  id: string;
   name: string;
   /** 模型给的入参，形状随工具而变 */
   input: unknown;
@@ -90,6 +96,7 @@ export interface SessionToolCall {
 
 /** 会话里的一条消息 */
 export interface SessionMessage {
+  /** `"user"` | `"assistant"`。工具调用与它的结果都在 assistant 这条上 */
   role: string;
   text: string;
   /** 这条消息带了哪几张图，只记文件名 */

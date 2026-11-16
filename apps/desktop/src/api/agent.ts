@@ -36,6 +36,14 @@ const api = {
   /** 撤销一个回滚点，返回撤销后的会话 */
   revertAgentSnapshot: (projectId: string, sessionId: string, at: string) =>
     invoke<AgentSession>('revert_agent_snapshot', { projectId, sessionId, at }),
+
+  /**
+   * 发一轮消息给模型，返回写好回答的会话。
+   *
+   * 用户那条由后端先落盘，网络挂了也不会丢。
+   */
+  sendMessage: (projectId: string, sessionId: string, text: string, images: string[]) =>
+    invoke<AgentSession>('agent_send_message', { projectId, sessionId, text, images }),
 };
 
 export default api;

@@ -138,10 +138,14 @@ impl VersionedConfig for AgentConfig {
 // ======================== 会话记录 ========================
 
 /// 一次工具调用的记录。
+///
+/// `output` 还是空串表示这条还没跑过，此时 `ok` 不代表结果。
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionToolCall {
+    /// 模型给的 tool_use id，回填 tool_result 时要对上
+    pub id: String,
     /// 工具名
     pub name: String,
     /// 模型给的入参，形状随工具而变
@@ -155,6 +159,7 @@ pub struct SessionToolCall {
 impl Default for SessionToolCall {
     fn default() -> Self {
         Self {
+            id: String::new(),
             name: String::new(),
             input: serde_json::Value::Null,
             ok: true,
@@ -168,7 +173,7 @@ impl Default for SessionToolCall {
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionMessage {
-    /// `"user"` | `"assistant"` | `"tool"`
+    /// `"user"` | `"assistant"`。工具调用与它的结果都在 assistant 这条上
     pub role: String,
     /// 正文
     pub text: String,

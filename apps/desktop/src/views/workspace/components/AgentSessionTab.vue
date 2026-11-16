@@ -1,13 +1,13 @@
 <script setup lang="ts">
 /**
- * 会话与回滚点。
+ * 会话、对话与回滚点。
  *
  * 会话是本机的，一个项目可以有很多个。回滚点是一条链，
  * 撤销第 N 步会把 N 及它之后的一并丢掉：越靠后的建立在越靠前的结果上。
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Button, Input, Separator } from '@viz-annotate/ui';
+import { Badge, Button, Input, Separator, Textarea } from '@viz-annotate/ui';
 import { useConfirm, useToast } from '@viz-annotate/composables';
 import { useAgentStore } from '@/stores/agent';
 import { useProjectStore } from '@/stores/project';
@@ -20,6 +20,14 @@ const { confirm } = useConfirm();
 
 const projectId = computed(() => store.config?.id ?? '');
 const newTitle = ref('');
+const draft = ref('');
+/** 带不带当前图。模型不能读图时这个开关不出现 */
+const withImage = ref(true);
+const threadRef = ref<HTMLElement | null>(null);
+
+const currentImage = computed(() => store.images[store.currentImageIndex] ?? '');
+const canReadImages = computed(() => agent.activeModel?.supportsImages ?? false);
+const messages = computed(() => agent.activeSession?.messages ?? []);
 
 function formatDate(iso: string): string {
   if (!iso) return '';
@@ -63,6 +71,21 @@ async function select(id: string) {
   }
 }
 
+async function send() {
+  const text = draft.value.trim();
+  if (!text || agent.busy) return;
+  const images =
+    canReadImages.value && withImage.value && currentImage.value ? [currentImage.value] : [];
+  draft.value = '';
+  try {
+    await agent.sendMessage(projectId.value, text, images);
+  } catch (e) {
+    // 报错时把话放回去，让用户不用重打
+    draft.value = text;
+    toast.error(String(e));
+  }
+}
+
 async function revert(at: string) {
   const ok = await confirm({
     title: t('agent.session.revertTitle'),
@@ -78,31 +101,35 @@ async function revert(at: string) {
   }
 }
 
+/** 新消息进来看得见 */
+watch(
+  () => messages.value.length,
+  () => nextTick(() => threadRef.value?.scrollTo({ top: threadRef.value.scrollHeight })),
+);
+
 watch(projectId, () => void reload());
 onMounted(() => void reload());
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col gap-2 p-2">
-    <!-- 新建 -->
-    <div class="flex shrink-0 items-center gap-1.5">
-      <Input
-        v-model="newTitle"
-        class="h-7 flex-1 text-xs"
-        :placeholder="t('agent.session.titlePh')"
-        @keydown.enter="create"
-      />
-      <Button size="sm" class="h-7 px-2.5 text-xs" @click="create">
-        {{ t('agent.session.create') }}
-      </Button>
-    </div>
-
-    <!-- 会话列表 -->
-    <div class="flex min-h-0 shrink-0 flex-col gap-1" style="max-height: 30%">
-      <p class="m-0 text-[11px] text-muted-foreground">
-        {{ t('agent.session.list') }}（{{ agent.sessions.length }}）
-      </p>
-      <div class="min-h-0 flex-1 overflow-y-auto">
+  <div class="flex h-full min-h-0 flex-col gap-1.5 p-2">
+    <!-- 新建与会话列表 -->
+    <div class="shrink-0">
+      <div class="flex items-center gap-1.5">
+        <Input
+          v-model="newTitle"
+          class="h-7 flex-1 text-xs"
+          :placeholder="t('agent.session.titlePh')"
+          @keydown.enter="create"
+        />
+        <Button size="sm" class="h-7 px-2.5 text-xs" @click="create">
+          {{ t('agent.session.create') }}
+        </Button>
+      </div>
+      <div
+        v-if="agent.sessions.length"
+        class="mt-1 flex max-h-[72px] flex-col gap-1 overflow-y-auto"
+      >
         <div
           v-for="s in agent.sessions"
           :key="s.id"
@@ -129,16 +156,88 @@ onMounted(() => void reload());
             >×</Button
           >
         </div>
-        <p v-if="!agent.sessions.length" class="m-0 text-[11px] text-muted-foreground">
-          {{ t('agent.session.empty') }}
-        </p>
+      </div>
+      <p v-else class="m-0 text-[11px] text-muted-foreground">{{ t('agent.session.empty') }}</p>
+    </div>
+
+    <Separator />
+
+    <!-- 对话 -->
+    <div ref="threadRef" class="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-0.5">
+      <template v-for="(m, i) in messages" :key="i">
+        <!-- 工具调用单列一行，不占对话气泡 -->
+        <div
+          v-if="m.tool"
+          class="flex items-start gap-1.5 rounded-md border border-border px-2 py-1"
+        >
+          <Badge variant="secondary" class="shrink-0 px-1 text-[10px]">{{ m.tool.name }}</Badge>
+          <p class="m-0 min-w-0 flex-1 break-words text-[11px] leading-snug text-muted-foreground">
+            {{ m.tool.output || t('agent.session.toolPending') }}
+          </p>
+          <Badge
+            v-if="m.tool.output"
+            :variant="m.tool.ok ? 'secondary' : 'destructive'"
+            class="shrink-0 px-1 text-[10px]"
+            >{{ m.tool.ok ? t('agent.log.ok') : t('agent.log.failed') }}</Badge
+          >
+        </div>
+
+        <div
+          v-else
+          class="flex flex-col gap-0.5"
+          :class="m.role === 'user' ? 'items-end' : 'items-start'"
+        >
+          <p class="m-0 text-[10px] text-muted-foreground">
+            {{ m.role === 'user' ? t('agent.session.you') : t('agent.title') }}
+          </p>
+          <div
+            class="max-w-[92%] whitespace-pre-wrap break-words rounded-lg px-2.5 py-1.5 text-xs leading-snug"
+            :class="m.role === 'user' ? 'bg-primary/15' : 'bg-muted'"
+          >
+            {{ m.text }}
+          </div>
+          <p v-if="m.images.length" class="m-0 text-[10px] text-muted-foreground">
+            {{ t('agent.session.attached', { files: m.images.join('、') }) }}
+          </p>
+        </div>
+      </template>
+      <p v-if="!messages.length" class="m-0 text-[11px] text-muted-foreground">
+        {{ agent.activeSession ? t('agent.session.noMessages') : t('agent.session.pickSession') }}
+      </p>
+    </div>
+
+    <!-- 输入 -->
+    <div class="flex shrink-0 flex-col gap-1">
+      <Textarea
+        v-model="draft"
+        class="max-h-[96px] min-h-[52px] text-xs"
+        :placeholder="t('agent.session.sayPh')"
+        @keydown.enter.exact.prevent="send"
+      />
+      <div class="flex items-center gap-2">
+        <label
+          v-if="canReadImages"
+          class="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground"
+        >
+          <input v-model="withImage" type="checkbox" class="accent-primary" />
+          <span class="truncate">{{ t('agent.session.withImage', { file: currentImage }) }}</span>
+        </label>
+        <div class="flex-1"></div>
+        <Button
+          size="sm"
+          class="h-7 px-3 text-xs"
+          :disabled="!draft.trim() || agent.busy || !agent.activeSessionId"
+          @click="send"
+        >
+          {{ agent.busy ? t('agent.session.sending') : t('agent.session.send') }}
+        </Button>
       </div>
     </div>
 
     <Separator />
 
     <!-- 回滚点 -->
-    <div class="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden">
+    <div class="flex max-h-[28%] shrink-0 flex-col gap-1 overflow-hidden">
       <p class="m-0 shrink-0 text-[11px] text-muted-foreground">
         {{ t('agent.session.snapshots') }}（{{ agent.activeSession?.snapshots.length ?? 0 }}）
       </p>

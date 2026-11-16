@@ -839,7 +839,16 @@
       "revertHint": "撤销这一步，之后的几步一并撤掉",
       "revertTitle": "撤销这一步",
       "revertConfirm": "会把这一步动过的图改回去，之后的几个回滚点一并丢掉。",
-      "revertDone": "已撤销"
+      "revertDone": "已撤销",
+      "you": "你",
+      "sayPh": "说点什么，回车发送",
+      "send": "发送",
+      "sending": "在想…",
+      "withImage": "带当前图 {file}",
+      "attached": "带图：{files}",
+      "toolPending": "还没跑",
+      "noMessages": "还没有对话",
+      "pickSession": "先选一个会话"
     },
     "log": {
       "hint": "工具调用与权限判定、回滚、配置改动合在一起看，跟着会话走。",

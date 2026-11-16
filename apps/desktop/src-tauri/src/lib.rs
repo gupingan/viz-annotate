@@ -1,6 +1,7 @@
 mod commands;
 mod export;
 mod inference;
+mod llm;
 mod models;
 mod persist;
 mod sync;
@@ -51,6 +52,7 @@ pub fn run() {
             commands::agent::save_agent_session,
             commands::agent::delete_agent_session,
             commands::agent::revert_agent_snapshot,
+            commands::agent::agent_send_message,
             commands::settings::save_app_settings,
             commands::settings::migrate_data_dir,
             commands::settings::open_in_explorer,

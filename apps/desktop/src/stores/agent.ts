@@ -132,6 +132,19 @@ export const useAgentStore = defineStore('agent', () => {
     await loadSessions(projectId);
   }
 
+  /** 发一轮消息。返回的会话已经写好回答，直接换掉内存里那份 */
+  async function sendMessage(projectId: string, text: string, images: string[]) {
+    if (!activeSessionId.value) throw new Error('[agent] 先选一个会话');
+    busy.value = true;
+    try {
+      activeSession.value = await tauri.sendMessage(projectId, activeSessionId.value, text, images);
+      await loadSessions(projectId);
+      return activeSession.value;
+    } finally {
+      busy.value = false;
+    }
+  }
+
   /** 撤销一个回滚点。返回的会话已经写盘，直接换掉内存里那份 */
   async function revertSnapshot(projectId: string, at: string) {
     if (!activeSessionId.value) return null;
@@ -200,6 +213,7 @@ export const useAgentStore = defineStore('agent', () => {
     selectSession,
     createSession,
     removeSession,
+    sendMessage,
     revertSnapshot,
     logRows,
   };
