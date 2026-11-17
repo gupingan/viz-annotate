@@ -530,16 +530,16 @@ onMounted(() => void reload());
       </div>
     </div>
   </div>
-
-  <style scoped>
-    /* 折叠的长消息：三行截断，底下渐隐 */
-    .chat-clamped {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 3;
-      overflow: hidden;
-      mask-image: linear-gradient(to bottom, #000 55%, transparent);
-      -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
-    }
-  </style>
 </template>
+
+<style scoped>
+/* 折叠的长消息：三行截断，底下渐隐 */
+.chat-clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+</style>
