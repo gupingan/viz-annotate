@@ -1,6 +1,6 @@
 import { listen } from '@tauri-apps/api/event';
 import { defineStore, acceptHMRUpdate } from 'pinia';
-import { computed, ref, toRaw } from 'vue';
+import { computed, ref } from 'vue';
 import type {
   AgentConfig,
   AgentModel,
@@ -10,7 +10,7 @@ import type {
   AgentTurn,
   ToolOutcome,
 } from '@viz-annotate/types';
-import { useConfirm } from '@viz-annotate/composables';
+import { clonePlain, useConfirm } from '@viz-annotate/composables';
 import { i18n } from '@viz-annotate/i18n';
 import { tauri } from '@/api';
 import { runToolCall } from '@/lib/agentTools';
@@ -65,8 +65,8 @@ export const useAgentStore = defineStore('agent', () => {
   /** 配置没读进来时什么都改不了，先读再改 */
   function draft(): AgentConfig {
     if (!config.value) throw new Error('[agent] 配置尚未加载');
-    // toRaw 先脱掉响应式外壳，克隆出来的是纯数据，改它不会动到 store
-    return structuredClone(toRaw(config.value));
+    // 克隆出来的是纯数据，改它不会动到 store
+    return clonePlain(config.value);
   }
 
   function upsertModel(model: AgentModel) {
@@ -211,7 +211,7 @@ export const useAgentStore = defineStore('agent', () => {
       const outcomes: ToolOutcome[] = [];
       // 动手前先把 before 记下来，回滚点才有东西可回
       const filename = projectStore.images[projectStore.currentImageIndex] ?? '';
-      const before = structuredClone(projectStore.currentRecord?.annotations ?? []);
+      const before = clonePlain(projectStore.currentRecord?.annotations ?? []);
       const asked: string[] = [];
       const names = turn.toolCalls.map(c => c.name);
       for (const call of turn.toolCalls) {
@@ -234,7 +234,7 @@ export const useAgentStore = defineStore('agent', () => {
       activeSession.value = turn.session;
 
       // 问过人的、动手改了的，各记一条。回滚点只在真的动过才立
-      const after = structuredClone(projectStore.currentRecord?.annotations ?? []);
+      const after = clonePlain(projectStore.currentRecord?.annotations ?? []);
       const at = new Date().toISOString();
       for (const name of asked) {
         turn.session.audit.push({

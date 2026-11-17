@@ -4,7 +4,7 @@
  *
  * 改动先落在草稿里，点保存才写 agent.json：API 密钥这类字段边敲边存会连着写盘。
  */
-import { computed, reactive, ref, toRaw, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   Badge,
@@ -21,7 +21,7 @@ import {
   Separator,
   Switch,
 } from '@viz-annotate/ui';
-import { useToast } from '@viz-annotate/composables';
+import { clonePlain, useToast } from '@viz-annotate/composables';
 import type { AgentModel } from '@viz-annotate/types';
 import { useAgentStore } from '@/stores/agent';
 
@@ -54,7 +54,7 @@ function blank(): AgentModel {
 
 /** 复制一份纯数据出来改，不动 store 里的对象 */
 function copy(model: AgentModel): AgentModel {
-  return structuredClone(toRaw(model));
+  return clonePlain(model);
 }
 
 function pick(id: string) {
