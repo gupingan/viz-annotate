@@ -37,6 +37,7 @@ export function runToolCall(store: ProjectStore, name: string, input: unknown): 
   }
 }
 
+/** 改动类的工具才要求记录已经存在 */
 function recordOf(store: ProjectStore) {
   const record = store.currentRecord;
   if (!record) throw new Error('这张图还没有标注记录');
@@ -44,11 +45,12 @@ function recordOf(store: ProjectStore) {
 }
 
 function read(store: ProjectStore): ToolResult {
-  const record = recordOf(store);
+  // 还没建过记录就是「一张标注都没有」，不是错误
+  const record = store.currentRecord;
   return {
     ok: true,
     output: JSON.stringify({
-      annotations: record.annotations,
+      annotations: record?.annotations ?? [],
       labels: store.labels.map(l => ({ id: l.id, name: l.name })),
     }),
   };
@@ -92,6 +94,7 @@ function add(store: ProjectStore, input: unknown): ToolResult {
       locked: false,
     };
     store.addAnnotation(annotation);
+    store.touchAnnotations();
     added.push(annotation.id);
   }
   return { ok: true, output: `加了 ${added.length} 条：${added.join(', ')}` };
@@ -126,11 +129,13 @@ function patch(store: ProjectStore, input: unknown): ToolResult {
     if (!known.has(updates.label_id!)) throw new Error(`label_id 不认识：${updates.label_id}`);
   }
   store.updateAnnotation(id, updates);
+  store.touchAnnotations();
   return { ok: true, output: `改好了：${JSON.stringify(updates)}` };
 }
 
 function remove(store: ProjectStore, input: unknown): ToolResult {
   const id = String(asObject(input, '入参').id ?? '');
   if (!store.deleteAnnotation(id)) throw new Error(`找不到标注：${id}。先读一次`);
+  store.touchAnnotations();
   return { ok: true, output: `删掉了 ${id}` };
 }

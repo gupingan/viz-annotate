@@ -73,6 +73,16 @@ export const useProjectStore = defineStore('project', () => {
   const config = ref<ProjectConfig | null>(null);
   const records = ref<AnnotationRecord[]>([]);
   const currentImageIndex = ref(0);
+  /**
+   * 画布之外改了标注的次数。
+   *
+   * 画布只跟着增量改动走（`patchAnnotation` 那条路），Agent 的工具直接动 store
+   * 里的记录，画布自己发现不了，靠这个数上去重画。
+   */
+  const annotationsEpoch = ref(0);
+  function touchAnnotations() {
+    annotationsEpoch.value++;
+  }
   const images = ref<string[]>([]);
   const clipboard = ref<Annotation[]>([]);
   const selectedAnnotationIds = ref<Set<string>>(new Set());
@@ -1143,6 +1153,8 @@ export const useProjectStore = defineStore('project', () => {
     task,
     records,
     currentImageIndex,
+    annotationsEpoch,
+    touchAnnotations,
     images,
     clipboard,
     selectedAnnotationIds,

@@ -230,6 +230,15 @@ export const useAgentStore = defineStore('agent', () => {
         const result = runToolCall(projectStore, call.name, call.input);
         outcomes.push({ toolUseId: call.id, ok: result.ok, output: result.output });
       }
+      // 结果先落到界面上，别让人盯着「还没跑」等下一轮回来
+      for (const outcome of outcomes) {
+        const hit = activeSession.value?.messages.find(m => m.tool?.id === outcome.toolUseId);
+        if (hit?.tool) {
+          hit.tool.ok = outcome.ok;
+          hit.tool.output = outcome.output;
+        }
+      }
+
       turn = await tauri.applyAgentTools(projectId, activeSessionId.value!, outcomes);
       activeSession.value = turn.session;
 

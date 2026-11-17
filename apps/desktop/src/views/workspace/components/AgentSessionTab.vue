@@ -49,6 +49,7 @@ const messages = computed(() => agent.activeSession?.messages ?? []);
 /** 展开的思考段、展开的长消息，按消息下标记 */
 const openThinking = ref(new Set<number>());
 const openLong = ref(new Set<number>());
+const openTool = ref(new Set<number>());
 
 function toggleSet(set: Ref<Set<number>>, index: number) {
   const next = new Set(set.value);
@@ -63,6 +64,10 @@ function toggleThinking(index: number) {
 
 function toggleLongText(index: number) {
   toggleSet(openLong, index);
+}
+
+function toggleTool(index: number) {
+  toggleSet(openTool, index);
 }
 
 /** 自己发的超过这就折叠。模型输出不折 */
@@ -316,9 +321,24 @@ onMounted(() => void reload());
           class="flex items-start gap-1.5 rounded-md border border-border px-2 py-1"
         >
           <Badge variant="secondary" class="shrink-0 px-1 text-[10px]">{{ m.tool.name }}</Badge>
-          <p class="m-0 min-w-0 flex-1 break-words text-[11px] leading-snug text-muted-foreground">
-            {{ m.tool.output || t('agent.session.toolPending') }}
-          </p>
+          <div class="min-w-0 flex-1">
+            <p
+              class="m-0 break-all text-[11px] leading-snug text-muted-foreground"
+              :class="
+                m.tool.output.length > 80 && !openTool.has(i) ? 'tool-clamped' : 'break-words'
+              "
+            >
+              {{ m.tool.output || t('agent.session.toolPending') }}
+            </p>
+            <button
+              v-if="m.tool.output.length > 80"
+              type="button"
+              class="text-[10px] text-muted-foreground hover:text-foreground"
+              @click="toggleTool(i)"
+            >
+              {{ openTool.has(i) ? t('agent.session.fold') : t('agent.session.unfold') }}
+            </button>
+          </div>
           <Badge
             v-if="m.tool.output"
             :variant="m.tool.ok ? 'secondary' : 'destructive'"
@@ -538,6 +558,14 @@ onMounted(() => void reload());
 
 <style scoped>
 /* 折叠的长消息：三行截断，底下渐隐 */
+/* 工具结果默认单行截断，点开才看全 */
+.tool-clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+
 .chat-clamped {
   display: -webkit-box;
   -webkit-box-orient: vertical;

@@ -1365,6 +1365,12 @@ watch(
   ids => _syncSelectionToEngine(ids),
 );
 
+// Agent 的工具直接动 store 里的记录，画布不会自己发现，数一上去就整份重画
+watch(
+  () => store.annotationsEpoch,
+  () => rebuildAnnotationsOnCanvas(),
+);
+
 /**
  * 按 annotationId 递归找形状。
  *

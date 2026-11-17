@@ -106,7 +106,11 @@ fn system_prompt(project: &ProjectConfig, tools: &[crate::llm::ToolSpec]) -> Str
         for tool in tools {
             prompt.push_str(&format!("\n- {}：{}", tool.name, tool.description));
         }
-        prompt.push_str("\n动手之前先读一遍这张图当前的标注，改人工标过的标注尤其要先读。");
+        prompt.push_str(
+            "\n回答「有没有标注」「有几个」「这条是什么」这类问题之前，一定要先调 annotation_read，\
+             不要凭图上看到的猜——图上看不见的标注照样存在。\
+             动手之前也要先读一次，改人工标过的标注尤其要读。",
+        );
     }
     prompt
 }
