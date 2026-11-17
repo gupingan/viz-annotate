@@ -161,7 +161,11 @@ async function copySelection() {
 async function pasteClipboard() {
   const el = draftRef.value?.inputEl;
   if (!el) return;
-  const text = await readText().catch(() => '');
+  const text = await readText().catch((e: unknown) => {
+    // 剪贴板读不出来要说一声，静默没反应只会让人以为是菜单坏了
+    toast.error(String(e));
+    return '';
+  });
   if (!text) return;
   const [a, b] = selection();
   replaceDraft(el.value.slice(0, a) + text + el.value.slice(b), a + text.length);

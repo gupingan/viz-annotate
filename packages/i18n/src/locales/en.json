@@ -44,7 +44,8 @@
       "restore": "Restore",
       "maximize": "Maximize",
       "close": "Close"
-    }
+    },
+    "copy": "Copy"
   },
   "home": {
     "appTitle": "Viz Annotate",
@@ -301,7 +302,8 @@
       "syncOptions": "What Syncs",
       "advanced": "Advanced",
       "storagePath": "Storage Path",
-      "resetSettings": "Reset Settings"
+      "resetSettings": "Reset Settings",
+      "toast": "Notifications"
     },
     "general": {
       "title": "General",
@@ -314,7 +316,9 @@
       "system": "System",
       "language": "Language Switch",
       "english": "English",
-      "zhCN": "简体中文"
+      "zhCN": "简体中文",
+      "toastCopy": "Copyable notifications",
+      "toastCopyHint": "When on, notification text can be selected and copied, and errors and warnings carry a Copy button."
     },
     "shortcuts": {
       "title": "Keyboard Shortcuts",
