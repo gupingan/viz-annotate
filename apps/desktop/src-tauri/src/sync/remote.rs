@@ -261,7 +261,6 @@ pub struct AppSettingsRemote {
     pub color: String,
     pub locale: Locale,
     pub show_recent_projects: bool,
-    pub toast_copy: bool,
     pub workspace: WorkspaceSettings,
     pub shortcuts: ShortcutConfig,
 }
@@ -274,7 +273,6 @@ impl From<&AppSettings> for AppSettingsRemote {
             color: s.color.clone(),
             locale: s.locale.clone(),
             show_recent_projects: s.show_recent_projects,
-            toast_copy: s.toast_copy,
             workspace: s.workspace.clone(),
             shortcuts: s.shortcuts.clone(),
         }
@@ -444,7 +442,6 @@ impl AppSettingsRemote {
             color: self.color,
             locale: self.locale,
             show_recent_projects: self.show_recent_projects,
-            toast_copy: self.toast_copy,
             workspace: self.workspace,
             shortcuts: self.shortcuts,
             sync_provider: provider,

@@ -287,6 +287,9 @@ importers:
       '@viz-annotate/types':
         specifier: workspace:*
         version: link:../types
+      '@viz-annotate/ui':
+        specifier: workspace:*
+        version: link:../ui
       '@viz-annotate/utils':
         specifier: workspace:*
         version: link:../utils

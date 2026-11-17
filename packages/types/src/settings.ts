@@ -149,8 +149,6 @@ export interface AppSettings {
   color: string;
   locale: Lang;
   showRecentProjects: boolean;
-  /** toast 提示能不能被复制 */
-  toastCopy: boolean;
   workspace: WorkspaceSettings;
   shortcuts: ShortcutConfig;
   syncProvider: SyncProvider;

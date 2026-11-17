@@ -27,11 +27,6 @@ const sections: SettingsSections[] = [
         searchKey: 'general recent projects home show display toggle',
       },
       {
-        id: 'general-toast',
-        titleKey: 'settings.sidebar.toast',
-        searchKey: 'toast notification copy hint',
-      },
-      {
         id: 'general-theme',
         titleKey: 'settings.sidebar.theme',
         searchKey: 'theme dark light system appearance color',

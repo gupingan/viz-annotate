@@ -10,7 +10,6 @@ export const defaultSettings: AppSettings = {
   color: 'green',
   locale: 'en',
   showRecentProjects: true,
-  toastCopy: true,
   workspace: {
     drawing: {
       auxiliary: { enabled: true, color: '', lineWidth: 0, lineStyle: 'solid' as const, gap: 16 },

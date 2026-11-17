@@ -22,6 +22,7 @@
     "@viz-annotate/canvas-engine": "workspace:*",
     "@viz-annotate/i18n": "workspace:*",
     "@viz-annotate/types": "workspace:*",
+    "@viz-annotate/ui": "workspace:*",
     "@viz-annotate/utils": "workspace:*",
     "vue-sonner": "^2.0.9"
   },

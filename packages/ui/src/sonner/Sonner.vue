@@ -9,15 +9,27 @@ import {
 } from '@lucide/vue';
 
 import type { ToasterProps } from 'vue-sonner';
+import { watch } from 'vue';
 import { Toaster as Sonner } from 'vue-sonner';
 import { cn } from '@viz-annotate/utils';
+import { setToastCopyable } from './state';
 
-const props = defineProps<ToasterProps>();
+const props = withDefaults(defineProps<ToasterProps & { copyable?: boolean }>(), {
+  copyable: true,
+});
+
+// 复制开关是组件自己的配置，改一次同步给 useToast
+watch(
+  () => props.copyable,
+  on => setToastCopyable(on),
+  { immediate: true },
+);
 </script>
 
 <template>
   <Sonner
     :class="cn('toaster group', props.class)"
+    :data-copyable="copyable ? 'on' : 'off'"
     :style="{
       '--normal-bg': 'var(--popover-color)',
       '--normal-text': 'oklch(var(--popover-foreground))',
@@ -60,3 +72,14 @@ const props = defineProps<ToasterProps>();
     </template>
   </Sonner>
 </template>
+
+<style>
+/* toast 文案的选择权跟组件的 copyable 走，不跟 #app 的 user-select 走 */
+.toaster[data-copyable='on'] [data-sonner-toast] {
+  user-select: text;
+}
+
+.toaster[data-copyable='off'] [data-sonner-toast] {
+  user-select: none;
+}
+</style>

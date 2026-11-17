@@ -60,11 +60,6 @@ async function toggleRecentProjects(val: boolean) {
     showRecentProjects: val,
   });
 }
-
-// toast 提示
-async function toggleToastCopy(val: boolean) {
-  await appStore.saveSettings({ ...appStore.settings, toastCopy: val });
-}
 </script>
 
 <template>
@@ -80,22 +75,6 @@ async function toggleToastCopy(val: boolean) {
           <Switch
             :model-value="appStore.settings.showRecentProjects"
             @update:model-value="toggleRecentProjects"
-          />
-        </template>
-      </BaseSettingRow>
-    </BaseSettingCard>
-
-    <!-- 提示 -->
-    <BaseSettingCard card-id="general-toast" :title="t('settings.sidebar.toast')">
-      <BaseSettingRow
-        :label="t('settings.general.toastCopy')"
-        :hint="t('settings.general.toastCopyHint')"
-        actions
-      >
-        <template #actions>
-          <Switch
-            :model-value="appStore.settings.toastCopy"
-            @update:model-value="toggleToastCopy"
           />
         </template>
       </BaseSettingRow>

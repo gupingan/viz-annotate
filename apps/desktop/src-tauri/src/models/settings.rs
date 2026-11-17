@@ -466,8 +466,6 @@ pub struct AppSettings {
     pub locale: Locale,
     /// 是否显示最近项目
     pub show_recent_projects: bool,
-    /// toast 提示能不能被复制
-    pub toast_copy: bool,
     /// 工作区设置
     pub workspace: WorkspaceSettings,
     /// 快捷键
@@ -505,7 +503,6 @@ impl Default for AppSettings {
             color: "green".to_string(),
             locale: Locale::default(),
             show_recent_projects: true,
-            toast_copy: true,
             workspace: WorkspaceSettings::default(),
             shortcuts: ShortcutConfig::default(),
             sync_provider: SyncProvider::default(),
