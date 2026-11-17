@@ -1,7 +1,9 @@
 {
   "identifier": "default",
   "description": "Capability for the main window",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-set-title",
@@ -28,6 +30,7 @@
     "fs:allow-remove",
     "fs:allow-rename",
     "fs:allow-copy-file",
-    "fs:allow-read-dir"
+    "fs:allow-read-dir",
+    "clipboard-manager:default"
   ]
 }

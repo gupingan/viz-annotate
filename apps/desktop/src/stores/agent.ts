@@ -157,6 +157,23 @@ export const useAgentStore = defineStore('agent', () => {
     }
     busy.value = true;
     streamingText.value = '';
+    // 自己那句先挂上去，别让人对着空屏等一轮网络往返
+    const now = new Date().toISOString();
+    activeSession.value = {
+      ...activeSession.value!,
+      messages: [
+        ...activeSession.value!.messages,
+        {
+          role: 'user',
+          text,
+          thinking: '',
+          thinkingSeconds: 0,
+          images: [...images],
+          tool: null,
+          at: now,
+        },
+      ],
+    };
     let session: AgentSession;
     try {
       session = await tauri.sendMessage(projectId, activeSessionId.value, text, images);

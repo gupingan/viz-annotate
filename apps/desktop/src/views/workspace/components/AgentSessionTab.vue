@@ -19,6 +19,7 @@ import {
   Separator,
   Textarea,
 } from '@viz-annotate/ui';
+import { readText, writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { useConfirm, useToast } from '@viz-annotate/composables';
 import { Icon } from '@/components/icons';
 import { useAgentStore } from '@/stores/agent';
@@ -41,6 +42,8 @@ const draftRef = ref<{ inputEl: HTMLTextAreaElement } | null>(null);
 
 const currentImage = computed(() => store.images[store.currentImageIndex] ?? '');
 const canReadImages = computed(() => agent.activeModel?.supportsImages ?? false);
+/** 深度思考关着就别显示。有的服务端自己会想，这个开关拦不住它想，只管看不看得到 */
+const showThinking = computed(() => agent.activeModel?.thinking ?? false);
 const messages = computed(() => agent.activeSession?.messages ?? []);
 
 /** 展开的思考段、展开的长消息，按消息下标记 */
@@ -104,11 +107,21 @@ watch(
 
 // ==================== 复制与剪贴板 ====================
 
-async function copyText(text: string) {
+/** 刚复制过的那条：图标换成对勾回一下，不弹 toast */
+const copiedIndex = ref<number | null>(null);
+
+function flashCopied(index: number) {
+  copiedIndex.value = index;
+  setTimeout(() => {
+    if (copiedIndex.value === index) copiedIndex.value = null;
+  }, 1500);
+}
+
+async function copyText(text: string, index: number) {
   if (!text) return;
   try {
-    await navigator.clipboard.writeText(text);
-    toast.success(t('agent.session.copied'));
+    await writeText(text);
+    flashCopied(index);
   } catch (e) {
     toast.error(String(e));
   }
@@ -134,7 +147,7 @@ async function cutSelection() {
   if (!el) return;
   const [a, b] = selection();
   if (b <= a) return;
-  await navigator.clipboard.writeText(el.value.slice(a, b));
+  await writeText(el.value.slice(a, b));
   replaceDraft(el.value.slice(0, a) + el.value.slice(b), a);
 }
 
@@ -142,13 +155,13 @@ async function copySelection() {
   const el = draftRef.value?.inputEl;
   if (!el) return;
   const [a, b] = selection();
-  if (b > a) await navigator.clipboard.writeText(el.value.slice(a, b));
+  if (b > a) await writeText(el.value.slice(a, b));
 }
 
 async function pasteClipboard() {
   const el = draftRef.value?.inputEl;
   if (!el) return;
-  const text = await navigator.clipboard.readText().catch(() => '');
+  const text = await readText().catch(() => '');
   if (!text) return;
   const [a, b] = selection();
   replaceDraft(el.value.slice(0, a) + text + el.value.slice(b), a + text.length);
@@ -199,6 +212,9 @@ async function send() {
   const images =
     canReadImages.value && withImage.value && currentImage.value ? [currentImage.value] : [];
   draft.value = '';
+  // 发了话就是想看它，先回到底部，别因为正在往上翻就不跟
+  atBottom.value = true;
+  scrollToBottom();
   try {
     await agent.sendMessage(projectId.value, text, images);
   } catch (e) {
@@ -286,7 +302,7 @@ onMounted(() => void reload());
     <!-- 对话 -->
     <div
       ref="threadRef"
-      class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5"
+      class="selectable flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5"
       @scroll="onThreadScroll"
     >
       <template v-for="(m, i) in messages" :key="i">
@@ -317,7 +333,7 @@ onMounted(() => void reload());
           </p>
 
           <!-- 深度思考：折叠着，点开才看 -->
-          <template v-if="m.thinking">
+          <template v-if="showThinking && m.thinking">
             <button
               type="button"
               class="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground"
@@ -342,48 +358,42 @@ onMounted(() => void reload());
           </template>
 
           <div
-            class="max-w-[92%] rounded-lg px-2.5 py-1.5 text-xs leading-snug"
-            :class="
-              m.role === 'user'
-                ? 'whitespace-pre-wrap break-words bg-primary/15'
-                : 'w-full max-w-full bg-muted'
-            "
+            class="relative max-w-[92%] rounded-lg px-2.5 py-1.5 text-xs leading-snug"
+            :class="m.role === 'user' ? 'bg-primary/15' : 'w-full max-w-full bg-muted'"
           >
             <!-- 模型输出按 markdown 渲染，不折叠 -->
             <Markdown v-if="m.role !== 'user'" :text="m.text" />
-            <!-- 自己发的太长就折起来 -->
-            <p
-              v-else
-              class="m-0"
-              :class="
-                m.text.length > LONG_TEXT && !openLong.has(i)
-                  ? 'max-h-[7em] overflow-hidden'
-                  : 'whitespace-pre-wrap break-words'
-              "
-            >
-              {{ m.text }}
-            </p>
+            <!-- 自己发的太长就折到三行，底下渐隐 -->
+            <template v-else>
+              <p
+                class="m-0 whitespace-pre-wrap break-words"
+                :class="m.text.length > LONG_TEXT && !openLong.has(i) ? 'chat-clamped' : ''"
+              >
+                {{ m.text }}
+              </p>
+              <button
+                v-if="m.text.length > LONG_TEXT"
+                type="button"
+                class="absolute bottom-0.5 right-0.5 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/msg:opacity-100"
+                @click="toggleLongText(i)"
+              >
+                {{ openLong.has(i) ? t('agent.session.fold') : t('agent.session.unfold') }}
+              </button>
+            </template>
           </div>
 
-          <button
-            v-if="m.role === 'user' && m.text.length > LONG_TEXT"
-            type="button"
-            class="text-[10px] text-muted-foreground hover:text-foreground"
-            @click="toggleLongText(i)"
-          >
-            {{ openLong.has(i) ? t('agent.session.fold') : t('agent.session.unfold') }}
-          </button>
-
-          <!-- 复制：悬停时才出现，免得每条都挂一个图标 -->
+          <!-- 复制：悬停才出现，点完图标换成对勾回一下 -->
           <button
             v-if="m.text"
             type="button"
             class="flex items-center gap-1 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/msg:opacity-100"
             :title="t('agent.session.copy')"
-            @click="copyText(m.text)"
+            @click="copyText(m.text, i)"
           >
-            <Icon name="clipboard-copy" :size="11" />
-            <span>{{ t('agent.session.copy') }}</span>
+            <Icon :name="copiedIndex === i ? 'check' : 'clipboard-copy'" :size="11" />
+            <span>{{
+              copiedIndex === i ? t('agent.session.copied') : t('agent.session.copy')
+            }}</span>
           </button>
 
           <p v-if="m.images.length" class="m-0 text-[10px] text-muted-foreground">
@@ -520,4 +530,16 @@ onMounted(() => void reload());
       </div>
     </div>
   </div>
+
+  <style scoped>
+    /* 折叠的长消息：三行截断，底下渐隐 */
+    .chat-clamped {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      overflow: hidden;
+      mask-image: linear-gradient(to bottom, #000 55%, transparent);
+      -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+    }
+  </style>
 </template>

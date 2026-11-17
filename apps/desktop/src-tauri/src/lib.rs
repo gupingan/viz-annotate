@@ -40,6 +40,7 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(tauri_plugin_clipboard_manager::init())
         .manage(InferenceState::new())
         .manage(commands::agent::AgentRuntime::default())
         .invoke_handler(tauri::generate_handler![

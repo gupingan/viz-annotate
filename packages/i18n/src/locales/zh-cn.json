@@ -822,7 +822,7 @@
       "removed": "已删除",
       "activated": "已设为当前",
       "thinking": "深度思考",
-      "thinkingHint": "anthropic 方言会带上请求参数，让模型先想一段；openai 方言没得选，这里只管要不要把想的那段显示出来。"
+      "thinkingHint": "想的那段显不显示。anthropic 方言同时会带请求参数让它先想一段；有的服务端自己就会想，这个开关拦不住它，只管你看不看得到。"
     },
     "session": {
       "list": "会话",

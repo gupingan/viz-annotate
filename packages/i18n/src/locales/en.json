@@ -822,7 +822,7 @@
       "removed": "Removed",
       "activated": "Now current",
       "thinking": "Extended thinking",
-      "thinkingHint": "The anthropic dialect sends the request parameter so the model thinks first. The openai dialect has no such switch; this only controls whether the thinking is shown."
+      "thinkingHint": "Controls whether the thinking is shown. The anthropic dialect also sends the request parameter; some servers think on their own and this switch cannot stop that."
     },
     "session": {
       "list": "Sessions",
