@@ -1371,6 +1371,33 @@ watch(
   () => rebuildAnnotationsOnCanvas(),
 );
 
+// 撤销栈也只认画布那条路。Agent 动过手就按前后差异登记一条反操作：
+// 加了的撤销时删掉，删了的加回来，改了的拆成删加两条。
+watch(
+  () => agentStore.lastEdit,
+  edit => {
+    if (!edit) return;
+    agentStore.lastEdit = null;
+    const { before, after } = edit;
+    const commands = [];
+    for (const ann of after) {
+      if (!before.some(b => b.id === ann.id)) {
+        commands.push(new AnnotationRemoveCommand('agent', ann, _annotationMembership));
+      }
+    }
+    for (const ann of before) {
+      const now = after.find(a => a.id === ann.id);
+      if (!now) {
+        commands.push(new AnnotationAddCommand('agent', ann, _annotationMembership));
+      } else if (JSON.stringify(now) !== JSON.stringify(ann)) {
+        commands.push(new AnnotationRemoveCommand('agent', now, _annotationMembership));
+        commands.push(new AnnotationAddCommand('agent', ann, _annotationMembership));
+      }
+    }
+    if (commands.length) undo.pushUndo(new BatchCommand('agent', commands));
+  },
+);
+
 /**
  * 按 annotationId 递归找形状。
  *

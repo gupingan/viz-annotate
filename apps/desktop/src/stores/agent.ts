@@ -3,6 +3,7 @@ import { defineStore, acceptHMRUpdate } from 'pinia';
 import { computed, ref } from 'vue';
 import type {
   AgentConfig,
+  Annotation,
   AgentModel,
   AgentPermissionKey,
   AgentSession,
@@ -105,6 +106,14 @@ export const useAgentStore = defineStore('agent', () => {
 
   // ==================== 会话 ====================
 
+  /**
+   * Agent 这一轮动手的前后差异。
+   *
+   * 画布据此重画，撤销栈据此登记反操作。工具动的是 store 里的记录，
+   * 这两条路都得有人告诉才动得了。
+   */
+  const lastEdit = ref<{ before: Annotation[]; after: Annotation[] } | null>(null);
+
   /** 流式到手的文字，收完换成本地会话里的正式那条 */
   const streamingText = ref('');
   /** 上一轮还跑着时打的字，排在这等 */
@@ -183,6 +192,8 @@ export const useAgentStore = defineStore('agent', () => {
     let session: AgentSession;
     try {
       let turn = await tauri.sendMessage(projectId, activeSessionId.value, text, images);
+      // 正式消息一落地就丢掉流式草稿，留着就变成两份一样的输出
+      streamingText.value = '';
       activeSession.value = turn.session;
       turn = await drive(projectId, turn);
       session = turn.session;
@@ -240,6 +251,7 @@ export const useAgentStore = defineStore('agent', () => {
       }
 
       turn = await tauri.applyAgentTools(projectId, activeSessionId.value!, outcomes);
+      streamingText.value = '';
       activeSession.value = turn.session;
 
       // 问过人的、动手改了的，各记一条。回滚点只在真的动过才立
@@ -256,6 +268,7 @@ export const useAgentStore = defineStore('agent', () => {
       }
       let touched = false;
       if (filename && JSON.stringify(before) !== JSON.stringify(after)) {
+        lastEdit.value = { before, after };
         turn.session.snapshots.push({
           at,
           summary: names.join('、') || t('agent.tool.step'),
@@ -282,6 +295,9 @@ export const useAgentStore = defineStore('agent', () => {
     try {
       const session = await tauri.revertAgentSnapshot(projectId, activeSessionId.value, at);
       activeSession.value = session;
+      // 回滚写的是磁盘上的记录，store 里那份已经旧了；重读一遍再叫画布重画
+      await useProjectStore().reloadRecords();
+      useProjectStore().touchAnnotations();
       await loadSessions(projectId);
       return session;
     } finally {
@@ -335,6 +351,7 @@ export const useAgentStore = defineStore('agent', () => {
     setActiveModel,
     setPermission,
     setRevertSteps,
+    lastEdit,
     streamingText,
     queue,
     sessions,

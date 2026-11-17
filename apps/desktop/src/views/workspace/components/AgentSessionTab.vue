@@ -253,6 +253,16 @@ async function revert(at: string) {
   }
 }
 
+// 切会话时内容整个换掉，浏览器把 scrollTop 归零会顺手打一个 scroll 事件，
+// 那一下把 atBottom 变成 false，于是不再跟着走。换会话就是要回到底部。
+watch(
+  () => agent.activeSessionId,
+  () => {
+    atBottom.value = true;
+    void nextTick(scrollToBottom);
+  },
+);
+
 watch(projectId, () => void reload());
 onMounted(() => void reload());
 </script>
@@ -318,33 +328,41 @@ onMounted(() => void reload());
         <!-- 工具调用单列一行，不占对话气泡 -->
         <div
           v-if="m.tool"
-          class="flex items-start gap-1.5 rounded-md border border-border px-2 py-1"
+          class="group/tool flex flex-col gap-1 rounded-md border border-border px-2 py-1.5"
         >
-          <Badge variant="secondary" class="shrink-0 px-1 text-[10px]">{{ m.tool.name }}</Badge>
-          <div class="min-w-0 flex-1">
+          <!-- 名字看成败：没跑是空心，成了是实心，没成是红 -->
+          <Badge
+            :variant="!m.tool.output ? 'outline' : m.tool.ok ? 'secondary' : 'destructive'"
+            class="w-fit px-1.5 text-[10px]"
+          >
+            {{ m.tool.name }}
+          </Badge>
+
+          <!-- 输出装在自己的框里，三行截断，底下一抹渐隐 -->
+          <div
+            v-if="m.tool.output"
+            class="relative rounded-md border border-border/60 bg-muted/40 px-2 py-1"
+          >
             <p
-              class="m-0 break-all text-[11px] leading-snug text-muted-foreground"
+              class="m-0 whitespace-pre-wrap font-mono text-[10px] leading-snug text-muted-foreground"
               :class="
-                m.tool.output.length > 80 && !openTool.has(i) ? 'tool-clamped' : 'break-words'
+                m.tool.output.length > 120 && !openTool.has(i) ? 'tool-clamped' : 'break-words'
               "
             >
-              {{ m.tool.output || t('agent.session.toolPending') }}
+              {{ m.tool.output }}
             </p>
             <button
-              v-if="m.tool.output.length > 80"
+              v-if="m.tool.output.length > 120"
               type="button"
-              class="text-[10px] text-muted-foreground hover:text-foreground"
+              class="absolute bottom-0.5 right-0.5 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/tool:opacity-100"
               @click="toggleTool(i)"
             >
               {{ openTool.has(i) ? t('agent.session.fold') : t('agent.session.unfold') }}
             </button>
           </div>
-          <Badge
-            v-if="m.tool.output"
-            :variant="m.tool.ok ? 'secondary' : 'destructive'"
-            class="shrink-0 px-1 text-[10px]"
-            >{{ m.tool.ok ? t('agent.log.ok') : t('agent.log.failed') }}</Badge
-          >
+          <p v-else class="m-0 text-[10px] text-muted-foreground">
+            {{ t('agent.session.toolPending') }}
+          </p>
         </div>
 
         <div
@@ -559,11 +577,14 @@ onMounted(() => void reload());
 <style scoped>
 /* 折叠的长消息：三行截断，底下渐隐 */
 /* 工具结果默认单行截断，点开才看全 */
+/* 工具输出：三行截断，底下渐隐 */
 .tool-clamped {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
+  -webkit-line-clamp: 3;
   overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
 }
 
 .chat-clamped {
