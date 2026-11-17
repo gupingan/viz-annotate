@@ -7,8 +7,14 @@ import type {
   AgentPermissionKey,
   AgentSession,
   AgentSessionSummary,
+  AgentTurn,
+  ToolOutcome,
 } from '@viz-annotate/types';
+import { useConfirm } from '@viz-annotate/composables';
+import { i18n } from '@viz-annotate/i18n';
 import { tauri } from '@/api';
+import { runToolCall } from '@/lib/agentTools';
+import { useProjectStore } from '@/stores/project';
 
 /** Agent 面板的页签 */
 export type AgentTab = 'session' | 'model' | 'permission' | 'log';
@@ -176,8 +182,10 @@ export const useAgentStore = defineStore('agent', () => {
     };
     let session: AgentSession;
     try {
-      session = await tauri.sendMessage(projectId, activeSessionId.value, text, images);
-      activeSession.value = session;
+      let turn = await tauri.sendMessage(projectId, activeSessionId.value, text, images);
+      activeSession.value = turn.session;
+      turn = await drive(projectId, turn);
+      session = turn.session;
     } finally {
       busy.value = false;
       streamingText.value = '';
@@ -186,6 +194,71 @@ export const useAgentStore = defineStore('agent', () => {
     const next = queue.value.shift();
     if (next) void sendMessage(projectId, next.text, next.images);
     return session;
+  }
+
+  /**
+   * 一直跑到这一轮没有待执行的工具为止。
+   *
+   * 工具跑在前端：改动要走命令层才能进撤销栈、才能刷新画布。免确认关着的先问人，
+   * 拒了就照实回给模型，让它知道这一步没做成。
+   */
+  async function drive(projectId: string, first: AgentTurn): Promise<AgentTurn> {
+    const { confirm } = useConfirm();
+    const projectStore = useProjectStore();
+    const t = i18n.global.t;
+    let turn = first;
+    while (turn.toolCalls.length > 0) {
+      const outcomes: ToolOutcome[] = [];
+      // 动手前先把 before 记下来，回滚点才有东西可回
+      const filename = projectStore.images[projectStore.currentImageIndex] ?? '';
+      const before = structuredClone(projectStore.currentRecord?.annotations ?? []);
+      const asked: string[] = [];
+      const names = turn.toolCalls.map(c => c.name);
+      for (const call of turn.toolCalls) {
+        if (!call.auto) {
+          const allowed = await confirm({
+            title: t('agent.tool.confirmTitle'),
+            message: t('agent.tool.confirmMessage', { name: call.name }),
+            danger: true,
+          });
+          asked.push(call.name);
+          if (!allowed) {
+            outcomes.push({ toolUseId: call.id, ok: false, output: t('agent.tool.denied') });
+            continue;
+          }
+        }
+        const result = runToolCall(projectStore, call.name, call.input);
+        outcomes.push({ toolUseId: call.id, ok: result.ok, output: result.output });
+      }
+      turn = await tauri.applyAgentTools(projectId, activeSessionId.value!, outcomes);
+      activeSession.value = turn.session;
+
+      // 问过人的、动手改了的，各记一条。回滚点只在真的动过才立
+      const after = structuredClone(projectStore.currentRecord?.annotations ?? []);
+      const at = new Date().toISOString();
+      for (const name of asked) {
+        turn.session.audit.push({
+          at,
+          kind: 'permission',
+          target: name,
+          detail: t('agent.tool.askedDetail', { name }),
+          ok: true,
+        });
+      }
+      let touched = false;
+      if (filename && JSON.stringify(before) !== JSON.stringify(after)) {
+        turn.session.snapshots.push({
+          at,
+          summary: names.join('、') || t('agent.tool.step'),
+          images: [{ filename, before, after }],
+        });
+        touched = true;
+      }
+      if (asked.length || touched) {
+        await tauri.saveAgentSession(turn.session);
+      }
+    }
+    return turn;
   }
 
   /** 打断正在跑的那次调用。到手的那部分文字照样留下 */
@@ -264,6 +337,7 @@ export const useAgentStore = defineStore('agent', () => {
     createSession,
     removeSession,
     sendMessage,
+    drive,
     interrupt,
     revertSnapshot,
     logRows,

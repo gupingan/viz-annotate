@@ -120,6 +120,27 @@ pub fn push_reply(session: &mut AgentSession, reply: &ChatReply, thinking_second
     }
 }
 
+/// 把一次工具执行的结果写回那条工具调用。
+///
+/// 找不到那条就报错：悄悄丢掉会让模型一直等一个永远不会来的结果。
+pub fn record_tool_result(
+    session: &mut AgentSession,
+    tool_use_id: &str,
+    ok: bool,
+    output: String,
+) -> bool {
+    for message in session.messages.iter_mut() {
+        if let Some(tool) = message.tool.as_mut() {
+            if tool.id == tool_use_id {
+                tool.ok = ok;
+                tool.output = output;
+                return true;
+            }
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,5 +223,35 @@ mod tests {
         let tool = session.messages[1].tool.as_ref().unwrap();
         assert_eq!(tool.id, "t1");
         assert!(tool.output.is_empty());
+    }
+    /// 结果要按 id 写回那条调用，找不到时报错
+    #[test]
+    fn record_tool_result_fills_the_matching_call() {
+        let mut session = AgentSession::default();
+        push_reply(
+            &mut session,
+            &ChatReply {
+                text: String::new(),
+                tool_calls: vec![crate::llm::wire::ToolCall {
+                    id: "t1".into(),
+                    name: "n".into(),
+                    input: serde_json::json!({}),
+                }],
+                cancelled: false,
+                thinking: String::new(),
+            },
+            0.0,
+        );
+
+        assert!(record_tool_result(
+            &mut session,
+            "t1",
+            false,
+            "没权限".into()
+        ));
+        assert!(!record_tool_result(&mut session, "t2", true, "x".into()));
+        let tool = session.messages[0].tool.as_ref().unwrap();
+        assert!(!tool.ok);
+        assert_eq!(tool.output, "没权限");
     }
 }

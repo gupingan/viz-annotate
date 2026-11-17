@@ -179,6 +179,32 @@ export interface AgentSessionSummary {
   snapshotCount: number;
 }
 
+/** 一轮之后前端要接着跑的工具 */
+export interface PendingToolCall {
+  id: string;
+  name: string;
+  /** 模型给的入参，形状随工具而变 */
+  input: unknown;
+  /** 要哪条权限。null 是只读，不用问人 */
+  permission: AgentPermissionKey | null;
+  /** 这条是不是免确认。只读永远为真 */
+  auto: boolean;
+}
+
+/** 一轮模型回答的结果：会话，加上还没跑的工具 */
+export interface AgentTurn {
+  session: AgentSession;
+  /** 空数组表示这一轮说完了 */
+  toolCalls: PendingToolCall[];
+}
+
+/** 前端跑完一件工具报回去的结果 */
+export interface ToolOutcome {
+  toolUseId: string;
+  ok: boolean;
+  output: string;
+}
+
 /** 一次 Agent 配置同步的结果 */
 export interface AgentSyncReport {
   changed: boolean;

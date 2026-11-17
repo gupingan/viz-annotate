@@ -875,6 +875,13 @@
       "noDetail": "(nothing)",
       "empty": "Nothing recorded in this session",
       "noSession": "Pick a session first"
+    },
+    "tool": {
+      "confirmTitle": "Agent wants to change annotations",
+      "confirmMessage": "It is about to run {name}. This change is not auto-approved. Allow it?",
+      "denied": "The user declined this change",
+      "askedDetail": "This change needed a confirmation: {name}",
+      "step": "one step"
     }
   },
   "predict": {

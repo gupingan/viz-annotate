@@ -92,6 +92,37 @@ pub struct AgentPermissions {
     pub push_sync: bool,
 }
 
+/// 一条权限的键。`key` 与 [`AgentPermissions`] 的字段同名，前端按它取开关。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Permission {
+    EditAnnotations,
+    RevertChanges,
+    DeleteImages,
+    PushSync,
+}
+
+impl Permission {
+    /// 与 TS 的 `AgentPermissionKey` 一致的键名
+    pub fn key(self) -> &'static str {
+        match self {
+            Permission::EditAnnotations => "editAnnotations",
+            Permission::RevertChanges => "revertChanges",
+            Permission::DeleteImages => "deleteImages",
+            Permission::PushSync => "pushSync",
+        }
+    }
+
+    /// 这条现在是不是免确认
+    pub fn allowed_by(self, p: &AgentPermissions) -> bool {
+        match self {
+            Permission::EditAnnotations => p.edit_annotations,
+            Permission::RevertChanges => p.revert_changes,
+            Permission::DeleteImages => p.delete_images,
+            Permission::PushSync => p.push_sync,
+        }
+    }
+}
+
 // ======================== agent.json ========================
 
 /// Agent 配置，持久化到 `<config>/agent.json`。
@@ -414,5 +445,35 @@ mod tests {
         assert_eq!(back.kind, AUDIT_REVERT);
         assert_eq!(back.target, e.target);
         assert!(back.ok);
+    }
+    /// 权限键要与 AgentPermissions 的字段同名，前端就是按它取开关
+    #[test]
+    fn permission_keys_match_the_struct_fields() {
+        let all = [
+            Permission::EditAnnotations,
+            Permission::RevertChanges,
+            Permission::DeleteImages,
+            Permission::PushSync,
+        ];
+        assert_eq!(
+            all.map(|p| p.key()),
+            [
+                "editAnnotations",
+                "revertChanges",
+                "deleteImages",
+                "pushSync",
+            ]
+        );
+
+        // 默认全关：每条都要问人
+        let off = AgentPermissions::default();
+        for p in all {
+            assert!(!p.allowed_by(&off), "{} 默认不该免确认", p.key());
+        }
+        let on = AgentPermissions {
+            edit_annotations: true,
+            ..AgentPermissions::default()
+        };
+        assert!(Permission::EditAnnotations.allowed_by(&on));
     }
 }

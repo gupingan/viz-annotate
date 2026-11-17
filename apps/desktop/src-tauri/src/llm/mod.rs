@@ -9,6 +9,7 @@
 
 pub mod client;
 pub mod dialect;
+pub mod tools;
 pub mod transcript;
 pub mod wire;
 

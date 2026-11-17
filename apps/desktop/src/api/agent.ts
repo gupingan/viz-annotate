@@ -1,5 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { AgentConfig, AgentSession, AgentSessionSummary } from '@viz-annotate/types';
+import type {
+  AgentConfig,
+  AgentSession,
+  AgentSessionSummary,
+  AgentTurn,
+  ToolOutcome,
+} from '@viz-annotate/types';
 
 /**
  * agent.json 改动后的自动推送。
@@ -43,7 +49,11 @@ const api = {
    * 用户那条由后端先落盘，网络挂了也不会丢。
    */
   sendMessage: (projectId: string, sessionId: string, text: string, images: string[]) =>
-    invoke<AgentSession>('agent_send_message', { projectId, sessionId, text, images }),
+    invoke<AgentTurn>('agent_send_message', { projectId, sessionId, text, images }),
+
+  /** 把一轮里全部工具结果回填进会话，再跑下一轮 */
+  applyAgentTools: (projectId: string, sessionId: string, outcomes: ToolOutcome[]) =>
+    invoke<AgentTurn>('agent_apply_tools', { projectId, sessionId, outcomes }),
 
   /** 打断正在跑的那次调用 */
   interruptAgent: () => invoke('agent_interrupt'),

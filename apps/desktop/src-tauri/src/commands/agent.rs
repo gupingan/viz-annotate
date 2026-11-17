@@ -147,10 +147,127 @@ pub fn agent_interrupt(runtime: tauri::State<'_, AgentRuntime>) {
         .store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// 发一轮消息给模型，把回答写进会话。
+/// 一轮之后前端要接着跑的工具。
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingToolCall {
+    pub id: String,
+    pub name: String,
+    pub input: serde_json::Value,
+    /// 要哪条权限。`None` 是只读，不用问人
+    pub permission: Option<String>,
+    /// 这条是不是免确认。只读永远为真
+    pub auto: bool,
+}
+
+/// 一轮模型回答的结果：会话，加上还没跑的工具。
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentTurn {
+    pub session: AgentSession,
+    /// 空数组表示这一轮说完了
+    pub tool_calls: Vec<PendingToolCall>,
+}
+
+/// 前端跑完一件工具报回来的结果。
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolOutcome {
+    pub tool_use_id: String,
+    pub ok: bool,
+    pub output: String,
+}
+
+/// 还没跑的工具调用：`output` 还是空的那些。
+fn pending_calls(
+    session: &AgentSession,
+    permissions: &crate::models::AgentPermissions,
+) -> Vec<PendingToolCall> {
+    session
+        .messages
+        .iter()
+        .filter_map(|m| {
+            let tool = m.tool.as_ref()?;
+            if !tool.output.is_empty() {
+                return None;
+            }
+            let permission = crate::llm::tools::permission_of(&tool.name);
+            Some(PendingToolCall {
+                id: tool.id.clone(),
+                name: tool.name.clone(),
+                input: tool.input.clone(),
+                permission: permission.map(|p| p.key().to_string()),
+                // 免确认是人的配置说了算，这里只照着说
+                auto: permission.map_or(true, |p| p.allowed_by(permissions)),
+            })
+        })
+        .collect()
+}
+
+/// 会话里提到过的图都读一遍。每轮都要重发，base64 每轮现做。
+fn read_images(
+    project: &ProjectConfig,
+    session: &AgentSession,
+) -> Result<std::collections::HashMap<String, crate::llm::transcript::ImagePayload>, String> {
+    let mut out = std::collections::HashMap::new();
+    for message in &session.messages {
+        for name in &message.images {
+            if out.contains_key(name) {
+                continue;
+            }
+            let path = std::path::Path::new(&project.image_dir).join(name);
+            let payload = crate::llm::transcript::read_image(&path)?;
+            out.insert(name.clone(), payload);
+        }
+    }
+    Ok(out)
+}
+
+/// 跑一轮模型：组包、发流、把回答写回会话，返回前端要接着跑的工具。
+async fn run_turn(
+    app: &tauri::AppHandle,
+    cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+    model: &crate::models::AgentModel,
+    project: &ProjectConfig,
+    session: &mut AgentSession,
+    permissions: &crate::models::AgentPermissions,
+    revert_steps: u32,
+) -> Result<AgentTurn, String> {
+    let payloads = read_images(project, session)?;
+    let tools = crate::llm::tools::specs();
+    let request = crate::llm::ChatRequest {
+        model: model.model.clone(),
+        base_url: model.base_url.clone(),
+        api_key: model.api_key.clone(),
+        max_tokens: model.max_tokens,
+        thinking: model.thinking,
+        system: system_prompt(project, &tools),
+        turns: crate::llm::transcript::to_turns(session, &payloads),
+        tools,
+    };
+
+    let pusher = app.clone();
+    let started = std::time::Instant::now();
+    let reply = crate::llm::send(&model.provider, &request, 120, cancel, move |delta| {
+        let _ = tauri::Emitter::emit(&pusher, crate::commands::agent::AGENT_DELTA_EVENT, delta);
+    })
+    .await?;
+
+    // 被打断时到手的那部分照样留着，只是别为一片空白记一条
+    if !reply.text.is_empty() || !reply.tool_calls.is_empty() {
+        crate::llm::transcript::push_reply(session, &reply, started.elapsed().as_secs_f32());
+        persist::save_session(&sessions_root(), session, revert_steps)?;
+    }
+    Ok(AgentTurn {
+        tool_calls: pending_calls(session, permissions),
+        session: session.clone(),
+    })
+}
+
+/// 发一轮消息给模型。
 ///
-/// 只跑一趟网络往返，不代跑工具：改动要走前端的命令层才能进撤销栈、才能刷新画布，
-/// 跑完再把结果带回来。用户那条先落盘，网络挂了也不丢。文字边到边推给前端。
+/// 用户那条先落盘，网络挂了也不丢。回答里的工具**不代跑**：改动要走前端的命令层
+/// 才能进撤销栈、才能刷新画布，跑完再由 [`agent_apply_tools`] 把结果带回来。
 #[tauri::command]
 pub async fn agent_send_message(
     app: tauri::AppHandle,
@@ -159,14 +276,15 @@ pub async fn agent_send_message(
     session_id: String,
     text: String,
     images: Vec<String>,
-) -> Result<AgentSession, String> {
+) -> Result<AgentTurn, String> {
     validate_project_id(&project_id)?;
     let config = persist::load_agent();
     let model = config
         .models
         .iter()
         .find(|m| m.id == config.active_model)
-        .ok_or_else(|| "[agent] 还没有选模型".to_string())?;
+        .ok_or_else(|| "[agent] 还没有选模型".to_string())?
+        .clone();
 
     let projects_dir = persist::get_projects_dir();
     let project =
@@ -183,48 +301,69 @@ pub async fn agent_send_message(
     });
     persist::save_session(&root, &mut session, config.revert_steps)?;
 
-    // 图片按名字读好。少一张都报错：静默少带一张，模型会照着残缺的图下结论
-    let mut payloads = std::collections::HashMap::new();
-    let mut missing = Vec::new();
-    for name in &images {
-        let path = std::path::Path::new(&project.image_dir).join(name);
-        match crate::llm::transcript::read_image(&path) {
-            Ok(payload) => {
-                payloads.insert(name.clone(), payload);
-            }
-            Err(e) => missing.push(e),
-        }
-    }
-    if !missing.is_empty() {
-        return Err(format!("[agent] 有图读不出来：{}", missing.join("；")));
-    }
-
-    let tools = Vec::new();
-    let request = crate::llm::ChatRequest {
-        model: model.model.clone(),
-        base_url: model.base_url.clone(),
-        api_key: model.api_key.clone(),
-        max_tokens: model.max_tokens,
-        thinking: model.thinking,
-        system: system_prompt(&project, &tools),
-        turns: crate::llm::transcript::to_turns(&session, &payloads),
-        tools,
-    };
-
-    // 把 Arc 摘出来再 await，不把 State 拖过 await 点
     let cancel = std::sync::Arc::clone(&runtime.cancel);
     cancel.store(false, std::sync::atomic::Ordering::Relaxed);
-    let pusher = app.clone();
-    let started = std::time::Instant::now();
-    let reply = crate::llm::send(&model.provider, &request, 120, &cancel, move |delta| {
-        let _ = tauri::Emitter::emit(&pusher, AGENT_DELTA_EVENT, delta);
-    })
-    .await?;
+    run_turn(
+        &app,
+        &cancel,
+        &model,
+        &project,
+        &mut session,
+        &config.permissions,
+        config.revert_steps,
+    )
+    .await
+}
 
-    // 被打断时到手的那部分照样留着，只是别为一片空白记一条
-    if !reply.text.is_empty() || !reply.tool_calls.is_empty() {
-        crate::llm::transcript::push_reply(&mut session, &reply, started.elapsed().as_secs_f32());
-        persist::save_session(&root, &mut session, config.revert_steps)?;
+/// 把一批工具结果回填进会话，再跑下一轮。
+///
+/// 一次提交一轮里的全部结果：两条方言都要求 tool_result 紧跟在 tool_use 之后，
+/// 拆开发会拼不出合法的请求。
+#[tauri::command]
+pub async fn agent_apply_tools(
+    app: tauri::AppHandle,
+    runtime: tauri::State<'_, AgentRuntime>,
+    project_id: String,
+    session_id: String,
+    outcomes: Vec<ToolOutcome>,
+) -> Result<AgentTurn, String> {
+    validate_project_id(&project_id)?;
+    let config = persist::load_agent();
+    let model = config
+        .models
+        .iter()
+        .find(|m| m.id == config.active_model)
+        .ok_or_else(|| "[agent] 还没有选模型".to_string())?
+        .clone();
+
+    let projects_dir = persist::get_projects_dir();
+    let project =
+        persist::read_project_config(&persist::project_cfg_path(&projects_dir, &project_id))?;
+
+    let root = sessions_root();
+    let mut session = persist::load_session(&root, &project_id, &session_id)?;
+    for outcome in &outcomes {
+        if !crate::llm::transcript::record_tool_result(
+            &mut session,
+            &outcome.tool_use_id,
+            outcome.ok,
+            outcome.output.clone(),
+        ) {
+            return Err(format!("[agent] 找不到工具调用：{}", outcome.tool_use_id));
+        }
     }
-    Ok(session)
+    persist::save_session(&root, &mut session, config.revert_steps)?;
+
+    let cancel = std::sync::Arc::clone(&runtime.cancel);
+    cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+    run_turn(
+        &app,
+        &cancel,
+        &model,
+        &project,
+        &mut session,
+        &config.permissions,
+        config.revert_steps,
+    )
+    .await
 }
