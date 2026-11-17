@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from 'vue';
+import { ref } from 'vue';
 import { useVModel } from '@vueuse/core';
 import { cn } from '@viz-annotate/utils';
 
@@ -17,10 +18,21 @@ const modelValue = useVModel(props, 'modelValue', emits, {
   passive: true,
   defaultValue: props.defaultValue,
 });
+const inputRef = ref<HTMLTextAreaElement>();
+
+defineExpose({
+  focus: () => inputRef.value?.focus(),
+  blur: () => inputRef.value?.blur(),
+  select: () => inputRef.value?.select(),
+  get inputEl() {
+    return inputRef.value;
+  },
+});
 </script>
 
 <template>
   <textarea
+    ref="inputRef"
     v-model="modelValue"
     data-slot="textarea"
     :class="

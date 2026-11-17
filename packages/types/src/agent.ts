@@ -19,6 +19,13 @@ export interface AgentModel {
   apiKey: string;
   /** 能不能读图 */
   supportsImages: boolean;
+  /**
+   * 要不要深度思考。
+   *
+   * anthropic 方言会把请求参数带上，让模型先想一段；openai 方言没得选，
+   * DeepSeek R1 这类自己会想，这里只管要不要把它显示出来。
+   */
+  thinking: boolean;
   /** 单次回复的输出 token 上限 */
   maxTokens: number;
 }
@@ -99,6 +106,10 @@ export interface SessionMessage {
   /** `"user"` | `"assistant"`。工具调用与它的结果都在 assistant 这条上 */
   role: string;
   text: string;
+  /** 正文之前想的那段。模型不支持深度思考时留空 */
+  thinking: string;
+  /** 想了多久，秒。没开深度思考时是 0 */
+  thinkingSeconds: number;
   /** 这条消息带了哪几张图，只记文件名 */
   images: string[];
   tool: SessionToolCall | null;

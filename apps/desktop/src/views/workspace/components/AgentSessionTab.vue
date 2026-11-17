@@ -5,12 +5,25 @@
  * 会话是本机的，一个项目可以有很多个。回滚点是一条链，
  * 撤销第 N 步会把 N 及它之后的一并丢掉：越靠后的建立在越靠前的结果上。
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Badge, Button, Input, Separator, Textarea } from '@viz-annotate/ui';
+import {
+  Badge,
+  Button,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+  Input,
+  Separator,
+  Textarea,
+} from '@viz-annotate/ui';
 import { useConfirm, useToast } from '@viz-annotate/composables';
+import { Icon } from '@/components/icons';
 import { useAgentStore } from '@/stores/agent';
 import { useProjectStore } from '@/stores/project';
+import Markdown from '@/components/shared/Markdown.vue';
 
 const { t } = useI18n();
 const agent = useAgentStore();
@@ -24,15 +37,124 @@ const draft = ref('');
 /** 带不带当前图。模型不能读图时这个开关不出现 */
 const withImage = ref(true);
 const threadRef = ref<HTMLElement | null>(null);
+const draftRef = ref<{ inputEl: HTMLTextAreaElement } | null>(null);
 
 const currentImage = computed(() => store.images[store.currentImageIndex] ?? '');
 const canReadImages = computed(() => agent.activeModel?.supportsImages ?? false);
 const messages = computed(() => agent.activeSession?.messages ?? []);
 
+/** 展开的思考段、展开的长消息，按消息下标记 */
+const openThinking = ref(new Set<number>());
+const openLong = ref(new Set<number>());
+
+function toggleSet(set: Ref<Set<number>>, index: number) {
+  const next = new Set(set.value);
+  if (next.has(index)) next.delete(index);
+  else next.add(index);
+  set.value = next;
+}
+
+function toggleThinking(index: number) {
+  toggleSet(openThinking, index);
+}
+
+function toggleLongText(index: number) {
+  toggleSet(openLong, index);
+}
+
+/** 自己发的超过这就折叠。模型输出不折 */
+const LONG_TEXT = 160;
+
 function formatDate(iso: string): string {
   if (!iso) return '';
   return new Date(iso).toLocaleString();
 }
+
+function formatSeconds(seconds: number): string {
+  return seconds >= 10 ? String(Math.round(seconds)) : seconds.toFixed(1);
+}
+
+// ==================== 滚动 ====================
+
+/** 人往上翻了就别硬拽回底部 */
+const atBottom = ref(true);
+
+function onThreadScroll() {
+  const el = threadRef.value;
+  if (!el) return;
+  atBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+}
+
+function scrollToBottom() {
+  threadRef.value?.scrollTo({ top: threadRef.value.scrollHeight });
+}
+
+watch(
+  [
+    () => messages.value.length,
+    () => agent.streamingText,
+    () => openThinking.value,
+    () => openLong.value,
+  ],
+  () => {
+    if (atBottom.value) scrollToBottom();
+  },
+  { flush: 'post' },
+);
+
+// ==================== 复制与剪贴板 ====================
+
+async function copyText(text: string) {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(t('agent.session.copied'));
+  } catch (e) {
+    toast.error(String(e));
+  }
+}
+
+/** 把草稿换掉并把光标放回原位 */
+function replaceDraft(next: string, caret: number) {
+  draft.value = next;
+  void nextTick(() => {
+    const el = draftRef.value?.inputEl;
+    el?.focus();
+    el?.setSelectionRange(caret, caret);
+  });
+}
+
+function selection(): [number, number] {
+  const el = draftRef.value?.inputEl;
+  return [el?.selectionStart ?? 0, el?.selectionEnd ?? 0];
+}
+
+async function cutSelection() {
+  const el = draftRef.value?.inputEl;
+  if (!el) return;
+  const [a, b] = selection();
+  if (b <= a) return;
+  await navigator.clipboard.writeText(el.value.slice(a, b));
+  replaceDraft(el.value.slice(0, a) + el.value.slice(b), a);
+}
+
+async function copySelection() {
+  const el = draftRef.value?.inputEl;
+  if (!el) return;
+  const [a, b] = selection();
+  if (b > a) await navigator.clipboard.writeText(el.value.slice(a, b));
+}
+
+async function pasteClipboard() {
+  const el = draftRef.value?.inputEl;
+  if (!el) return;
+  const text = await navigator.clipboard.readText().catch(() => '');
+  if (!text) return;
+  const [a, b] = selection();
+  replaceDraft(el.value.slice(0, a) + text + el.value.slice(b), a + text.length);
+}
+
+// ==================== 会话 ====================
 
 async function reload() {
   if (!projectId.value) return;
@@ -106,12 +228,6 @@ async function revert(at: string) {
   }
 }
 
-/** 新消息进来看得见 */
-watch(
-  () => messages.value.length,
-  () => nextTick(() => threadRef.value?.scrollTo({ top: threadRef.value.scrollHeight })),
-);
-
 watch(projectId, () => void reload());
 onMounted(() => void reload());
 </script>
@@ -168,7 +284,11 @@ onMounted(() => void reload());
     <Separator />
 
     <!-- 对话 -->
-    <div ref="threadRef" class="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-0.5">
+    <div
+      ref="threadRef"
+      class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5"
+      @scroll="onThreadScroll"
+    >
       <template v-for="(m, i) in messages" :key="i">
         <!-- 工具调用单列一行，不占对话气泡 -->
         <div
@@ -189,32 +309,98 @@ onMounted(() => void reload());
 
         <div
           v-else
-          class="flex flex-col gap-0.5"
+          class="group/msg flex flex-col gap-0.5"
           :class="m.role === 'user' ? 'items-end' : 'items-start'"
         >
           <p class="m-0 text-[10px] text-muted-foreground">
             {{ m.role === 'user' ? t('agent.session.you') : t('agent.title') }}
           </p>
+
+          <!-- 深度思考：折叠着，点开才看 -->
+          <template v-if="m.thinking">
+            <button
+              type="button"
+              class="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground"
+              @click="toggleThinking(i)"
+            >
+              <Icon
+                name="chevron-down"
+                :size="10"
+                class="transition-transform"
+                :class="openThinking.has(i) ? 'rotate-180' : ''"
+              />
+              <span>
+                {{ t('agent.session.thoughtFor', { seconds: formatSeconds(m.thinkingSeconds) }) }}
+              </span>
+            </button>
+            <p
+              v-if="openThinking.has(i)"
+              class="m-0 max-w-[92%] whitespace-pre-wrap break-words rounded-md border border-dashed px-2 py-1 text-[11px] leading-snug text-muted-foreground"
+            >
+              {{ m.thinking }}
+            </p>
+          </template>
+
           <div
-            class="max-w-[92%] whitespace-pre-wrap break-words rounded-lg px-2.5 py-1.5 text-xs leading-snug"
-            :class="m.role === 'user' ? 'bg-primary/15' : 'bg-muted'"
+            class="max-w-[92%] rounded-lg px-2.5 py-1.5 text-xs leading-snug"
+            :class="
+              m.role === 'user'
+                ? 'whitespace-pre-wrap break-words bg-primary/15'
+                : 'w-full max-w-full bg-muted'
+            "
           >
-            {{ m.text }}
+            <!-- 模型输出按 markdown 渲染，不折叠 -->
+            <Markdown v-if="m.role !== 'user'" :text="m.text" />
+            <!-- 自己发的太长就折起来 -->
+            <p
+              v-else
+              class="m-0"
+              :class="
+                m.text.length > LONG_TEXT && !openLong.has(i)
+                  ? 'max-h-[7em] overflow-hidden'
+                  : 'whitespace-pre-wrap break-words'
+              "
+            >
+              {{ m.text }}
+            </p>
           </div>
+
+          <button
+            v-if="m.role === 'user' && m.text.length > LONG_TEXT"
+            type="button"
+            class="text-[10px] text-muted-foreground hover:text-foreground"
+            @click="toggleLongText(i)"
+          >
+            {{ openLong.has(i) ? t('agent.session.fold') : t('agent.session.unfold') }}
+          </button>
+
+          <!-- 复制：悬停时才出现，免得每条都挂一个图标 -->
+          <button
+            v-if="m.text"
+            type="button"
+            class="flex items-center gap-1 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/msg:opacity-100"
+            :title="t('agent.session.copy')"
+            @click="copyText(m.text)"
+          >
+            <Icon name="clipboard-copy" :size="11" />
+            <span>{{ t('agent.session.copy') }}</span>
+          </button>
+
           <p v-if="m.images.length" class="m-0 text-[10px] text-muted-foreground">
             {{ t('agent.session.attached', { files: m.images.join('、') }) }}
           </p>
         </div>
       </template>
+
       <!-- 流式到手的一段，收完换成本地会话里的正式那条 -->
       <div v-if="agent.streamingText" class="flex flex-col items-start gap-0.5">
         <p class="m-0 text-[10px] text-muted-foreground">{{ t('agent.title') }}</p>
-        <div
-          class="max-w-[92%] whitespace-pre-wrap break-words rounded-lg bg-muted px-2.5 py-1.5 text-xs leading-snug"
-        >
-          {{ agent.streamingText }}<span class="animate-pulse">▍</span>
+        <div class="w-full rounded-lg bg-muted px-2.5 py-1.5 text-xs leading-snug">
+          <Markdown :text="agent.streamingText" />
+          <span class="animate-pulse">▍</span>
         </div>
       </div>
+
       <p v-if="!messages.length" class="m-0 text-[11px] text-muted-foreground">
         {{ agent.activeSession ? t('agent.session.noMessages') : t('agent.session.pickSession') }}
       </p>
@@ -250,12 +436,26 @@ onMounted(() => void reload());
 
     <!-- 输入 -->
     <div class="flex shrink-0 flex-col gap-1">
-      <Textarea
-        v-model="draft"
-        class="max-h-[96px] min-h-[52px] text-xs"
-        :placeholder="t('agent.session.sayPh')"
-        @keydown.enter.exact.prevent="send"
-      />
+      <ContextMenu>
+        <ContextMenuTrigger>
+          <Textarea
+            ref="draftRef"
+            v-model="draft"
+            class="max-h-[96px] min-h-[52px] text-xs"
+            :placeholder="t('agent.session.sayPh')"
+            @keydown.enter.exact.prevent="send"
+          />
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem @click="cutSelection">{{ t('agent.session.cut') }}</ContextMenuItem>
+          <ContextMenuItem @click="copySelection">{{ t('agent.session.copy') }}</ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem @click="pasteClipboard">
+            {{ t('agent.session.paste') }}
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+
       <div class="flex items-center gap-2">
         <label
           v-if="canReadImages"

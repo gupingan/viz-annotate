@@ -55,17 +55,24 @@ pub fn build(provider: &str, req: &ChatRequest) -> Result<Wire, String> {
                 ("anthropic-version".into(), ANTHROPIC_VERSION.into()),
                 ("content-type".into(), "application/json".into()),
             ],
-            body: json!({
-                "model": req.model,
-                "max_tokens": req.max_tokens,
-                "system": req.system,
-                "messages": anthropic_messages(&req.turns),
+            body: {
+                let mut body = json!({
+                    "model": req.model,
+                    "max_tokens": req.max_tokens,
+                    "system": req.system,
+                    "messages": anthropic_messages(&req.turns),
                 "tools": req.tools.iter().map(|t| json!({
                     "name": t.name,
                     "description": t.description,
                     "input_schema": t.input_schema,
                 })).collect::<Vec<_>>(),
-            }),
+                });
+                // 只有 anthropic 有这个参数可带；给不支持的模型带上会被拒
+                if req.thinking {
+                    body["thinking"] = json!({"type": "adaptive"});
+                }
+                body
+            },
         }),
         PROVIDER_OPENAI => Ok(Wire {
             url: format!("{base}/chat/completions"),
@@ -162,6 +169,9 @@ fn parse_anthropic(body: &Value) -> Result<ChatReply, String> {
             Some("text") => reply
                 .text
                 .push_str(block["text"].as_str().unwrap_or_default()),
+            Some("thinking") => reply
+                .thinking
+                .push_str(block["thinking"].as_str().unwrap_or_default()),
             Some("tool_use") => reply.tool_calls.push(ToolCall {
                 id: block["id"].as_str().unwrap_or_default().to_string(),
                 name: block["name"].as_str().unwrap_or_default().to_string(),
@@ -257,6 +267,10 @@ fn parse_openai(body: &Value) -> Result<ChatReply, String> {
     if let Some(text) = msg["content"].as_str() {
         reply.text.push_str(text);
     }
+    // DeepSeek R1 这类自己会想，答案前带一段 reasoning_content
+    if let Some(text) = msg["reasoning_content"].as_str() {
+        reply.thinking.push_str(text);
+    }
     for tc in msg["tool_calls"]
         .as_array()
         .map(Vec::as_slice)
@@ -286,6 +300,7 @@ mod tests {
             base_url: "".into(),
             api_key: "k".into(),
             max_tokens: 512,
+            thinking: false,
             system: "你是标注助手".into(),
             turns,
             tools: vec![ToolSpec {

@@ -293,6 +293,7 @@ pub struct AgentModelRemote {
     pub base_url: String,
     pub api_key: String,
     pub supports_images: bool,
+    pub thinking: bool,
     pub max_tokens: u32,
 }
 
@@ -306,6 +307,7 @@ impl From<&AgentModel> for AgentModelRemote {
             base_url: m.base_url.clone(),
             api_key: m.api_key.clone(),
             supports_images: m.supports_images,
+            thinking: m.thinking,
             max_tokens: m.max_tokens,
         }
     }
@@ -401,6 +403,7 @@ impl From<AgentModelRemote> for AgentModel {
             base_url: m.base_url,
             api_key: m.api_key,
             supports_images: m.supports_images,
+            thinking: m.thinking,
             max_tokens: m.max_tokens,
         }
     }

@@ -68,6 +68,20 @@ pub async fn send(
         .to_string());
     }
 
+    // 有的代理不认 stream，照样给一份完整 JSON。认 content-type 分岔，别当空回答吞掉
+    let is_json = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.contains("json"))
+        .unwrap_or(false);
+    if is_json {
+        let text = resp.text().await.map_err(|e| e.to_string())?;
+        let body: Value =
+            serde_json::from_str(&text).map_err(|e| format!("[llm] 响应不是 JSON：{e}"))?;
+        return dialect::parse(provider, &body);
+    }
+
     let mut acc = Accumulator::new(provider);
     let mut buffer = String::new();
     let mut stream = resp.bytes_stream();
@@ -149,6 +163,9 @@ impl Accumulator {
             "content_block_delta" => {
                 let delta = &value["delta"];
                 match delta["type"].as_str()? {
+                    "thinking_delta" => {
+                        self.reply.thinking.push_str(delta["thinking"].as_str()?);
+                    }
                     "text_delta" => {
                         let text = delta["text"].as_str()?;
                         self.reply.text.push_str(text);
@@ -181,6 +198,10 @@ impl Accumulator {
 
     fn feed_openai(&mut self, value: &Value) -> Option<String> {
         let delta = &value["choices"][0]["delta"];
+        // DeepSeek R1 这类自己会想，答案前带一段 reasoning_content
+        if let Some(text) = delta["reasoning_content"].as_str() {
+            self.reply.thinking.push_str(text);
+        }
         if let Some(text) = delta["content"].as_str() {
             if !text.is_empty() {
                 self.reply.text.push_str(text);

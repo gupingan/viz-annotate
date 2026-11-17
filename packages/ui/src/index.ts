@@ -12,6 +12,7 @@ export * from './tabs';
 export * from './scroll-area';
 export * from './sheet';
 export * from './popover';
+export * from './context-menu';
 export * from './dropdown-menu';
 export * from './alert-dialog';
 export * from './command';

@@ -110,6 +110,9 @@ importers:
       '@viz-annotate/utils':
         specifier: workspace:*
         version: link:../../packages/utils
+      marked:
+        specifier: ^18.2.1
+        version: 18.2.1
       pinia:
         specifier: 2.3.1
         version: 2.3.1(typescript@6.0.3)(vue@3.5.39(typescript@6.0.3))
@@ -2298,6 +2301,11 @@ packages:
 
   mark.js@8.11.1:
     resolution: {integrity: sha512-1I+1qpDt4idfgLQG+BNWmrqku+7/2bi5nLf4YwF8y8zXvmfiTBY3PV3ZibfrjBueCByROpuBjLLFCajqkgYoLQ==}
+
+  marked@18.2.1:
+    resolution: {integrity: sha512-ii4bxCTCqqwpT86XZWgJNs+ZnAIZksmLGYMViWA7PDIXYIeNo1x6cDdX3JOip9NM/cI6p8z57FxliACboTruMA==}
+    engines: {node: '>= 20'}
+    hasBin: true
 
   mdast-util-to-hast@13.2.1:
     resolution: {integrity: sha512-cctsq2wp5vTsLIcaymblUriiTcZd0CwWtCbLvrOzYCDZoWyMNV8sZ7krj09FSnsiJi3WVsHLM4k6Dq/yaPyCXA==}
@@ -5062,6 +5070,8 @@ snapshots:
       '@jridgewell/sourcemap-codec': 1.5.5
 
   mark.js@8.11.1: {}
+
+  marked@18.2.1: {}
 
   mdast-util-to-hast@13.2.1:
     dependencies:

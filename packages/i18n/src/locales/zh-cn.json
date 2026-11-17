@@ -820,7 +820,9 @@
       "activate": "设为当前",
       "saved": "已保存",
       "removed": "已删除",
-      "activated": "已设为当前"
+      "activated": "已设为当前",
+      "thinking": "深度思考",
+      "thinkingHint": "anthropic 方言会带上请求参数，让模型先想一段；openai 方言没得选，这里只管要不要把想的那段显示出来。"
     },
     "session": {
       "list": "会话",
@@ -851,7 +853,14 @@
       "thinking": "正在思考…",
       "stop": "停止",
       "queued": "待发",
-      "sendQueued": "排队"
+      "sendQueued": "排队",
+      "copied": "已复制",
+      "copy": "复制",
+      "cut": "剪切",
+      "paste": "粘贴",
+      "fold": "收起",
+      "unfold": "展开全文",
+      "thoughtFor": "思考了 {seconds} 秒"
     },
     "log": {
       "hint": "工具调用与权限判定、回滚、配置改动合在一起看，跟着会话走。",

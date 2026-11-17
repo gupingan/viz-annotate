@@ -69,6 +69,8 @@ pub struct ChatRequest {
     pub api_key: String,
     /// 单次回复的输出 token 上限。不是上下文长度
     pub max_tokens: u32,
+    /// 要不要深度思考。只有 anthropic 方言有请求参数可带
+    pub thinking: bool,
     pub system: String,
     pub turns: Vec<Turn>,
     pub tools: Vec<ToolSpec>,
@@ -81,6 +83,8 @@ pub struct ChatRequest {
 pub struct ChatReply {
     /// 回答里的文字，几段文字块拼在一起
     pub text: String,
+    /// 正文之前想的那段，没有就空串
+    pub thinking: String,
     /// 这一轮要跑的工具
     pub tool_calls: Vec<ToolCall>,
     /// 是不是被中断的

@@ -205,6 +205,7 @@ pub async fn agent_send_message(
         base_url: model.base_url.clone(),
         api_key: model.api_key.clone(),
         max_tokens: model.max_tokens,
+        thinking: model.thinking,
         system: system_prompt(&project, &tools),
         turns: crate::llm::transcript::to_turns(&session, &payloads),
         tools,
@@ -214,6 +215,7 @@ pub async fn agent_send_message(
     let cancel = std::sync::Arc::clone(&runtime.cancel);
     cancel.store(false, std::sync::atomic::Ordering::Relaxed);
     let pusher = app.clone();
+    let started = std::time::Instant::now();
     let reply = crate::llm::send(&model.provider, &request, 120, &cancel, move |delta| {
         let _ = tauri::Emitter::emit(&pusher, AGENT_DELTA_EVENT, delta);
     })
@@ -221,7 +223,7 @@ pub async fn agent_send_message(
 
     // 被打断时到手的那部分照样留着，只是别为一片空白记一条
     if !reply.text.is_empty() || !reply.tool_calls.is_empty() {
-        crate::llm::transcript::push_reply(&mut session, &reply);
+        crate::llm::transcript::push_reply(&mut session, &reply, started.elapsed().as_secs_f32());
         persist::save_session(&root, &mut session, config.revert_steps)?;
     }
     Ok(session)

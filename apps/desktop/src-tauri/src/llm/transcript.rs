@@ -39,6 +39,8 @@ pub fn read_image(path: &std::path::Path) -> Result<ImagePayload, String> {
 }
 
 /// 把会话摊成线上消息。`images` 按文件名给好，读盘不在这一层做。
+///
+/// `thinking` 不上线：跨轮次 Anthropic 不要求它，回传还得带签名，缺了反而报错。
 pub fn to_turns(session: &AgentSession, images: &HashMap<String, ImagePayload>) -> Vec<Turn> {
     let mut out = Vec::new();
     for message in &session.messages {
@@ -91,12 +93,14 @@ pub fn to_turns(session: &AgentSession, images: &HashMap<String, ImagePayload>) 
 /// 把一次回答写进会话：一段话一条，一件工具调用一条。
 ///
 /// 工具调用先记下来，`output` 留空表示还没跑。
-pub fn push_reply(session: &mut AgentSession, reply: &ChatReply) {
+pub fn push_reply(session: &mut AgentSession, reply: &ChatReply, thinking_seconds: f32) {
     let at = chrono::Utc::now().to_rfc3339();
     if !reply.text.is_empty() {
         session.messages.push(SessionMessage {
             role: "assistant".into(),
             text: reply.text.clone(),
+            thinking: reply.thinking.clone(),
+            thinking_seconds,
             at: at.clone(),
             ..SessionMessage::default()
         });
@@ -114,25 +118,6 @@ pub fn push_reply(session: &mut AgentSession, reply: &ChatReply) {
             ..SessionMessage::default()
         });
     }
-}
-
-/// 把一次工具执行的结果写回那条工具调用。
-pub fn record_tool_result(
-    session: &mut AgentSession,
-    tool_use_id: &str,
-    ok: bool,
-    output: String,
-) -> bool {
-    for message in session.messages.iter_mut() {
-        if let Some(tool) = message.tool.as_mut() {
-            if tool.id == tool_use_id {
-                tool.ok = ok;
-                tool.output = output;
-                return true;
-            }
-        }
-    }
-    false
 }
 
 #[cfg(test)]
@@ -207,7 +192,9 @@ mod tests {
                     input: serde_json::json!({}),
                 }],
                 cancelled: false,
+                thinking: String::new(),
             },
+            0.0,
         );
 
         assert_eq!(session.messages.len(), 2);
@@ -215,34 +202,5 @@ mod tests {
         let tool = session.messages[1].tool.as_ref().unwrap();
         assert_eq!(tool.id, "t1");
         assert!(tool.output.is_empty());
-    }
-
-    /// 结果要写回按 id 匹配的那一条，找不到时报错而不是静默丢掉
-    #[test]
-    fn record_tool_result_fills_the_matching_call() {
-        let mut session = AgentSession::default();
-        push_reply(
-            &mut session,
-            &ChatReply {
-                text: String::new(),
-                tool_calls: vec![crate::llm::wire::ToolCall {
-                    id: "t1".into(),
-                    name: "n".into(),
-                    input: serde_json::json!({}),
-                }],
-                cancelled: false,
-            },
-        );
-
-        assert!(record_tool_result(
-            &mut session,
-            "t1",
-            false,
-            "没权限".into()
-        ));
-        assert!(!record_tool_result(&mut session, "t2", true, "x".into()));
-        let tool = session.messages[0].tool.as_ref().unwrap();
-        assert!(!tool.ok);
-        assert_eq!(tool.output, "没权限");
     }
 }

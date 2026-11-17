@@ -820,7 +820,9 @@
       "activate": "Make current",
       "saved": "Saved",
       "removed": "Removed",
-      "activated": "Now current"
+      "activated": "Now current",
+      "thinking": "Extended thinking",
+      "thinkingHint": "The anthropic dialect sends the request parameter so the model thinks first. The openai dialect has no such switch; this only controls whether the thinking is shown."
     },
     "session": {
       "list": "Sessions",
@@ -851,7 +853,14 @@
       "thinking": "Thinking…",
       "stop": "Stop",
       "queued": "Queued",
-      "sendQueued": "Queue"
+      "sendQueued": "Queue",
+      "copied": "Copied",
+      "copy": "Copy",
+      "cut": "Cut",
+      "paste": "Paste",
+      "fold": "Collapse",
+      "unfold": "Show all",
+      "thoughtFor": "Thought for {seconds}s"
     },
     "log": {
       "hint": "Tool calls, permission decisions, reverts and config changes together, per session.",

@@ -47,6 +47,7 @@ function blank(): AgentModel {
     baseUrl: '',
     apiKey: '',
     supportsImages: false,
+    thinking: false,
     maxTokens: 8192,
   };
 }
@@ -233,6 +234,16 @@ async function activate() {
           </p>
         </div>
         <Switch v-model="draft.supportsImages" />
+      </div>
+
+      <div class="flex items-center justify-between gap-2 py-0.5">
+        <div class="flex min-w-0 flex-col">
+          <Label class="text-xs">{{ t('agent.model.thinking') }}</Label>
+          <p class="m-0 text-[11px] leading-snug text-muted-foreground">
+            {{ t('agent.model.thinkingHint') }}
+          </p>
+        </div>
+        <Switch v-model="draft.thinking" />
       </div>
 
       <div class="flex flex-col gap-1">

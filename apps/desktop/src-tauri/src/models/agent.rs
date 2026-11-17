@@ -49,6 +49,8 @@ pub struct AgentModel {
     pub api_key: String,
     /// 能不能读图
     pub supports_images: bool,
+    /// 要不要深度思考。anthropic 方言带请求参数，openai 方言只管显不显示
+    pub thinking: bool,
     /// 单次回复的输出 token 上限。不是上下文长度，填得比模型自己的上限大会被接口拒
     pub max_tokens: u32,
 }
@@ -64,6 +66,7 @@ impl Default for AgentModel {
             api_key: String::new(),
             // 默认不读图：不是每个模型都收图，发了才报错不如先问过
             supports_images: false,
+            thinking: false,
             max_tokens: 8192,
         }
     }
@@ -177,6 +180,10 @@ pub struct SessionMessage {
     pub role: String,
     /// 正文
     pub text: String,
+    /// 正文之前想的那段。模型不支持深度思考时留空
+    pub thinking: String,
+    /// 想了多久，秒。没开深度思考时是 0
+    pub thinking_seconds: f32,
     /// 这条消息带了哪几张图，只记文件名
     pub images: Vec<String>,
     /// 工具调用，纯文本时为 `None`
@@ -190,6 +197,8 @@ impl Default for SessionMessage {
         Self {
             role: "user".to_string(),
             text: String::new(),
+            thinking: String::new(),
+            thinking_seconds: 0.0,
             images: Vec::new(),
             tool: None,
             at: String::new(),
