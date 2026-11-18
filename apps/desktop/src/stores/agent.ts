@@ -11,7 +11,7 @@ import type {
   AgentTurn,
   ToolOutcome,
 } from '@viz-annotate/types';
-import { clonePlain, useConfirm } from '@viz-annotate/composables';
+import { clonePlain } from '@viz-annotate/composables';
 import { i18n } from '@viz-annotate/i18n';
 import { tauri } from '@/api';
 import { runToolCall } from '@/lib/agentTools';
@@ -105,6 +105,20 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   // ==================== 会话 ====================
+
+  /**
+   * 等人拍板的一次权限确认，挂在对话底部。
+   *
+   * 不走弹窗：弹窗把人从对话里拽走，而这一刻人本来就在看对话。
+   */
+  const pendingConfirm = ref<{ name: string; resolve: (ok: boolean) => void } | null>(null);
+
+  function answerConfirm(ok: boolean) {
+    const pending = pendingConfirm.value;
+    if (!pending) return;
+    pendingConfirm.value = null;
+    pending.resolve(ok);
+  }
 
   /**
    * Agent 这一轮动手的前后差异。
@@ -214,7 +228,6 @@ export const useAgentStore = defineStore('agent', () => {
    * 拒了就照实回给模型，让它知道这一步没做成。
    */
   async function drive(projectId: string, first: AgentTurn): Promise<AgentTurn> {
-    const { confirm } = useConfirm();
     const projectStore = useProjectStore();
     const t = i18n.global.t;
     let turn = first;
@@ -227,10 +240,8 @@ export const useAgentStore = defineStore('agent', () => {
       const names = turn.toolCalls.map(c => c.name);
       for (const call of turn.toolCalls) {
         if (!call.auto) {
-          const allowed = await confirm({
-            title: t('agent.tool.confirmTitle'),
-            message: t('agent.tool.confirmMessage', { name: call.name }),
-            danger: true,
+          const allowed = await new Promise<boolean>(resolve => {
+            pendingConfirm.value = { name: call.name, resolve };
           });
           asked.push(call.name);
           if (!allowed) {
@@ -352,6 +363,8 @@ export const useAgentStore = defineStore('agent', () => {
     setPermission,
     setRevertSteps,
     lastEdit,
+    pendingConfirm,
+    answerConfirm,
     streamingText,
     queue,
     sessions,

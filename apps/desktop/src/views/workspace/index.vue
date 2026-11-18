@@ -1379,19 +1379,20 @@ watch(
     if (!edit) return;
     agentStore.lastEdit = null;
     const { before, after } = edit;
+    // 命令的 undo 就是它自己那一步的反操作：加了的挂 AddCommand，撤销时才删得掉
     const commands = [];
     for (const ann of after) {
       if (!before.some(b => b.id === ann.id)) {
-        commands.push(new AnnotationRemoveCommand('agent', ann, _annotationMembership));
+        commands.push(new AnnotationAddCommand('agent', ann, _annotationMembership));
       }
     }
     for (const ann of before) {
       const now = after.find(a => a.id === ann.id);
       if (!now) {
-        commands.push(new AnnotationAddCommand('agent', ann, _annotationMembership));
+        commands.push(new AnnotationRemoveCommand('agent', ann, _annotationMembership));
       } else if (JSON.stringify(now) !== JSON.stringify(ann)) {
-        commands.push(new AnnotationRemoveCommand('agent', now, _annotationMembership));
-        commands.push(new AnnotationAddCommand('agent', ann, _annotationMembership));
+        commands.push(new AnnotationAddCommand('agent', now, _annotationMembership));
+        commands.push(new AnnotationRemoveCommand('agent', ann, _annotationMembership));
       }
     }
     if (commands.length) undo.pushUndo(new BatchCommand('agent', commands));

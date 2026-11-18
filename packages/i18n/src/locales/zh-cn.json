@@ -881,7 +881,9 @@
       "confirmMessage": "它要执行 {name}。这次改动没有免确认，要不要放行？",
       "denied": "用户拒绝了这次改动",
       "askedDetail": "这次改动要问过人：{name}",
-      "step": "一步改动"
+      "step": "一步改动",
+      "allow": "允许",
+      "deny": "拒绝"
     }
   },
   "predict": {

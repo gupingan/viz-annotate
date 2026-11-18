@@ -255,12 +255,15 @@ async function revert(at: string) {
 
 // 切会话时内容整个换掉，浏览器把 scrollTop 归零会顺手打一个 scroll 事件，
 // 那一下把 atBottom 变成 false，于是不再跟着走。换会话就是要回到底部。
+// 面板关掉重开时 store 里的会话还在，DOM 是新的。按会话 id 认，
+// immediate 让挂载那一下也走一遍，不然落在顶部。
 watch(
-  () => agent.activeSessionId,
+  () => agent.activeSession?.id,
   () => {
     atBottom.value = true;
     void nextTick(scrollToBottom);
   },
+  { immediate: true },
 );
 
 watch(projectId, () => void reload());
@@ -444,6 +447,12 @@ onMounted(() => void reload());
         </div>
       </template>
 
+      <!-- 想的过程就在对话里说，不另占一条状态栏 -->
+      <div v-if="agent.busy" class="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+        <span class="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary"></span>
+        <span>{{ t('agent.session.thinking') }}</span>
+      </div>
+
       <!-- 流式到手的一段，收完换成本地会话里的正式那条 -->
       <div v-if="agent.streamingText" class="flex flex-col items-start gap-0.5">
         <p class="m-0 text-[10px] text-muted-foreground">{{ t('agent.title') }}</p>
@@ -458,20 +467,6 @@ onMounted(() => void reload());
       </p>
     </div>
 
-    <!-- 跑着的时候在这里说话，不占按钮 -->
-    <div
-      v-if="agent.busy"
-      class="flex shrink-0 items-center gap-1.5 rounded-md border border-primary/30 bg-primary/5 px-2 py-1"
-    >
-      <span class="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary"></span>
-      <span class="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
-        {{ t('agent.session.thinking') }}
-      </span>
-      <Button size="sm" variant="outline" class="h-6 px-2 text-[11px]" @click="stop">
-        {{ t('agent.session.stop') }}
-      </Button>
-    </div>
-
     <!-- 等着发的 -->
     <div v-if="agent.queue.length" class="flex shrink-0 flex-col gap-1">
       <div
@@ -483,6 +478,29 @@ onMounted(() => void reload());
           {{ t('agent.session.queued') }}
         </Badge>
         <p class="m-0 min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{{ q.text }}</p>
+      </div>
+    </div>
+
+    <!-- 权限确认就地摆着，不弹窗把人从对话里拽走 -->
+    <div
+      v-if="agent.pendingConfirm"
+      class="flex shrink-0 flex-col gap-1.5 rounded-md border border-primary/40 bg-primary/5 px-2.5 py-2"
+    >
+      <p class="m-0 text-[11px] leading-snug">
+        {{ t('agent.tool.confirmMessage', { name: agent.pendingConfirm.name }) }}
+      </p>
+      <div class="flex items-center gap-1.5">
+        <Button size="sm" class="h-6 px-2.5 text-[11px]" @click="agent.answerConfirm(true)">
+          {{ t('agent.tool.allow') }}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          class="h-6 px-2.5 text-[11px]"
+          @click="agent.answerConfirm(false)"
+        >
+          {{ t('agent.tool.deny') }}
+        </Button>
       </div>
     </div>
 
@@ -517,6 +535,15 @@ onMounted(() => void reload());
           <span class="truncate">{{ t('agent.session.withImage', { file: currentImage }) }}</span>
         </label>
         <div class="flex-1"></div>
+        <Button
+          v-if="agent.busy"
+          size="sm"
+          variant="outline"
+          class="h-7 px-3 text-xs"
+          @click="stop"
+        >
+          {{ t('agent.session.stop') }}
+        </Button>
         <Button
           size="sm"
           class="h-7 px-3 text-xs"
