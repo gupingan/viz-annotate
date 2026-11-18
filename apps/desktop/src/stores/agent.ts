@@ -335,14 +335,16 @@ export const useAgentStore = defineStore('agent', () => {
         }
       }
 
-      turn = await tauri.applyAgentTools(projectId, activeSessionId.value!, outcomes);
-      streamingText.value = '';
-      activeSession.value = turn.session;
-
+      // 画布与撤销栈立刻跟上，不等这一轮模型回话
       if (changes.length) {
         lastEdit.value = changes;
         touched?.push(...changes);
       }
+
+      turn = await tauri.applyAgentTools(projectId, activeSessionId.value!, outcomes);
+      streamingText.value = '';
+      activeSession.value = turn.session;
+
       // 问过人的记一笔，谁在什么时候放行过要说得清
       if (asked.length) {
         const at = new Date().toISOString();

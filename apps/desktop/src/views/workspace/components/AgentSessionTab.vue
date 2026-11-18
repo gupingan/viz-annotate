@@ -153,6 +153,11 @@ function removeAttached(name: string) {
   else extraImages.value = extraImages.value.filter(n => n !== name);
 }
 
+/** 气泡下的带图清单只摆两条，多的折成「…」，全名单在悬停提示里 */
+function attachedLabel(names: string[]): string {
+  return names.length <= 2 ? names.join('、') : `${names.slice(0, 2).join('、')}、…`;
+}
+
 // 换项目时另外挑的图不跟着走：文件名是各项目自己的
 watch(projectId, () => {
   extraImages.value = [];
@@ -208,12 +213,25 @@ function scrollToBottom() {
   threadRef.value?.scrollTo({ top: threadRef.value.scrollHeight });
 }
 
+/**
+ * 会话区高度变化的指纹。
+ *
+ * 工具结果是就地填进已有消息的，消息数不变，看长度才追得上。
+ * 确认条与「思考中」一行也会撑出高度，一并算进来。
+ */
+const threadFootprint = computed(() =>
+  messages.value.map(m => `${m.text.length}/${m.tool?.output.length ?? 0}`).join(),
+);
+
 watch(
   [
-    () => messages.value.length,
+    threadFootprint,
     () => agent.streamingText,
+    () => agent.busy,
+    () => agent.pendingConfirm,
     () => openThinking.value,
     () => openLong.value,
+    () => openTool.value,
   ],
   () => {
     if (atBottom.value) scrollToBottom();
@@ -683,8 +701,12 @@ onMounted(() => void reload());
             </button>
           </div>
 
-          <p v-if="m.images.length" class="m-0 text-[10px] text-muted-foreground">
-            {{ t('agent.session.attached', { files: m.images.join('、') }) }}
+          <p
+            v-if="m.images.length"
+            class="m-0 w-full truncate text-[10px] text-muted-foreground"
+            :title="m.images.join('、')"
+          >
+            {{ t('agent.session.attached', { files: attachedLabel(m.images) }) }}
           </p>
         </div>
       </template>
@@ -768,15 +790,15 @@ onMounted(() => void reload());
         </ContextMenuContent>
       </ContextMenu>
 
-      <!-- 挑好的图，一张一个 chip，挨个能摘 -->
-      <div v-if="canReadImages && sendImages.length" class="flex flex-wrap items-center gap-1">
+      <!-- 挑好的图。最多摆两张，多的收进省略号里 -->
+      <div v-if="canReadImages && sendImages.length" class="flex items-center gap-1">
         <span
-          v-for="name in sendImages"
+          v-for="name in sendImages.slice(0, 2)"
           :key="name"
           class="flex min-w-0 items-center gap-1 rounded-full border bg-muted/50 px-1.5 py-0.5 text-[10px] text-muted-foreground"
         >
           <Icon name="image" :size="10" class="shrink-0" />
-          <span class="max-w-[140px] truncate">{{ name }}</span>
+          <span class="max-w-[120px] truncate">{{ name }}</span>
           <button
             type="button"
             class="shrink-0 rounded-full p-0.5 hover:bg-background hover:text-foreground"
@@ -786,6 +808,38 @@ onMounted(() => void reload());
             <Icon name="close" :size="9" />
           </button>
         </span>
+        <DropdownMenu v-if="sendImages.length > 2">
+          <DropdownMenuTrigger as-child>
+            <button
+              type="button"
+              class="rounded-full border bg-muted/50 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
+              :title="t('agent.session.attachedList')"
+            >
+              +{{ sendImages.length - 2 }}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" class="w-[220px]">
+            <DropdownMenuLabel>{{ t('agent.session.attachedList') }}</DropdownMenuLabel>
+            <div class="max-h-[200px] overflow-y-auto">
+              <div
+                v-for="name in sendImages"
+                :key="name"
+                class="flex items-center gap-1 px-2 py-1 text-[11px]"
+              >
+                <Icon name="image" :size="10" class="shrink-0 text-muted-foreground" />
+                <span class="min-w-0 flex-1 truncate">{{ name }}</span>
+                <button
+                  type="button"
+                  class="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  :title="t('agent.session.dropImage')"
+                  @click="removeAttached(name)"
+                >
+                  <Icon name="close" :size="10" />
+                </button>
+              </div>
+            </div>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <div class="flex items-center gap-2">

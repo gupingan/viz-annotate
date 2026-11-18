@@ -1376,6 +1376,7 @@ watch(
 
 // 撤销栈也只认画布那条路。Agent 动过手就按前后差异登记一条反操作：
 // 一张图一条整份替换命令，跨图也照常，一次动手合成一步撤销。
+// 画布这边按 id 精确同步，不整份重画 —— 整份重画会把这张图的撤销栈一起作废。
 watch(
   () => agentStore.lastEdit,
   edits => {
@@ -1391,6 +1392,16 @@ watch(
           _writeRecordAnnotations,
         ),
     );
+    for (const e of edits) {
+      if (e.filename !== engineShapesOf) {
+        // 不在画布上的那张：寄存的形状已经和记录对不上，下次切进去重建
+        _invalidateParked(e.filename);
+        continue;
+      }
+      const afterIds = new Set(e.after.map(a => a.id));
+      for (const ann of e.before) if (!afterIds.has(ann.id)) _removeShapeFromEngine(ann.id);
+      for (const ann of e.after) _syncAnnotationToEngine(ann.id);
+    }
     undo.pushUndo(new BatchCommand('agent', commands));
   },
 );
@@ -2683,8 +2694,9 @@ function rebuildAnnotationsOnCanvas() {
   const layer = engineShapeLayer;
   if (!s || !layer) return;
 
-  // 这次不是翻图，寄存的形状已经过期；留着的话下次切图再回来还会被挂回去
-  parkedShapes.delete(store.images[store.currentImageIndex] ?? '');
+  // 整体换掉的那些（回滚、删图）可能动过任何一张图，寄存的形状一律过期。
+  // 留着的话下次切图再回来还会把旧节点挂回去
+  parkedShapes.clear();
   for (const node of layer.getChildren().filter((c: any) => c.name?.() !== 'background')) {
     node.remove();
   }

@@ -25,6 +25,8 @@ pub const TOOL_LABEL_RENAME: &str = "label_rename";
 pub const TOOL_LABEL_DELETE: &str = "label_delete";
 /// 删图片，连它的标注记录一起
 pub const TOOL_IMAGE_DELETE: &str = "image_delete";
+/// 列出项目里的图片，用来把文件名问准
+pub const TOOL_IMAGE_LIST: &str = "image_list";
 /// 触发一次云同步推送
 pub const TOOL_SYNC_PUSH: &str = "sync_push";
 
@@ -46,7 +48,7 @@ pub fn permission_of(name: &str) -> Option<Permission> {
 fn image_prop() -> serde_json::Value {
     json!({
         "type": "string",
-        "description": "图片文件名。留空就是当前正在看的那张，带了好几张图时必须写清楚",
+        "description": "图片文件名，逐字符照抄 image_list 查到的那一条。留空就是当前正在看的那张",
     })
 }
 
@@ -176,6 +178,21 @@ pub fn specs() -> Vec<ToolSpec> {
             }),
         },
         ToolSpec {
+            name: TOOL_IMAGE_LIST.into(),
+            description:
+                "查项目里到底有哪些图片。要写文件名之前先查一次，照着返回的那条原样抄"
+                    .into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "文件名的一部分。不给就列最前面那些",
+                    },
+                },
+            }),
+        },
+        ToolSpec {
             name: TOOL_IMAGE_DELETE.into(),
             description: "删图片，连它名下的标注记录一起删。删了找不回来，回滚点也救不回图片本身"
                 .into(),
@@ -185,7 +202,7 @@ pub fn specs() -> Vec<ToolSpec> {
                     "images": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "要删的图片文件名，一张一行写清楚。没有默认值，不接受「全部」",
+                        "description": "要删的图片文件名，逐字符照抄 image_list 查到的那一条。没有默认值，不接受「全部」",
                     },
                 },
                 "required": ["images"],
@@ -228,7 +245,13 @@ mod tests {
             assert!(!spec.description.is_empty());
             assert_eq!(spec.input_schema["type"], "object");
         }
-        assert_eq!(specs().len(), 9);
+        assert_eq!(specs().len(), 10);
+    }
+
+    /// 查图片是只读的，不用问人
+    #[test]
+    fn image_list_needs_no_permission() {
+        assert_eq!(permission_of(TOOL_IMAGE_LIST), None);
     }
 
     /// 动标注的四件都要能按文件名指定，一次带好几张图时不能只认当前那张

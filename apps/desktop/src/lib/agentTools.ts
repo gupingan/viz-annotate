@@ -8,8 +8,9 @@ type ProjectStore = ReturnType<typeof useProjectStore>;
 /**
  * 一件工具动过的那张图，前后各是什么样。
  *
- * 撤销栈照它登记反操作：整份替换是最省事也最不会漏的差量表达，
+ * 撤销栈照它登记反操作，画布照它刷新：整份替换是最省事也最不会漏的差量表达，
  * 逐字段的增删改在跨图时要按图分组，反而容易记漏。
+ * 不在这里喊 `touchAnnotations` —— 那条路会整份重画，把这张图的撤销栈一起作废。
  */
 export interface ToolChange {
   filename: string;
@@ -57,6 +58,8 @@ export async function runToolCall(
         return labelRename(store, input);
       case 'label_delete':
         return labelDelete(store, input);
+      case 'image_list':
+        return imageList(store, input);
       case 'image_delete':
         return await imageDelete(store, input);
       case 'sync_push':
@@ -84,15 +87,20 @@ function asArray(value: unknown, what: string): unknown[] {
 /**
  * 这一件工具要动哪张图。
  *
- * 一次可以带好几张图，`image` 不写就只能是正在看的那张 —— 猜错就是改到别的图上，
- * 所以多图时必须点名。
+ * 一次可以带好几张图，`image` 不写就只能是正在看的那张 —— 猜错就是改到别的图上。
+ * 文件名对不上就报错，顺带让它去查准，而不是挑一条看起来像的动手。
  */
 function targetImage(store: ProjectStore, body: Record<string, unknown>): string {
   const named = typeof body.image === 'string' ? body.image.trim() : '';
   const filename = named || (store.images[store.currentImageIndex] ?? '');
   if (!filename) throw new Error('没有指定图片，现在也没有正在看的那张');
-  if (named && !store.images.includes(named)) throw new Error(`项目里没有这张图：${named}`);
+  if (named && !store.images.includes(named)) throw new Error(noSuchImage(store, named));
   return filename;
+}
+
+/** 文件名对不上时的那句。要它去查准，别顺手挑一条像的 */
+function noSuchImage(store: ProjectStore, name: string): string {
+  return `项目里没有这张图：${name}。先调 image_list 按关键字查一次，照返回的那条原样抄。`;
 }
 
 function annotationsOf(store: ProjectStore, filename: string): Annotation[] {
@@ -144,7 +152,6 @@ function add(store: ProjectStore, input: unknown): ToolResult {
     store.addAnnotationAt(filename, annotation);
     added.push(annotation.id);
   }
-  store.touchAnnotations();
   return {
     ok: true,
     output: `在 ${filename} 上加了 ${added.length} 条：${added.join(', ')}`,
@@ -213,7 +220,6 @@ function patch(store: ProjectStore, input: unknown): ToolResult {
     updates.keypoints = parseKeypoints(set.keypoints);
   }
   store.updateAnnotationAt(filename, id, updates);
-  store.touchAnnotations();
   return {
     ok: true,
     output: `改好了 ${filename} 上的 ${id}：${JSON.stringify(updates)}`,
@@ -229,7 +235,6 @@ function remove(store: ProjectStore, input: unknown): ToolResult {
   if (!store.deleteAnnotationAt(filename, id)) {
     throw new Error(`在 ${filename} 上删不掉 ${id}：要么没有这条，要么它被锁住了`);
   }
-  store.touchAnnotations();
   return {
     ok: true,
     output: `删掉了 ${filename} 上的 ${id}`,
@@ -283,22 +288,53 @@ function labelDelete(store: ProjectStore, input: unknown): ToolResult {
 
 // ==================== 图片与同步 ====================
 
+/** 一次最多报这么多条，免得把上下文撑爆 */
+const IMAGE_LIST_CAP = 200;
+
+/**
+ * 查项目里到底有哪些图片。
+ *
+ * 文件名要逐字符对上才能动手。用户口述的写法（分隔符、大小写）常常和盘上不同，
+ * 「a_b.jpg」和「a.b.jpg」就是两张图，所以动手前先来查一次。
+ */
+function imageList(store: ProjectStore, input: unknown): ToolResult {
+  const body = asObject(input, '入参');
+  const query = typeof body.query === 'string' ? body.query.trim().toLowerCase() : '';
+  const matched = query
+    ? store.images.filter(n => n.toLowerCase().includes(query))
+    : store.images.slice();
+  const shown = matched.slice(0, IMAGE_LIST_CAP);
+  return {
+    ok: true,
+    output: JSON.stringify({
+      total: matched.length,
+      returned: shown.length,
+      truncated: matched.length > shown.length,
+      images: shown,
+    }),
+  };
+}
+
 /**
  * 删图片，连它名下的标注记录一起删。
  *
  * 必须点名，没有「全部」：删掉的图找不回来，回滚点也只记标注不记图片本身。
+ * 先整批对完名字再动手 —— 一半删掉了才发现后面有一条不认识，比一次都不删更糟。
  */
 async function imageDelete(store: ProjectStore, input: unknown): Promise<ToolResult> {
   const body = asObject(input, '入参');
   const names = asArray(body.images, 'images').map(n => String(n ?? '').trim());
   if (!names.length) throw new Error('images 要点名，不接受空列表');
+  for (const name of names) {
+    if (!name || !store.images.includes(name)) throw new Error(noSuchImage(store, name));
+  }
   const removed: string[] = [];
   for (const name of names) {
-    const index = store.images.indexOf(name);
-    if (index < 0) throw new Error(`项目里没有这张图：${name}`);
-    await store.deleteImage(index);
+    await store.deleteImage(store.images.indexOf(name));
     removed.push(name);
   }
+  // 图和记录都没了，寄存的形状跟着作废
+  store.touchAnnotations();
   return {
     ok: true,
     output: `删了 ${removed.length} 张图，标注记录一并删了：${removed.join('、')}`,
