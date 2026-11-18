@@ -336,9 +336,10 @@ pub async fn agent_suggest_title(text: String) -> Result<String, String> {
         model: model.model.clone(),
         base_url: model.base_url.clone(),
         api_key: model.api_key.clone(),
-        max_tokens: 64,
+        // 思考型模型会先想一段，64 全被它吃掉，正文一个字都出不来
+        max_tokens: 512,
         thinking: false,
-        system: "给用户这句话起一个不超过 20 字的短标题。只输出标题本身，不要引号、不要解释、不要标点结尾。"
+        system: "给用户这句话起一个不超过 20 字的短标题。不要解释，直接输出标题本身，不要引号，不要句号结尾。"
             .into(),
         turns: vec![crate::llm::wire::Turn {
             role: crate::llm::wire::Role::User,
