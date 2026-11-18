@@ -101,21 +101,31 @@ function formatSeconds(seconds: number): string {
 /** 人往上翻了就别硬拽回底部 */
 const atBottom = ref(true);
 
-/** 贴顶的是哪一条自己的发言。同时只钉一条，不然会叠在一起 */
-const stickyAt = ref<string | null>(null);
+/** 视口顶部那条消息，顶栏照着它显示 */
+const topIndex = ref(0);
 
 function onThreadScroll() {
   const el = threadRef.value;
   if (!el) return;
   atBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-  // 贴顶取「滚到视口顶部的那条」，不是永远最新的那条
-  let pick: string | null = null;
-  for (const node of el.querySelectorAll<HTMLElement>('[data-mine-at]')) {
-    if (node.offsetTop - el.scrollTop <= 8) pick = node.dataset.mineAt ?? null;
+  let pick = 0;
+  for (const node of el.querySelectorAll<HTMLElement>('[data-msg-at]')) {
+    if (node.offsetTop - el.scrollTop <= 8) pick = Number(node.dataset.msgIndex ?? 0);
     else break;
   }
-  stickyAt.value = pick;
+  topIndex.value = pick;
 }
+
+/** 顶栏那一行：谁说的、说了什么 */
+const topLine = computed(() => {
+  const m = messages.value[topIndex.value];
+  if (!m) return null;
+  const who = m.role === 'user' ? t('agent.session.you') : t('agent.title');
+  const what = m.tool
+    ? `${m.tool.name} · ${m.tool.output || t('agent.session.toolPending')}`
+    : m.text;
+  return { who, text: what };
+});
 
 function scrollToBottom() {
   threadRef.value?.scrollTo({ top: threadRef.value.scrollHeight });
@@ -345,6 +355,15 @@ onMounted(() => void reload());
 
     <Separator />
 
+    <!-- 顶栏：跟着滚动位置走的那条。空会话不占地方 -->
+    <div
+      v-if="topLine"
+      class="flex shrink-0 items-baseline gap-1.5 overflow-hidden rounded-md border border-border/70 bg-muted/40 px-2 py-1"
+    >
+      <span class="shrink-0 text-[10px] text-muted-foreground">{{ topLine.who }}</span>
+      <span class="min-w-0 flex-1 truncate text-[11px]">{{ topLine.text }}</span>
+    </div>
+
     <!-- 对话 -->
     <div
       ref="threadRef"
@@ -400,12 +419,11 @@ onMounted(() => void reload());
         <div
           v-else
           :data-msg-at="m.at"
-          :data-mine-at="m.role === 'user' ? m.at : undefined"
+          :data-msg-index="i"
           class="group/msg flex flex-col gap-0.5"
           :class="[
             // 贴顶不要给整块铺底色，只给身份那一小片留底，免得糊住后面的字
-            // 同时只钉一条：sticky 的块会互相盖住，得挑出滚到顶上的那条
-            m.role === 'user' && stickyAt === m.at ? 'sticky top-0 z-10 items-end' : 'items-start',
+            m.role === 'user' ? 'items-end' : 'items-start',
             itemGap(i, m.role),
           ]"
         >
