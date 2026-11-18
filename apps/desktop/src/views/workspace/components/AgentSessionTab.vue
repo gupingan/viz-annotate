@@ -39,7 +39,6 @@ const toast = useToast();
 const { confirm } = useConfirm();
 
 const projectId = computed(() => store.config?.id ?? '');
-const newTitle = ref('');
 const draft = ref('');
 /** 带不带当前图。模型不能读图时这个开关不出现 */
 const withImage = ref(true);
@@ -241,15 +240,19 @@ const historyOpen = ref(false);
 const renamingId = ref<string | null>(null);
 const renameDraft = ref('');
 
+/** 每次都建一个空会话，标题等第一句话由模型起 */
 async function create() {
-  // 标题留空：第一句话会自己补上，不用先想一个名字
   try {
-    await agent.createSession(projectId.value, newTitle.value.trim());
-    newTitle.value = '';
+    await agent.createSession(projectId.value, '');
     historyOpen.value = false;
   } catch (e) {
     toast.error(String(e));
   }
+}
+
+function cancelRename() {
+  renamingId.value = null;
+  renameDraft.value = '';
 }
 
 function choose(id: string) {
@@ -356,15 +359,9 @@ onMounted(() => void reload());
   <div class="flex h-full min-h-0 flex-col gap-1.5 p-2">
     <!-- 新建 + 历史。会话列表在弹层里，不占对话的地方 -->
     <div class="flex shrink-0 items-center gap-1.5">
-      <Input
-        v-model="newTitle"
-        class="h-7 flex-1 text-xs"
-        :placeholder="t('agent.session.titlePh')"
-        @keydown.enter="create"
-      />
-      <Button size="sm" class="h-7 px-2.5 text-xs" @click="create">
-        {{ t('agent.session.create') }}
-      </Button>
+      <p class="min-w-0 flex-1 truncate text-xs font-medium">
+        {{ agent.activeSession?.title || t('agent.session.untitled') }}
+      </p>
 
       <DropdownMenu v-model:open="historyOpen">
         <DropdownMenuTrigger as-child>
@@ -374,7 +371,7 @@ onMounted(() => void reload());
             class="h-7 w-7 border p-0"
             :title="t('agent.session.history')"
           >
-            <Icon name="restore" :size="13" />
+            <Icon name="clock" :size="13" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-[260px]">
@@ -397,7 +394,7 @@ onMounted(() => void reload());
                 v-model="renameDraft"
                 class="h-6 flex-1 text-xs"
                 @keydown.enter="commitRename(s.id)"
-                @keydown.esc="renamingId = null"
+                @keydown.esc.stop="cancelRename"
               />
               <Button
                 size="sm"
@@ -406,6 +403,14 @@ onMounted(() => void reload());
                 @click="commitRename(s.id)"
               >
                 {{ t('common.ok') }}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                class="h-6 px-1.5 text-[11px]"
+                @click="cancelRename"
+              >
+                {{ t('common.cancel') }}
               </Button>
             </template>
             <template v-else>
@@ -440,6 +445,16 @@ onMounted(() => void reload());
           </div>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <Button
+        size="sm"
+        variant="outline"
+        class="h-7 w-7 border p-0"
+        :title="t('agent.session.create')"
+        @click="create"
+      >
+        <Icon name="plus" :size="13" />
+      </Button>
     </div>
 
     <!-- 顶栏：跟着滚动位置走的那条。空会话不占地方 -->
@@ -592,7 +607,7 @@ onMounted(() => void reload());
               :title="t('agent.session.revertHint')"
               @click="revert(m.at)"
             >
-              <Icon name="restore" :size="11" />
+              <Icon name="undo" :size="11" />
               <span>{{ t('agent.session.revert') }}</span>
             </button>
           </div>
