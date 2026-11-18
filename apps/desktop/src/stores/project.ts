@@ -1045,6 +1045,12 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   /** 从磁盘重读标注记录，不重列图片 */
+  /** 重读项目配置。标签表被外部改过（比如 Agent 回滚）之后用它 */
+  async function reloadConfig() {
+    if (!config.value) return;
+    config.value = await tauri.getProjectConfig(config.value.id);
+  }
+
   async function reloadRecords() {
     if (!config.value) return;
     // 接下来要从磁盘重读记录，先把待写盘的落掉，否则读回来的是旧的
@@ -1224,6 +1230,7 @@ export const useProjectStore = defineStore('project', () => {
     nextImage,
     prevImage,
     reloadImages,
+    reloadConfig,
     reloadRecords,
     deleteImage,
     conflicts,

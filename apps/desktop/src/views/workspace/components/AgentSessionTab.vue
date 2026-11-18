@@ -343,11 +343,7 @@ onMounted(() => void reload());
     >
       <template v-for="(m, i) in messages" :key="i">
         <!-- 工具调用单列一行，不占对话气泡 -->
-        <div
-          v-if="m.tool"
-          class="sticky top-0 z-10 rounded-md bg-background/95 py-1 backdrop-blur"
-          :class="itemGap(i, 'assistant')"
-        >
+        <div v-if="m.tool" :class="itemGap(i, 'assistant')">
           <p
             v-if="!continuesSameSpeaker(i, 'assistant')"
             class="m-0 mb-0.5 text-[10px] text-muted-foreground"
@@ -394,8 +390,13 @@ onMounted(() => void reload());
         <div
           v-else
           :data-msg-at="m.at"
-          class="group/msg sticky top-0 z-10 flex flex-col gap-0.5 rounded-md bg-background/95 py-1 backdrop-blur"
-          :class="[m.role === 'user' ? 'items-end' : 'items-start', itemGap(i, m.role)]"
+          class="group/msg flex flex-col gap-0.5"
+          :class="[
+            m.role === 'user'
+              ? 'sticky top-0 z-10 items-end rounded-md bg-background/95 py-1 backdrop-blur'
+              : 'items-start',
+            itemGap(i, m.role),
+          ]"
         >
           <p class="m-0 text-[10px] text-muted-foreground">
             {{ m.role === 'user' ? t('agent.session.you') : t('agent.title') }}

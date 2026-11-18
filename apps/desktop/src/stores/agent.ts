@@ -328,8 +328,11 @@ export const useAgentStore = defineStore('agent', () => {
       const session = await tauri.revertAgentSnapshot(projectId, activeSessionId.value, at);
       activeSession.value = session;
       // 回滚写的是磁盘上的记录，store 里那份已经旧了；重读一遍再叫画布重画
-      await useProjectStore().reloadRecords();
-      useProjectStore().touchAnnotations();
+      const projectStore = useProjectStore();
+      await projectStore.reloadRecords();
+      // 标签表也写回去了，不重读就是旧的，得重进项目才看得见
+      await projectStore.reloadConfig();
+      projectStore.touchAnnotations();
       await loadSessions(projectId);
       return session;
     } finally {
