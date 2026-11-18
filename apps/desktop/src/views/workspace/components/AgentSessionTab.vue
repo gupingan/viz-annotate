@@ -343,7 +343,11 @@ onMounted(() => void reload());
     >
       <template v-for="(m, i) in messages" :key="i">
         <!-- 工具调用单列一行，不占对话气泡 -->
-        <div v-if="m.tool" :class="itemGap(i, 'assistant')">
+        <div
+          v-if="m.tool"
+          class="sticky top-0 z-10 rounded-md bg-background/95 py-1 backdrop-blur"
+          :class="itemGap(i, 'assistant')"
+        >
           <p
             v-if="!continuesSameSpeaker(i, 'assistant')"
             class="m-0 mb-0.5 text-[10px] text-muted-foreground"
@@ -390,12 +394,10 @@ onMounted(() => void reload());
         <div
           v-else
           :data-msg-at="m.at"
-          class="group/msg flex flex-col gap-0.5"
+          class="group/msg sticky top-0 z-10 flex flex-col gap-0.5 rounded-md bg-background/95 py-1 backdrop-blur"
           :class="[m.role === 'user' ? 'items-end' : 'items-start', itemGap(i, m.role)]"
         >
-          <p
-            class="sticky top-0 z-10 m-0 rounded bg-background/95 px-1 text-[10px] text-muted-foreground backdrop-blur"
-          >
+          <p class="m-0 text-[10px] text-muted-foreground">
             {{ m.role === 'user' ? t('agent.session.you') : t('agent.title') }}
           </p>
 
@@ -449,31 +451,34 @@ onMounted(() => void reload());
             </template>
           </div>
 
-          <!-- 复制：悬停才出现，点完图标换成对勾回一下 -->
-          <button
-            v-if="m.text"
-            type="button"
-            class="flex items-center gap-1 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/msg:opacity-100"
-            :title="t('agent.session.copy')"
-            @click="copyText(m.text, i)"
-          >
-            <Icon :name="copiedIndex === i ? 'check' : 'clipboard-copy'" :size="11" />
-            <span>{{
-              copiedIndex === i ? t('agent.session.copied') : t('agent.session.copy')
-            }}</span>
-          </button>
+          <!-- 复制与回滚并排一行，悬停才出现 -->
+          <div class="flex items-center gap-2">
+            <!-- 复制：点完图标换成对勾回一下 -->
+            <button
+              v-if="m.text"
+              type="button"
+              class="flex items-center gap-1 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/msg:opacity-100"
+              :title="t('agent.session.copy')"
+              @click="copyText(m.text, i)"
+            >
+              <Icon :name="copiedIndex === i ? 'check' : 'clipboard-copy'" :size="11" />
+              <span>{{
+                copiedIndex === i ? t('agent.session.copied') : t('agent.session.copy')
+              }}</span>
+            </button>
 
-          <!-- 回滚挂在自己这句下面。被裁掉的回滚点不留按钮 -->
-          <button
-            v-if="m.role === 'user' && snapshotAt(m.at)"
-            type="button"
-            class="flex items-center gap-1 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover/msg:opacity-100"
-            :title="t('agent.session.revertHint')"
-            @click="revert(m.at)"
-          >
-            <Icon name="restore" :size="11" />
-            <span>{{ t('agent.session.revert') }}</span>
-          </button>
+            <!-- 回滚挂在自己这句下面。被裁掉的回滚点不留按钮 -->
+            <button
+              v-if="m.role === 'user' && snapshotAt(m.at)"
+              type="button"
+              class="flex items-center gap-1 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover/msg:opacity-100"
+              :title="t('agent.session.revertHint')"
+              @click="revert(m.at)"
+            >
+              <Icon name="restore" :size="11" />
+              <span>{{ t('agent.session.revert') }}</span>
+            </button>
+          </div>
 
           <p v-if="m.images.length" class="m-0 text-[10px] text-muted-foreground">
             {{ t('agent.session.attached', { files: m.images.join('、') }) }}
