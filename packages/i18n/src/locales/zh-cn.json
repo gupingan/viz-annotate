@@ -867,7 +867,10 @@
       "unfold": "展开全文",
       "thoughtFor": "思考了 {seconds} 秒",
       "yourLast": "你最近说的",
-      "jumpTo": "跳到这条发言"
+      "jumpTo": "跳到这条发言",
+      "history": "会话历史",
+      "rename": "重命名",
+      "untitled": "未命名会话"
     },
     "log": {
       "hint": "工具调用与权限判定、回滚、配置改动合在一起看，跟着会话走。",

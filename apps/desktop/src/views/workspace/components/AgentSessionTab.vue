@@ -15,12 +15,18 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   Input,
   Separator,
   Textarea,
 } from '@viz-annotate/ui';
 import { readText, writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { useConfirm, useToast } from '@viz-annotate/composables';
+import { tauri } from '@/api';
 import { Icon } from '@/components/icons';
 import { useAgentStore } from '@/stores/agent';
 import { useProjectStore } from '@/stores/project';
@@ -231,11 +237,39 @@ async function reload() {
   await agent.loadSessions(projectId.value);
 }
 
+const historyOpen = ref(false);
+const renamingId = ref<string | null>(null);
+const renameDraft = ref('');
+
 async function create() {
-  const title = newTitle.value.trim() || t('agent.session.defaultTitle');
+  // 标题留空：第一句话会自己补上，不用先想一个名字
   try {
-    await agent.createSession(projectId.value, title);
+    await agent.createSession(projectId.value, newTitle.value.trim());
     newTitle.value = '';
+    historyOpen.value = false;
+  } catch (e) {
+    toast.error(String(e));
+  }
+}
+
+function choose(id: string) {
+  historyOpen.value = false;
+  void select(id);
+}
+
+function startRename(id: string, title: string) {
+  renamingId.value = id;
+  renameDraft.value = title;
+}
+
+async function commitRename(id: string) {
+  const title = renameDraft.value.trim();
+  renamingId.value = null;
+  if (!title) return;
+  try {
+    const session = await tauri.loadAgentSession(projectId.value, id);
+    await tauri.saveAgentSession({ ...session, title });
+    await agent.loadSessions(projectId.value);
   } catch (e) {
     toast.error(String(e));
   }
@@ -320,54 +354,93 @@ onMounted(() => void reload());
 
 <template>
   <div class="flex h-full min-h-0 flex-col gap-1.5 p-2">
-    <!-- 新建与会话列表 -->
-    <div class="shrink-0">
-      <div class="flex items-center gap-1.5">
-        <Input
-          v-model="newTitle"
-          class="h-7 flex-1 text-xs"
-          :placeholder="t('agent.session.titlePh')"
-          @keydown.enter="create"
-        />
-        <Button size="sm" class="h-7 px-2.5 text-xs" @click="create">
-          {{ t('agent.session.create') }}
-        </Button>
-      </div>
-      <div
-        v-if="agent.sessions.length"
-        class="mt-1 flex max-h-[72px] flex-col gap-1 overflow-y-auto"
-      >
-        <div
-          v-for="s in agent.sessions"
-          :key="s.id"
-          class="group flex items-center gap-1.5 rounded-md border px-2 py-1"
-          :class="
-            agent.activeSessionId === s.id
-              ? 'border-primary/40 bg-primary/10'
-              : 'border-transparent hover:bg-muted'
-          "
-        >
-          <button type="button" class="min-w-0 flex-1 text-left" @click="select(s.id)">
-            <p class="m-0 truncate text-xs">{{ s.title }}</p>
-            <p class="m-0 truncate text-[10px] text-muted-foreground">
-              {{ formatDate(s.updatedAt) }} ·
-              {{ t('agent.session.counts', { m: s.messageCount, s: s.snapshotCount }) }}
-            </p>
-          </button>
+    <!-- 新建 + 历史。会话列表在弹层里，不占对话的地方 -->
+    <div class="flex shrink-0 items-center gap-1.5">
+      <Input
+        v-model="newTitle"
+        class="h-7 flex-1 text-xs"
+        :placeholder="t('agent.session.titlePh')"
+        @keydown.enter="create"
+      />
+      <Button size="sm" class="h-7 px-2.5 text-xs" @click="create">
+        {{ t('agent.session.create') }}
+      </Button>
+
+      <DropdownMenu v-model:open="historyOpen">
+        <DropdownMenuTrigger as-child>
           <Button
             size="sm"
-            variant="ghost"
-            class="h-6 shrink-0 px-1.5 text-[11px] text-muted-foreground opacity-0 group-hover:opacity-100"
-            :title="t('common.delete')"
-            @click="remove(s.id)"
-            >×</Button
+            variant="outline"
+            class="h-7 w-7 border p-0"
+            :title="t('agent.session.history')"
           >
-        </div>
-      </div>
-      <p v-else class="m-0 text-[11px] text-muted-foreground">{{ t('agent.session.empty') }}</p>
+            <Icon name="restore" :size="13" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" class="w-[260px]">
+          <DropdownMenuLabel>{{ t('agent.session.list') }}</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <p
+            v-if="!agent.sessions.length"
+            class="m-0 px-2 py-1.5 text-[11px] text-muted-foreground"
+          >
+            {{ t('agent.session.empty') }}
+          </p>
+          <div
+            v-for="s in agent.sessions"
+            :key="s.id"
+            class="group/item flex items-center gap-1 rounded-md px-1.5 py-1 hover:bg-muted"
+          >
+            <!-- 就地改名 -->
+            <template v-if="renamingId === s.id">
+              <Input
+                v-model="renameDraft"
+                class="h-6 flex-1 text-xs"
+                @keydown.enter="commitRename(s.id)"
+                @keydown.esc="renamingId = null"
+              />
+              <Button
+                size="sm"
+                variant="ghost"
+                class="h-6 px-1.5 text-[11px]"
+                @click="commitRename(s.id)"
+              >
+                {{ t('common.ok') }}
+              </Button>
+            </template>
+            <template v-else>
+              <button type="button" class="min-w-0 flex-1 text-left" @click="choose(s.id)">
+                <p class="m-0 truncate text-xs">
+                  {{ s.title || t('agent.session.untitled') }}
+                </p>
+                <p class="m-0 truncate text-[10px] text-muted-foreground">
+                  {{ formatDate(s.updatedAt) }} ·
+                  {{ t('agent.session.counts', { m: s.messageCount, s: s.snapshotCount }) }}
+                </p>
+              </button>
+              <Button
+                size="sm"
+                variant="ghost"
+                class="h-6 w-6 shrink-0 p-0 text-muted-foreground opacity-0 group-hover/item:opacity-100"
+                :title="t('agent.session.rename')"
+                @click="startRename(s.id, s.title)"
+              >
+                <Icon name="pencil" :size="11" />
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                class="h-6 w-6 shrink-0 p-0 text-muted-foreground opacity-0 group-hover/item:opacity-100"
+                :title="t('common.delete')"
+                @click="remove(s.id)"
+              >
+                <Icon name="trash" :size="11" />
+              </Button>
+            </template>
+          </div>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
-
-    <Separator />
 
     <!-- 顶栏：跟着滚动位置走的那条。空会话不占地方 -->
     <div
@@ -389,10 +462,7 @@ onMounted(() => void reload());
       <template v-for="(m, i) in messages" :key="i">
         <!-- 工具调用单列一行，不占对话气泡 -->
         <div v-if="m.tool" :class="itemGap(i, 'assistant')">
-          <p
-            v-if="!continuesSameSpeaker(i, 'assistant')"
-            class="m-0 mb-0.5 text-[10px] text-muted-foreground"
-          >
+          <p class="m-0 mb-0.5 text-[10px] text-muted-foreground">
             {{ t('agent.title') }}
           </p>
           <div class="group/tool flex flex-col gap-1 rounded-md border border-border px-2 py-1.5">
@@ -444,9 +514,7 @@ onMounted(() => void reload());
             itemGap(i, m.role),
           ]"
         >
-          <p
-            class="m-0 rounded bg-background/90 px-1 text-[10px] text-muted-foreground backdrop-blur"
-          >
+          <p class="m-0 rounded px-1 text-[10px] text-muted-foreground backdrop-blur">
             {{ m.role === 'user' ? t('agent.session.you') : t('agent.title') }}
           </p>
 

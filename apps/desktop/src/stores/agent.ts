@@ -218,6 +218,10 @@ export const useAgentStore = defineStore('agent', () => {
       session = turn.session;
       // 回滚点要对上落盘那条的 at —— 它是 Rust 盖的，跟前端那一下不是同一个
       const sent = [...session.messages].reverse().find(m => m.role === 'user' && m.text === text);
+      // 标题没起过就用第一句话顶上，别让人对着「未命名会话」找半天
+      if (!session.title.trim() && text.trim()) {
+        session.title = text.trim().slice(0, 24);
+      }
 
       const afterAnn = clonePlain(projectStore.currentRecord?.annotations ?? []);
       const afterLabels = clonePlain(projectStore.labels);
@@ -239,6 +243,8 @@ export const useAgentStore = defineStore('agent', () => {
           labels: labelMoved ? { before: beforeLabels, after: afterLabels } : null,
         });
         activeSession.value = session;
+        await tauri.saveAgentSession(session);
+      } else if (!session.title.trim() && text.trim()) {
         await tauri.saveAgentSession(session);
       }
     } finally {
