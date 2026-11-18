@@ -122,6 +122,18 @@ function onThreadScroll() {
   topIndex.value = visible >= 0 ? visible : passed;
 }
 
+/** 点顶栏跳到那条发言 */
+function jumpToTop() {
+  const el = threadRef.value;
+  if (!el) return;
+  for (const node of el.querySelectorAll<HTMLElement>('[data-msg-index]')) {
+    if (Number(node.dataset.msgIndex) === topIndex.value) {
+      node.scrollIntoView({ block: 'start' });
+      return;
+    }
+  }
+}
+
 /** 顶栏那一行：自己最近说的那句 */
 const topLine = computed(() => {
   const m = messages.value[topIndex.value];
@@ -360,7 +372,9 @@ onMounted(() => void reload());
     <!-- 顶栏：跟着滚动位置走的那条。空会话不占地方 -->
     <div
       v-if="topLine"
-      class="flex shrink-0 items-baseline gap-1.5 overflow-hidden rounded-md border border-border/70 bg-muted/40 px-2 py-1"
+      class="flex shrink-0 cursor-pointer items-baseline gap-1.5 overflow-hidden rounded-md border border-border/70 bg-muted/40 px-2 py-1 transition-colors hover:border-border hover:bg-muted"
+      :title="t('agent.session.jumpTo')"
+      @click="jumpToTop"
     >
       <span class="shrink-0 text-[10px] text-muted-foreground">{{ topLine.who }}</span>
       <span class="min-w-0 flex-1 truncate text-[11px]">{{ topLine.text }}</span>

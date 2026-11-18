@@ -866,7 +866,8 @@
       "fold": "收起",
       "unfold": "展开全文",
       "thoughtFor": "思考了 {seconds} 秒",
-      "yourLast": "你最近说的"
+      "yourLast": "你最近说的",
+      "jumpTo": "跳到这条发言"
     },
     "log": {
       "hint": "工具调用与权限判定、回滚、配置改动合在一起看，跟着会话走。",

@@ -866,7 +866,8 @@
       "fold": "Collapse",
       "unfold": "Show all",
       "thoughtFor": "Thought for {seconds}s",
-      "yourLast": "Your last message"
+      "yourLast": "Your last message",
+      "jumpTo": "Jump to this message"
     },
     "log": {
       "hint": "Tool calls, permission decisions, reverts and config changes together, per session.",
