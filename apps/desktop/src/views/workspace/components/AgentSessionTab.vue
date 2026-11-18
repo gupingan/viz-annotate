@@ -108,13 +108,18 @@ function onThreadScroll() {
   const el = threadRef.value;
   if (!el) return;
   atBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-  // 只看自己的发言，取滚过顶上的最后一条——工具行和对方的话不算
-  let pick = 0;
+  // 只看自己的发言，工具行和对方的话不算。
+  // 同屏出现两条时取**下面那条**：它是更新的那句；整条都翻过去了才退到上一条。
+  let passed = 0;
+  let visible = -1;
   for (const node of el.querySelectorAll<HTMLElement>('[data-mine]')) {
-    if (node.offsetTop - el.scrollTop <= 8) pick = Number(node.dataset.msgIndex ?? 0);
+    const delta = node.offsetTop - el.scrollTop;
+    const index = Number(node.dataset.msgIndex ?? 0);
+    if (delta <= 8) passed = index;
+    if (delta < el.clientHeight) visible = index;
     else break;
   }
-  topIndex.value = pick;
+  topIndex.value = visible >= 0 ? visible : passed;
 }
 
 /** 顶栏那一行：自己最近说的那句 */
