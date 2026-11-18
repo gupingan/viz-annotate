@@ -108,23 +108,20 @@ function onThreadScroll() {
   const el = threadRef.value;
   if (!el) return;
   atBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+  // 只看自己的发言，取滚过顶上的最后一条——工具行和对方的话不算
   let pick = 0;
-  for (const node of el.querySelectorAll<HTMLElement>('[data-msg-at]')) {
+  for (const node of el.querySelectorAll<HTMLElement>('[data-mine]')) {
     if (node.offsetTop - el.scrollTop <= 8) pick = Number(node.dataset.msgIndex ?? 0);
     else break;
   }
   topIndex.value = pick;
 }
 
-/** 顶栏那一行：谁说的、说了什么 */
+/** 顶栏那一行：自己最近说的那句 */
 const topLine = computed(() => {
   const m = messages.value[topIndex.value];
-  if (!m) return null;
-  const who = m.role === 'user' ? t('agent.session.you') : t('agent.title');
-  const what = m.tool
-    ? `${m.tool.name} · ${m.tool.output || t('agent.session.toolPending')}`
-    : m.text;
-  return { who, text: what };
+  if (!m || m.role !== 'user') return null;
+  return { who: t('agent.session.you'), text: m.text };
 });
 
 function scrollToBottom() {
@@ -420,6 +417,7 @@ onMounted(() => void reload());
           v-else
           :data-msg-at="m.at"
           :data-msg-index="i"
+          :data-mine="m.role === 'user' ? '' : undefined"
           class="group/msg flex flex-col gap-0.5"
           :class="[
             // 贴顶不要给整块铺底色，只给身份那一小片留底，免得糊住后面的字
