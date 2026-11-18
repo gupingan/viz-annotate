@@ -92,6 +92,7 @@ import { useProjectStore } from '@/stores/project';
 import { useAgentStore } from '@/stores/agent';
 import { useAppStore } from '@/stores/app';
 import { matchShortcut } from '@/lib/shortcuts';
+import { mergeChanges } from '@/lib/agentTools';
 import type { IconName } from '@/components/icons';
 import TitleBar from '@/layouts/TitleBar.vue';
 import AnnotationCanvas from './components/AnnotationCanvas.vue';
@@ -1374,35 +1375,35 @@ watch(
   () => rebuildAnnotationsOnCanvas(),
 );
 
-// 撤销栈也只认画布那条路。Agent 动过手就按前后差异登记一条反操作：
-// 一张图一条整份替换命令，跨图也照常，一次动手合成一步撤销。
+// 撤销栈也只认画布那条路。Agent 动过手就按前后差异登记一条反操作。
+// 撤销是**按图分栈**的：命令落进它写入的那张图的栈，不然就成了「在 A 图上撤掉 B 图的改动」。
+// 一张图一条整份替换命令，一轮里同一张图的几件工具合成一步。
 // 画布这边按 id 精确同步，不整份重画 —— 整份重画会把这张图的撤销栈一起作废。
 watch(
   () => agentStore.lastEdit,
   edits => {
     if (!edits?.length) return;
     agentStore.lastEdit = null;
-    const commands = edits.map(
-      e =>
-        new RecordAnnotationsCommand(
-          'agent',
-          e.filename,
-          e.before,
-          e.after,
-          _writeRecordAnnotations,
-        ),
-    );
-    for (const e of edits) {
+    for (const e of mergeChanges(edits)) {
       if (e.filename !== engineShapesOf) {
         // 不在画布上的那张：寄存的形状已经和记录对不上，下次切进去重建
         _invalidateParked(e.filename);
-        continue;
+      } else {
+        const afterIds = new Set(e.after.map(a => a.id));
+        for (const ann of e.before) if (!afterIds.has(ann.id)) _removeShapeFromEngine(ann.id);
+        for (const ann of e.after) _syncAnnotationToEngine(ann.id);
       }
-      const afterIds = new Set(e.after.map(a => a.id));
-      for (const ann of e.before) if (!afterIds.has(ann.id)) _removeShapeFromEngine(ann.id);
-      for (const ann of e.after) _syncAnnotationToEngine(ann.id);
+      const cmd = new RecordAnnotationsCommand(
+        'agent',
+        e.filename,
+        e.before,
+        e.after,
+        _writeRecordAnnotations,
+      );
+      const index = store.images.indexOf(e.filename);
+      if (index >= 0) undo.managerAt(index).pushUndo(cmd);
+      else undo.pushUndo(cmd);
     }
-    undo.pushUndo(new BatchCommand('agent', commands));
   },
 );
 
@@ -2516,11 +2517,24 @@ function handleShortcutPreviewKey(e: KeyboardEvent, overlayOpen: boolean): boole
   return true;
 }
 
+/** 这两下是画布的撤销/重做。Agent 说话框认得它们，但不自己吃 */
+function isUndoRedoKey(e: KeyboardEvent): boolean {
+  const shortcuts = appStore.settings.shortcuts;
+  return matchShortcut(e, shortcuts.undo) || matchShortcut(e, shortcuts.redo);
+}
+
 function globalKeyDown(e: KeyboardEvent) {
   const el = e.target as HTMLElement;
   const tag = el?.tagName;
   // 跳过输入控件和 contenteditable（CodeMirror 等编辑器）
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (tag === 'INPUT' || tag === 'SELECT') return;
+  if (tag === 'TEXTAREA') {
+    // Agent 的说话框是一句话的输入位，不是文本编辑器。撤销留在那儿只会把刚发出去的
+    // 话弹回来，还顺手挡掉画布上的撤销 —— 这两个键照样往下派发，其余的归输入框自己。
+    const isComposer = el?.dataset?.agentComposer === '1';
+    if (!isComposer || !isUndoRedoKey(e)) return;
+    e.preventDefault();
+  }
   if (el?.isContentEditable) return;
 
   // 快捷键一览自己管 Alt / Esc，必须排在 overlay 让位规则之前：

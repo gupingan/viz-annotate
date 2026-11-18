@@ -851,7 +851,6 @@
       "sayPh": "Say something, Enter to send",
       "send": "Send",
       "withImage": "Attach {file}",
-      "attached": "with {files}",
       "attachedList": "Attached images",
       "pickImages": "Pick images",
       "pickSearch": "Search filenames",

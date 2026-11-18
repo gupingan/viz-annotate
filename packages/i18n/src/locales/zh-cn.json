@@ -851,7 +851,6 @@
       "sayPh": "说点什么，回车发送",
       "send": "发送",
       "withImage": "带当前图 {file}",
-      "attached": "带图：{files}",
       "attachedList": "带图清单",
       "pickImages": "挑图",
       "pickSearch": "搜文件名",

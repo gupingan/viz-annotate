@@ -153,11 +153,6 @@ function removeAttached(name: string) {
   else extraImages.value = extraImages.value.filter(n => n !== name);
 }
 
-/** 气泡下的带图清单只摆两条，多的折成「…」，全名单在悬停提示里 */
-function attachedLabel(names: string[]): string {
-  return names.length <= 2 ? names.join('、') : `${names.slice(0, 2).join('、')}、…`;
-}
-
 // 换项目时另外挑的图不跟着走：文件名是各项目自己的
 watch(projectId, () => {
   extraImages.value = [];
@@ -655,20 +650,35 @@ onMounted(() => void reload());
             <Markdown v-if="m.role !== 'user'" :text="m.text" />
             <!-- 自己发的太长就折到三行，底下渐隐 -->
             <template v-else>
-              <p
-                class="m-0 whitespace-pre-wrap break-words"
-                :class="m.text.length > LONG_TEXT && !openLong.has(i) ? 'chat-clamped' : ''"
-              >
-                {{ m.text }}
-              </p>
-              <button
-                v-if="m.text.length > LONG_TEXT"
-                type="button"
-                class="absolute bottom-0.5 right-0.5 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/msg:opacity-100"
-                @click="toggleLongText(i)"
-              >
-                {{ openLong.has(i) ? t('agent.session.fold') : t('agent.session.unfold') }}
-              </button>
+              <div class="relative">
+                <p
+                  class="m-0 whitespace-pre-wrap break-words"
+                  :class="m.text.length > LONG_TEXT && !openLong.has(i) ? 'chat-clamped' : ''"
+                >
+                  {{ m.text }}
+                </p>
+                <button
+                  v-if="m.text.length > LONG_TEXT"
+                  type="button"
+                  class="absolute bottom-0.5 right-0.5 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/msg:opacity-100"
+                  @click="toggleLongText(i)"
+                >
+                  {{ openLong.has(i) ? t('agent.session.fold') : t('agent.session.unfold') }}
+                </button>
+              </div>
+              <!-- 带图清单贴气泡右下角，用框和正文分开 -->
+              <div v-if="m.images.length" class="mt-1.5 flex justify-end">
+                <span
+                  class="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border bg-background/60 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                  :title="m.images.join('、')"
+                >
+                  <Icon name="image" :size="10" class="shrink-0" />
+                  <span class="truncate">{{ m.images.slice(0, 2).join('、') }}</span>
+                  <span v-if="m.images.length > 2" class="shrink-0 rounded bg-muted px-1">
+                    +{{ m.images.length - 2 }}
+                  </span>
+                </span>
+              </div>
             </template>
           </div>
 
@@ -700,14 +710,6 @@ onMounted(() => void reload());
               <span>{{ t('agent.session.revert') }}</span>
             </button>
           </div>
-
-          <p
-            v-if="m.images.length"
-            class="m-0 w-full truncate text-[10px] text-muted-foreground"
-            :title="m.images.join('、')"
-          >
-            {{ t('agent.session.attached', { files: attachedLabel(m.images) }) }}
-          </p>
         </div>
       </template>
 
@@ -777,6 +779,7 @@ onMounted(() => void reload());
             v-model="draft"
             class="max-h-[96px] min-h-[52px] text-xs"
             :placeholder="t('agent.session.sayPh')"
+            data-agent-composer="1"
             @keydown.enter.exact.prevent="send"
           />
         </ContextMenuTrigger>

@@ -8,13 +8,12 @@ import type {
   AgentSession,
   AgentSessionSummary,
   AgentTurn,
-  SessionImageChange,
   ToolOutcome,
 } from '@viz-annotate/types';
 import { clonePlain } from '@viz-annotate/composables';
 import { i18n } from '@viz-annotate/i18n';
 import { tauri } from '@/api';
-import { runToolCall, type ToolChange } from '@/lib/agentTools';
+import { mergeChanges, runToolCall, type ToolChange } from '@/lib/agentTools';
 import { useProjectStore } from '@/stores/project';
 
 /** Agent 面板的页签 */
@@ -31,25 +30,6 @@ export interface AgentLogRow {
   target: string;
   detail: string;
   ok: boolean;
-}
-
-/**
- * 一轮里同一张图可能被好几件工具碰过。
- *
- * 回滚点要的是「发言之前」到「发言之后」，所以按图合并：
- * before 取最早那次，after 取最晚那次。
- */
-function mergeChanges(changes: ToolChange[]): SessionImageChange[] {
-  const byFile = new Map<string, SessionImageChange>();
-  for (const change of changes) {
-    const prev = byFile.get(change.filename);
-    byFile.set(change.filename, {
-      filename: change.filename,
-      before: prev?.before ?? change.before,
-      after: change.after,
-    });
-  }
-  return [...byFile.values()];
 }
 
 /**

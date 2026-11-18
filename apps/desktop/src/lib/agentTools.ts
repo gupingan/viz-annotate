@@ -29,6 +29,25 @@ export interface ToolResult {
 }
 
 /**
+ * 把一轮的改动按图合并成一步。
+ *
+ * 一轮里同一张图可能被好几件工具碰过。回滚点要的是「发言之前」到「发言之后」，
+ * 撤销要的是一步，两者都按图合并：before 取最早那次，after 取最晚那次。
+ */
+export function mergeChanges(changes: ToolChange[]): ToolChange[] {
+  const byFile = new Map<string, ToolChange>();
+  for (const change of changes) {
+    const prev = byFile.get(change.filename);
+    byFile.set(change.filename, {
+      filename: change.filename,
+      before: prev?.before ?? change.before,
+      after: change.after,
+    });
+  }
+  return [...byFile.values()];
+}
+
+/**
  * 跑一件工具。
  *
  * 改动一律走 store 的命令层，撤销栈和画布才跟着走。`annotation_patch` 的
