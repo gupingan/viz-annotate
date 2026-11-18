@@ -392,13 +392,14 @@ onMounted(() => void reload());
           :data-msg-at="m.at"
           class="group/msg flex flex-col gap-0.5"
           :class="[
-            m.role === 'user'
-              ? 'sticky top-0 z-10 items-end rounded-md bg-background/95 py-1 backdrop-blur'
-              : 'items-start',
+            // 贴顶不要给整块铺底色，只给身份那一小片留底，免得糊住后面的字
+            m.role === 'user' ? 'sticky top-0 z-10 items-end' : 'items-start',
             itemGap(i, m.role),
           ]"
         >
-          <p class="m-0 text-[10px] text-muted-foreground">
+          <p
+            class="m-0 rounded bg-background/90 px-1 text-[10px] text-muted-foreground backdrop-blur"
+          >
             {{ m.role === 'user' ? t('agent.session.you') : t('agent.title') }}
           </p>
 
