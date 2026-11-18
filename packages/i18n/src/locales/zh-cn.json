@@ -791,6 +791,10 @@
       "pushSync": {
         "label": "云同步推送",
         "hint": "把改动推到远端。"
+      },
+      "editLabels": {
+        "label": "增删改标签",
+        "hint": "加、改名、改色、删标签。删标签可以顺手带走它名下的标注。"
       }
     },
     "revertSteps": {

@@ -284,6 +284,7 @@ export const useAgentStore = defineStore('agent', () => {
           at,
           summary: names.join('、') || t('agent.tool.step'),
           images: [{ filename, before, after }],
+          labels: null,
         });
         touched = true;
       }

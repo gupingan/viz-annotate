@@ -4,7 +4,7 @@
 //! 一个字节都不上云 —— 它随对话长，云上放不下。
 use serde::{Deserialize, Serialize};
 
-use super::project::Annotation;
+use super::project::{Annotation, LabelDef};
 use crate::versioned::VersionedConfig;
 /// agent.json 的 schema 版本
 pub const CURRENT_AGENT_CONFIG_VERSION: u32 = 1;
@@ -84,6 +84,8 @@ impl Default for AgentModel {
 pub struct AgentPermissions {
     /// L1：增删改标注
     pub edit_annotations: bool,
+    /// L1：增删改标签表
+    pub edit_labels: bool,
     /// L1：回滚 Agent 自己改过的标注
     pub revert_changes: bool,
     /// L2：删除图片与它的标注记录
@@ -96,6 +98,7 @@ pub struct AgentPermissions {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Permission {
     EditAnnotations,
+    EditLabels,
     RevertChanges,
     DeleteImages,
     PushSync,
@@ -106,6 +109,7 @@ impl Permission {
     pub fn key(self) -> &'static str {
         match self {
             Permission::EditAnnotations => "editAnnotations",
+            Permission::EditLabels => "editLabels",
             Permission::RevertChanges => "revertChanges",
             Permission::DeleteImages => "deleteImages",
             Permission::PushSync => "pushSync",
@@ -116,6 +120,7 @@ impl Permission {
     pub fn allowed_by(self, p: &AgentPermissions) -> bool {
         match self {
             Permission::EditAnnotations => p.edit_annotations,
+            Permission::EditLabels => p.edit_labels,
             Permission::RevertChanges => p.revert_changes,
             Permission::DeleteImages => p.delete_images,
             Permission::PushSync => p.push_sync,
@@ -249,16 +254,27 @@ pub struct SessionImageChange {
     pub after: Vec<Annotation>,
 }
 
-/// 一个可回滚点：Agent 的一步动了哪几张图。
+/// 标签表在某一步前后的样子。整份存，比算增删改的差量可靠。
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionLabelChange {
+    pub before: Vec<LabelDef>,
+    pub after: Vec<LabelDef>,
+}
+
+/// 一个可回滚点，挂在一条用户发言上。
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionSnapshot {
-    /// 产生时间
+    /// 对应的那条用户发言的时间，靠它把回滚按钮挂到气泡上
     pub at: String,
-    /// 这一步做了什么，列表里显示
+    /// 这一步做了什么
     pub summary: String,
     pub images: Vec<SessionImageChange>,
+    /// 标签表也跟着回滚。没动过就是 `None`
+    pub labels: Option<SessionLabelChange>,
 }
 
 impl Default for SessionSnapshot {
@@ -267,6 +283,7 @@ impl Default for SessionSnapshot {
             at: String::new(),
             summary: String::new(),
             images: Vec::new(),
+            labels: None,
         }
     }
 }
@@ -451,6 +468,7 @@ mod tests {
     fn permission_keys_match_the_struct_fields() {
         let all = [
             Permission::EditAnnotations,
+            Permission::EditLabels,
             Permission::RevertChanges,
             Permission::DeleteImages,
             Permission::PushSync,
@@ -459,6 +477,7 @@ mod tests {
             all.map(|p| p.key()),
             [
                 "editAnnotations",
+                "editLabels",
                 "revertChanges",
                 "deleteImages",
                 "pushSync",

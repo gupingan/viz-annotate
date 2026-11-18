@@ -791,6 +791,10 @@
       "pushSync": {
         "label": "Push sync",
         "hint": "Sends changes to the remote."
+      },
+      "editLabels": {
+        "label": "Edit labels",
+        "hint": "Add, rename, recolour and delete labels. Deleting one can take its annotations with it."
       }
     },
     "revertSteps": {

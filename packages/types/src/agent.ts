@@ -1,4 +1,5 @@
 import type { Annotation } from './annotation';
+import type { LabelDef } from './project';
 
 /**
  * 一条模型配置。
@@ -38,6 +39,8 @@ export interface AgentModel {
 export interface AgentPermissions {
   /** L1：增删改标注 */
   editAnnotations: boolean;
+  /** L1：增删改标签表 */
+  editLabels: boolean;
   /** L1：回滚 Agent 自己改过的标注 */
   revertChanges: boolean;
   /** L2：删除图片与它的标注记录 */
@@ -65,6 +68,7 @@ export interface AgentPermissionDef {
 /** 权限矩阵的完整定义，顺序即界面上的行序 */
 export const AGENT_PERMISSION_DEFS: readonly AgentPermissionDef[] = [
   { key: 'editAnnotations', level: 'L1' },
+  { key: 'editLabels', level: 'L1' },
   { key: 'revertChanges', level: 'L1' },
   { key: 'deleteImages', level: 'L2' },
   { key: 'pushSync', level: 'L2' },
@@ -123,11 +127,25 @@ export interface SessionImageChange {
   after: Annotation[];
 }
 
-/** 一个可回滚点 */
+/** 标签表在某一步前后的样子。整份存，比算增删改的差量可靠 */
+export interface SessionLabelChange {
+  before: LabelDef[];
+  after: LabelDef[];
+}
+
+/**
+ * 一个可回滚点，挂在一条用户发言上。
+ *
+ * 记的是**发言之前**的状态：点这条发言旁边的回滚，就回到那一刻，
+ * 之后所有改动一起退掉。
+ */
 export interface SessionSnapshot {
+  /** 对应的那条用户发言的时间，靠它把回滚按钮挂到气泡上 */
   at: string;
   summary: string;
   images: SessionImageChange[];
+  /** 标签表也跟着回滚。没动过就是 null */
+  labels: SessionLabelChange | null;
 }
 
 /** 审计日志里一条记录的种类 */

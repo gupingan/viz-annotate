@@ -511,6 +511,7 @@ mod tests {
                     before: (0..i).map(anno).collect(),
                     after: (0..i + 1).map(anno).collect(),
                 }],
+                labels: None,
             });
         }
         save_session(&root, &mut s, 20).unwrap();
@@ -554,6 +555,7 @@ mod tests {
                 before: vec![],
                 after: vec![anno(0)],
             }],
+            labels: None,
         });
         save_session(&root, &mut s, 20).unwrap();
 

@@ -326,6 +326,7 @@ impl Default for AgentModelRemote {
 #[serde(rename_all = "camelCase")]
 pub struct AgentPermissionsRemote {
     pub edit_annotations: bool,
+    pub edit_labels: bool,
     pub revert_changes: bool,
     pub delete_images: bool,
     pub push_sync: bool,
@@ -335,6 +336,7 @@ impl From<&AgentPermissions> for AgentPermissionsRemote {
     fn from(p: &AgentPermissions) -> Self {
         Self {
             edit_annotations: p.edit_annotations,
+            edit_labels: p.edit_labels,
             revert_changes: p.revert_changes,
             delete_images: p.delete_images,
             push_sync: p.push_sync,
@@ -382,6 +384,7 @@ impl AgentConfigRemote {
             active_model: self.active_model,
             permissions: AgentPermissions {
                 edit_annotations: self.permissions.edit_annotations,
+                edit_labels: self.permissions.edit_labels,
                 revert_changes: self.permissions.revert_changes,
                 delete_images: self.permissions.delete_images,
                 push_sync: self.permissions.push_sync,
