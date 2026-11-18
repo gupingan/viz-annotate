@@ -338,7 +338,7 @@ pub async fn agent_suggest_title(text: String) -> Result<String, String> {
         api_key: model.api_key.clone(),
         max_tokens: 64,
         thinking: false,
-        system: "给用户这句话起一个不超过 12 字的短标题。只输出标题本身，不要引号、不要解释、不要标点结尾。"
+        system: "给用户这句话起一个不超过 20 字的短标题。只输出标题本身，不要引号、不要解释、不要标点结尾。"
             .into(),
         turns: vec![crate::llm::wire::Turn {
             role: crate::llm::wire::Role::User,
