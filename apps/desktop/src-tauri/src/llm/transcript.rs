@@ -54,11 +54,18 @@ pub fn to_turns(session: &AgentSession, images: &HashMap<String, ImagePayload>) 
             blocks.push(Block::Text(message.text.clone()));
         }
         for name in &message.images {
-            if let Some(payload) = images.get(name) {
-                blocks.push(Block::Image {
-                    media_type: payload.media_type.clone(),
-                    data_base64: payload.data_base64.clone(),
-                });
+            match images.get(name) {
+                // 文件名跟图一起说。图本身不带名字，一次带好几张时模型分不出哪张是哪张，
+                // 工具里的 image 参数也就填不对
+                Some(payload) => {
+                    blocks.push(Block::Text(format!("图片 {name}")));
+                    blocks.push(Block::Image {
+                        media_type: payload.media_type.clone(),
+                        data_base64: payload.data_base64.clone(),
+                    });
+                }
+                // 会话里提过的图可能已经被删掉。不写一句，模型会当它还在那儿看
+                None => blocks.push(Block::Text(format!("图片 {name}（这张已经读不到了）"))),
             }
         }
         if let Some(tool) = &message.tool {
@@ -197,6 +204,32 @@ mod tests {
 
         let turns = to_turns(&session, &HashMap::new());
         assert_eq!(turns.len(), 1);
+    }
+
+    /// 每张图前面都要带一行文件名。图本身不带名字，多图时模型分不出哪张是哪张
+    #[test]
+    fn each_image_is_labelled_with_its_filename() {
+        let mut images = HashMap::new();
+        images.insert(
+            "a.jpg".to_string(),
+            ImagePayload {
+                media_type: "image/jpeg".into(),
+                data_base64: "AAA".into(),
+            },
+        );
+        let session = session_with(vec![SessionMessage {
+            role: "user".into(),
+            images: vec!["a.jpg".into()],
+            ..SessionMessage::default()
+        }]);
+
+        let turns = to_turns(&session, &images);
+        assert_eq!(turns.len(), 1, "只带图的消息也要成轮");
+        assert!(
+            matches!(&turns[0].blocks[0], Block::Text(t) if t.contains("a.jpg")),
+            "文件名要说在图前面"
+        );
+        assert!(matches!(turns[0].blocks[1], Block::Image { .. }));
     }
 
     /// 回答里的工具调用各占一条消息，output 留空等前端去跑

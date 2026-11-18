@@ -3,18 +3,18 @@ import { defineStore, acceptHMRUpdate } from 'pinia';
 import { computed, ref } from 'vue';
 import type {
   AgentConfig,
-  Annotation,
   AgentModel,
   AgentPermissionKey,
   AgentSession,
   AgentSessionSummary,
   AgentTurn,
+  SessionImageChange,
   ToolOutcome,
 } from '@viz-annotate/types';
 import { clonePlain } from '@viz-annotate/composables';
 import { i18n } from '@viz-annotate/i18n';
 import { tauri } from '@/api';
-import { runToolCall } from '@/lib/agentTools';
+import { runToolCall, type ToolChange } from '@/lib/agentTools';
 import { useProjectStore } from '@/stores/project';
 
 /** Agent 面板的页签 */
@@ -31,6 +31,25 @@ export interface AgentLogRow {
   target: string;
   detail: string;
   ok: boolean;
+}
+
+/**
+ * 一轮里同一张图可能被好几件工具碰过。
+ *
+ * 回滚点要的是「发言之前」到「发言之后」，所以按图合并：
+ * before 取最早那次，after 取最晚那次。
+ */
+function mergeChanges(changes: ToolChange[]): SessionImageChange[] {
+  const byFile = new Map<string, SessionImageChange>();
+  for (const change of changes) {
+    const prev = byFile.get(change.filename);
+    byFile.set(change.filename, {
+      filename: change.filename,
+      before: prev?.before ?? change.before,
+      after: change.after,
+    });
+  }
+  return [...byFile.values()];
 }
 
 /**
@@ -121,12 +140,12 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   /**
-   * Agent 这一轮动手的前后差异。
+   * Agent 这一轮动手的前后差异，按图一条。
    *
    * 画布据此重画，撤销栈据此登记反操作。工具动的是 store 里的记录，
    * 这两条路都得有人告诉才动得了。
    */
-  const lastEdit = ref<{ before: Annotation[]; after: Annotation[] } | null>(null);
+  const lastEdit = ref<ToolChange[] | null>(null);
 
   /** 流式到手的文字，收完换成本地会话里的正式那条 */
   const streamingText = ref('');
@@ -216,8 +235,8 @@ export const useAgentStore = defineStore('agent', () => {
     };
     // 回滚点记的是「发言之前」的样子。整轮跑完再比一次，没动过就不立
     const projectStore = useProjectStore();
-    const beforeAnn = clonePlain(projectStore.currentRecord?.annotations ?? []);
     const beforeLabels = clonePlain(projectStore.labels);
+    const touched: ToolChange[] = [];
 
     let session: AgentSession;
     try {
@@ -225,7 +244,7 @@ export const useAgentStore = defineStore('agent', () => {
       // 正式消息一落地就丢掉流式草稿，留着就变成两份一样的输出
       streamingText.value = '';
       activeSession.value = turn.session;
-      turn = await drive(projectId, turn);
+      turn = await drive(projectId, turn, touched);
       session = turn.session;
       // 回滚点要对上落盘那条的 at —— 它是 Rust 盖的，跟前端那一下不是同一个
       const sent = [...session.messages].reverse().find(m => m.role === 'user' && m.text === text);
@@ -250,23 +269,14 @@ export const useAgentStore = defineStore('agent', () => {
           .catch(e => console.error('[agent] 起标题没成功:', e));
       }
 
-      const afterAnn = clonePlain(projectStore.currentRecord?.annotations ?? []);
       const afterLabels = clonePlain(projectStore.labels);
-      const annMoved = JSON.stringify(beforeAnn) !== JSON.stringify(afterAnn);
+      const imageChanges = mergeChanges(touched);
       const labelMoved = JSON.stringify(beforeLabels) !== JSON.stringify(afterLabels);
-      if (annMoved || labelMoved) {
+      if (imageChanges.length || labelMoved) {
         session.snapshots.push({
           at: sent?.at ?? at,
           summary: text,
-          images: annMoved
-            ? [
-                {
-                  filename: projectStore.images[projectStore.currentImageIndex] ?? '',
-                  before: beforeAnn,
-                  after: afterAnn,
-                },
-              ]
-            : [],
+          images: imageChanges,
           labels: labelMoved ? { before: beforeLabels, after: afterLabels } : null,
         });
         activeSession.value = session;
@@ -287,15 +297,19 @@ export const useAgentStore = defineStore('agent', () => {
    *
    * 工具跑在前端：改动要走命令层才能进撤销栈、才能刷新画布。免确认关着的先问人，
    * 拒了就照实回给模型，让它知道这一步没做成。回滚点不在这里立——它挂在
-   * 用户发言上，整轮跑完由 sendMessage 统一比一次。
+   * 用户发言上，整轮跑完由 sendMessage 统一比一次，`touched` 就是给它收集的。
    */
-  async function drive(projectId: string, first: AgentTurn): Promise<AgentTurn> {
+  async function drive(
+    projectId: string,
+    first: AgentTurn,
+    touched?: ToolChange[],
+  ): Promise<AgentTurn> {
     const projectStore = useProjectStore();
     const t = i18n.global.t;
     let turn = first;
     while (turn.toolCalls.length > 0) {
       const outcomes: ToolOutcome[] = [];
-      const before = clonePlain(projectStore.currentRecord?.annotations ?? []);
+      const changes: ToolChange[] = [];
       const asked: string[] = [];
       for (const call of turn.toolCalls) {
         if (!call.auto) {
@@ -308,8 +322,9 @@ export const useAgentStore = defineStore('agent', () => {
             continue;
           }
         }
-        const result = runToolCall(projectStore, call.name, call.input);
+        const result = await runToolCall(projectStore, call.name, call.input);
         outcomes.push({ toolUseId: call.id, ok: result.ok, output: result.output });
+        if (result.changes?.length) changes.push(...result.changes);
       }
       // 结果先落到界面上，别让人盯着「还没跑」等下一轮回来
       for (const outcome of outcomes) {
@@ -324,9 +339,9 @@ export const useAgentStore = defineStore('agent', () => {
       streamingText.value = '';
       activeSession.value = turn.session;
 
-      const after = clonePlain(projectStore.currentRecord?.annotations ?? []);
-      if (JSON.stringify(before) !== JSON.stringify(after)) {
-        lastEdit.value = { before, after };
+      if (changes.length) {
+        lastEdit.value = changes;
+        touched?.push(...changes);
       }
       // 问过人的记一笔，谁在什么时候放行过要说得清
       if (asked.length) {

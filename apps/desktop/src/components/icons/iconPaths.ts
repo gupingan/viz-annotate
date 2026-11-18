@@ -6,6 +6,7 @@ export type IconName =
   | 'clipboard'
   | 'clipboard-copy'
   | 'clipboard-paste'
+  | 'image'
   | 'plus'
   | 'folder'
   | 'settings'
@@ -59,6 +60,9 @@ export const iconPaths: Record<IconName, string> = {
 
   'clipboard-paste':
     '<path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><path d="M9 14l2 2 4-4"/>',
+
+  image:
+    '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
 
   plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
 

@@ -23,6 +23,10 @@ pub const TOOL_LABEL_ADD: &str = "label_add";
 pub const TOOL_LABEL_RENAME: &str = "label_rename";
 /// 删一个标签
 pub const TOOL_LABEL_DELETE: &str = "label_delete";
+/// 删图片，连它的标注记录一起
+pub const TOOL_IMAGE_DELETE: &str = "image_delete";
+/// 触发一次云同步推送
+pub const TOOL_SYNC_PUSH: &str = "sync_push";
 
 /// 一件工具要哪条权限。`None` 表示只读，不用问人。
 pub fn permission_of(name: &str) -> Option<Permission> {
@@ -31,8 +35,19 @@ pub fn permission_of(name: &str) -> Option<Permission> {
             Some(Permission::EditAnnotations)
         }
         TOOL_LABEL_ADD | TOOL_LABEL_RENAME | TOOL_LABEL_DELETE => Some(Permission::EditLabels),
+        TOOL_IMAGE_DELETE => Some(Permission::DeleteImages),
+        TOOL_SYNC_PUSH => Some(Permission::PushSync),
         _ => None,
     }
+}
+
+/// 动标注的四件工具都要认得 `image`：一次可以带好几张图，
+/// 不写清楚就只能猜要动哪张。
+fn image_prop() -> serde_json::Value {
+    json!({
+        "type": "string",
+        "description": "图片文件名。留空就是当前正在看的那张，带了好几张图时必须写清楚",
+    })
 }
 
 fn point_schema() -> serde_json::Value {
@@ -57,6 +72,19 @@ fn annotation_schema() -> serde_json::Value {
             },
             "label_id": {"type": "string", "description": "标签 ID，先读项目配置拿到"},
             "points": {"type": "array", "items": point_schema()},
+            "keypoints": {
+                "type": "array",
+                "description": "只有 pose 要。按该标签关键点定义的顺序，没放的槽位填 null",
+                "items": {
+                    "type": ["object", "null"],
+                    "properties": {
+                        "x": {"type": "number"},
+                        "y": {"type": "number"},
+                        "visibility": {"type": "integer", "enum": [0, 1, 2], "description": "0=不可见 1=遮挡 2=可见"},
+                    },
+                    "required": ["x", "y"],
+                },
+            },
         },
         "required": ["annotation_type", "label_id", "points"],
     })
@@ -67,15 +95,18 @@ pub fn specs() -> Vec<ToolSpec> {
     vec![
         ToolSpec {
             name: TOOL_ANNOTATION_READ.into(),
-            description: "读这张图当前的全部标注。改任何东西之前都要先读一次".into(),
-            input_schema: json!({"type": "object", "properties": {}}),
+            description: "读一张图当前的全部标注。改任何东西之前都要先读一次".into(),
+            input_schema: json!({"type": "object", "properties": {"image": image_prop()}}),
         },
         ToolSpec {
             name: TOOL_ANNOTATION_ADD.into(),
-            description: "在这张图上新增标注。id 由系统生成，不要自己编".into(),
+            description: "在一张图上新增标注。id 由系统生成，不要自己编".into(),
             input_schema: json!({
                 "type": "object",
-                "properties": {"annotations": {"type": "array", "items": annotation_schema()}},
+                "properties": {
+                    "image": image_prop(),
+                    "annotations": {"type": "array", "items": annotation_schema()},
+                },
                 "required": ["annotations"],
             }),
         },
@@ -87,6 +118,7 @@ pub fn specs() -> Vec<ToolSpec> {
             input_schema: json!({
                 "type": "object",
                 "properties": {
+                    "image": image_prop(),
                     "id": {"type": "string"},
                     "expect": {
                         "type": "object",
@@ -102,7 +134,7 @@ pub fn specs() -> Vec<ToolSpec> {
             description: "删掉一条标注".into(),
             input_schema: json!({
                 "type": "object",
-                "properties": {"id": {"type": "string"}},
+                "properties": {"image": image_prop(), "id": {"type": "string"}},
                 "required": ["id"],
             }),
         },
@@ -143,6 +175,27 @@ pub fn specs() -> Vec<ToolSpec> {
                 "required": ["id"],
             }),
         },
+        ToolSpec {
+            name: TOOL_IMAGE_DELETE.into(),
+            description: "删图片，连它名下的标注记录一起删。删了找不回来，回滚点也救不回图片本身"
+                .into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "images": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "要删的图片文件名，一张一行写清楚。没有默认值，不接受「全部」",
+                    },
+                },
+                "required": ["images"],
+            }),
+        },
+        ToolSpec {
+            name: TOOL_SYNC_PUSH.into(),
+            description: "把本地改动推到云同步的远端。没开同步时会直接说清楚".into(),
+            input_schema: json!({"type": "object", "properties": {}}),
+        },
     ]
 }
 
@@ -175,7 +228,44 @@ mod tests {
             assert!(!spec.description.is_empty());
             assert_eq!(spec.input_schema["type"], "object");
         }
-        assert_eq!(specs().len(), 7);
+        assert_eq!(specs().len(), 9);
+    }
+
+    /// 动标注的四件都要能按文件名指定，一次带好几张图时不能只认当前那张
+    #[test]
+    fn annotation_tools_all_take_an_image_name() {
+        for name in [
+            TOOL_ANNOTATION_READ,
+            TOOL_ANNOTATION_ADD,
+            TOOL_ANNOTATION_PATCH,
+            TOOL_ANNOTATION_REMOVE,
+        ] {
+            let spec = specs().into_iter().find(|s| s.name == name).unwrap();
+            assert_eq!(
+                spec.input_schema["properties"]["image"]["type"], "string",
+                "{name}"
+            );
+        }
+    }
+
+    /// 删图与推送各有各的权限，不能都落到 editAnnotations 上
+    #[test]
+    fn image_delete_and_sync_push_ask_for_their_own_permissions() {
+        assert_eq!(
+            permission_of(TOOL_IMAGE_DELETE),
+            Some(Permission::DeleteImages)
+        );
+        assert_eq!(permission_of(TOOL_SYNC_PUSH), Some(Permission::PushSync));
+    }
+
+    /// 删图必须点名，没有默认值，模型不能顺手把整批图一起删了
+    #[test]
+    fn image_delete_requires_an_explicit_list() {
+        let spec = specs()
+            .into_iter()
+            .find(|s| s.name == TOOL_IMAGE_DELETE)
+            .unwrap();
+        assert_eq!(spec.input_schema["required"][0], "images");
     }
 
     /// 标签那三件走 editLabels，跟改标注不是一条权限

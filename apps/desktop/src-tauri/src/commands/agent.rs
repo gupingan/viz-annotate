@@ -87,21 +87,17 @@ pub fn revert_agent_snapshot(
     Ok(session)
 }
 
-/// 系统提示词：项目身份、任务、标签，加上有工具时的工具说明。
+/// 系统提示词：项目身份、任务、标签表，加上有工具时的工具说明。
 fn system_prompt(project: &ProjectConfig, tools: &[crate::llm::ToolSpec]) -> String {
-    let labels: Vec<String> = project.labels.iter().map(|l| l.name.clone()).collect();
     let mut prompt = format!(
         "你是图片标注助手，在标注工作区里帮人增删改标注。\n\
-         项目：{}。任务：{}。标签：{}。\n\
+         项目：{}。任务：{}。\n\
          坐标一律用原图像素，左上角是原点，x 向右、y 向下。\n\
-         改动要克制：只动用户要求的地方，不要顺手重排别的标注。",
+         改动要克制：只动用户要求的地方，不要顺手重排别的标注。\n\n\
+         {}",
         project.name,
         task_name(&project.task),
-        if labels.is_empty() {
-            "（还没有）".to_string()
-        } else {
-            labels.join("、")
-        },
+        label_table(&project.labels),
     );
     if !tools.is_empty() {
         prompt.push_str("\n\n你可以调用下面这些工具来改动标注：");
@@ -111,10 +107,40 @@ fn system_prompt(project: &ProjectConfig, tools: &[crate::llm::ToolSpec]) -> Str
         prompt.push_str(
             "\n回答「有没有标注」「有几个」「这条是什么」这类问题之前，一定要先调 annotation_read，\
              不要凭图上看到的猜——图上看不见的标注照样存在。\
-             动手之前也要先读一次，改人工标过的标注尤其要读。",
+             动手之前也要先读一次，改人工标过的标注尤其要读。\
+             一次带了好几张图时，动标注的工具都要写明 image 是哪一张的文件名。",
         );
     }
     prompt
+}
+
+/// 标签表按「工具入参要填什么」排：id 就是 label_id 的值，关键点顺序即标注顺序。
+fn label_table(labels: &[crate::models::LabelDef]) -> String {
+    if labels.is_empty() {
+        return "标签表：还没有。要加标注先调 label_add，把返回的 id 当 label_id 用。".to_string();
+    }
+    let mut out = String::from("标签表（label_id 就填「」里那串）：");
+    for label in labels {
+        out.push_str(&format!(
+            "\n- 「{}」{} {}",
+            label.id, label.name, label.color
+        ));
+        if let Some(defs) = label.keypoint_defs.as_ref().filter(|d| !d.is_empty()) {
+            let names: Vec<&str> = defs.iter().map(|d| d.name.as_str()).collect();
+            out.push_str(&format!(
+                "\n  keypoints 按此顺序落：{}，没放的槽位填 null",
+                names.join("、")
+            ));
+        }
+        if let Some(skeleton) = label.skeleton.as_ref().filter(|s| !s.is_empty()) {
+            let pairs: Vec<String> = skeleton.iter().map(|[a, b]| format!("{a}-{b}")).collect();
+            out.push_str(&format!(
+                "\n  骨架连线（下标对着上面的关键点）：{}",
+                pairs.join("、")
+            ));
+        }
+    }
+    out
 }
 
 fn task_name(task: &crate::models::Task) -> &'static str {
@@ -211,10 +237,13 @@ fn pending_calls(
 }
 
 /// 会话里提到过的图都读一遍。每轮都要重发，base64 每轮现做。
+///
+/// 读不到的跳过：`image_delete` 删掉的图还在历史消息里挂着，
+/// 为一张图报错会把整段对话钉死在那儿。
 fn read_images(
     project: &ProjectConfig,
     session: &AgentSession,
-) -> Result<std::collections::HashMap<String, crate::llm::transcript::ImagePayload>, String> {
+) -> std::collections::HashMap<String, crate::llm::transcript::ImagePayload> {
     let mut out = std::collections::HashMap::new();
     for message in &session.messages {
         for name in &message.images {
@@ -222,11 +251,12 @@ fn read_images(
                 continue;
             }
             let path = std::path::Path::new(&project.image_dir).join(name);
-            let payload = crate::llm::transcript::read_image(&path)?;
-            out.insert(name.clone(), payload);
+            if let Ok(payload) = crate::llm::transcript::read_image(&path) {
+                out.insert(name.clone(), payload);
+            }
         }
     }
-    Ok(out)
+    out
 }
 
 /// 跑一轮模型：组包、发流、把回答写回会话，返回前端要接着跑的工具。
@@ -239,7 +269,7 @@ async fn run_turn(
     permissions: &crate::models::AgentPermissions,
     revert_steps: u32,
 ) -> Result<AgentTurn, String> {
-    let payloads = read_images(project, session)?;
+    let payloads = read_images(project, session);
     let tools = crate::llm::tools::specs();
     let request = crate::llm::ChatRequest {
         model: model.model.clone(),
@@ -418,4 +448,57 @@ pub async fn agent_apply_tools(
         config.revert_steps,
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{KeypointDef, LabelDef};
+
+    /// 空标签表要说清楚怎么加，模型不能自己编一个 label_id
+    #[test]
+    fn an_empty_label_table_points_at_label_add() {
+        let text = label_table(&[]);
+        assert!(text.contains("label_add"), "{text}");
+    }
+
+    /// label_id 要原样进提示词，工具里填的就是这一串
+    #[test]
+    fn the_table_carries_each_label_id_verbatim() {
+        let labels = vec![LabelDef {
+            id: "abc-123".into(),
+            name: "person".into(),
+            color: "#ef4444".into(),
+            keypoint_defs: None,
+            skeleton: None,
+        }];
+
+        let text = label_table(&labels);
+        assert!(text.contains("abc-123"), "{text}");
+        assert!(text.contains("person"), "{text}");
+    }
+
+    /// 关键点顺序就是标注顺序，骨架按下标连线，两样都要写进提示词
+    #[test]
+    fn keypoint_order_and_skeleton_are_both_listed() {
+        let keypoint = |name: &str| KeypointDef {
+            name: name.into(),
+            color: "#ffffff".into(),
+            x: None,
+            y: None,
+        };
+        let labels = vec![LabelDef {
+            id: "l1".into(),
+            name: "pose".into(),
+            color: "#000000".into(),
+            keypoint_defs: Some(vec![keypoint("nose"), keypoint("tail")]),
+            skeleton: Some(vec![[0, 1]]),
+        }];
+
+        let text = label_table(&labels);
+        let nose = text.find("nose").expect("关键点名要进提示词");
+        let tail = text.find("tail").expect("关键点名要进提示词");
+        assert!(nose < tail, "顺序要跟定义一致：{text}");
+        assert!(text.contains("0-1"), "骨架按下标连线：{text}");
+    }
 }

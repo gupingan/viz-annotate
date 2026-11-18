@@ -592,9 +592,8 @@ export const useProjectStore = defineStore('project', () => {
     updateLabelDef(labelId, { keypoint_defs, skeleton });
   }
 
-  /** 获取当前图片的标注记录，不存在则创建空记录。无图片时返回 null。 */
-  function getCurrentRecordOrCreate(): AnnotationRecord | null {
-    const filename = images.value[currentImageIndex.value];
+  /** 按文件名取标注记录，不存在则建空记录。文件名为空时返回 null */
+  function recordAtOrCreate(filename: string): AnnotationRecord | null {
     if (!filename) return null;
     let record = records.value.find(r => r.image_filename === filename);
     if (!record) {
@@ -609,12 +608,22 @@ export const useProjectStore = defineStore('project', () => {
     return record;
   }
 
-  /** 添加标注到当前图片并自动保存 */
-  function addAnnotation(ann: Annotation) {
-    const record = getCurrentRecordOrCreate();
+  /** 获取当前图片的标注记录，不存在则创建空记录。无图片时返回 null。 */
+  function getCurrentRecordOrCreate(): AnnotationRecord | null {
+    return recordAtOrCreate(images.value[currentImageIndex.value] ?? '');
+  }
+
+  /** 在指定图片上加一条标注并自动保存。目标不必是正在看的那张 */
+  function addAnnotationAt(filename: string, ann: Annotation) {
+    const record = recordAtOrCreate(filename);
     if (!record) return;
     record.annotations.push(ann);
-    saveRecords();
+    saveRecordsFor([filename]);
+  }
+
+  /** 添加标注到当前图片并自动保存 */
+  function addAnnotation(ann: Annotation) {
+    addAnnotationAt(images.value[currentImageIndex.value] ?? '', ann);
   }
 
   /**
@@ -667,18 +676,21 @@ export const useProjectStore = defineStore('project', () => {
     saveRecordsFor([targetFilename]);
   }
 
+  /** 改指定图片上一条标注的部分字段并自动保存 */
+  function updateAnnotationAt(filename: string, id: string, updates: Partial<Annotation>) {
+    const record = records.value.find(r => r.image_filename === filename);
+    const idx = record?.annotations.findIndex(a => a.id === id) ?? -1;
+    if (!record || idx < 0) return;
+    record.annotations[idx] = {
+      ...record.annotations[idx],
+      ...updates,
+    } as Annotation;
+    saveRecordsFor([filename]);
+  }
+
   /** 更新指定标注的部分字段并自动保存 */
   function updateAnnotation(id: string, updates: Partial<Annotation>) {
-    const record = currentRecord.value;
-    if (!record) return;
-    const idx = record.annotations.findIndex(a => a.id === id);
-    if (idx >= 0) {
-      record.annotations[idx] = {
-        ...record.annotations[idx],
-        ...updates,
-      } as Annotation;
-      saveRecords();
-    }
+    updateAnnotationAt(images.value[currentImageIndex.value] ?? '', id, updates);
   }
 
   /** 切换标注的锁定状态 */
@@ -715,18 +727,26 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   /**
-   * 删除单个标注（跳过锁定标注）。
+   * 删除指定图片上的一条标注（跳过锁定标注）。
    * @returns 是否真的删掉了；锁定的标注不可删，返回 false
    */
-  function deleteAnnotation(id: string): boolean {
-    const record = currentRecord.value;
+  function deleteAnnotationAt(filename: string, id: string): boolean {
+    const record = records.value.find(r => r.image_filename === filename);
     if (!record) return false;
     const ann = record.annotations.find(a => a.id === id);
     if (ann?.locked) return false;
     record.annotations = record.annotations.filter(a => a.id !== id);
     selectedAnnotationIds.value.delete(id);
-    saveRecords();
+    saveRecordsFor([filename]);
     return true;
+  }
+
+  /**
+   * 删除单个标注（跳过锁定标注）。
+   * @returns 是否真的删掉了；锁定的标注不可删，返回 false
+   */
+  function deleteAnnotation(id: string): boolean {
+    return deleteAnnotationAt(images.value[currentImageIndex.value] ?? '', id);
   }
 
   /** 删除所有选中的标注（跳过锁定标注） */
@@ -1202,13 +1222,16 @@ export const useProjectStore = defineStore('project', () => {
     updateLabelDef,
     updateKeypointDefs,
     addAnnotation,
+    addAnnotationAt,
     resolvePredictionLabels,
     setRecordAnnotations,
     updateAnnotation,
+    updateAnnotationAt,
     toggleAnnotationLock,
     toggleAnnotationVisibility,
     toggleSelectedVisibility,
     deleteAnnotation,
+    deleteAnnotationAt,
     deleteSelectedAnnotations,
     copySelectedAnnotations,
     pasteAnnotations,

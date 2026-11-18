@@ -332,15 +332,18 @@ function writeRecordAnnotations(
 ) {
   _endPatchCoalesce();
   const index = store.images.indexOf(filename);
-  const cmd = new RecordAnnotationsCommand(name, filename, before, after, (key, anns) => {
-    store.setRecordAnnotations(key, anns);
-    // 目标图可能不在画布上（预测期间用户切走了）：它寄存的形状已经和记录对不上，
-    // 丢掉，下次切回去从 store 重建
-    if (key !== engineShapesOf) _invalidateParked(key);
-    _syncAnnotationsToEngine();
-  });
+  const cmd = new RecordAnnotationsCommand(name, filename, before, after, _writeRecordAnnotations);
   if (index >= 0) undo.managerAt(index).execute(cmd);
   else undo.execute(cmd);
+}
+
+/** 整份替换一张图的标注：落 store、丢掉过期的寄存形状、重同步画布 */
+function _writeRecordAnnotations(key: string, anns: Annotation[]) {
+  store.setRecordAnnotations(key, anns);
+  // 目标图可能不在画布上（预测期间用户切走了）：它寄存的形状已经和记录对不上，
+  // 丢掉，下次切回去从 store 重建
+  if (key !== engineShapesOf) _invalidateParked(key);
+  _syncAnnotationsToEngine();
 }
 
 // ===================== 辅助标注 =====================
@@ -1372,30 +1375,23 @@ watch(
 );
 
 // 撤销栈也只认画布那条路。Agent 动过手就按前后差异登记一条反操作：
-// 加了的撤销时删掉，删了的加回来，改了的拆成删加两条。
+// 一张图一条整份替换命令，跨图也照常，一次动手合成一步撤销。
 watch(
   () => agentStore.lastEdit,
-  edit => {
-    if (!edit) return;
+  edits => {
+    if (!edits?.length) return;
     agentStore.lastEdit = null;
-    const { before, after } = edit;
-    // 命令的 undo 就是它自己那一步的反操作：加了的挂 AddCommand，撤销时才删得掉
-    const commands = [];
-    for (const ann of after) {
-      if (!before.some(b => b.id === ann.id)) {
-        commands.push(new AnnotationAddCommand('agent', ann, _annotationMembership));
-      }
-    }
-    for (const ann of before) {
-      const now = after.find(a => a.id === ann.id);
-      if (!now) {
-        commands.push(new AnnotationRemoveCommand('agent', ann, _annotationMembership));
-      } else if (JSON.stringify(now) !== JSON.stringify(ann)) {
-        commands.push(new AnnotationAddCommand('agent', now, _annotationMembership));
-        commands.push(new AnnotationRemoveCommand('agent', ann, _annotationMembership));
-      }
-    }
-    if (commands.length) undo.pushUndo(new BatchCommand('agent', commands));
+    const commands = edits.map(
+      e =>
+        new RecordAnnotationsCommand(
+          'agent',
+          e.filename,
+          e.before,
+          e.after,
+          _writeRecordAnnotations,
+        ),
+    );
+    undo.pushUndo(new BatchCommand('agent', commands));
   },
 );
 

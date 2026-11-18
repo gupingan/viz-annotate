@@ -25,7 +25,7 @@ import {
   Textarea,
 } from '@viz-annotate/ui';
 import { readText, writeText } from '@tauri-apps/plugin-clipboard-manager';
-import { useConfirm, useToast } from '@viz-annotate/composables';
+import { useConfirm, useToast, useVirtualRange } from '@viz-annotate/composables';
 import { tauri } from '@/api';
 import { Icon } from '@/components/icons';
 import { useAgentStore } from '@/stores/agent';
@@ -100,6 +100,64 @@ function snapshotAt(at: string) {
 function formatSeconds(seconds: number): string {
   return seconds >= 10 ? String(Math.round(seconds)) : seconds.toFixed(1);
 }
+
+// ==================== 带图 ====================
+
+/** 除了「带当前图」之外另外挑的图 */
+const extraImages = ref<string[]>([]);
+const pickQuery = ref('');
+const pickScroller = ref<HTMLElement | null>(null);
+
+/**
+ * 发出去的图：当前图那张加另外挑的。
+ *
+ * 当前图单列一个开关是因为它跟着浏览走，每问一句都要带时不用反复挑。
+ */
+const sendImages = computed(() => {
+  const out: string[] = [];
+  if (canReadImages.value && withImage.value && currentImage.value) out.push(currentImage.value);
+  for (const name of extraImages.value) if (!out.includes(name)) out.push(name);
+  return out;
+});
+
+const pickRows = computed(() => {
+  const q = pickQuery.value.trim().toLowerCase();
+  return q ? store.images.filter(n => n.toLowerCase().includes(q)) : store.images;
+});
+
+/** 挑图列表走虚拟滚动，上千张图全量渲染会卡 */
+const {
+  rows: pickVirtualRows,
+  padTop: pickPadTop,
+  padBottom: pickPadBottom,
+  onScroll: onPickScroll,
+  rowAttrs: pickRowAttrs,
+} = useVirtualRange(pickScroller, pickRows);
+
+function isPicked(name: string) {
+  return name === currentImage.value ? withImage.value : extraImages.value.includes(name);
+}
+
+function togglePick(name: string) {
+  if (name === currentImage.value) {
+    withImage.value = !withImage.value;
+    return;
+  }
+  const i = extraImages.value.indexOf(name);
+  if (i >= 0) extraImages.value.splice(i, 1);
+  else extraImages.value.push(name);
+}
+
+function removeAttached(name: string) {
+  if (name === currentImage.value) withImage.value = false;
+  else extraImages.value = extraImages.value.filter(n => n !== name);
+}
+
+// 换项目时另外挑的图不跟着走：文件名是各项目自己的
+watch(projectId, () => {
+  extraImages.value = [];
+  pickQuery.value = '';
+});
 
 // ==================== 滚动 ====================
 
@@ -310,8 +368,7 @@ async function select(id: string) {
 async function send() {
   const text = draft.value.trim();
   if (!text) return;
-  const images =
-    canReadImages.value && withImage.value && currentImage.value ? [currentImage.value] : [];
+  const images = [...sendImages.value];
   draft.value = '';
   // 发了话就是想看它，先回到底部，别因为正在往上翻就不跟
   atBottom.value = true;
@@ -330,13 +387,20 @@ function stop() {
   void agent.interrupt();
 }
 
+/**
+ * 回滚到这条发言之前。
+ *
+ * `revertChanges` 开着就免确认，关着先问一次 —— 与其余权限开关同一个含义。
+ */
 async function revert(at: string) {
-  const ok = await confirm({
-    title: t('agent.session.revertTitle'),
-    message: t('agent.session.revertConfirm'),
-    danger: true,
-  });
-  if (!ok) return;
+  if (!agent.config?.permissions.revertChanges) {
+    const ok = await confirm({
+      title: t('agent.session.revertTitle'),
+      message: t('agent.session.revertConfirm'),
+      danger: true,
+    });
+    if (!ok) return;
+  }
   try {
     await agent.revertSnapshot(projectId.value, at);
     toast.success(t('agent.session.revertDone'));
@@ -704,6 +768,26 @@ onMounted(() => void reload());
         </ContextMenuContent>
       </ContextMenu>
 
+      <!-- 挑好的图，一张一个 chip，挨个能摘 -->
+      <div v-if="canReadImages && sendImages.length" class="flex flex-wrap items-center gap-1">
+        <span
+          v-for="name in sendImages"
+          :key="name"
+          class="flex min-w-0 items-center gap-1 rounded-full border bg-muted/50 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+        >
+          <Icon name="image" :size="10" class="shrink-0" />
+          <span class="max-w-[140px] truncate">{{ name }}</span>
+          <button
+            type="button"
+            class="shrink-0 rounded-full p-0.5 hover:bg-background hover:text-foreground"
+            :title="t('agent.session.dropImage')"
+            @click="removeAttached(name)"
+          >
+            <Icon name="close" :size="9" />
+          </button>
+        </span>
+      </div>
+
       <div class="flex items-center gap-2">
         <label
           v-if="canReadImages"
@@ -712,6 +796,49 @@ onMounted(() => void reload());
           <input v-model="withImage" type="checkbox" class="accent-primary" />
           <span class="truncate">{{ t('agent.session.withImage', { file: currentImage }) }}</span>
         </label>
+        <DropdownMenu v-if="canReadImages">
+          <DropdownMenuTrigger as-child>
+            <Button size="sm" variant="outline" class="h-6 shrink-0 gap-1 px-2 text-[11px]">
+              <Icon name="plus" :size="11" />
+              <span>{{ t('agent.session.pickImages') }}</span>
+              <Badge v-if="sendImages.length" variant="secondary" class="px-1 text-[10px]">
+                {{ sendImages.length }}
+              </Badge>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" class="w-[260px]">
+            <div class="p-1.5">
+              <Input
+                v-model="pickQuery"
+                :placeholder="t('agent.session.pickSearch')"
+                class="h-7 text-[11px]"
+              />
+            </div>
+            <!-- 虚拟滚动：全量渲染上千行会卡 -->
+            <div ref="pickScroller" class="max-h-[220px] overflow-y-auto" @scroll="onPickScroll">
+              <div :style="{ height: `${pickPadTop}px` }" aria-hidden="true" />
+              <button
+                v-for="row in pickVirtualRows"
+                :key="row.item"
+                v-bind="pickRowAttrs"
+                type="button"
+                class="flex w-full items-center gap-1.5 px-2 py-1 text-left text-[11px] hover:bg-muted"
+                :class="isPicked(row.item) ? 'text-foreground' : 'text-muted-foreground'"
+                @click="togglePick(row.item)"
+              >
+                <Icon :name="isPicked(row.item) ? 'check' : 'plus'" :size="11" class="shrink-0" />
+                <span class="truncate">{{ row.item }}</span>
+              </button>
+              <div :style="{ height: `${pickPadBottom}px` }" aria-hidden="true" />
+            </div>
+            <p
+              v-if="!pickVirtualRows.length"
+              class="m-0 px-2 py-3 text-[11px] text-muted-foreground"
+            >
+              {{ t('agent.session.pickEmpty') }}
+            </p>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <div class="flex-1"></div>
         <Button
           v-if="agent.busy"
