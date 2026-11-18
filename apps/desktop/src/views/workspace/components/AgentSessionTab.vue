@@ -101,10 +101,20 @@ function formatSeconds(seconds: number): string {
 /** 人往上翻了就别硬拽回底部 */
 const atBottom = ref(true);
 
+/** 贴顶的是哪一条自己的发言。同时只钉一条，不然会叠在一起 */
+const stickyAt = ref<string | null>(null);
+
 function onThreadScroll() {
   const el = threadRef.value;
   if (!el) return;
   atBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+  // 贴顶取「滚到视口顶部的那条」，不是永远最新的那条
+  let pick: string | null = null;
+  for (const node of el.querySelectorAll<HTMLElement>('[data-mine-at]')) {
+    if (node.offsetTop - el.scrollTop <= 8) pick = node.dataset.mineAt ?? null;
+    else break;
+  }
+  stickyAt.value = pick;
 }
 
 function scrollToBottom() {
@@ -390,10 +400,12 @@ onMounted(() => void reload());
         <div
           v-else
           :data-msg-at="m.at"
+          :data-mine-at="m.role === 'user' ? m.at : undefined"
           class="group/msg flex flex-col gap-0.5"
           :class="[
             // 贴顶不要给整块铺底色，只给身份那一小片留底，免得糊住后面的字
-            m.role === 'user' ? 'sticky top-0 z-10 items-end' : 'items-start',
+            // 同时只钉一条：sticky 的块会互相盖住，得挑出滚到顶上的那条
+            m.role === 'user' && stickyAt === m.at ? 'sticky top-0 z-10 items-end' : 'items-start',
             itemGap(i, m.role),
           ]"
         >
