@@ -782,11 +782,11 @@
       },
       "revertChanges": {
         "label": "回滚改动",
-        "hint": "撤销 Agent 自己改过的标注。"
+        "hint": "撤销 Agent 自己改过的标注。关着每次问，开着直接做。"
       },
       "deleteImages": {
         "label": "删除图片",
-        "hint": "连同图片的标注记录一起删。"
+        "hint": "连同图片的标注记录一起删。删掉的图回滚点救不回来。"
       },
       "pushSync": {
         "label": "云同步推送",

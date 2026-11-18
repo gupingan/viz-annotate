@@ -782,11 +782,11 @@
       },
       "revertChanges": {
         "label": "Revert changes",
-        "hint": "Undoes annotation edits the agent made."
+        "hint": "Undoes annotation edits the agent made. Off means ask every time, on means just do it."
       },
       "deleteImages": {
         "label": "Delete images",
-        "hint": "Removes the image together with its annotation record."
+        "hint": "Removes the image together with its annotation record. A deleted image cannot be brought back by a rollback point."
       },
       "pushSync": {
         "label": "Push sync",
