@@ -489,10 +489,7 @@ onMounted(() => void reload());
       <p class="m-0 text-[11px] leading-snug">
         {{ t('agent.tool.confirmMessage', { name: agent.pendingConfirm.name }) }}
       </p>
-      <div class="flex items-center gap-1.5">
-        <Button size="sm" class="h-6 px-2.5 text-[11px]" @click="agent.answerConfirm(true)">
-          {{ t('agent.tool.allow') }}
-        </Button>
+      <div class="flex items-center justify-end gap-1.5">
         <Button
           size="sm"
           variant="outline"
@@ -500,6 +497,9 @@ onMounted(() => void reload());
           @click="agent.answerConfirm(false)"
         >
           {{ t('agent.tool.deny') }}
+        </Button>
+        <Button size="sm" class="h-6 px-2.5 text-[11px]" @click="agent.answerConfirm(true)">
+          {{ t('agent.tool.allow') }}
         </Button>
       </div>
     </div>
@@ -538,11 +538,14 @@ onMounted(() => void reload());
         <Button
           v-if="agent.busy"
           size="sm"
-          variant="outline"
-          class="h-7 px-3 text-xs"
+          variant="ghost"
+          class="h-7 w-7 rounded-full border border-primary/40 p-0 text-primary hover:border-primary hover:bg-primary/15"
+          :title="t('agent.session.stop')"
           @click="stop"
         >
-          {{ t('agent.session.stop') }}
+          <span class="agent-stop relative flex items-center justify-center">
+            <Icon name="close" :size="12" />
+          </span>
         </Button>
         <Button
           size="sm"
@@ -605,6 +608,29 @@ onMounted(() => void reload());
 /* 折叠的长消息：三行截断，底下渐隐 */
 /* 工具结果默认单行截断，点开才看全 */
 /* 工具输出：三行截断，底下渐隐 */
+/* 停止按钮：一圈脉冲光环，提示它随时能打断 */
+.agent-stop::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  border: 1px solid oklch(var(--primary));
+  opacity: 0;
+  animation: agent-stop-pulse 1.6s ease-out infinite;
+}
+
+@keyframes agent-stop-pulse {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.7;
+  }
+
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
 .tool-clamped {
   display: -webkit-box;
   -webkit-box-orient: vertical;
