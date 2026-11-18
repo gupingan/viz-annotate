@@ -347,6 +347,7 @@ pub async fn agent_suggest_title(text: String) -> Result<String, String> {
             blocks: vec![crate::llm::wire::Block::Text(format!(
                 "给下面这句话起一个不超过 20 字的短标题，作为一份标注会话的名字。
                  只输出标题本身：不要解释、不要引号、不要句号结尾、不要回答句子本身。
+\                 不要出现「会话」「标题」「项目」这类词，要像个简短的名字，比如「补 person 框」。
 
 ---
 {text}"
