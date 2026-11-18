@@ -255,6 +255,13 @@ function cancelRename() {
   renameDraft.value = '';
 }
 
+/** 改名时 Esc 只退改名。吞掉这一下，弹层才不会跟着关 */
+function onEscapeKeyDown(event: Event) {
+  if (!renamingId.value) return;
+  event.preventDefault();
+  cancelRename();
+}
+
 function choose(id: string) {
   historyOpen.value = false;
   void select(id);
@@ -374,7 +381,7 @@ onMounted(() => void reload());
             <Icon name="clock" :size="13" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" class="w-[260px]">
+        <DropdownMenuContent align="end" class="w-[260px]" @escape-key-down="onEscapeKeyDown">
           <DropdownMenuLabel>{{ t('agent.session.list') }}</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <p

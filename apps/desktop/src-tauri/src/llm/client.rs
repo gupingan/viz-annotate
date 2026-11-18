@@ -42,6 +42,10 @@ pub async fn send(
     let mut wire = dialect::build(provider, req)?;
     // 开了流，响应就不再是那份完整的 JSON
     wire.body["stream"] = Value::Bool(true);
+    // 空数组有的端点直接拒，没工具就不带这个键
+    if req.tools.is_empty() {
+        wire.body.as_object_mut().map(|o| o.remove("tools"));
+    }
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(timeout_secs))
