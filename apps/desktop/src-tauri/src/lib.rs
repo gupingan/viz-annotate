@@ -57,6 +57,7 @@ pub fn run() {
             commands::agent::agent_send_message,
             commands::agent::agent_interrupt,
             commands::agent::agent_apply_tools,
+            commands::agent::agent_suggest_title,
             commands::settings::save_app_settings,
             commands::settings::migrate_data_dir,
             commands::settings::open_in_explorer,

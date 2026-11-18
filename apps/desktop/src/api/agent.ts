@@ -57,6 +57,9 @@ const api = {
 
   /** 打断正在跑的那次调用 */
   interruptAgent: () => invoke('agent_interrupt'),
+
+  /** 让模型给一句话起个短标题，只用来命名。失败返回空串 */
+  suggestTitle: (text: string) => invoke<string>('agent_suggest_title', { text }),
 };
 
 export default api;

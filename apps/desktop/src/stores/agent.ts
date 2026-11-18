@@ -160,6 +160,17 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   async function createSession(projectId: string, title: string) {
+    // 空会话只留一个：已经有了就复用，别攒一堆空壳
+    const empty = sessions.value.find(s => s.messageCount === 0);
+    if (empty) {
+      await selectSession(projectId, empty.id);
+      if (title.trim() && activeSession.value) {
+        activeSession.value = { ...activeSession.value, title: title.trim() };
+        await tauri.saveAgentSession(activeSession.value);
+        await loadSessions(projectId);
+      }
+      return activeSession.value!;
+    }
     const session = await tauri.createAgentSession(projectId, title);
     await loadSessions(projectId);
     await selectSession(projectId, session.id);
@@ -218,9 +229,23 @@ export const useAgentStore = defineStore('agent', () => {
       session = turn.session;
       // 回滚点要对上落盘那条的 at —— 它是 Rust 盖的，跟前端那一下不是同一个
       const sent = [...session.messages].reverse().find(m => m.role === 'user' && m.text === text);
-      // 标题没起过就用第一句话顶上，别让人对着「未命名会话」找半天
-      if (!session.title.trim() && text.trim()) {
-        session.title = text.trim().slice(0, 24);
+      // 标题没起过就让模型起一个。这是单独一次请求，不进会话也不给用户看，
+      // 起不出来就留空，由界面兜底显示「未命名会话」
+      const untitled = !session.title.trim();
+      if (untitled && text.trim()) {
+        void tauri
+          .suggestTitle(text)
+          .then(async title => {
+            if (!title || !activeSessionId.value) return;
+            const s = await tauri.loadAgentSession(projectId, activeSessionId.value);
+            if (s.title.trim()) return;
+            await tauri.saveAgentSession({ ...s, title });
+            await loadSessions(projectId);
+            if (activeSession.value?.id === s.id) {
+              activeSession.value = { ...activeSession.value, title };
+            }
+          })
+          .catch(e => console.error('[agent] 起标题没成功:', e));
       }
 
       const afterAnn = clonePlain(projectStore.currentRecord?.annotations ?? []);
@@ -243,8 +268,6 @@ export const useAgentStore = defineStore('agent', () => {
           labels: labelMoved ? { before: beforeLabels, after: afterLabels } : null,
         });
         activeSession.value = session;
-        await tauri.saveAgentSession(session);
-      } else if (!session.title.trim() && text.trim()) {
         await tauri.saveAgentSession(session);
       }
     } finally {

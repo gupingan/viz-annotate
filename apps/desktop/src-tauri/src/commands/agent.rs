@@ -321,6 +321,45 @@ pub async fn agent_send_message(
     .await
 }
 
+/// 让模型给这句话起个短标题。只用来命名，不进会话、不给用户看。
+///
+/// 起不了就返回空串，不该因为命名失败影响对话。
+#[tauri::command]
+pub async fn agent_suggest_title(text: String) -> Result<String, String> {
+    let config = persist::load_agent();
+    let model = config
+        .models
+        .iter()
+        .find(|m| m.id == config.active_model)
+        .ok_or_else(|| "[agent] 还没有选模型".to_string())?;
+    let request = crate::llm::ChatRequest {
+        model: model.model.clone(),
+        base_url: model.base_url.clone(),
+        api_key: model.api_key.clone(),
+        max_tokens: 64,
+        thinking: false,
+        system: "给用户这句话起一个不超过 12 字的短标题。只输出标题本身，不要引号、不要解释、不要标点结尾。"
+            .into(),
+        turns: vec![crate::llm::wire::Turn {
+            role: crate::llm::wire::Role::User,
+            blocks: vec![crate::llm::wire::Block::Text(text)],
+        }],
+        tools: Vec::new(),
+    };
+    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    match crate::llm::send(&model.provider, &request, 30, &cancel, |_| {}).await {
+        Ok(reply) => Ok(reply
+            .text
+            .trim()
+            .trim_matches(['"', '「', '」'])
+            .to_string()),
+        Err(e) => {
+            eprintln!("[agent] 起标题没成功：{e}");
+            Ok(String::new())
+        }
+    }
+}
+
 /// 把一批工具结果回填进会话，再跑下一轮。
 ///
 /// 一次提交一轮里的全部结果：两条方言都要求 tool_result 紧跟在 tool_use 之后，
