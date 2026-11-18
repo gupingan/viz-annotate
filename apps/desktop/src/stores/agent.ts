@@ -216,6 +216,8 @@ export const useAgentStore = defineStore('agent', () => {
       activeSession.value = turn.session;
       turn = await drive(projectId, turn);
       session = turn.session;
+      // 回滚点要对上落盘那条的 at —— 它是 Rust 盖的，跟前端那一下不是同一个
+      const sent = [...session.messages].reverse().find(m => m.role === 'user' && m.text === text);
 
       const afterAnn = clonePlain(projectStore.currentRecord?.annotations ?? []);
       const afterLabels = clonePlain(projectStore.labels);
@@ -223,7 +225,7 @@ export const useAgentStore = defineStore('agent', () => {
       const labelMoved = JSON.stringify(beforeLabels) !== JSON.stringify(afterLabels);
       if (annMoved || labelMoved) {
         session.snapshots.push({
-          at,
+          at: sent?.at ?? at,
           summary: text,
           images: annMoved
             ? [

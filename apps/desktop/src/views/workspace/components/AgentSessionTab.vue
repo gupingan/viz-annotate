@@ -78,24 +78,13 @@ function formatDate(iso: string): string {
   return new Date(iso).toLocaleString();
 }
 
-const stickyLatest = computed(() => {
-  for (let i = messages.value.length - 1; i >= 0; i--) {
-    const m = messages.value[i]!;
-    if (m.role === 'user' && m.text) return { text: m.text, at: m.at };
-  }
-  return null;
-});
+/** 同一个人接着说就贴紧，换人才留一段 */
+function continuesSameSpeaker(index: number, role: string) {
+  return index > 0 && (messages.value[index - 1]?.role ?? '') === role;
+}
 
-function jumpToLatestMine() {
-  const at = stickyLatest.value?.at;
-  if (!at) return;
-  const nodes = threadRef.value?.querySelectorAll('[data-msg-at]') ?? [];
-  for (const node of nodes) {
-    if ((node as HTMLElement).dataset.msgAt === at) {
-      (node as HTMLElement).scrollIntoView({ block: 'center' });
-      return;
-    }
-  }
+function itemGap(index: number, role: string) {
+  return index === 0 ? '' : continuesSameSpeaker(index, role) ? 'mt-0.5' : 'mt-2';
 }
 
 /** 这条发言还有没有回滚点。被裁掉的那些点不动，也不给按钮 */
@@ -349,67 +338,64 @@ onMounted(() => void reload());
     <!-- 对话 -->
     <div
       ref="threadRef"
-      class="selectable flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5"
+      class="selectable flex min-h-0 flex-1 flex-col overflow-y-auto pr-0.5"
       @scroll="onThreadScroll"
     >
-      <!-- 最新一条自己的发言贴在顶部，点了跳到那个气泡 -->
-      <div
-        v-if="stickyLatest"
-        class="sticky top-0 z-10 cursor-pointer rounded-md border border-border/70 bg-background/95 px-2 py-1 backdrop-blur"
-        @click="jumpToLatestMine"
-      >
-        <p class="m-0 text-[10px] text-muted-foreground">{{ t('agent.session.yourLast') }}</p>
-        <p class="m-0 truncate text-[11px]">{{ stickyLatest.text }}</p>
-      </div>
-
       <template v-for="(m, i) in messages" :key="i">
         <!-- 工具调用单列一行，不占对话气泡 -->
-        <div
-          v-if="m.tool"
-          class="group/tool flex flex-col gap-1 rounded-md border border-border px-2 py-1.5"
-        >
-          <!-- 名字看成败：没跑是空心，成了是实心，没成是红 -->
-          <Badge
-            :variant="!m.tool.output ? 'outline' : m.tool.ok ? 'secondary' : 'destructive'"
-            class="w-fit px-1.5 text-[10px]"
+        <div v-if="m.tool" :class="itemGap(i, 'assistant')">
+          <p
+            v-if="!continuesSameSpeaker(i, 'assistant')"
+            class="m-0 mb-0.5 text-[10px] text-muted-foreground"
           >
-            {{ m.tool.name }}
-          </Badge>
-
-          <!-- 输出装在自己的框里，三行截断，底下一抹渐隐 -->
-          <div
-            v-if="m.tool.output"
-            class="relative rounded-md border border-border/60 bg-muted/40 px-2 py-1"
-          >
-            <p
-              class="m-0 whitespace-pre-wrap font-mono text-[10px] leading-snug text-muted-foreground"
-              :class="
-                m.tool.output.length > 120 && !openTool.has(i) ? 'tool-clamped' : 'break-words'
-              "
-            >
-              {{ m.tool.output }}
-            </p>
-            <button
-              v-if="m.tool.output.length > 120"
-              type="button"
-              class="absolute bottom-0.5 right-0.5 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/tool:opacity-100"
-              @click="toggleTool(i)"
-            >
-              {{ openTool.has(i) ? t('agent.session.fold') : t('agent.session.unfold') }}
-            </button>
-          </div>
-          <p v-else class="m-0 text-[10px] text-muted-foreground">
-            {{ t('agent.session.toolPending') }}
+            {{ t('agent.title') }}
           </p>
+          <div class="group/tool flex flex-col gap-1 rounded-md border border-border px-2 py-1.5">
+            <!-- 名字看成败：没跑是空心，成了是实心，没成是红 -->
+            <Badge
+              :variant="!m.tool.output ? 'outline' : m.tool.ok ? 'secondary' : 'destructive'"
+              class="w-fit px-1.5 text-[10px]"
+            >
+              {{ m.tool.name }}
+            </Badge>
+
+            <!-- 输出装在自己的框里，三行截断，底下一抹渐隐 -->
+            <div
+              v-if="m.tool.output"
+              class="relative rounded-md border border-border/60 bg-muted/40 px-2 py-1"
+            >
+              <p
+                class="m-0 whitespace-pre-wrap font-mono text-[10px] leading-snug text-muted-foreground"
+                :class="
+                  m.tool.output.length > 120 && !openTool.has(i) ? 'tool-clamped' : 'break-words'
+                "
+              >
+                {{ m.tool.output }}
+              </p>
+              <button
+                v-if="m.tool.output.length > 120"
+                type="button"
+                class="absolute bottom-0.5 right-0.5 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/tool:opacity-100"
+                @click="toggleTool(i)"
+              >
+                {{ openTool.has(i) ? t('agent.session.fold') : t('agent.session.unfold') }}
+              </button>
+            </div>
+            <p v-else class="m-0 text-[10px] text-muted-foreground">
+              {{ t('agent.session.toolPending') }}
+            </p>
+          </div>
         </div>
 
         <div
           v-else
           :data-msg-at="m.at"
           class="group/msg flex flex-col gap-0.5"
-          :class="m.role === 'user' ? 'items-end' : 'items-start'"
+          :class="[m.role === 'user' ? 'items-end' : 'items-start', itemGap(i, m.role)]"
         >
-          <p class="m-0 text-[10px] text-muted-foreground">
+          <p
+            class="sticky top-0 z-10 m-0 rounded bg-background/95 px-1 text-[10px] text-muted-foreground backdrop-blur"
+          >
             {{ m.role === 'user' ? t('agent.session.you') : t('agent.title') }}
           </p>
 
@@ -608,8 +594,6 @@ onMounted(() => void reload());
         {{ t('agent.session.pickSession') }}
       </p>
     </div>
-
-    <Separator />
   </div>
 </template>
 
