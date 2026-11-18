@@ -734,9 +734,6 @@ onMounted(() => void reload());
           {{ agent.busy ? t('agent.session.sendQueued') : t('agent.session.send') }}
         </Button>
       </div>
-      <p v-if="!agent.activeSessionId" class="m-0 text-[11px] text-muted-foreground">
-        {{ t('agent.session.pickSession') }}
-      </p>
     </div>
   </div>
 </template>

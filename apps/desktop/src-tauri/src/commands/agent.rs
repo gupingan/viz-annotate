@@ -353,10 +353,8 @@ pub async fn agent_suggest_title(text: String) -> Result<String, String> {
             .trim()
             .trim_matches(['"', '「', '」'])
             .to_string()),
-        Err(e) => {
-            eprintln!("[agent] 起标题没成功：{e}");
-            Ok(String::new())
-        }
+        // 冒到网页控制台：网页那边看不见 Rust 的 stderr
+        Err(e) => Err(format!("[agent] 起标题没成功：{e}")),
     }
 }
 

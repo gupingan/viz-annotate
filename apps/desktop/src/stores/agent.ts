@@ -232,10 +232,12 @@ export const useAgentStore = defineStore('agent', () => {
       // 标题没起过就让模型起一个。这是单独一次请求，不进会话也不给用户看，
       // 起不出来就留空，由界面兜底显示「未命名会话」
       const untitled = !session.title.trim();
+      console.info('[agent] 起标题候选', { untitled, title: session.title });
       if (untitled && text.trim()) {
         void tauri
           .suggestTitle(text)
           .then(async title => {
+            console.info('[agent] 起标题返回', JSON.stringify(title));
             if (!title || !activeSessionId.value) return;
             const s = await tauri.loadAgentSession(projectId, activeSessionId.value);
             if (s.title.trim()) return;
