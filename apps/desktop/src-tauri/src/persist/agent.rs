@@ -347,6 +347,7 @@ pub fn delete_session(root: &Path, project_id: &str, session_id: &str) -> Result
 pub fn revert_snapshot(
     root: &Path,
     records_dir: &Path,
+    cfg_path: &Path,
     project_id: &str,
     session_id: &str,
     at: &str,
@@ -365,6 +366,12 @@ pub fn revert_snapshot(
         .map(|c| (c.filename.clone(), c.before.clone()))
         .collect();
     super::project::restore_records(records_dir, &changes)?;
+    // 标签表也跟着回：不然框退回去了、标签还留着
+    if let Some(labels) = &session.snapshots[idx].labels {
+        let mut config = super::project::read_project_config(cfg_path)?;
+        config.labels = labels.before.clone();
+        super::project::write_project_config(cfg_path, &config)?;
+    }
 
     let dropped = session.snapshots.len() - idx;
     session.snapshots.truncate(idx);
@@ -522,7 +529,16 @@ mod tests {
         .unwrap();
 
         // t2 是第二步，它动手前只有一条
-        let back = revert_snapshot(&root, &records, "p1", &s.id, "t2", 20).unwrap();
+        let back = revert_snapshot(
+            &root,
+            &records,
+            &root.join("cfg.json"),
+            "p1",
+            &s.id,
+            "t2",
+            20,
+        )
+        .unwrap();
 
         assert_eq!(back.snapshots.len(), 1, "t2 起的都要丢掉");
         assert_eq!(back.snapshots[0].at, "t1");
@@ -536,7 +552,18 @@ mod tests {
         assert!(back.audit[0].ok);
 
         // 找不到的回滚点要报错，不能悄悄什么都不做
-        assert!(revert_snapshot(&root, &records, "p1", &s.id, "t3", 20).is_err());
+        assert!(
+            revert_snapshot(
+                &root,
+                &records,
+                &root.join("cfg.json"),
+                "p1",
+                &s.id,
+                "t3",
+                20
+            )
+            .is_err()
+        );
     }
 
     /// 一张图在那步之前就没有标注、记录也没建过：跳过，不留空壳
@@ -559,7 +586,16 @@ mod tests {
         });
         save_session(&root, &mut s, 20).unwrap();
 
-        let back = revert_snapshot(&root, &records, "p1", &s.id, "t1", 20).unwrap();
+        let back = revert_snapshot(
+            &root,
+            &records,
+            &root.join("cfg.json"),
+            "p1",
+            &s.id,
+            "t1",
+            20,
+        )
+        .unwrap();
 
         assert!(back.snapshots.is_empty());
         assert!(fs::read_dir(&records).unwrap().next().is_none());

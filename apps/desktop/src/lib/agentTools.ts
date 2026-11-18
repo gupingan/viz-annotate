@@ -1,4 +1,4 @@
-import type { Annotation } from '@viz-annotate/types';
+import type { Annotation, LabelDef } from '@viz-annotate/types';
 import type { useProjectStore } from '@/stores/project';
 
 type ProjectStore = ReturnType<typeof useProjectStore>;
@@ -29,6 +29,12 @@ export function runToolCall(store: ProjectStore, name: string, input: unknown): 
         return patch(store, input);
       case 'annotation_remove':
         return remove(store, input);
+      case 'label_add':
+        return labelAdd(store, input);
+      case 'label_rename':
+        return labelRename(store, input);
+      case 'label_delete':
+        return labelDelete(store, input);
       default:
         return { ok: false, output: `没有这件工具：${name}` };
     }
@@ -138,4 +144,44 @@ function remove(store: ProjectStore, input: unknown): ToolResult {
   if (!store.deleteAnnotation(id)) throw new Error(`找不到标注：${id}。先读一次`);
   store.touchAnnotations();
   return { ok: true, output: `删掉了 ${id}` };
+}
+
+// ==================== 标签 ====================
+
+function labelAdd(store: ProjectStore, input: unknown): ToolResult {
+  const body = asObject(input, '入参');
+  const name = String(body.name ?? '').trim();
+  if (!name) throw new Error('name 不能为空');
+  const label: LabelDef = {
+    id: crypto.randomUUID(),
+    name,
+    color: typeof body.color === 'string' && body.color ? body.color : '#ef4444',
+  };
+  if (!store.addLabel(label)) throw new Error('加标签没成功，多半是名字或颜色不合法');
+  return { ok: true, output: `加了标签 ${name}（id ${label.id}）` };
+}
+
+function labelRename(store: ProjectStore, input: unknown): ToolResult {
+  const body = asObject(input, '入参');
+  const id = String(body.id ?? '');
+  const found = store.labels.find(l => l.id === id);
+  if (!found) throw new Error(`找不到标签：${id}。先读一次拿标签表`);
+  const name = 'name' in body ? String(body.name ?? '').trim() : found.name;
+  const color = 'color' in body && body.color ? String(body.color) : found.color;
+  if (!name) throw new Error('name 不能为空');
+  void store.renameLabel(id, name, color);
+  return { ok: true, output: `标签 ${id} 改成 ${name} / ${color}` };
+}
+
+function labelDelete(store: ProjectStore, input: unknown): ToolResult {
+  const body = asObject(input, '入参');
+  const id = String(body.id ?? '');
+  const found = store.labels.find(l => l.id === id);
+  if (!found) throw new Error(`找不到标签：${id}。先读一次拿标签表`);
+  const deleteAnnotations = body.delete_annotations === true;
+  void store.deleteLabel(id, deleteAnnotations);
+  return {
+    ok: true,
+    output: `删了标签 ${found.name}${deleteAnnotations ? '，连它名下的标注一起删了' : '，名下的标注留着但没了标签'}`,
+  };
 }

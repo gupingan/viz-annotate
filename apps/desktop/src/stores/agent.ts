@@ -187,7 +187,7 @@ export const useAgentStore = defineStore('agent', () => {
     busy.value = true;
     streamingText.value = '';
     // 自己那句先挂上去，别让人对着空屏等一轮网络往返
-    const now = new Date().toISOString();
+    const at = new Date().toISOString();
     activeSession.value = {
       ...activeSession.value!,
       messages: [
@@ -199,10 +199,15 @@ export const useAgentStore = defineStore('agent', () => {
           thinkingSeconds: 0,
           images: [...images],
           tool: null,
-          at: now,
+          at,
         },
       ],
     };
+    // 回滚点记的是「发言之前」的样子。整轮跑完再比一次，没动过就不立
+    const projectStore = useProjectStore();
+    const beforeAnn = clonePlain(projectStore.currentRecord?.annotations ?? []);
+    const beforeLabels = clonePlain(projectStore.labels);
+
     let session: AgentSession;
     try {
       let turn = await tauri.sendMessage(projectId, activeSessionId.value, text, images);
@@ -211,6 +216,29 @@ export const useAgentStore = defineStore('agent', () => {
       activeSession.value = turn.session;
       turn = await drive(projectId, turn);
       session = turn.session;
+
+      const afterAnn = clonePlain(projectStore.currentRecord?.annotations ?? []);
+      const afterLabels = clonePlain(projectStore.labels);
+      const annMoved = JSON.stringify(beforeAnn) !== JSON.stringify(afterAnn);
+      const labelMoved = JSON.stringify(beforeLabels) !== JSON.stringify(afterLabels);
+      if (annMoved || labelMoved) {
+        session.snapshots.push({
+          at,
+          summary: text,
+          images: annMoved
+            ? [
+                {
+                  filename: projectStore.images[projectStore.currentImageIndex] ?? '',
+                  before: beforeAnn,
+                  after: afterAnn,
+                },
+              ]
+            : [],
+          labels: labelMoved ? { before: beforeLabels, after: afterLabels } : null,
+        });
+        activeSession.value = session;
+        await tauri.saveAgentSession(session);
+      }
     } finally {
       busy.value = false;
       streamingText.value = '';
@@ -225,7 +253,8 @@ export const useAgentStore = defineStore('agent', () => {
    * 一直跑到这一轮没有待执行的工具为止。
    *
    * 工具跑在前端：改动要走命令层才能进撤销栈、才能刷新画布。免确认关着的先问人，
-   * 拒了就照实回给模型，让它知道这一步没做成。
+   * 拒了就照实回给模型，让它知道这一步没做成。回滚点不在这里立——它挂在
+   * 用户发言上，整轮跑完由 sendMessage 统一比一次。
    */
   async function drive(projectId: string, first: AgentTurn): Promise<AgentTurn> {
     const projectStore = useProjectStore();
@@ -233,11 +262,8 @@ export const useAgentStore = defineStore('agent', () => {
     let turn = first;
     while (turn.toolCalls.length > 0) {
       const outcomes: ToolOutcome[] = [];
-      // 动手前先把 before 记下来，回滚点才有东西可回
-      const filename = projectStore.images[projectStore.currentImageIndex] ?? '';
       const before = clonePlain(projectStore.currentRecord?.annotations ?? []);
       const asked: string[] = [];
-      const names = turn.toolCalls.map(c => c.name);
       for (const call of turn.toolCalls) {
         if (!call.auto) {
           const allowed = await new Promise<boolean>(resolve => {
@@ -265,30 +291,22 @@ export const useAgentStore = defineStore('agent', () => {
       streamingText.value = '';
       activeSession.value = turn.session;
 
-      // 问过人的、动手改了的，各记一条。回滚点只在真的动过才立
       const after = clonePlain(projectStore.currentRecord?.annotations ?? []);
-      const at = new Date().toISOString();
-      for (const name of asked) {
-        turn.session.audit.push({
-          at,
-          kind: 'permission',
-          target: name,
-          detail: t('agent.tool.askedDetail', { name }),
-          ok: true,
-        });
-      }
-      let touched = false;
-      if (filename && JSON.stringify(before) !== JSON.stringify(after)) {
+      if (JSON.stringify(before) !== JSON.stringify(after)) {
         lastEdit.value = { before, after };
-        turn.session.snapshots.push({
-          at,
-          summary: names.join('、') || t('agent.tool.step'),
-          images: [{ filename, before, after }],
-          labels: null,
-        });
-        touched = true;
       }
-      if (asked.length || touched) {
+      // 问过人的记一笔，谁在什么时候放行过要说得清
+      if (asked.length) {
+        const at = new Date().toISOString();
+        for (const name of asked) {
+          turn.session.audit.push({
+            at,
+            kind: 'permission',
+            target: name,
+            detail: t('agent.tool.askedDetail', { name }),
+            ok: true,
+          });
+        }
         await tauri.saveAgentSession(turn.session);
       }
     }

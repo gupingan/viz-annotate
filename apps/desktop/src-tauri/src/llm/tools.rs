@@ -17,6 +17,12 @@ pub const TOOL_ANNOTATION_ADD: &str = "annotation_add";
 pub const TOOL_ANNOTATION_PATCH: &str = "annotation_patch";
 /// 删一条标注
 pub const TOOL_ANNOTATION_REMOVE: &str = "annotation_remove";
+/// 加一个标签
+pub const TOOL_LABEL_ADD: &str = "label_add";
+/// 改标签的名字或颜色
+pub const TOOL_LABEL_RENAME: &str = "label_rename";
+/// 删一个标签
+pub const TOOL_LABEL_DELETE: &str = "label_delete";
 
 /// 一件工具要哪条权限。`None` 表示只读，不用问人。
 pub fn permission_of(name: &str) -> Option<Permission> {
@@ -24,6 +30,7 @@ pub fn permission_of(name: &str) -> Option<Permission> {
         TOOL_ANNOTATION_ADD | TOOL_ANNOTATION_PATCH | TOOL_ANNOTATION_REMOVE => {
             Some(Permission::EditAnnotations)
         }
+        TOOL_LABEL_ADD | TOOL_LABEL_RENAME | TOOL_LABEL_DELETE => Some(Permission::EditLabels),
         _ => None,
     }
 }
@@ -99,6 +106,43 @@ pub fn specs() -> Vec<ToolSpec> {
                 "required": ["id"],
             }),
         },
+        ToolSpec {
+            name: TOOL_LABEL_ADD.into(),
+            description: "加一个标签。返回新标签的 id，加标注时 label_id 就填它".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "显示名，可以重名"},
+                    "color": {"type": "string", "description": "十六进制颜色，比如 #ef4444"},
+                },
+                "required": ["name"],
+            }),
+        },
+        ToolSpec {
+            name: TOOL_LABEL_RENAME.into(),
+            description: "改标签的名字或颜色。只写要动的字段".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "name": {"type": "string"},
+                    "color": {"type": "string"},
+                },
+                "required": ["id"],
+            }),
+        },
+        ToolSpec {
+            name: TOOL_LABEL_DELETE.into(),
+            description: "删一个标签。delete_annotations 为真时连它名下的标注一起删，否则那些标注会变成没标签".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "delete_annotations": {"type": "boolean"},
+                },
+                "required": ["id"],
+            }),
+        },
     ]
 }
 
@@ -131,7 +175,15 @@ mod tests {
             assert!(!spec.description.is_empty());
             assert_eq!(spec.input_schema["type"], "object");
         }
-        assert_eq!(specs().len(), 4);
+        assert_eq!(specs().len(), 7);
+    }
+
+    /// 标签那三件走 editLabels，跟改标注不是一条权限
+    #[test]
+    fn label_tools_ask_for_edit_labels() {
+        for name in [TOOL_LABEL_ADD, TOOL_LABEL_RENAME, TOOL_LABEL_DELETE] {
+            assert_eq!(permission_of(name), Some(Permission::EditLabels), "{name}");
+        }
     }
 
     /// patch 必须带 expect：读后再写就靠它比对

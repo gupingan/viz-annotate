@@ -78,6 +78,31 @@ function formatDate(iso: string): string {
   return new Date(iso).toLocaleString();
 }
 
+const stickyLatest = computed(() => {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const m = messages.value[i]!;
+    if (m.role === 'user' && m.text) return { text: m.text, at: m.at };
+  }
+  return null;
+});
+
+function jumpToLatestMine() {
+  const at = stickyLatest.value?.at;
+  if (!at) return;
+  const nodes = threadRef.value?.querySelectorAll('[data-msg-at]') ?? [];
+  for (const node of nodes) {
+    if ((node as HTMLElement).dataset.msgAt === at) {
+      (node as HTMLElement).scrollIntoView({ block: 'center' });
+      return;
+    }
+  }
+}
+
+/** 这条发言还有没有回滚点。被裁掉的那些点不动，也不给按钮 */
+function snapshotAt(at: string) {
+  return agent.activeSession?.snapshots.find(s => s.at === at) ?? null;
+}
+
 function formatSeconds(seconds: number): string {
   return seconds >= 10 ? String(Math.round(seconds)) : seconds.toFixed(1);
 }
@@ -327,6 +352,16 @@ onMounted(() => void reload());
       class="selectable flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5"
       @scroll="onThreadScroll"
     >
+      <!-- 最新一条自己的发言贴在顶部，点了跳到那个气泡 -->
+      <div
+        v-if="stickyLatest"
+        class="sticky top-0 z-10 cursor-pointer rounded-md border border-border/70 bg-background/95 px-2 py-1 backdrop-blur"
+        @click="jumpToLatestMine"
+      >
+        <p class="m-0 text-[10px] text-muted-foreground">{{ t('agent.session.yourLast') }}</p>
+        <p class="m-0 truncate text-[11px]">{{ stickyLatest.text }}</p>
+      </div>
+
       <template v-for="(m, i) in messages" :key="i">
         <!-- 工具调用单列一行，不占对话气泡 -->
         <div
@@ -370,6 +405,7 @@ onMounted(() => void reload());
 
         <div
           v-else
+          :data-msg-at="m.at"
           class="group/msg flex flex-col gap-0.5"
           :class="m.role === 'user' ? 'items-end' : 'items-start'"
         >
@@ -439,6 +475,18 @@ onMounted(() => void reload());
             <span>{{
               copiedIndex === i ? t('agent.session.copied') : t('agent.session.copy')
             }}</span>
+          </button>
+
+          <!-- 回滚挂在自己这句下面。被裁掉的回滚点不留按钮 -->
+          <button
+            v-if="m.role === 'user' && snapshotAt(m.at)"
+            type="button"
+            class="flex items-center gap-1 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover/msg:opacity-100"
+            :title="t('agent.session.revertHint')"
+            @click="revert(m.at)"
+          >
+            <Icon name="restore" :size="11" />
+            <span>{{ t('agent.session.revert') }}</span>
           </button>
 
           <p v-if="m.images.length" class="m-0 text-[10px] text-muted-foreground">
@@ -562,45 +610,6 @@ onMounted(() => void reload());
     </div>
 
     <Separator />
-
-    <!-- 回滚点 -->
-    <div class="flex max-h-[28%] shrink-0 flex-col gap-1 overflow-hidden">
-      <p class="m-0 shrink-0 text-[11px] text-muted-foreground">
-        {{ t('agent.session.snapshots') }}（{{ agent.activeSession?.snapshots.length ?? 0 }}）
-      </p>
-      <div class="min-h-0 flex-1 overflow-y-auto">
-        <div
-          v-for="(snap, i) in agent.activeSession?.snapshots ?? []"
-          :key="snap.at"
-          class="flex items-start gap-1.5 rounded-md border border-border px-2 py-1"
-        >
-          <div class="min-w-0 flex-1">
-            <p class="m-0 truncate text-xs">
-              {{ snap.summary || t('agent.session.untitledStep') }}
-            </p>
-            <p class="m-0 truncate text-[10px] text-muted-foreground">
-              {{ formatDate(snap.at) }} ·
-              {{ t('agent.session.imagesChanged', { count: snap.images.length }) }}
-            </p>
-          </div>
-          <Button
-            size="sm"
-            variant="outline"
-            class="h-6 shrink-0 px-2 text-[11px]"
-            :disabled="agent.busy"
-            :title="t('agent.session.revertHint')"
-            @click="revert(snap.at)"
-            >{{ t('agent.session.revert') }} {{ i + 1 }}</Button
-          >
-        </div>
-        <p
-          v-if="!(agent.activeSession?.snapshots.length ?? 0)"
-          class="m-0 text-[11px] text-muted-foreground"
-        >
-          {{ t('agent.session.noSnapshots') }}
-        </p>
-      </div>
-    </div>
   </div>
 </template>
 

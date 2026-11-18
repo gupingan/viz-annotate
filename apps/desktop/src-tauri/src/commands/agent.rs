@@ -72,10 +72,12 @@ pub fn revert_agent_snapshot(
     at: String,
 ) -> Result<AgentSession, String> {
     validate_project_id(&project_id)?;
-    let records_dir = persist::project_records_dir(&persist::get_projects_dir(), &project_id);
+    let projects_dir = persist::get_projects_dir();
+    let records_dir = persist::project_records_dir(&projects_dir, &project_id);
     let session = persist::revert_snapshot(
         &sessions_root(),
         &records_dir,
+        &persist::project_cfg_path(&projects_dir, &project_id),
         &project_id,
         &session_id,
         &at,
