@@ -339,11 +339,18 @@ pub async fn agent_suggest_title(text: String) -> Result<String, String> {
         // 思考型模型会先想一段，64 全被它吃掉，正文一个字都出不来
         max_tokens: 512,
         thinking: false,
-        system: "给用户这句话起一个不超过 20 字的短标题。不要解释，直接输出标题本身，不要引号，不要句号结尾。"
-            .into(),
+        // 指令要和内容待在同一条消息里。只写在 system 上会被当成耳边风，
+        // 模型转头就按标注助手回答起用户的问题来
+        system: "你只做一件事：给一句话起标题。永远不要回答那句话里的问题。".into(),
         turns: vec![crate::llm::wire::Turn {
             role: crate::llm::wire::Role::User,
-            blocks: vec![crate::llm::wire::Block::Text(text)],
+            blocks: vec![crate::llm::wire::Block::Text(format!(
+                "给下面这句话起一个不超过 20 字的短标题，作为一份标注会话的名字。
+                 只输出标题本身：不要解释、不要引号、不要句号结尾、不要回答句子本身。
+
+---
+{text}"
+            ))],
         }],
         tools: Vec::new(),
     };
