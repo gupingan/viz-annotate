@@ -19,6 +19,9 @@ const { t } = useI18n();
 const agent = useAgentStore();
 const appStore = useAppStore();
 
+/** 会话里的图片要能点开，交回工作区走它的 selectImage */
+const emit = defineEmits<{ (e: 'openImage', index: number): void }>();
+
 const MIN_WIDTH = 280;
 const MAX_WIDTH = 640;
 const DEFAULT_WIDTH = 360;
@@ -118,7 +121,7 @@ const tabs = computed(() => [
         </TabsList>
 
         <TabsContent value="session" class="min-h-0 flex-1 overflow-hidden">
-          <AgentSessionTab />
+          <AgentSessionTab @open-image="emit('openImage', $event)" />
         </TabsContent>
         <TabsContent value="model" class="min-h-0 flex-1 overflow-hidden">
           <AgentModelTab />

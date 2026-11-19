@@ -2841,6 +2841,21 @@ function selectNextLabel() {
   store.activeLabelId = labels[(idx + 1) % labels.length]!.id;
 }
 
+/**
+ * 按下画布就把输入框的焦点让出来。
+ *
+ * 引擎只在事件目标正好是 canvas 时才聚焦它；尺规遮罩这类挡在上面时点不中，
+ * 光标就一直留在说话框里，快捷键也跟着落进它。
+ */
+function releaseInputFocus() {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el) return;
+  const tag = el.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable) {
+    el.blur();
+  }
+}
+
 /** 从图片列表面板点击跳转 */
 function selectImage(index: number) {
   if (store.images.length === 0) return;
@@ -3354,6 +3369,7 @@ onUnmounted(() => {
       <main
         ref="canvasAreaRef"
         class="canvas-bg relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-y"
+        @pointerdown="releaseInputFocus"
       >
         <AnnotationCanvas :ruler-config="rulerConfig" @container-ready="handleContainerReady" />
         <TaskLockMask v-if="currentImageLocked" :label="t('workspace.assistRunning')" />
@@ -3427,7 +3443,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Agent 面板：盖在右侧区上，不参与布局 -->
-      <AgentPanel v-if="agentStore.panelVisible" />
+      <AgentPanel v-if="agentStore.panelVisible" @open-image="selectImage" />
     </div>
 
     <!-- Bottom toolbar -->

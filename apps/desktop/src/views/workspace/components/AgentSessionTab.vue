@@ -17,7 +17,6 @@ import {
   ContextMenuTrigger,
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -32,6 +31,12 @@ import { Icon } from '@/components/icons';
 import { useAgentStore } from '@/stores/agent';
 import { useProjectStore } from '@/stores/project';
 import Markdown from '@/components/shared/Markdown.vue';
+import MessageImageChips from './MessageImageChips.vue';
+
+const emit = defineEmits<{
+  /** 打开一张图。下标由调用方拿去走 selectImage，不在这儿自己挑图 */
+  (e: 'openImage', index: number): void;
+}>();
 
 const { t } = useI18n();
 const agent = useAgentStore();
@@ -205,10 +210,10 @@ const topLine = computed(() => {
   return { who: t('agent.session.you'), text: m.text, images: m.images };
 });
 
-/** 打开一张图 —— 等同于在图片列表里点它 */
+/** 打开一张图 —— 换算成下标交给工作区，跟在图片列表面板里点它同一条路 */
 function openImage(name: string) {
   const index = store.images.indexOf(name);
-  if (index >= 0) store.goToImage(index);
+  if (index >= 0) emit('openImage', index);
 }
 
 function scrollToBottom() {
@@ -399,9 +404,9 @@ async function send() {
   try {
     await agent.sendMessage(projectId.value, text, images);
   } catch (e) {
-    // 报错时把话放回去，让用户不用重打
+    // 报错时把话放回去，让用户不用重打。不顺手把焦点抢回输入框 ——
+    // 那一下可能发生在用户已经在画布上干活的时候
     draft.value = text;
-    draftRef.value?.inputEl?.focus();
     toast.error(String(e));
   }
 }
@@ -564,44 +569,8 @@ onMounted(() => void reload());
         <span class="min-w-0 flex-1 truncate text-[11px]">{{ topLine.text }}</span>
       </div>
       <!-- 随行的图摆右下角，多的收进浮动清单。点名字直接打开那张图 -->
-      <div v-if="topLine.images.length" class="flex items-center justify-end gap-1">
-        <button
-          v-for="name in topLine.images.slice(0, 2)"
-          :key="name"
-          type="button"
-          class="inline-flex min-w-0 items-center gap-1 rounded-md border bg-background/60 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
-          :title="t('agent.session.openImage')"
-          @click.stop="openImage(name)"
-        >
-          <Icon name="image" :size="10" class="shrink-0" />
-          <span class="max-w-[120px] truncate">{{ name }}</span>
-        </button>
-        <DropdownMenu v-if="topLine.images.length > 2">
-          <DropdownMenuTrigger as-child>
-            <button
-              type="button"
-              class="rounded-md border bg-background/60 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
-              :title="t('agent.session.attachedList')"
-              @click.stop
-            >
-              +{{ topLine.images.length - 2 }}
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" class="w-[220px]">
-            <DropdownMenuLabel>{{ t('agent.session.attachedList') }}</DropdownMenuLabel>
-            <div class="max-h-[200px] overflow-y-auto">
-              <DropdownMenuItem
-                v-for="name in topLine.images"
-                :key="name"
-                class="cursor-pointer gap-1.5 text-[11px]"
-                @click="openImage(name)"
-              >
-                <Icon name="image" :size="10" class="shrink-0" />
-                <span class="truncate">{{ name }}</span>
-              </DropdownMenuItem>
-            </div>
-          </DropdownMenuContent>
-        </DropdownMenu>
+      <div v-if="topLine.images.length" class="flex justify-end" @click.stop>
+        <MessageImageChips :images="topLine.images" @open="openImage" />
       </div>
     </div>
 
@@ -719,18 +688,9 @@ onMounted(() => void reload());
                   {{ openLong.has(i) ? t('agent.session.fold') : t('agent.session.unfold') }}
                 </button>
               </div>
-              <!-- 带图清单贴气泡右下角，用框和正文分开 -->
+              <!-- 带图清单贴气泡右下角，用框和正文分开。点名字直接打开那张图 -->
               <div v-if="m.images.length" class="mt-1.5 flex justify-end">
-                <span
-                  class="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border bg-background/60 px-1.5 py-0.5 text-[10px] text-muted-foreground"
-                  :title="m.images.join('、')"
-                >
-                  <Icon name="image" :size="10" class="shrink-0" />
-                  <span class="truncate">{{ m.images.slice(0, 2).join('、') }}</span>
-                  <span v-if="m.images.length > 2" class="shrink-0 rounded bg-muted px-1">
-                    +{{ m.images.length - 2 }}
-                  </span>
-                </span>
+                <MessageImageChips :images="m.images" @open="openImage" />
               </div>
             </template>
           </div>
