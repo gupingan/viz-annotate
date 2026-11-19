@@ -2526,6 +2526,21 @@ function handleShortcutPreviewKey(e: KeyboardEvent, overlayOpen: boolean): boole
   return true;
 }
 
+/**
+ * 画布的撤销/重做这一路按键。
+ *
+ * 处理完必须挡掉浏览器那一下：原生撤销会去找页面上某个有编辑历史的输入框做，
+ * 还把焦点一并送过去 —— 表现就是「按 Ctrl+Z 反而聚焦了输入框」。
+ * 没绑定的 Ctrl+Z / Ctrl+Y 也一并挡掉，同一个道理。
+ */
+function isUndoRedoKey(e: KeyboardEvent): boolean {
+  const shortcuts = appStore.settings.shortcuts;
+  if (matchShortcut(e, shortcuts.undo) || matchShortcut(e, shortcuts.redo)) return true;
+  if (!e.ctrlKey && !e.metaKey) return false;
+  const key = e.key.toLowerCase();
+  return key === 'z' || key === 'y';
+}
+
 function globalKeyDown(e: KeyboardEvent) {
   const el = e.target as HTMLElement;
   const tag = el?.tagName;
@@ -2547,6 +2562,9 @@ function globalKeyDown(e: KeyboardEvent) {
 
   if (handleShortcutPreviewKey(e, overlay)) return;
   if (overlay) return;
+
+  // 这一下归画布，浏览器不能再拿去对某个输入框做原生撤销
+  if (isUndoRedoKey(e)) e.preventDefault();
 
   handleKeyDown(e);
 }

@@ -857,6 +857,7 @@
       "pickSearch": "Search filenames",
       "pickEmpty": "No matching images",
       "dropImage": "Remove this one",
+      "clearImages": "Clear selected images",
       "toolPending": "not run yet",
       "noMessages": "No messages yet",
       "pickSession": "Pick a session first",

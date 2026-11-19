@@ -159,6 +159,12 @@ function removeAttached(name: string) {
   else extraImages.value = extraImages.value.filter(n => n !== name);
 }
 
+/** 一次性摘掉全部挑好的图 */
+function clearAttached() {
+  extraImages.value = [];
+  withImage.value = false;
+}
+
 // 换项目时另外挑的图不跟着走：文件名是各项目自己的
 watch(projectId, () => {
   extraImages.value = [];
@@ -834,7 +840,19 @@ onMounted(() => void reload());
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" class="w-[220px]">
-            <DropdownMenuLabel>{{ t('agent.session.attachedList') }}</DropdownMenuLabel>
+            <div class="flex items-center gap-1 px-2 py-1.5">
+              <DropdownMenuLabel class="min-w-0 flex-1 p-0">
+                {{ t('agent.session.attachedList') }}
+              </DropdownMenuLabel>
+              <button
+                type="button"
+                class="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
+                :title="t('agent.session.clearImages')"
+                @click="clearAttached"
+              >
+                <Icon name="trash" :size="11" />
+              </button>
+            </div>
             <div class="max-h-[200px] overflow-y-auto">
               <div
                 v-for="name in sendImages"

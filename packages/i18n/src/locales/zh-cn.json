@@ -857,6 +857,7 @@
       "pickSearch": "搜文件名",
       "pickEmpty": "没有匹配的图",
       "dropImage": "不带这张",
+      "clearImages": "清空已选图片",
       "toolPending": "还没跑",
       "noMessages": "还没有对话",
       "pickSession": "先选一个会话",
