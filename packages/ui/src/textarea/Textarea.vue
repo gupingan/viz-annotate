@@ -3,7 +3,6 @@ import type { HTMLAttributes } from 'vue';
 import { ref } from 'vue';
 import { useVModel } from '@vueuse/core';
 import { cn } from '@viz-annotate/utils';
-import { useTextUndo } from '../useTextUndo';
 
 const props = defineProps<{
   class?: HTMLAttributes['class'];
@@ -20,8 +19,6 @@ const modelValue = useVModel(props, 'modelValue', emits, {
   defaultValue: props.defaultValue,
 });
 const inputRef = ref<HTMLTextAreaElement>();
-// 撤销按框隔离，别让浏览器跨框乱撤
-useTextUndo(inputRef, modelValue);
 
 defineExpose({
   focus: () => inputRef.value?.focus(),

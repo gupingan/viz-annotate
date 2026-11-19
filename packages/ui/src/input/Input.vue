@@ -4,7 +4,6 @@ import { ref, computed } from 'vue';
 import { useVModel } from '@vueuse/core';
 import { cn } from '@viz-annotate/utils';
 import { EyeIcon, EyeOffIcon } from '@lucide/vue';
-import { useTextUndo } from '../useTextUndo';
 
 const props = withDefaults(
   defineProps<{
@@ -31,8 +30,6 @@ const showPassword = ref(false);
 const isPassword = computed(() => props.type === 'password');
 const inputType = computed(() => (isPassword.value && showPassword.value ? 'text' : props.type));
 const inputRef = ref<HTMLInputElement>();
-// 撤销按框隔离，别让浏览器跨框乱撤
-useTextUndo(inputRef, modelValue);
 
 const focusClasses =
   'focus-visible:border-primary aria-invalid:border-destructive/70 dark:aria-invalid:border-destructive/60';
