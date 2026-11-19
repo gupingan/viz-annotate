@@ -852,6 +852,7 @@
       "send": "Send",
       "withImage": "Attach {file}",
       "attachedList": "Attached images",
+      "openImage": "Open this image",
       "pickImages": "Pick images",
       "pickSearch": "Search filenames",
       "pickEmpty": "No matching images",

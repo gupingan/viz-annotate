@@ -204,12 +204,34 @@ function visibilityOf(value: unknown): 0 | 1 | 2 {
   return n === 0 ? 0 : n === 1 ? 1 : 2;
 }
 
-/** expect 里出现的字段都要与当前值相等，少一条都不放行 */
+/**
+ * expect 里出现的字段都要与当前值相等，少一条都不放行。
+ *
+ * 数字按容差比：坐标要穿一次模型的文本输出，小数点后十几位原样回来几乎不可能，
+ * 逐位卡死等于逼它只敢比对 label_id，读后再写就退化成摆设。半像素以内不算改动 ——
+ * 真人动一下框至少是一个像素。
+ */
 function matches(current: Annotation, expect: Record<string, unknown>): boolean {
   const now = current as unknown as Record<string, unknown>;
-  return Object.entries(expect).every(
-    ([key, want]) => JSON.stringify(now[key]) === JSON.stringify(want),
-  );
+  return Object.entries(expect).every(([key, want]) => valueMatches(now[key], want));
+}
+
+function valueMatches(now: unknown, want: unknown): boolean {
+  if (typeof now === 'number' && typeof want === 'number') {
+    return Math.abs(now - want) <= 0.5;
+  }
+  if (Array.isArray(now) && Array.isArray(want)) {
+    return now.length === want.length && now.every((v, i) => valueMatches(v, want[i]));
+  }
+  if (now && want && typeof now === 'object' && typeof want === 'object') {
+    const a = now as Record<string, unknown>;
+    const b = want as Record<string, unknown>;
+    return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k =>
+      valueMatches(a[k], b[k]),
+    );
+  }
+  // 双方都没有的字段按相等算：读出来的记录不一定带全所有字段
+  return JSON.stringify(now ?? null) === JSON.stringify(want ?? null);
 }
 
 function patch(store: ProjectStore, input: unknown): ToolResult {

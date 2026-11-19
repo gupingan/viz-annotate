@@ -124,7 +124,7 @@ pub fn specs() -> Vec<ToolSpec> {
                     "id": {"type": "string"},
                     "expect": {
                         "type": "object",
-                        "description": "你读到的这条的原值，逐字段比对。例如 {\"label_id\": \"x\", \"points\": [...]}",
+                        "description": "你读到的这条的原值，逐字段比对。只放你在意的字段就够，例如只放 {\"label_id\": \"x\"}。数字按容差比，坐标不必逐位抄",
                     },
                     "set": {"type": "object", "description": "要改成什么，只写要动的字段"},
                 },

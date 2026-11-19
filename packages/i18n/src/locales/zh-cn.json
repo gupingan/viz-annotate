@@ -852,6 +852,7 @@
       "send": "发送",
       "withImage": "带当前图 {file}",
       "attachedList": "带图清单",
+      "openImage": "打开这张图",
       "pickImages": "挑图",
       "pickSearch": "搜文件名",
       "pickEmpty": "没有匹配的图",

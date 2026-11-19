@@ -338,13 +338,22 @@ function writeRecordAnnotations(
   else undo.execute(cmd);
 }
 
-/** 整份替换一张图的标注：落 store、丢掉过期的寄存形状、重同步画布 */
+/**
+ * 整份替换一张图的标注：落 store、丢掉过期的寄存形状、对齐画布。
+ *
+ * 对齐之后要逐条就地更新：换标签这类只改字段的改动走「引擎里已经有就跳过」那条路，
+ * 旧颜色会留在画布上，看着像没撤销掉。
+ */
 function _writeRecordAnnotations(key: string, anns: Annotation[]) {
   store.setRecordAnnotations(key, anns);
-  // 目标图可能不在画布上（预测期间用户切走了）：它寄存的形状已经和记录对不上，
-  // 丢掉，下次切回去从 store 重建
-  if (key !== engineShapesOf) _invalidateParked(key);
+  if (key !== engineShapesOf) {
+    // 目标图可能不在画布上（预测期间用户切走了）：它寄存的形状已经和记录对不上，
+    // 丢掉，下次切回去从 store 重建
+    _invalidateParked(key);
+    return;
+  }
   _syncAnnotationsToEngine();
+  for (const ann of anns) _syncAnnotationToEngine(ann.id);
 }
 
 // ===================== 辅助标注 =====================
@@ -2517,24 +2526,11 @@ function handleShortcutPreviewKey(e: KeyboardEvent, overlayOpen: boolean): boole
   return true;
 }
 
-/** 这两下是画布的撤销/重做。Agent 说话框认得它们，但不自己吃 */
-function isUndoRedoKey(e: KeyboardEvent): boolean {
-  const shortcuts = appStore.settings.shortcuts;
-  return matchShortcut(e, shortcuts.undo) || matchShortcut(e, shortcuts.redo);
-}
-
 function globalKeyDown(e: KeyboardEvent) {
   const el = e.target as HTMLElement;
   const tag = el?.tagName;
   // 跳过输入控件和 contenteditable（CodeMirror 等编辑器）
-  if (tag === 'INPUT' || tag === 'SELECT') return;
-  if (tag === 'TEXTAREA') {
-    // Agent 的说话框是一句话的输入位，不是文本编辑器。撤销留在那儿只会把刚发出去的
-    // 话弹回来，还顺手挡掉画布上的撤销 —— 这两个键照样往下派发，其余的归输入框自己。
-    const isComposer = el?.dataset?.agentComposer === '1';
-    if (!isComposer || !isUndoRedoKey(e)) return;
-    e.preventDefault();
-  }
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   if (el?.isContentEditable) return;
 
   // 快捷键一览自己管 Alt / Esc，必须排在 overlay 让位规则之前：

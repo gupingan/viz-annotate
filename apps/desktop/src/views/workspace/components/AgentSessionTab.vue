@@ -17,6 +17,7 @@ import {
   ContextMenuTrigger,
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -75,8 +76,8 @@ function toggleTool(index: number) {
   toggleSet(openTool, index);
 }
 
-/** 自己发的超过这就折叠。模型输出不折 */
-const LONG_TEXT = 160;
+/** 自己发的超过这就折叠，三行上下。模型输出不折 */
+const LONG_TEXT = 88;
 
 function formatDate(iso: string): string {
   if (!iso) return '';
@@ -197,12 +198,18 @@ function jumpToTop() {
   }
 }
 
-/** 顶栏那一行：自己最近说的那句 */
+/** 顶栏那一行：自己最近说的那句，带它随行的图 */
 const topLine = computed(() => {
   const m = messages.value[topIndex.value];
   if (!m || m.role !== 'user') return null;
-  return { who: t('agent.session.you'), text: m.text };
+  return { who: t('agent.session.you'), text: m.text, images: m.images };
 });
+
+/** 打开一张图 —— 等同于在图片列表里点它 */
+function openImage(name: string) {
+  const index = store.images.indexOf(name);
+  if (index >= 0) store.goToImage(index);
+}
 
 function scrollToBottom() {
   threadRef.value?.scrollTo({ top: threadRef.value.scrollHeight });
@@ -383,6 +390,9 @@ async function send() {
   if (!text) return;
   const images = [...sendImages.value];
   draft.value = '';
+  // 发完就让出焦点。光标还留在说话框里的话，Ctrl+Z 落进它而不是画布 ——
+  // 而它这时候是空的，按了什么都不会发生
+  draftRef.value?.inputEl?.blur();
   // 发了话就是想看它，先回到底部，别因为正在往上翻就不跟
   atBottom.value = true;
   scrollToBottom();
@@ -391,6 +401,7 @@ async function send() {
   } catch (e) {
     // 报错时把话放回去，让用户不用重打
     draft.value = text;
+    draftRef.value?.inputEl?.focus();
     toast.error(String(e));
   }
 }
@@ -544,12 +555,54 @@ onMounted(() => void reload());
     <!-- 顶栏：跟着滚动位置走的那条。空会话不占地方 -->
     <div
       v-if="topLine"
-      class="flex shrink-0 cursor-pointer items-baseline gap-1.5 overflow-hidden rounded-md border border-border/70 bg-muted/40 px-2 py-1 transition-colors hover:border-border hover:bg-muted"
+      class="flex shrink-0 cursor-pointer flex-col gap-1 overflow-hidden rounded-md border border-border/70 bg-muted/40 px-2 py-1 transition-colors hover:border-border hover:bg-muted"
       :title="t('agent.session.jumpTo')"
       @click="jumpToTop"
     >
-      <span class="shrink-0 text-[10px] text-muted-foreground">{{ topLine.who }}</span>
-      <span class="min-w-0 flex-1 truncate text-[11px]">{{ topLine.text }}</span>
+      <div class="flex items-baseline gap-1.5">
+        <span class="shrink-0 text-[10px] text-muted-foreground">{{ topLine.who }}</span>
+        <span class="min-w-0 flex-1 truncate text-[11px]">{{ topLine.text }}</span>
+      </div>
+      <!-- 随行的图摆右下角，多的收进浮动清单。点名字直接打开那张图 -->
+      <div v-if="topLine.images.length" class="flex items-center justify-end gap-1">
+        <button
+          v-for="name in topLine.images.slice(0, 2)"
+          :key="name"
+          type="button"
+          class="inline-flex min-w-0 items-center gap-1 rounded-md border bg-background/60 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
+          :title="t('agent.session.openImage')"
+          @click.stop="openImage(name)"
+        >
+          <Icon name="image" :size="10" class="shrink-0" />
+          <span class="max-w-[120px] truncate">{{ name }}</span>
+        </button>
+        <DropdownMenu v-if="topLine.images.length > 2">
+          <DropdownMenuTrigger as-child>
+            <button
+              type="button"
+              class="rounded-md border bg-background/60 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
+              :title="t('agent.session.attachedList')"
+              @click.stop
+            >
+              +{{ topLine.images.length - 2 }}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" class="w-[220px]">
+            <DropdownMenuLabel>{{ t('agent.session.attachedList') }}</DropdownMenuLabel>
+            <div class="max-h-[200px] overflow-y-auto">
+              <DropdownMenuItem
+                v-for="name in topLine.images"
+                :key="name"
+                class="cursor-pointer gap-1.5 text-[11px]"
+                @click="openImage(name)"
+              >
+                <Icon name="image" :size="10" class="shrink-0" />
+                <span class="truncate">{{ name }}</span>
+              </DropdownMenuItem>
+            </div>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </div>
 
     <!-- 对话 -->
@@ -779,7 +832,6 @@ onMounted(() => void reload());
             v-model="draft"
             class="max-h-[96px] min-h-[52px] text-xs"
             :placeholder="t('agent.session.sayPh')"
-            data-agent-composer="1"
             @keydown.enter.exact.prevent="send"
           />
         </ContextMenuTrigger>
