@@ -12,7 +12,6 @@
     }
   },
   "scripts": {
-    "build": "vite build",
     "type-check": "vue-tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

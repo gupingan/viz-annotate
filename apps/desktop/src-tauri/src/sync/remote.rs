@@ -546,6 +546,28 @@ mod tests {
     }
 
     #[test]
+    fn agent_remote_covers_exactly_the_shared_fields() {
+        let mut a = AgentConfig::default();
+        // 空模型表走不到嵌套字段，带上一条才看得出 AgentModel 变没变
+        a.models.push(AgentModel::default());
+        let av = serde_json::to_value(&a).unwrap();
+        let rv = serde_json::to_value(&AgentConfigRemote::from(&a)).unwrap();
+        let mut lk = BTreeSet::new();
+        keys_deep(&av, "", &mut lk);
+        let mut rk = BTreeSet::new();
+        keys_deep(&rv, "", &mut rk);
+
+        let mut missing: Vec<_> = lk.difference(&rk).cloned().collect();
+        missing.sort();
+        let mut expected: Vec<_> = LOCAL_ONLY_AGENT_FIELDS.to_vec();
+        expected.sort_unstable();
+        assert_eq!(
+            missing, expected,
+            "AgentConfig 字段变了，同步范围要跟着定"
+        );
+    }
+
+    #[test]
     fn predict_remote_keeps_keys_but_drops_paths() {
         let mut p = PredictConfig::default();
         p.ultralytics_api.api_key = "ul-secret".into();
