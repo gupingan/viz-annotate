@@ -32,7 +32,7 @@ const isPassword = computed(() => props.type === 'password');
 const inputType = computed(() => (isPassword.value && showPassword.value ? 'text' : props.type));
 const inputRef = ref<HTMLInputElement>();
 // 撤销按框隔离，别让浏览器跨框乱撤
-useTextUndo(inputRef, modelValue);
+useTextUndo(inputRef);
 
 const focusClasses =
   'focus-visible:border-primary aria-invalid:border-destructive/70 dark:aria-invalid:border-destructive/60';

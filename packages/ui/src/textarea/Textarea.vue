@@ -21,7 +21,7 @@ const modelValue = useVModel(props, 'modelValue', emits, {
 });
 const inputRef = ref<HTMLTextAreaElement>();
 // 撤销按框隔离，别让浏览器跨框乱撤
-useTextUndo(inputRef, modelValue);
+useTextUndo(inputRef);
 
 defineExpose({
   focus: () => inputRef.value?.focus(),
