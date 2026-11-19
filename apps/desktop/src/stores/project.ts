@@ -461,6 +461,24 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   /**
+   * 换一个标签的关键点定义与骨架连线。
+   *
+   * 只动 config，不碰标注记录：改的是「以后关键点按什么顺序落」，
+   * 已经落下的坐标不跟着重排 —— 重排等于替用户改数据。
+   */
+  function updateLabelPoseDefs(
+    labelId: string,
+    keypointDefs: LabelDef['keypoint_defs'],
+    skeleton: LabelDef['skeleton'],
+  ) {
+    const label = config.value?.labels.find(l => l.id === labelId);
+    if (!label) return;
+    label.keypoint_defs = keypointDefs;
+    label.skeleton = skeleton;
+    saveConfig();
+  }
+
+  /**
    * 删除标签
    * @param labelId - 要删除的标签 ID
    * @param deleteAnnotations - 是否同时删除该标签下的所有标注
@@ -1143,6 +1161,10 @@ export const useProjectStore = defineStore('project', () => {
     }, 300);
   });
 
+  // 选中只活在当前图。换图就作废：不清的话上一张的 id 还留在集合里，
+  // Delete 会照着它删到别的图上，画布也会留着没有形状可挂的选中框
+  watch(currentImageIndex, () => clearSelection());
+
   // Persist last active image index to project config
   let saveImageTimeout: number | null = null;
   watch(currentImageIndex, newIndex => {
@@ -1217,6 +1239,7 @@ export const useProjectStore = defineStore('project', () => {
     getLabelName,
     getLabelColor,
     renameLabel,
+    updateLabelPoseDefs,
     deleteLabel,
     updateLabelColor,
     updateLabelDef,

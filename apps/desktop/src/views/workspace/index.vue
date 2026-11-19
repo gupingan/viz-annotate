@@ -6,6 +6,7 @@ import { ArrowLeftIcon, Wand2Icon, DownloadIcon } from '@lucide/vue';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import { tauri } from '@/api';
+import { resultsToAnnotations } from '@/lib/predictAnnotations';
 import {
   useConfirm,
   useImagePreload,
@@ -82,7 +83,6 @@ import type {
   DrawTool,
   LabelDef,
   PredictConfig,
-  PredictResult,
   ExportFormat,
   KeypointInstance,
   SyncConflictItem,
@@ -406,89 +406,6 @@ function revertLastPredictBatch() {
   return { reverted: batch.images.length - kept.length, kept };
 }
 
-/**
- * 推理结果按项目任务类型换成标注：detect / segment / obb / pose 四种，
- * 其余跳过并计数，不做「猜一个类型画上去」的兜底。
- */
-function resultsToAnnotations(results: PredictResult[], task: string) {
-  const annotations: Annotation[] = [];
-  let skipped = 0;
-  for (const r of results) {
-    if (task === 'detect') {
-      annotations.push({
-        id: crypto.randomUUID(),
-        annotation_type: 'rectangle',
-        label_id: r.label_name,
-        points: [
-          { x: r.bbox[0], y: r.bbox[1] },
-          { x: r.bbox[2], y: r.bbox[3] },
-        ],
-        locked: false,
-        hidden: false,
-        from_predict: true,
-      });
-    } else if (task === 'segment') {
-      if (r.polygon && r.polygon.length >= 3) {
-        annotations.push({
-          id: crypto.randomUUID(),
-          annotation_type: 'polygon',
-          label_id: r.label_name,
-          points: r.polygon.map(([x, y]) => ({ x, y })),
-          locked: false,
-          hidden: false,
-          from_predict: true,
-        });
-      } else {
-        skipped++;
-      }
-    } else if (task === 'obb') {
-      if (r.obb && r.obb.length === 8) {
-        const o = r.obb;
-        annotations.push({
-          id: crypto.randomUUID(),
-          annotation_type: 'obb',
-          label_id: r.label_name,
-          points: [
-            { x: o[0]!, y: o[1]! },
-            { x: o[2]!, y: o[3]! },
-            { x: o[4]!, y: o[5]! },
-            { x: o[6]!, y: o[7]! },
-          ],
-          locked: false,
-          hidden: false,
-          from_predict: true,
-        });
-      } else {
-        skipped++;
-      }
-    } else if (task === 'pose') {
-      if (r.bbox && r.keypoints && r.keypoints.length > 0) {
-        annotations.push({
-          id: crypto.randomUUID(),
-          annotation_type: 'pose',
-          label_id: r.label_name,
-          points: [
-            { x: r.bbox[0], y: r.bbox[1] },
-            { x: r.bbox[2], y: r.bbox[3] },
-          ],
-          keypoints: r.keypoints.map(([x, y, vis]) => ({
-            x,
-            y,
-            visibility: vis < 0.2 ? 0 : vis < 0.6 ? 1 : 2,
-          })),
-          locked: false,
-          hidden: false,
-          from_predict: true,
-        });
-      } else {
-        skipped++;
-      }
-    } else {
-      skipped++;
-    }
-  }
-  return { annotations, skipped };
-}
 
 /**
  * 配置弹窗中点击「预测」→ 用配置执行推理 → 结果添加为标注。
@@ -1384,6 +1301,16 @@ watch(
   () => rebuildAnnotationsOnCanvas(),
 );
 
+// 工具要求切图时走这条：它自己换不动画布，selectImage 那条路才带得动加载。
+watch(
+  () => agentStore.lastOpenImage,
+  index => {
+    if (index === null) return;
+    agentStore.lastOpenImage = null;
+    selectImage(index);
+  },
+);
+
 // 撤销栈也只认画布那条路。Agent 动过手就按前后差异登记一条反操作。
 // 撤销是**按图分栈**的：命令落进它写入的那张图的栈，不然就成了「在 A 图上撤掉 B 图的改动」。
 // 一张图一条整份替换命令，一轮里同一张图的几件工具合成一步。
@@ -2005,6 +1932,9 @@ async function _loadImage(index: number) {
 
     diag.run('loadImage.engine', () => {
       _loadImageToEngine(img, filename);
+      // 换图后上一张的选中框没有形状可挂，留在引擎里就是个看不见的把手。
+      // 选中跟着图走，换图就清干净
+      s.getSelectionManager()?.clearSelection();
 
       // 写入图片尺寸到标注记录
       const record = store.getCurrentRecordOrCreate();

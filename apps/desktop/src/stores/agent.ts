@@ -126,6 +126,13 @@ export const useAgentStore = defineStore('agent', () => {
    * 这两条路都得有人告诉才动得了。
    */
   const lastEdit = ref<ToolChange[] | null>(null);
+  /**
+   * 工具要求切到第几张图。
+   *
+   * 走的还是工作区的 selectImage —— 那条路才带得动画布加载。
+   * 工作区接手后置回 null，同一个下标连点两次也认得出来。
+   */
+  const lastOpenImage = ref<number | null>(null);
 
   /** 流式到手的文字，收完换成本地会话里的正式那条 */
   const streamingText = ref('');
@@ -302,7 +309,12 @@ export const useAgentStore = defineStore('agent', () => {
             continue;
           }
         }
-        const result = await runToolCall(projectStore, call.name, call.input);
+        const result = await runToolCall(projectStore, call.name, call.input, {
+          openImage: index => {
+            lastOpenImage.value = index;
+          },
+          revertSnapshot: at => revertSnapshotCore(projectId, at),
+        });
         outcomes.push({ toolUseId: call.id, ok: result.ok, output: result.output });
         if (result.changes?.length) changes.push(...result.changes);
       }
@@ -348,24 +360,43 @@ export const useAgentStore = defineStore('agent', () => {
     return tauri.interruptAgent();
   }
 
-  /** 撤销一个回滚点。返回的会话已经写盘，直接换掉内存里那份 */
-  async function revertSnapshot(projectId: string, at: string) {
-    if (!activeSessionId.value) return null;
+  /** 撤销一个回滚点。返回的是给人看的那句，`at` 不给就撤最新的那个 */
+  async function revertSnapshot(projectId: string, at?: string) {
     busy.value = true;
     try {
-      const session = await tauri.revertAgentSnapshot(projectId, activeSessionId.value, at);
-      activeSession.value = session;
-      // 回滚写的是磁盘上的记录，store 里那份已经旧了；重读一遍再叫画布重画
-      const projectStore = useProjectStore();
-      await projectStore.reloadRecords();
-      // 标签表也写回去了，不重读就是旧的，得重进项目才看得见
-      await projectStore.reloadConfig();
-      projectStore.touchAnnotations();
-      await loadSessions(projectId);
-      return session;
+      return await revertSnapshotCore(projectId, at);
     } finally {
       busy.value = false;
     }
+  }
+
+  /**
+   * 回滚本身。
+   *
+   * 不碰 busy：工具在 drive 里跑，那一轮 busy 已经开着，在这儿收尾会把整轮
+   * 提前显示成空闲。UI 那条路由 [`revertSnapshot`] 走，补上它缺的那两行。
+   */
+  async function revertSnapshotCore(projectId: string, at?: string): Promise<string> {
+    const session = activeSession.value;
+    if (!activeSessionId.value || !session) return '还没有打开的会话';
+    const snaps = session.snapshots;
+    if (!snaps.length) return '这个会话还没有可回滚点';
+    const hit = at ? snaps.find(s => s.at === at) : snaps[snaps.length - 1];
+    if (!hit) return `没有这个回滚点：${at}。要撤哪一个先说准时间`;
+    const next = await tauri.revertAgentSnapshot(projectId, activeSessionId.value, hit.at);
+    activeSession.value = next;
+    // 回滚写的是磁盘上的记录，store 里那份已经旧了；重读一遍再叫画布重画
+    const projectStore = useProjectStore();
+    await projectStore.reloadRecords();
+    // 标签表也写回去了，不重读就是旧的，得重进项目才看得见
+    await projectStore.reloadConfig();
+    projectStore.touchAnnotations();
+    await loadSessions(projectId);
+    const summary = hit.summary.length > 40 ? `${hit.summary.slice(0, 40)}…` : hit.summary;
+    const files = hit.images.map(c => c.filename);
+    return `回滚好了：「${summary}」，${files.length} 张图的标注回到动手前${
+      files.length ? `（${files.join('、')}）` : ''
+    }。可回滚点还剩 ${Math.max(0, snaps.length - 1)} 个`;
   }
 
   /**
@@ -415,6 +446,7 @@ export const useAgentStore = defineStore('agent', () => {
     setPermission,
     setRevertSteps,
     lastEdit,
+    lastOpenImage,
     pendingConfirm,
     answerConfirm,
     streamingText,

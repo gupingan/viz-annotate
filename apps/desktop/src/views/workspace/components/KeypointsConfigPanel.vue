@@ -21,6 +21,7 @@ import {
   GripVerticalIcon,
 } from '@lucide/vue';
 import { useProjectStore } from '@/stores/project';
+import { keypointSlot } from '@/lib/keypointLayout';
 import { useToast, useConfirm } from '@viz-annotate/composables';
 import BasePanel from '@/components/shared/BasePanel.vue';
 import SkeletonCanvas from './SkeletonCanvas.vue';
@@ -73,15 +74,19 @@ function updateKpts(updates: { keypoint_defs?: KeypointDef[]; skeleton?: [number
 
 // ---- 关键点 CRUD ----
 
+/** 新加的点摆哪儿。跟预览画布的兜底摆位同一套，别一个圈大一个圈小 */
+function slotFor(count: number) {
+  return keypointSlot(count, count + 1);
+}
+
 function addKeypoint() {
   const defs = [...kptDefs.value];
-  const count = defs.length;
-  const angle = (2 * Math.PI * count) / Math.max(count + 1, 2) - Math.PI / 2;
+  const slot = slotFor(defs.length);
   defs.push({
     name: '',
-    color: defaultColors[count % defaultColors.length] ?? '#3b82f6',
-    x: 0.5 + 0.35 * Math.cos(angle),
-    y: 0.5 + 0.35 * Math.sin(angle),
+    color: defaultColors[defs.length % defaultColors.length] ?? '#3b82f6',
+    x: slot.x,
+    y: slot.y,
   });
   updateKpts({ keypoint_defs: defs });
 }
@@ -101,13 +106,12 @@ async function pasteKeypoints() {
     let added = 0;
     for (const name of lines) {
       if (existing.has(name)) continue;
-      const count = defs.length;
-      const angle = (2 * Math.PI * count) / Math.max(count + 1, 2) - Math.PI / 2;
+      const slot = slotFor(defs.length);
       defs.push({
         name,
-        color: defaultColors[count % defaultColors.length] ?? '#3b82f6',
-        x: 0.5 + 0.35 * Math.cos(angle),
-        y: 0.5 + 0.35 * Math.sin(angle),
+        color: defaultColors[defs.length % defaultColors.length] ?? '#3b82f6',
+        x: slot.x,
+        y: slot.y,
       });
       existing.add(name);
       added++;

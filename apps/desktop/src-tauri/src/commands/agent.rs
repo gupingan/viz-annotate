@@ -111,7 +111,18 @@ fn system_prompt(project: &ProjectConfig, tools: &[crate::llm::ToolSpec]) -> Str
              一次带了好几张图时，动标注的工具都要写明 image 是哪一张的文件名。\n\
              写文件名之前先调 image_list 查准，照它返回的那条逐字符抄。\
              用户口述的写法往往和盘上对不上——「a_b.jpg」和「a.b.jpg」是两张图，\
-             按自己猜的那条动手会改错对象。",
+             按自己猜的那条动手会改错对象。\n\
+             要问「哪些图还没标」「哪几张有 person」这类跨图的事，调一次 \
+             image_list 带 with_status，别逐张读过来。\
+             改坏了就调 revert_changes 撤回上一步，别自己反着做一遍。\
+             标完了要打包就说一声，调 export_data 导出，包落在项目的 exports/ 下。\n\
+             annotation_read 里的 selected 是当前图上选中的标注。\
+             选中只活在当前图，切到别的图就没了，所以它只在 image 与 current_image \
+             是同一张时才算数。用户说「选中的这条」「我框的这个」指的就是它们。\n\
+             加标签的关键点定义时每个点都要给 x 与 y，照实物形状摆出来 —— \
+             0~1 归一化，左上角是 (0,0)、x 向右、y 向下。\
+             人的头在上脚在下、四肢张开，鞋就是鞋帮在后鞋尖在前。\
+             摆成一圈看不出来骨架长什么样，那等于白建。",
         );
     }
     prompt
@@ -134,6 +145,18 @@ fn label_table(labels: &[crate::models::LabelDef]) -> String {
                 "\n  keypoints 按此顺序落：{}，没放的槽位填 null",
                 names.join("、")
             ));
+            let placed: Vec<String> = defs
+                .iter()
+                .filter_map(|d| match (d.x, d.y) {
+                    (Some(x), Some(y)) => Some(format!("{}({:.2},{:.2})", d.name, x, y)),
+                    _ => None,
+                })
+                .collect();
+            if placed.is_empty() {
+                out.push_str("\n  这个标签的关键点还没摆位置，预览看不出骨架形状");
+            } else {
+                out.push_str(&format!("\n  预览摆位（x,y 都是 0~1，左上原点）：{}", placed.join(" ")));
+            }
         }
         if let Some(skeleton) = label.skeleton.as_ref().filter(|s| !s.is_empty()) {
             let pairs: Vec<String> = skeleton.iter().map(|[a, b]| format!("{a}-{b}")).collect();

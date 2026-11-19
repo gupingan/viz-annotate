@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { KeypointDef } from '@viz-annotate/types';
+import { withSlotPositions } from '@/lib/keypointLayout';
 
 const { t } = useI18n();
 let isDark = document.documentElement.classList.contains('dark');
@@ -74,8 +75,16 @@ function s2w(sx: number, sy: number) {
 function n2w(nx: number, ny: number) {
   return { wx: nx * props.width, wy: ny * props.height };
 }
+/**
+ * 摆位补全后的定义。
+ *
+ * 没有坐标的点全落在 (0.5, 0.5)，一坨连不出形状，也没法拖（拖一个等于拖全部）。
+ * 只在这一层补，不动 props —— 用户拖过之后才真的有坐标。
+ */
+const placed = computed(() => withSlotPositions(props.modelValue));
+
 function dotW(i: number) {
-  const k = props.modelValue[i];
+  const k = placed.value[i];
   return n2w(k?.x ?? 0.5, k?.y ?? 0.5);
 }
 
@@ -139,7 +148,8 @@ function onMouseDown(e: MouseEvent) {
       dragStartPos = new Map();
       for (const idx of selectedDots) {
         const k = props.modelValue[idx];
-        if (k) dragStartPos.set(idx, { x: k.x ?? 0.5, y: k.y ?? 0.5 });
+        const p = placed.value[idx];
+        if (k) dragStartPos.set(idx, { x: p?.x ?? 0.5, y: p?.y ?? 0.5 });
       }
       dragLastWorld = { wx, wy };
       connectFrom = -1;
@@ -313,7 +323,7 @@ function fitContent() {
     x1 = 0,
     y0 = 1,
     y1 = 0;
-  for (const k of defs) {
+  for (const k of placed.value) {
     const x = k.x ?? 0.5,
       y = k.y ?? 0.5;
     x0 = Math.min(x0, x);

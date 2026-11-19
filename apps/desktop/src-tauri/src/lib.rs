@@ -83,6 +83,7 @@ pub fn run() {
             commands::export::export_voc,
             commands::export::export_csv,
             commands::export::export_json,
+            commands::export::export_project,
             commands::file::delete_file,
             commands::predict::load_predict_model,
             commands::predict::unload_predict_model,

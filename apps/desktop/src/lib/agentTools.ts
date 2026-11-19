@@ -1,22 +1,24 @@
-import type { Annotation, LabelDef } from '@viz-annotate/types';
+import type { Annotation, KeypointDef, LabelDef } from '@viz-annotate/types';
 import { clonePlain } from '@viz-annotate/composables';
 import { tauri } from '@/api';
 import type { useProjectStore } from '@/stores/project';
+import { resultsToAnnotations } from '@/lib/predictAnnotations';
+import { withSlotPositions } from '@/lib/keypointLayout';
+import {
+  asArray,
+  asCoord,
+  asObject,
+  matches,
+  mergeChanges,
+  parseKeypoints,
+  parsePoints,
+  type ToolChange,
+} from '@/lib/annotationInput';
 
 type ProjectStore = ReturnType<typeof useProjectStore>;
 
-/**
- * 一件工具动过的那张图，前后各是什么样。
- *
- * 撤销栈照它登记反操作，画布照它刷新：整份替换是最省事也最不会漏的差量表达，
- * 逐字段的增删改在跨图时要按图分组，反而容易记漏。
- * 不在这里喊 `touchAnnotations` —— 那条路会整份重画，把这张图的撤销栈一起作废。
- */
-export interface ToolChange {
-  filename: string;
-  before: Annotation[];
-  after: Annotation[];
-}
+export { mergeChanges };
+export type { ToolChange };
 
 /**
  * 一件工具的执行结果，回给模型的那句话。
@@ -29,23 +31,18 @@ export interface ToolResult {
 }
 
 /**
- * 把一轮的改动按图合并成一步。
+ * 工具要动到 store 之外的两件事，由调用方接过去。
  *
- * 一轮里同一张图可能被好几件工具碰过。回滚点要的是「发言之前」到「发言之后」，
- * 撤销要的是一步，两者都按图合并：before 取最早那次，after 取最晚那次。
+ * 这两件都牵着工作区和会话：一个要走工作区的 selectImage 才画得出来，
+ * 一个要走会话的回滚点写盘。收成两个回调，这一层就不必认识它们。
  */
-export function mergeChanges(changes: ToolChange[]): ToolChange[] {
-  const byFile = new Map<string, ToolChange>();
-  for (const change of changes) {
-    const prev = byFile.get(change.filename);
-    byFile.set(change.filename, {
-      filename: change.filename,
-      before: prev?.before ?? change.before,
-      after: change.after,
-    });
-  }
-  return [...byFile.values()];
+export interface ToolContext {
+  /** 切到哪张图 */
+  openImage(index: number): void;
+  /** 撤掉一个回滚点。`at` 不给就撤最新那个，返回的是给人看的那句 */
+  revertSnapshot(at?: string): Promise<string>;
 }
+
 
 /**
  * 跑一件工具。
@@ -54,12 +51,13 @@ export function mergeChanges(changes: ToolChange[]): ToolChange[] {
  * `expect` 逐字段比对当前值，对不上就拒 —— 改人工标过的标注之前必须先读，
  * 这是唯一能强制住的地方。
  *
- * 删图与推送是异步的，所以整件工具都在 async 里跑。
+ * 删图、导出、预测、回滚是异步的，所以整件工具都在 async 里跑。
  */
 export async function runToolCall(
   store: ProjectStore,
   name: string,
   input: unknown,
+  ctx: ToolContext,
 ): Promise<ToolResult> {
   try {
     switch (name) {
@@ -79,10 +77,18 @@ export async function runToolCall(
         return labelDelete(store, input);
       case 'image_list':
         return imageList(store, input);
+      case 'image_open':
+        return imageOpen(store, input, ctx);
       case 'image_delete':
         return await imageDelete(store, input);
       case 'sync_push':
         return await syncPush(store);
+      case 'export_data':
+        return await exportData(store, input);
+      case 'predict_run':
+        return await predictRun(store, input);
+      case 'revert_changes':
+        return await revertChanges(input, ctx);
       default:
         return { ok: false, output: `没有这件工具：${name}` };
     }
@@ -91,17 +97,6 @@ export async function runToolCall(
   }
 }
 
-function asObject(value: unknown, what: string): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error(`${what} 要是一个对象`);
-  }
-  return value as Record<string, unknown>;
-}
-
-function asArray(value: unknown, what: string): unknown[] {
-  if (!Array.isArray(value)) throw new Error(`${what} 要是一个数组`);
-  return value;
-}
 
 /**
  * 这一件工具要动哪张图。
@@ -111,6 +106,11 @@ function asArray(value: unknown, what: string): unknown[] {
  */
 function targetImage(store: ProjectStore, body: Record<string, unknown>): string {
   const named = typeof body.image === 'string' ? body.image.trim() : '';
+  return resolveImage(store, named);
+}
+
+/** 文件名不写就是当前那张；写了就要逐字符对上 */
+function resolveImage(store: ProjectStore, named: string): string {
   const filename = named || (store.images[store.currentImageIndex] ?? '');
   if (!filename) throw new Error('没有指定图片，现在也没有正在看的那张');
   if (named && !store.images.includes(named)) throw new Error(noSuchImage(store, named));
@@ -126,113 +126,102 @@ function annotationsOf(store: ProjectStore, filename: string): Annotation[] {
   return store.records.find(r => r.image_filename === filename)?.annotations ?? [];
 }
 
+
 function read(store: ProjectStore, input: unknown): ToolResult {
   const filename = targetImage(store, asObject(input, '入参'));
+  const record = store.records.find(r => r.image_filename === filename);
+  // 选中只活在当前图：切图就把上一张的选中清掉了，画布也不留它的高亮。
+  // 所以只报当前图的，不跨图找 —— 跨图找只会把上一张的残留报成「还选着」
+  const currentImage = store.images[store.currentImageIndex] ?? '';
   // 还没建过记录就是「一张标注都没有」，不是错误
   return {
     ok: true,
     output: JSON.stringify({
       image: filename,
-      annotations: annotationsOf(store, filename),
+      // 0 表示这张图还没在工作区打开过，尺寸没量出来
+      image_width: record?.image_width ?? 0,
+      image_height: record?.image_height ?? 0,
+      annotations: record?.annotations ?? [],
+      current_image: currentImage,
+      // 只在 current_image 与 image 是同一张时才有意义。
+      // 用户说「选中的这条」「我框的这个」指的就是它们
+      selected: clonePlain(store.selectedAnnotations),
       labels: store.labels.map(l => ({ id: l.id, name: l.name })),
     }),
   };
 }
 
+/** add 的两份入参：`targets` 多图各标各的，`image`+`annotations` 单图 */
+function addTargets(store: ProjectStore, body: Record<string, unknown>): [string, unknown[]][] {
+  if ('targets' in body) {
+    if ('annotations' in body) throw new Error('targets 与 annotations 只能给一个，别混着来');
+    return asArray(body.targets, 'targets').map(raw => {
+      const target = asObject(raw, 'targets[]');
+      const image = typeof target.image === 'string' ? target.image.trim() : '';
+      return [resolveImage(store, image), asArray(target.annotations, 'annotations')] as [
+        string,
+        unknown[],
+      ];
+    });
+  }
+  return [[targetImage(store, body), asArray(body.annotations, 'annotations')]];
+}
+
 function add(store: ProjectStore, input: unknown): ToolResult {
   const body = asObject(input, '入参');
-  const filename = targetImage(store, body);
-  const items = asArray(body.annotations, 'annotations');
-  const before = clonePlain(annotationsOf(store, filename));
+  const targets = addTargets(store, body);
   const known = new Set(store.labels.map(l => l.id));
-  const added: string[] = [];
-  for (const raw of items) {
-    const item = asObject(raw, 'annotations[]');
-    const labelId = String(item.label_id ?? '');
-    if (!known.has(labelId)) {
-      throw new Error(`label_id 不认识：${labelId}。先读一次拿标签表`);
-    }
-    const points = asArray(item.points, 'points').map(p => {
-      const pt = asObject(p, 'points[]');
-      return { x: Number(pt.x), y: Number(pt.y) };
-    });
-    if (points.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) {
-      throw new Error('points 里要有数字的 x 与 y');
-    }
-    const annotation: Annotation = {
-      id: crypto.randomUUID(),
-      annotation_type: String(item.annotation_type ?? 'point') as Annotation['annotation_type'],
-      label_id: labelId,
-      points,
-      locked: false,
-    };
-    const keypoints = parseKeypoints(item.keypoints);
-    if (keypoints) annotation.keypoints = keypoints;
-    store.addAnnotationAt(filename, annotation);
-    added.push(annotation.id);
+  const changes: ToolChange[] = [];
+  const said: string[] = [];
+  // 先整批解析完再动手：解析到一半报错的话，前面那几张已经落了盘
+  const parsed = targets.map(
+    ([filename, items]) => [filename, items.map(raw => parseAddItem(raw, known))] as const,
+  );
+  for (const [filename, items] of parsed) {
+    // 一张都没解析出东西就别登记改动，空命令会让撤销多出一步没动过的
+    if (!items.length) continue;
+    const before = clonePlain(annotationsOf(store, filename));
+    for (const annotation of items) store.addAnnotationAt(filename, annotation);
+    changes.push(changeOf(store, filename, before));
+    said.push(`${filename} 上加了 ${items.length} 条：${items.map(a => a.id).join(', ')}`);
   }
   return {
     ok: true,
-    output: `在 ${filename} 上加了 ${added.length} 条：${added.join(', ')}`,
-    changes: [changeOf(store, filename, before)],
+    output: said.length ? said.join('；') : '一条都没加：annotations 是空的',
+    changes: changes.length ? changes : undefined,
   };
 }
 
-/**
- * pose 的关键点按下标对齐，中间的洞是 `null`。
- *
- * 只存「已放的前 N 个」的话，未放置只能表示成尾巴，
- * 把未放置的定义调到前面就会让别人的坐标整体前移顶到它的槽上。
- */
-function parseKeypoints(value: unknown): Annotation['keypoints'] {
-  if (!Array.isArray(value)) return undefined;
-  return value.map(entry => {
-    if (entry === null || entry === undefined) return null;
-    const point = asObject(entry, 'keypoints[]');
-    const x = Number(point.x);
-    const y = Number(point.y);
-    if (!Number.isFinite(x) || !Number.isFinite(y)) {
-      throw new Error('keypoints 里要有数字的 x 与 y');
-    }
-    return { x, y, visibility: visibilityOf(point.visibility) };
-  });
+function parseAddItem(raw: unknown, knownLabels: Set<string>): Annotation {
+  const item = asObject(raw, 'annotations[]');
+  const labelId = String(item.label_id ?? '');
+  if (!knownLabels.has(labelId)) {
+    throw new Error(`label_id 不认识：${labelId}。先读一次拿标签表`);
+  }
+  const annotation: Annotation = {
+    id: crypto.randomUUID(),
+    annotation_type: String(item.annotation_type ?? 'point') as Annotation['annotation_type'],
+    label_id: labelId,
+    points: parsePoints(item.points, 'points'),
+    locked: false,
+  };
+  const keypoints = parseKeypoints(item.keypoints);
+  if (keypoints) annotation.keypoints = keypoints;
+  return annotation;
 }
 
-/** 0=不可见 1=遮挡 2=可见。模型给的越界值夹进这个范围 */
-function visibilityOf(value: unknown): 0 | 1 | 2 {
-  const n = Math.min(2, Math.max(0, Math.trunc(Number(value ?? 2))));
-  return n === 0 ? 0 : n === 1 ? 1 : 2;
-}
 
-/**
- * expect 里出现的字段都要与当前值相等，少一条都不放行。
- *
- * 数字按容差比：坐标要穿一次模型的文本输出，小数点后十几位原样回来几乎不可能，
- * 逐位卡死等于逼它只敢比对 label_id，读后再写就退化成摆设。半像素以内不算改动 ——
- * 真人动一下框至少是一个像素。
- */
-function matches(current: Annotation, expect: Record<string, unknown>): boolean {
-  const now = current as unknown as Record<string, unknown>;
-  return Object.entries(expect).every(([key, want]) => valueMatches(now[key], want));
-}
 
-function valueMatches(now: unknown, want: unknown): boolean {
-  if (typeof now === 'number' && typeof want === 'number') {
-    return Math.abs(now - want) <= 0.5;
-  }
-  if (Array.isArray(now) && Array.isArray(want)) {
-    return now.length === want.length && now.every((v, i) => valueMatches(v, want[i]));
-  }
-  if (now && want && typeof now === 'object' && typeof want === 'object') {
-    const a = now as Record<string, unknown>;
-    const b = want as Record<string, unknown>;
-    return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k =>
-      valueMatches(a[k], b[k]),
-    );
-  }
-  // 双方都没有的字段按相等算：读出来的记录不一定带全所有字段
-  return JSON.stringify(now ?? null) === JSON.stringify(want ?? null);
-}
+/** `set` 里允许改的字段，其余一概不认 */
+const PATCHABLE = [
+  'annotation_type',
+  'label_id',
+  'points',
+  'keypoints',
+  'locked',
+  'hidden',
+  'group_id',
+] as const;
 
 function patch(store: ProjectStore, input: unknown): ToolResult {
   const body = asObject(input, '入参');
@@ -249,16 +238,17 @@ function patch(store: ProjectStore, input: unknown): ToolResult {
   }
   const set = asObject(body.set, 'set');
   const updates: Partial<Annotation> = {};
-  for (const key of ['annotation_type', 'label_id', 'points', 'locked', 'hidden'] as const) {
-    if (key in set) (updates as Record<string, unknown>)[key] = set[key];
+  for (const key of PATCHABLE) {
+    if (!(key in set)) continue;
+    if (key === 'points') updates.points = parsePoints(set.points, 'points');
+    // keypoints 的槽位要按下标对齐，先过一遍解析，别把裸数组直接落进去
+    else if (key === 'keypoints') updates.keypoints = parseKeypoints(set.keypoints);
+    else if (key === 'group_id') updates.group_id = set.group_id ? String(set.group_id) : undefined;
+    else (updates as Record<string, unknown>)[key] = set[key];
   }
   if ('label_id' in updates) {
     const known = new Set(store.labels.map(l => l.id));
     if (!known.has(updates.label_id!)) throw new Error(`label_id 不认识：${updates.label_id}`);
-  }
-  // keypoints 的槽位要按下标对齐，先过一遍解析，别把裸数组直接落进去
-  if ('keypoints' in set) {
-    updates.keypoints = parseKeypoints(set.keypoints);
   }
   store.updateAnnotationAt(filename, id, updates);
   return {
@@ -289,20 +279,63 @@ function changeOf(store: ProjectStore, filename: string, before: Annotation[]): 
 
 // ==================== 标签 ====================
 
+/** pose 的关键点定义与骨架连线。只在 pose 任务上才有意义 */
+function parseKeypointDefs(value: unknown, what: string): KeypointDef[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  // 补摆位：模型给的定义多半只有名字和颜色，缺坐标就全落在 (0.5, 0.5)，预览成一坨
+  return withSlotPositions(
+    value.map(raw => {
+      const item = asObject(raw, `${what}[]`);
+      const name = String(item.name ?? '').trim();
+      if (!name) throw new Error(`${what} 里每个关键点都要有 name`);
+      const def: KeypointDef = {
+        name,
+        color: typeof item.color === 'string' && item.color ? item.color : '#22d3ee',
+      };
+      const x = asCoord(item.x);
+      const y = asCoord(item.y);
+      if (Number.isFinite(x)) def.x = x;
+      if (Number.isFinite(y)) def.y = y;
+      return def;
+    }),
+  );
+}
+
+/** 骨架连线是关键点下标对，越界那条连不上，报出来好过画错 */
+function parseSkeleton(value: unknown, defs?: KeypointDef[]): [number, number][] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.map(raw => {
+    const pair = asArray(raw, 'skeleton[]');
+    const a = asCoord(pair[0]);
+    const b = asCoord(pair[1]);
+    if (!Number.isInteger(a) || !Number.isInteger(b)) throw new Error('skeleton 里要一对整数下标');
+    if (defs && (a < 0 || b < 0 || a >= defs.length || b >= defs.length)) {
+      throw new Error(`skeleton 的下标越界了：${a}-${b}，关键点只有 ${defs.length} 个`);
+    }
+    return [a, b] as [number, number];
+  });
+}
+
 function labelAdd(store: ProjectStore, input: unknown): ToolResult {
   const body = asObject(input, '入参');
   const name = String(body.name ?? '').trim();
   if (!name) throw new Error('name 不能为空');
+  const defs = parseKeypointDefs(body.keypoint_defs, 'keypoint_defs');
   const label: LabelDef = {
     id: crypto.randomUUID(),
     name,
     color: typeof body.color === 'string' && body.color ? body.color : '#ef4444',
+    keypoint_defs: defs,
+    skeleton: parseSkeleton(body.skeleton, defs),
   };
   if (!store.addLabel(label)) throw new Error('加标签没成功，多半是名字或颜色不合法');
-  return { ok: true, output: `加了标签 ${name}（id ${label.id}）` };
+  return {
+    ok: true,
+    output: `加了标签 ${name}（id ${label.id}）${defs ? `，带 ${defs.length} 个关键点定义` : ''}`,
+  };
 }
 
-function labelRename(store: ProjectStore, input: unknown): ToolResult {
+async function labelRename(store: ProjectStore, input: unknown): Promise<ToolResult> {
   const body = asObject(input, '入参');
   const id = String(body.id ?? '');
   const found = store.labels.find(l => l.id === id);
@@ -310,7 +343,18 @@ function labelRename(store: ProjectStore, input: unknown): ToolResult {
   const name = 'name' in body ? String(body.name ?? '').trim() : found.name;
   const color = 'color' in body && body.color ? String(body.color) : found.color;
   if (!name) throw new Error('name 不能为空');
-  void store.renameLabel(id, name, color);
+  // renameLabel 会整份换掉 config，得等它落定再动关键点定义
+  await store.renameLabel(id, name, color);
+  // 关键点定义整份另存 —— 只改一个字段也要整份给，不然骨架连线不知道照谁的
+  const defs = parseKeypointDefs(body.keypoint_defs, 'keypoint_defs');
+  if (defs) {
+    const skeleton = parseSkeleton(body.skeleton, defs) ?? found.skeleton;
+    store.updateLabelPoseDefs(id, defs, skeleton);
+    return {
+      ok: true,
+      output: `标签 ${id} 改成 ${name} / ${color}，关键点定义换成 ${defs.length} 个`,
+    };
+  }
   return { ok: true, output: `标签 ${id} 改成 ${name} / ${color}` };
 }
 
@@ -327,7 +371,7 @@ function labelDelete(store: ProjectStore, input: unknown): ToolResult {
   };
 }
 
-// ==================== 图片与同步 ====================
+// ==================== 图片 ====================
 
 /** 一次最多报这么多条，免得把上下文撑爆 */
 const IMAGE_LIST_CAP = 200;
@@ -345,15 +389,46 @@ function imageList(store: ProjectStore, input: unknown): ToolResult {
     ? store.images.filter(n => n.toLowerCase().includes(query))
     : store.images.slice();
   const shown = matched.slice(0, IMAGE_LIST_CAP);
+  // with_status 一次问清「哪些还没标」，不必逐张读过来
+  const withStatus = body.with_status === true;
   return {
     ok: true,
     output: JSON.stringify({
       total: matched.length,
       returned: shown.length,
       truncated: matched.length > shown.length,
-      images: shown,
+      images: withStatus
+        ? shown.map(name => {
+            const anns = annotationsOf(store, name);
+            return {
+              name,
+              annotations: anns.length,
+              labels: [...new Set(anns.map(a => a.label_id))],
+            };
+          })
+        : shown,
     }),
   };
+}
+
+/** 切到哪张图。走工作区的选图路子，不在这里自己换当前图 */
+function imageOpen(store: ProjectStore, input: unknown, ctx: ToolContext): ToolResult {
+  const body = asObject(input, '入参');
+  const named = typeof body.image === 'string' ? body.image.trim() : '';
+  let index = -1;
+  if (named) {
+    index = store.images.indexOf(named);
+    if (index < 0) throw new Error(noSuchImage(store, named));
+  } else if (Number.isInteger(Number(body.index))) {
+    index = Number(body.index);
+    if (index < 0 || index >= store.images.length) {
+      throw new Error(`下标越界了：${index}，一共 ${store.images.length} 张图`);
+    }
+  } else {
+    throw new Error('要给 image 文件名或者 index 下标，二者之一');
+  }
+  ctx.openImage(index);
+  return { ok: true, output: `已经切到第 ${index + 1} 张：${store.images[index]}` };
 }
 
 /**
@@ -382,6 +457,8 @@ async function imageDelete(store: ProjectStore, input: unknown): Promise<ToolRes
   };
 }
 
+// ==================== 同步、导出、预测、回滚 ====================
+
 /** 推一次云同步。没配远端时命令自己会报错，原样带给模型 */
 async function syncPush(store: ProjectStore): Promise<ToolResult> {
   const projectId = store.config?.id ?? '';
@@ -400,4 +477,107 @@ async function syncPush(store: ProjectStore): Promise<ToolResult> {
   if (report.errors.length)
     parts.push(`出错 ${report.errors.length} 处：${report.errors.join('；')}`);
   return { ok: true, output: parts.join('，') };
+}
+
+/**
+ * 导出标注包。
+ *
+ * `path` 给了就写那儿（绝对路径），不给就落在项目的 exports/ 下。
+ * 已存在的文件一律不覆盖 —— 模型给错一个名字就抹掉别人的东西，赔不起。
+ */
+async function exportData(store: ProjectStore, input: unknown): Promise<ToolResult> {
+  const body = asObject(input, '入参');
+  const projectId = store.config?.id ?? '';
+  if (!projectId) throw new Error('还没有打开项目');
+  const format = String(body.format ?? '').trim().toLowerCase();
+  const name = String(body.name ?? '').trim() || 'export';
+  const output = typeof body.path === 'string' ? body.path.trim() : '';
+  // 导出在 Rust 侧从磁盘读记录：待写盘的先落掉，否则导出去的不是最新标注
+  await store.flushPendingSaves();
+  const ratio = Number(body.train_ratio ?? 0.8);
+  const path = await tauri.exportProject(projectId, format, name, ratio, output || undefined);
+  return { ok: true, output: `导出成 ${format} 了：${path}` };
+}
+
+/**
+ * 这次推理走的是哪条路。
+ *
+ * 预测是花钱花时间的事，跑完不说是哪条路、哪个模型，用户没法判断结果可不可信。
+ */
+function predictRoute(config: Awaited<ReturnType<typeof tauri.loadPredictConfig>>): string {
+  switch (config.provider) {
+    case 'yolo-onnx':
+      return `yolo-onnx，模型 ${config.yolo_onnx.model_path || '（还没配）'}`;
+    case 'ultralytics-api':
+      return `ultralytics-api，模型 ${config.ultralytics_api.model_id || '（还没配）'}`;
+    case 'python-script':
+      return `python-script，脚本 ${config.python_script.script_path || '（还没配）'}`;
+    default:
+      return String(config.provider);
+  }
+}
+
+/**
+ * 跑一遍辅助标注的推理，结果追加到图上。
+ *
+ * 只追加不覆盖：已有的人工标注原样留着。预测标出来的 `label_id` 是类别名，
+ * 落盘前先解析成标签 id —— 边写边解析会让 redo 拿 uuid 当类别名再建一个。
+ */
+async function predictRun(store: ProjectStore, input: unknown): Promise<ToolResult> {
+  const body = asObject(input, '入参');
+  const projectId = store.config?.id ?? '';
+  if (!projectId) throw new Error('还没有打开项目');
+  const imageDir = store.config!.image_dir;
+  const task = store.config!.task || 'detect';
+  const named = Array.isArray(body.images)
+    ? body.images.map(n => String(n ?? '').trim())
+    : [targetImage(store, body)];
+  for (const name of named) {
+    if (!name || !store.images.includes(name)) throw new Error(noSuchImage(store, name));
+  }
+  const config = await tauri.loadPredictConfig(projectId);
+  const route = predictRoute(config);
+  const changes: ToolChange[] = [];
+  const said: string[] = [];
+  let skipped = 0;
+  const failed: string[] = [];
+  for (const filename of named) {
+    try {
+      const results = await tauri.runPredictWithConfig(
+        imageDir + '/' + filename,
+        imageDir,
+        config,
+        task,
+      );
+      const made = resultsToAnnotations(results, task);
+      skipped += made.skipped;
+      if (!made.annotations.length) {
+        said.push(`${filename}：没认出东西`);
+        continue;
+      }
+      const before = clonePlain(annotationsOf(store, filename));
+      for (const ann of store.resolvePredictionLabels(made.annotations)) {
+        store.addAnnotationAt(filename, ann);
+      }
+      changes.push(changeOf(store, filename, before));
+      said.push(`${filename}：加了 ${made.annotations.length} 条`);
+    } catch (e) {
+      failed.push(`${filename}: ${String(e)}`);
+    }
+  }
+  const parts = [`走的是 ${route}`, said.join('；')];
+  if (skipped) parts.push(`跳过 ${skipped} 条形状不对的`);
+  if (failed.length) parts.push(`出错：${failed.join('；')}`);
+  return {
+    ok: failed.length === 0,
+    output: parts.filter(Boolean).join('。'),
+    changes: changes.length ? changes : undefined,
+  };
+}
+
+/** 撤回滚点。`at` 不给就撤最新的那个 */
+async function revertChanges(input: unknown, ctx: ToolContext): Promise<ToolResult> {
+  const body = asObject(input, '入参');
+  const at = typeof body.at === 'string' ? body.at.trim() : '';
+  return { ok: true, output: await ctx.revertSnapshot(at || undefined) };
 }

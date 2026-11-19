@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+import type { Annotation } from '@viz-annotate/types';
+import {
+  asCoord,
+  matches,
+  mergeChanges,
+  parseKeypoints,
+  parsePoints,
+  visibilityOf,
+} from '../annotationInput';
+
+function ann(id: string, label_id = 'l1'): Annotation {
+  return { id, annotation_type: 'point', label_id, points: [{ x: 1, y: 2 }], locked: false };
+}
+
+describe('asCoord', () => {
+  it('只认数字与数字串', () => {
+    expect(asCoord(12)).toBe(12);
+    expect(asCoord('12')).toBe(12);
+    expect(asCoord(' 12 ')).toBe(12);
+    expect(asCoord(-3.5)).toBe(-3.5);
+  });
+
+  it('空值一律当不成数字，不许悄悄变成原点', () => {
+    // Number(null) 是 0、Number('') 是 0、Number([]) 是 0，直接套就是漏
+    for (const bad of [null, undefined, '', '  ', [], [1], true, {}, NaN]) {
+      expect(Number.isFinite(asCoord(bad)), String(bad)).toBe(false);
+    }
+  });
+});
+
+describe('parsePoints', () => {
+  it('数字坐标照收', () => {
+    expect(parsePoints([{ x: 1, y: 2 }, { x: 3.5, y: -4 }], 'points')).toEqual([
+      { x: 1, y: 2 },
+      { x: 3.5, y: -4 },
+    ]);
+  });
+
+  it('非数字坐标当场拒掉，不许落进记录', () => {
+    // patch 曾经原样落盘 set.points，脏数据一路躺到导出才炸
+    expect(() => parsePoints([{ x: 'abc', y: 1 }], 'points')).toThrow(/数字/);
+    expect(() => parsePoints([{ x: 1 }], 'points')).toThrow(/数字/);
+    expect(() => parsePoints([{ x: null, y: 1 }], 'points')).toThrow(/数字/);
+    expect(() => parsePoints([{ x: NaN, y: 1 }], 'points')).toThrow(/数字/);
+    expect(() => parsePoints([{ x: '', y: 1 }], 'points')).toThrow(/数字/);
+    expect(() => parsePoints([{ x: [], y: 1 }], 'points')).toThrow(/数字/);
+    expect(() => parsePoints([{ x: true, y: 1 }], 'points')).toThrow(/数字/);
+  });
+
+  it('形状不对当场拒掉', () => {
+    expect(() => parsePoints('nope', 'points')).toThrow(/数组/);
+    expect(() => parsePoints(['nope'], 'points')).toThrow(/对象/);
+    expect(() => parsePoints(null, 'points')).toThrow(/数组/);
+  });
+
+  it('字符串数字也算数字：模型的 JSON 里数字常常带引号', () => {
+    expect(parsePoints([{ x: '12', y: '30' }], 'points')).toEqual([{ x: 12, y: 30 }]);
+  });
+});
+
+describe('parseKeypoints', () => {
+  it('没给就是没有，不是空数组', () => {
+    expect(parseKeypoints(undefined)).toBeUndefined();
+    expect(parseKeypoints('nope')).toBeUndefined();
+  });
+
+  it('中间的洞是 null，按下标留着位置', () => {
+    expect(parseKeypoints([{ x: 1, y: 2 }, null, { x: 3, y: 4 }])).toEqual([
+      { x: 1, y: 2, visibility: 2 },
+      null,
+      { x: 3, y: 4, visibility: 2 },
+    ]);
+  });
+
+  it('非数字坐标当场拒掉', () => {
+    expect(() => parseKeypoints([{ x: 'a', y: 1 }])).toThrow(/数字/);
+    expect(() => parseKeypoints(['x'])).toThrow(/对象/);
+  });
+});
+
+describe('visibilityOf', () => {
+  it('越界值夹进 0~2', () => {
+    expect(visibilityOf(-1)).toBe(0);
+    expect(visibilityOf(0)).toBe(0);
+    expect(visibilityOf(1)).toBe(1);
+    expect(visibilityOf(2)).toBe(2);
+    expect(visibilityOf(9)).toBe(2);
+    expect(visibilityOf(undefined)).toBe(2);
+    expect(visibilityOf(0.6)).toBe(0);
+  });
+});
+
+describe('matches', () => {
+  const current = ann('a');
+
+  it('只比 expect 里给的字段', () => {
+    expect(matches(current, { label_id: 'l1' })).toBe(true);
+    expect(matches(current, { label_id: 'l2' })).toBe(false);
+  });
+
+  it('数字按半像素容差比', () => {
+    const rect: Annotation = {
+      ...ann('a'),
+      annotation_type: 'rectangle',
+      points: [
+        { x: 100.25, y: 50 },
+        { x: 200, y: 150.4 },
+      ],
+    };
+    expect(matches(rect, { points: [{ x: 100, y: 50 }, { x: 200, y: 150.5 }] })).toBe(true);
+    expect(matches(rect, { points: [{ x: 101, y: 50 }, { x: 200, y: 150 }] })).toBe(false);
+  });
+
+  it('坐标差半像素以内不算改动，超出就算', () => {
+    const rect: Annotation = { ...ann('a'), points: [{ x: 10, y: 10 }] };
+    expect(matches(rect, { points: [{ x: 10.5, y: 10 }] })).toBe(true);
+    expect(matches(rect, { points: [{ x: 10.51, y: 10 }] })).toBe(false);
+  });
+
+  it('双方都没有的字段按相等算', () => {
+    expect(matches(current, { hidden: undefined })).toBe(true);
+  });
+
+  it('结构对不上就是对不上', () => {
+    expect(matches(current, { points: [] })).toBe(false);
+    expect(matches(current, { points: [{ x: 1, y: 2 }, { x: 3, y: 4 }] })).toBe(false);
+  });
+});
+
+describe('mergeChanges', () => {
+  it('同一张图的几次改动合成一步：before 取最早，after 取最晚', () => {
+    const merged = mergeChanges([
+      { filename: 'a.jpg', before: [ann('1')], after: [ann('1'), ann('2')] },
+      { filename: 'a.jpg', before: [ann('1'), ann('2')], after: [ann('1')] },
+      { filename: 'b.jpg', before: [], after: [ann('9')] },
+    ]);
+
+    expect(merged).toHaveLength(2);
+    const a = merged.find(c => c.filename === 'a.jpg')!;
+    expect(a.before.map(x => x.id)).toEqual(['1']);
+    expect(a.after.map(x => x.id)).toEqual(['1']);
+    expect(merged.find(c => c.filename === 'b.jpg')!.after.map(x => x.id)).toEqual(['9']);
+  });
+
+  it('没动过就返回空', () => {
+    expect(mergeChanges([])).toEqual([]);
+  });
+});

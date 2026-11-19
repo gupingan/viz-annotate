@@ -1,0 +1,133 @@
+import type { Annotation, Point } from '@viz-annotate/types';
+
+/**
+ * 一次工具调用动过的那张图，前后各是什么样。
+ *
+ * 撤销栈照它登记反操作，画布照它刷新：整份替换是最省事也最不会漏的差量表达，
+ * 逐字段的增删改在跨图时要按图分组，反而容易记漏。
+ */
+export interface ToolChange {
+  filename: string;
+  before: Annotation[];
+  after: Annotation[];
+}
+
+/**
+ * 把一轮的改动按图合并成一步。
+ *
+ * 一轮里同一张图可能被好几件工具碰过。回滚点要的是「发言之前」到「发言之后」，
+ * 撤销要的是一步，两者都按图合并：before 取最早那次，after 取最晚那次。
+ */
+export function mergeChanges(changes: ToolChange[]): ToolChange[] {
+  const byFile = new Map<string, ToolChange>();
+  for (const change of changes) {
+    const prev = byFile.get(change.filename);
+    byFile.set(change.filename, {
+      filename: change.filename,
+      before: prev?.before ?? change.before,
+      after: change.after,
+    });
+  }
+  return [...byFile.values()];
+}
+
+function asObject(value: unknown, what: string): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`${what} 要是一个对象`);
+  }
+  return value as Record<string, unknown>;
+}
+
+function asArray(value: unknown, what: string): unknown[] {
+  if (!Array.isArray(value)) throw new Error(`${what} 要是一个数组`);
+  return value;
+}
+
+/**
+ * 一个坐标。
+ *
+ * 只认数字与数字串：`Number(null)` 是 0、`Number([])` 是 0、`Number('')` 是 0，
+ * 直接套 Number 会把空值当成原点悄悄写进去，那正是要堵的那类脏数据。
+ */
+export function asCoord(value: unknown): number {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string' && value.trim() !== '') return Number(value);
+  return NaN;
+}
+
+/**
+ * 控制点列表。
+ *
+ * add 与 patch 共用一份校验：patch 曾经原样落盘 `set.points`，模型给个
+ * 非数字坐标就一路躺到导出才炸。
+ */
+export function parsePoints(value: unknown, what: string): Point[] {
+  return asArray(value, what).map(raw => {
+    const pt = asObject(raw, `${what}[]`);
+    const x = asCoord(pt.x);
+    const y = asCoord(pt.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      throw new Error(`${what} 里要有数字的 x 与 y`);
+    }
+    return { x, y };
+  });
+}
+
+/**
+ * pose 的关键点按下标对齐，中间的洞是 `null`。
+ *
+ * 只存「已放的前 N 个」的话，未放置只能表示成尾巴，
+ * 把未放置的定义调到前面就会让别人的坐标整体前移顶到它的槽上。
+ */
+export function parseKeypoints(value: unknown): Annotation['keypoints'] {
+  if (!Array.isArray(value)) return undefined;
+  return value.map(entry => {
+    if (entry === null || entry === undefined) return null;
+    const point = asObject(entry, 'keypoints[]');
+    const x = asCoord(point.x);
+    const y = asCoord(point.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      throw new Error('keypoints 里要有数字的 x 与 y');
+    }
+    return { x, y, visibility: visibilityOf(point.visibility) };
+  });
+}
+
+/** 0=不可见 1=遮挡 2=可见。模型给的越界值夹进这个范围 */
+export function visibilityOf(value: unknown): 0 | 1 | 2 {
+  const n = asCoord(value ?? 2);
+  const v = Number.isFinite(n) ? Math.min(2, Math.max(0, Math.trunc(n))) : 2;
+  return v === 0 ? 0 : v === 1 ? 1 : 2;
+}
+
+/**
+ * expect 里出现的字段都要与当前值相等，少一条都不放行。
+ *
+ * 数字按容差比：坐标要穿一次模型的文本输出，小数点后十几位原样回来几乎不可能，
+ * 逐位卡死等于逼它只敢比对 label_id，读后再写就退化成摆设。半像素以内不算改动 ——
+ * 真人动一下框至少是一个像素。
+ */
+export function matches(current: Annotation, expect: Record<string, unknown>): boolean {
+  const now = current as unknown as Record<string, unknown>;
+  return Object.entries(expect).every(([key, want]) => valueMatches(now[key], want));
+}
+
+export function valueMatches(now: unknown, want: unknown): boolean {
+  if (typeof now === 'number' && typeof want === 'number') {
+    return Math.abs(now - want) <= 0.5;
+  }
+  if (Array.isArray(now) && Array.isArray(want)) {
+    return now.length === want.length && now.every((v, i) => valueMatches(v, want[i]));
+  }
+  if (now && want && typeof now === 'object' && typeof want === 'object') {
+    const a = now as Record<string, unknown>;
+    const b = want as Record<string, unknown>;
+    return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k =>
+      valueMatches(a[k], b[k]),
+    );
+  }
+  // 双方都没有的字段按相等算：读出来的记录不一定带全所有字段
+  return JSON.stringify(now ?? null) === JSON.stringify(want ?? null);
+}
+
+export { asObject, asArray };
