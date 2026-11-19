@@ -1,17 +1,27 @@
 import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue';
 import { createTextUndoHistory, type TextUndoKind, type TextUndoStep } from './textUndoHistory';
 
-/** 一次编辑要不要并进上一步 */
-function kindOf(e: InputEvent): TextUndoKind {
-  const ch = e.data ?? '';
-  if (e.inputType === 'insertText' && ch.length === 1) {
-    // 词边界收口，这样一次 Ctrl+Z 退一个词
-    return /\s/.test(ch) ? 'break' : 'typing';
+type Field = HTMLInputElement | HTMLTextAreaElement;
+
+/** 一次编辑归到哪一步，以及要不要就此收口 */
+function classify(e: InputEvent): { kind: TextUndoKind; closes: boolean } {
+  const data = e.data ?? '';
+  if (e.inputType === 'insertText' && data.length === 1) {
+    // 词边界收口，一次 Ctrl+Z 退一个词
+    return { kind: 'insert', closes: /\s/.test(data) };
   }
-  return 'step';
+  if (e.inputType === 'deleteContentBackward' || e.inputType === 'deleteContentForward') {
+    // 连着删的并成一次，删 3 个字一次就撤回来
+    return { kind: 'delete', closes: false };
+  }
+  // 粘贴、剪切、选中替换、组字，各占一步
+  return { kind: 'step', closes: false };
 }
 
-type Field = HTMLInputElement | HTMLTextAreaElement;
+/** 这两下是浏览器自己在改值，不是用户敲的，不进我们的栈 */
+function isBrowserHistory(e: InputEvent) {
+  return e.inputType === 'historyUndo' || e.inputType === 'historyRedo';
+}
 
 /**
  * 把 [`createTextUndoHistory`] 接到一个输入框上。
@@ -43,6 +53,7 @@ export function useTextUndo(input: Ref<Field | undefined>) {
 
   function apply(el: Field, step: TextUndoStep) {
     applying = true;
+    replacing = false;
     el.value = step.value;
     try {
       el.setSelectionRange(step.start, step.end);
@@ -65,29 +76,45 @@ export function useTextUndo(input: Ref<Field | undefined>) {
     if (history.current().value !== el.value) history.reset(snap(el));
   }
 
-  function onBeforeInput() {
-    if (bound) replacing = bound.selectionStart !== bound.selectionEnd;
+  function onBeforeInput(e: Event) {
+    const ie = e as InputEvent;
+    if (!bound || ie.isComposing) return;
+    // 浏览器自己那两下也挡掉：留着它就等于又开了第二条撤销通道，
+    // 而它走的是整页一份的栈，跨框抢的正是它
+    if (isBrowserHistory(ie)) {
+      ie.preventDefault();
+      return;
+    }
+    // 外部改过值就整栈重置。放在 beforeinput —— 这时 DOM 还是编辑前的值，
+    // 跟栈顶对不上就说明中间有人写过；不在这儿查，新敲的字会并进旧的那一步，
+    // 撤销就连旧的一起退掉了
+    syncExternalWrite(bound);
+    replacing = bound.selectionStart !== bound.selectionEnd;
   }
 
   function onInput(e: Event) {
     const ie = e as InputEvent;
-    if (applying || !bound || ie.isComposing) return;
-    const kind = replacing ? 'step' : kindOf(ie);
+    if (applying || !bound || ie.isComposing || isBrowserHistory(ie)) return;
+    const { kind, closes } = replacing ? { kind: 'step' as const, closes: false } : classify(ie);
     replacing = false;
     history.push(snap(bound), kind);
+    if (closes) history.close();
   }
 
   function onKeydown(e: Event) {
     const ev = e as KeyboardEvent;
     if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+    // 键位按 code 认一份：非拉丁键盘布局下 ev.key 不是 z/y
     const key = ev.key.toLowerCase();
-    if (key !== 'z' && key !== 'y') return;
+    const undo = key === 'z' || ev.code === 'KeyZ';
+    const redo = key === 'y' || ev.code === 'KeyY';
+    if (!undo && !redo) return;
     // 拿得到元素才接管。拦下了又什么都不做，比不拦更糟
     const el = bound;
     if (!el) return;
     ev.preventDefault();
     syncExternalWrite(el);
-    const next = key === 'z' && !ev.shiftKey ? history.undo() : history.redo();
+    const next = undo && !ev.shiftKey ? history.undo() : history.redo();
     if (next) apply(el, next);
   }
 

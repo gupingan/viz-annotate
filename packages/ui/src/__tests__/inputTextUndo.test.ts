@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import Input from '../input/Input.vue';
 import Textarea from '../textarea/Textarea.vue';
 
+type Field = HTMLInputElement | HTMLTextAreaElement;
+
 /**
  * 挂真的组件，不是裸元素。
  *
@@ -24,11 +26,10 @@ function mountComponent(component: unknown, tag: 'input' | 'textarea') {
       }),
   });
   app.mount(host);
-  const el = host.querySelector(tag) as HTMLInputElement | HTMLTextAreaElement;
-  return { el, model, unmount: () => app.unmount() };
+  return { el: host.querySelector(tag) as Field, model, unmount: () => app.unmount() };
 }
 
-function type(el: HTMLInputElement | HTMLTextAreaElement, text: string) {
+function type(el: Field, text: string) {
   for (const ch of text) {
     const opts = { inputType: 'insertText', data: ch, bubbles: true, cancelable: true };
     el.dispatchEvent(new InputEvent('beforeinput', opts));
@@ -37,7 +38,17 @@ function type(el: HTMLInputElement | HTMLTextAreaElement, text: string) {
   }
 }
 
-function pressUndo(el: HTMLInputElement | HTMLTextAreaElement) {
+/** 按 n 次退格 */
+function backspace(el: Field, n: number) {
+  for (let i = 0; i < n; i++) {
+    const opts = { inputType: 'deleteContentBackward', bubbles: true, cancelable: true };
+    el.dispatchEvent(new InputEvent('beforeinput', opts));
+    el.value = el.value.slice(0, -1);
+    el.dispatchEvent(new InputEvent('input', opts));
+  }
+}
+
+function pressUndo(el: Field) {
   const event = new KeyboardEvent('keydown', {
     key: 'z',
     ctrlKey: true,
@@ -48,7 +59,7 @@ function pressUndo(el: HTMLInputElement | HTMLTextAreaElement) {
   return event;
 }
 
-function pressRedo(el: HTMLInputElement | HTMLTextAreaElement) {
+function pressRedo(el: Field) {
   el.dispatchEvent(
     new KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true, cancelable: true }),
   );
@@ -87,6 +98,31 @@ describe.each(cases)('$name 上的撤销按框隔离', ({ component, tag }) => {
     expect(el.value).toBe('hello ');
   });
 
+  it('连着删的字一次撤回来，不用一个字一下', () => {
+    const { el, unmount } = mountComponent(component, tag);
+    cleanup = unmount;
+    type(el, 'hello');
+    backspace(el, 3);
+    expect(el.value).toBe('he');
+
+    pressUndo(el);
+    expect(el.value).toBe('hello');
+  });
+
+  it('删几个字再打字，撤两次：先退打的字，删掉的跟着复原', () => {
+    const { el, unmount } = mountComponent(component, tag);
+    cleanup = unmount;
+    type(el, 'hello');
+    backspace(el, 3);
+    type(el, 'xy');
+    expect(el.value).toBe('hexy');
+
+    pressUndo(el);
+    expect(el.value).toBe('he');
+    pressUndo(el);
+    expect(el.value).toBe('hello');
+  });
+
   it('v-model 回填过的值，撤不回上一次的', () => {
     const { el, unmount } = mountComponent(component, tag);
     cleanup = unmount;
@@ -96,6 +132,21 @@ describe.each(cases)('$name 上的撤销按框隔离', ({ component, tag }) => {
     el.value = '';
 
     pressUndo(el);
+    expect(el.value).toBe('');
+  });
+
+  it('外部清空之后接着打字，撤销只退新敲的，不会连旧的一起退掉', () => {
+    const { el, unmount } = mountComponent(component, tag);
+    cleanup = unmount;
+    type(el, 'abc');
+    el.value = '';
+    type(el, 'xy');
+    expect(el.value).toBe('xy');
+
+    pressUndo(el);
+    expect(el.value).toBe('');
+    // 旧的 abc 已经作废，不该再撤回来
+    expect(pressUndo(el).defaultPrevented).toBe(true);
     expect(el.value).toBe('');
   });
 

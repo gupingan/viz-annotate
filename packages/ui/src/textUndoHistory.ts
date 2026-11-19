@@ -8,14 +8,18 @@ export interface TextUndoStep {
 /**
  * 一次编辑的种类，决定要不要并进当前这一步。
  *
- * - `typing` 单个词字符：并进去，这一步继续开着
- * - `break`  空格这类词边界：并进去，然后这一步就收口
- * - `step`   删除、粘贴、选中替换：另起一步
+ * - `insert` 敲字，连着敲的并成一步
+ * - `delete` 删字，连着删的并成一步
+ * - `step`   粘贴、剪切、选中替换、组字：各占一步
+ *
+ * 插入与删除不互相并：先敲一段再删一段，撤两次要各退各的。
  */
-export type TextUndoKind = 'typing' | 'break' | 'step';
+export type TextUndoKind = 'insert' | 'delete' | 'step';
 
 export interface TextUndoHistory {
   push(step: TextUndoStep, kind: TextUndoKind): void;
+  /** 收口：接下来的编辑另起一步。词边界、任何打断都调它 */
+  close(): void;
   /** 撤到上一步，返回该落到输入框上的那一步；没得撤返回 null */
   undo(): TextUndoStep | null;
   /** 重做到下一步，同上 */
@@ -26,8 +30,14 @@ export interface TextUndoHistory {
   reset(step: TextUndoStep): void;
 }
 
-/** 一个框最多留这么多步 */
-const MAX_STEPS = 200;
+/**
+ * 一个框最多留这么多步。
+ *
+ * 浏览器那边基本不设上限，这里要自己控内存：每一步存的是整份值，
+ * 不是差量。500 步对搜索框、说话框这类短输入绰绰有余 —— 按词并步之后
+ * 500 步约合几百个词，而这些框每次发送/清空都会整栈重置。
+ */
+const MAX_STEPS = 500;
 
 /**
  * 一个输入框自己的撤销历史。
@@ -40,11 +50,11 @@ const MAX_STEPS = 200;
 export function createTextUndoHistory(initial: TextUndoStep): TextUndoHistory {
   let steps: TextUndoStep[] = [initial];
   let cursor = 0;
-  /** 当前这一步还开着：接着敲的字可以并进来 */
-  let open = false;
+  /** 当前这一步是哪一类编辑开的，`null` 表示已经收口 */
+  let open: TextUndoKind | null = null;
 
   function push(step: TextUndoStep, kind: TextUndoKind) {
-    if (kind !== 'step' && open) {
+    if (kind !== 'step' && open === kind) {
       steps[cursor] = step;
     } else {
       steps = steps.slice(0, cursor + 1);
@@ -55,32 +65,37 @@ export function createTextUndoHistory(initial: TextUndoStep): TextUndoHistory {
         cursor -= 1;
       }
     }
-    open = kind === 'typing';
+    open = kind === 'step' ? null : kind;
+  }
+
+  function close() {
+    open = null;
   }
 
   function undo() {
     if (cursor <= 0) return null;
     cursor -= 1;
-    open = false;
+    open = null;
     return steps[cursor]!;
   }
 
   function redo() {
     if (cursor >= steps.length - 1) return null;
     cursor += 1;
-    open = false;
+    open = null;
     return steps[cursor]!;
   }
 
   return {
     push,
+    close,
     undo,
     redo,
     current: () => steps[cursor]!,
     reset(step) {
       steps = [step];
       cursor = 0;
-      open = false;
+      open = null;
     },
   };
 }
