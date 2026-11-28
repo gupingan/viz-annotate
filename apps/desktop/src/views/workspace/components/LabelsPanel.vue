@@ -2,7 +2,7 @@
 import { ref, nextTick, watch, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { PlusIcon, PencilIcon, Trash2Icon } from '@lucide/vue';
-import { useConfirm } from '@viz-annotate/composables';
+import { useConfirm, useToast } from '@viz-annotate/composables';
 import { Button, Badge, ColorPicker } from '@viz-annotate/ui';
 import { useProjectStore } from '@/stores/project';
 import BasePanel from '@/components/shared/BasePanel.vue';
@@ -13,10 +13,11 @@ const emit = defineEmits<{ selectLabel: [id: string] }>();
 
 const store = useProjectStore();
 const { confirm } = useConfirm();
+const toast = useToast();
 
 const editingId = ref<string | null>(null);
 const editValue = ref('');
-const editError = ref('');
+const editInvalid = ref(false);
 const editInputRef = ref<HTMLInputElement | null>(null);
 function setEditInputRef(el: any) {
   editInputRef.value = el as HTMLInputElement | null;
@@ -71,7 +72,7 @@ watch(
 function startRename(label: { id: string; name: string }) {
   editingId.value = label.id;
   editValue.value = label.name;
-  editError.value = '';
+  editInvalid.value = false;
   nextTick(() => {
     nextTick(() => {
       editInputRef.value?.focus();
@@ -85,21 +86,24 @@ function confirmRename(label: { id: string; name: string; color: string }) {
   const newName = editValue.value.trim();
   if (!newName || newName === label.name) {
     editingId.value = null;
-    editError.value = '';
+    editInvalid.value = false;
     return;
   }
   if (store.labels.some(l => l.id !== label.id && l.name === newName)) {
-    editError.value = t('workspace.labels.nameExists', { name: newName });
+    // 行内地方太窄，报错走 toast；输入框标红负责指位
+    editInvalid.value = true;
+    toast.error(t('workspace.labels.nameExists', { name: newName }));
     nextTick(() => editInputRef.value?.select());
     return;
   }
   editingId.value = null;
-  editError.value = '';
+  editInvalid.value = false;
   store.renameLabel(label.id, newName, label.color);
 }
 
 function cancelRename() {
   editingId.value = null;
+  editInvalid.value = false;
 }
 
 async function handleDelete(label: { id: string; name: string }) {
@@ -192,26 +196,27 @@ function addNewLabel() {
         />
 
         <template v-if="editingId === label.id">
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <input
-              :ref="setEditInputRef"
-              v-model="editValue"
-              class="h-6 flex-1 rounded-md border border-border bg-background px-1.5 text-[13px] outline-none transition-colors focus:border-ring"
-              :class="{ 'border-destructive': editError }"
-              @keydown.enter="confirmRename(label)"
-              @keydown.escape="cancelRename"
-              @blur="confirmRename(label)"
-              @click.stop
-            />
-            <span v-if="editError" class="px-1.5 text-[10px] text-destructive">{{
-              editError
-            }}</span>
-          </div>
+          <input
+            :ref="setEditInputRef"
+            v-model="editValue"
+            class="h-7 min-w-0 flex-1 rounded-md bg-background px-1.5 text-[13px] outline-none transition-all"
+            :class="
+              editInvalid
+                ? 'shadow-[shadow:var(--field-shadow-invalid)]'
+                : 'shadow-[shadow:var(--field-shadow)] focus:shadow-[shadow:var(--field-shadow-focus)]'
+            "
+            @keydown.enter="confirmRename(label)"
+            @keydown.escape="cancelRename"
+            @blur="confirmRename(label)"
+            @click.stop
+          />
         </template>
         <template v-else>
-          <span class="flex-1 truncate text-[13px] text-foreground" :title="label.name">{{
-            label.name
-          }}</span>
+          <span
+            class="flex h-7 min-w-0 flex-1 items-center truncate text-[13px] text-foreground"
+            :title="label.name"
+            >{{ label.name }}</span
+          >
           <div
             class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100"
           >

@@ -14,10 +14,10 @@ git checkout -B "$BRANCH"
 git rm -r --cached -q --ignore-unmatch -- "${STRIP[@]}"
 # 追加前先查，重复运行不会把同一段写进 .gitignore 两遍
 if ! grep -qF '.aoci/' .gitignore; then
-  printf '\n# 公开分支不带 AOCI 资产与本脚本\n.aoci/\naoci.txt\naoci.meta.txt\naoci.code.txt\nAGENTS.md\n.mcp.json\nscripts/\n' >> .gitignore
+  printf '\n# 内部开发资产，不随公开分支发布\n.aoci/\naoci.txt\naoci.meta.txt\naoci.code.txt\nAGENTS.md\n.mcp.json\nscripts/\n' >> .gitignore
   git add .gitignore
 fi
-git commit -q -m "chore: 公开分支剔除 AOCI 资产"
+git commit -q -m "chore: 公开分支只保留源码与文档"
 
 echo "已就绪。推 GitHub 用：  git push -u origin $BRANCH"
 echo "回到本地主线用：      git checkout master"

@@ -5,12 +5,13 @@ import { XIcon } from '@lucide/vue';
 import {
   Button,
   ColorPicker,
-  Slider,
+  NumberField,
   Switch,
   ToggleGroup,
   ToggleGroupItem,
 } from '@viz-annotate/ui';
 import { rgbaToHex, getAlpha } from '@viz-annotate/utils';
+import { DEFAULT_AUXILIARY } from '@viz-annotate/canvas-engine';
 import { RULER_INDICATOR_COLOR } from '@viz-annotate/canvas-vue';
 import type { PanelKey } from '@viz-annotate/types';
 import { useAppStore } from '@/stores/app';
@@ -26,6 +27,37 @@ const appStore = useAppStore();
 async function save() {
   await appStore.saveSettings({ ...appStore.settings });
 }
+
+/**
+ * 数值框落值。
+ *
+ * reka 的 NumberField 解析失败会 emit undefined（输入框里留着不合法文本时就是这样），
+ * 那一下直接丢掉，别把设置写成 NaN。小数位跟着步长走：0.5 步长留一位，
+ * 整数步长留零位，免得 2.5 存成 2.5000000001。
+ */
+function onNumber(
+  v: number | undefined,
+  range: { min: number; max: number; step: number },
+  set: (n: number) => void,
+) {
+  if (v === undefined || !Number.isFinite(v)) return;
+  const decimals = String(range.step).includes('.') ? String(range.step).split('.')[1]!.length : 0;
+  const clamped = Math.min(range.max, Math.max(range.min, v));
+  set(Number(clamped.toFixed(decimals)));
+  void save();
+}
+
+/**
+ * 数值范围。一处定义、两处用：NumberField 的上下限步长，和落值时的夹取/精度，
+ * 都从这里取，免得改了界面上下限却忘了改校验。
+ */
+const RANGES = {
+  auxiliaryWidth: { min: 0.5, max: 4, step: 0.5 },
+  snapGridSize: { min: 10, max: 200, step: 10 },
+  lineWidth: { min: 0.5, max: 10, step: 0.5 },
+  handleSize: { min: 4, max: 12, step: 1 },
+  labelFontSize: { min: 8, max: 20, step: 1 },
+} as const;
 
 // ===================== 面板布局预设 =====================
 
@@ -85,14 +117,22 @@ function onCustomLayoutChange(left: PanelKey[], right: PanelKey[]) {
   appStore.persistSettings();
 }
 
-/** 十字辅助线不透明度 */
-const auxiliaryAlpha = computed(() =>
-  getAlpha(appStore.settings.workspace.drawing.auxiliary.color),
+/**
+ * 辅助线颜色。
+ *
+ * 与指示线同约定：空字符串表示「用预设色」。取色器只能表达具体颜色，
+ * 所以回显时补上预设；取色器写出的值则直接成为覆盖值。
+ */
+const auxiliaryColor = computed(
+  () => appStore.settings.workspace.drawing.auxiliary.color || DEFAULT_AUXILIARY.color,
 );
+
+/** 十字辅助线不透明度 */
+const auxiliaryAlpha = computed(() => getAlpha(auxiliaryColor.value));
 
 /** 颜色变化时更新辅助线颜色 */
 function onColorPickerChange(hex: string) {
-  const alpha = getAlpha(appStore.settings.workspace.drawing.auxiliary.color);
+  const alpha = getAlpha(auxiliaryColor.value);
   const r = parseInt(hex.slice(1, 3), 16);
   const g = parseInt(hex.slice(3, 5), 16);
   const b = parseInt(hex.slice(5, 7), 16);
@@ -102,11 +142,16 @@ function onColorPickerChange(hex: string) {
 
 /** 不透明度变化时更新辅助线颜色 */
 function onAlphaChange(alpha: number) {
-  const hex = rgbaToHex(appStore.settings.workspace.drawing.auxiliary.color);
+  const hex = rgbaToHex(auxiliaryColor.value);
   const r = parseInt(hex.slice(1, 3), 16);
   const g = parseInt(hex.slice(3, 5), 16);
   const b = parseInt(hex.slice(5, 7), 16);
   appStore.settings.workspace.drawing.auxiliary.color = `rgba(${r},${g},${b},${alpha})`;
+  save();
+}
+
+function onAuxiliaryColorReset() {
+  appStore.settings.workspace.drawing.auxiliary.color = '';
   save();
 }
 
@@ -196,74 +241,87 @@ function onIndicatorColorReset() {
 
     <!-- 十字辅助线 -->
     <BaseSettingCard card-id="workspace-auxiliary" :title="t('settings.sidebar.auxiliary')">
-      <BaseSettingRow :label="t('settings.workspace.auxiliary.enabled')">
-        <Switch
-          :model-value="appStore.settings.workspace.drawing.auxiliary.enabled"
-          @update:model-value="
-            (v: boolean) => {
-              appStore.settings.workspace.drawing.auxiliary.enabled = v;
-              save();
-            }
-          "
-        />
-      </BaseSettingRow>
-      <BaseSettingDivider />
-      <BaseSettingRow :label="t('settings.workspace.auxiliary.color')">
-        <ColorPicker
-          :model-value="rgbaToHex(appStore.settings.workspace.drawing.auxiliary.color)"
-          :alpha="auxiliaryAlpha"
-          size="lg"
-          @update:model-value="onColorPickerChange"
-          @update:alpha="onAlphaChange"
-        />
-      </BaseSettingRow>
-      <BaseSettingDivider />
-      <BaseSettingRow
-        :label="
-          t('settings.workspace.auxiliary.width', {
-            value: appStore.settings.workspace.drawing.auxiliary.lineWidth,
-          })
-        "
-      >
-        <Slider
-          :model-value="[appStore.settings.workspace.drawing.auxiliary.lineWidth]"
-          :min="0.5"
-          :max="4"
-          :step="0.5"
-          @update:model-value="
-            (v: any) => {
-              appStore.settings.workspace.drawing.auxiliary.lineWidth = v[0];
-              save();
-            }
-          "
-        />
-      </BaseSettingRow>
-      <BaseSettingDivider />
-      <BaseSettingRow :label="t('settings.workspace.auxiliary.style')">
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          class="gap-2"
-          :model-value="appStore.settings.workspace.drawing.auxiliary.lineStyle"
-          @update:model-value="
-            (v: any) => {
-              if (v) {
-                appStore.settings.workspace.drawing.auxiliary.lineStyle = v;
+      <BaseSettingRow :label="t('settings.workspace.auxiliary.enabled')" actions>
+        <template #actions>
+          <Switch
+            :model-value="appStore.settings.workspace.drawing.auxiliary.enabled"
+            @update:model-value="
+              (v: boolean) => {
+                appStore.settings.workspace.drawing.auxiliary.enabled = v;
                 save();
               }
-            }
-          "
-        >
-          <ToggleGroupItem
-            v-for="s in ['solid', 'dashed', 'dotted'] as const"
-            :key="s"
-            :value="s"
-            class="h-8 gap-1.5 text-xs"
+            "
+          />
+        </template>
+      </BaseSettingRow>
+      <BaseSettingDivider />
+      <BaseSettingRow :label="t('settings.workspace.auxiliary.color')" actions>
+        <template #actions>
+          <div class="flex items-center gap-1">
+            <ColorPicker
+              :model-value="rgbaToHex(auxiliaryColor)"
+              :alpha="auxiliaryAlpha"
+              size="lg"
+              @update:model-value="onColorPickerChange"
+              @update:alpha="onAlphaChange"
+            />
+            <Button
+              v-if="appStore.settings.workspace.drawing.auxiliary.color"
+              variant="ghost"
+              size="icon-sm"
+              class="text-muted-foreground"
+              @click="onAuxiliaryColorReset"
+            >
+              <XIcon />
+            </Button>
+          </div>
+        </template>
+      </BaseSettingRow>
+      <BaseSettingDivider />
+      <BaseSettingRow :label="t('settings.workspace.auxiliary.width')" actions>
+        <template #actions>
+          <NumberField
+            v-bind="RANGES.auxiliaryWidth"
+            :model-value="appStore.settings.workspace.drawing.auxiliary.lineWidth"
+            unit="px"
+            class="w-[120px]"
+            @update:model-value="
+              (v: number | undefined) =>
+                onNumber(v, RANGES.auxiliaryWidth, n => {
+                  appStore.settings.workspace.drawing.auxiliary.lineWidth = n;
+                })
+            "
+          />
+        </template>
+      </BaseSettingRow>
+      <BaseSettingDivider />
+      <BaseSettingRow :label="t('settings.workspace.auxiliary.style')" actions>
+        <template #actions>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            class="gap-2"
+            :model-value="appStore.settings.workspace.drawing.auxiliary.lineStyle"
+            @update:model-value="
+              (v: any) => {
+                if (v) {
+                  appStore.settings.workspace.drawing.auxiliary.lineStyle = v;
+                  save();
+                }
+              }
+            "
           >
-            <span class="inline-block h-0 w-6 border-t-2" :style="{ borderStyle: s }" />
-            {{ s }}
-          </ToggleGroupItem>
-        </ToggleGroup>
+            <ToggleGroupItem
+              v-for="s in ['solid', 'dashed', 'dotted'] as const"
+              :key="s"
+              :value="s"
+              class="h-8 gap-1.5 text-xs"
+            >
+              <span class="inline-block h-0 w-6 border-t-2" :style="{ borderStyle: s }" />
+              {{ s }}
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </template>
       </BaseSettingRow>
     </BaseSettingCard>
 
@@ -272,177 +330,187 @@ function onIndicatorColorReset() {
       <BaseSettingRow
         :label="t('settings.workspace.rulerEnabled')"
         :hint="t('settings.workspace.rulerEnabledHint')"
+        actions
       >
-        <Switch
-          :model-value="appStore.settings.workspace.drawing.ruler.enabled"
-          @update:model-value="
-            (v: boolean) => {
-              appStore.settings.workspace.drawing.ruler.enabled = v;
-              save();
-            }
-          "
-        />
+        <template #actions>
+          <Switch
+            :model-value="appStore.settings.workspace.drawing.ruler.enabled"
+            @update:model-value="
+              (v: boolean) => {
+                appStore.settings.workspace.drawing.ruler.enabled = v;
+                save();
+              }
+            "
+          />
+        </template>
       </BaseSettingRow>
       <BaseSettingDivider />
-      <BaseSettingRow :label="t('settings.workspace.rulerIndicator')">
-        <Switch
-          :model-value="appStore.settings.workspace.drawing.ruler.indicator.enabled"
-          @update:model-value="
-            (v: boolean) => {
-              appStore.settings.workspace.drawing.ruler.indicator.enabled = v;
-              save();
-            }
-          "
-        />
+      <BaseSettingRow :label="t('settings.workspace.rulerIndicator')" actions>
+        <template #actions>
+          <Switch
+            :model-value="appStore.settings.workspace.drawing.ruler.indicator.enabled"
+            @update:model-value="
+              (v: boolean) => {
+                appStore.settings.workspace.drawing.ruler.indicator.enabled = v;
+                save();
+              }
+            "
+          />
+        </template>
       </BaseSettingRow>
       <BaseSettingDivider />
       <BaseSettingRow
         :label="t('settings.workspace.rulerIndicatorColor')"
         :hint="t('settings.workspace.rulerIndicatorColorHint')"
+        actions
       >
-        <div class="flex items-center gap-1">
-          <ColorPicker
-            :model-value="indicatorColor"
-            size="lg"
-            @update:model-value="onIndicatorColor"
+        <template #actions>
+          <div class="flex items-center gap-1">
+            <ColorPicker
+              :model-value="indicatorColor"
+              size="lg"
+              @update:model-value="onIndicatorColor"
+            />
+            <Button
+              v-if="appStore.settings.workspace.drawing.ruler.indicator.color"
+              variant="ghost"
+              size="icon-sm"
+              class="text-muted-foreground"
+              @click="onIndicatorColorReset"
+            >
+              <XIcon />
+            </Button>
+          </div>
+        </template>
+      </BaseSettingRow>
+      <BaseSettingDivider />
+      <BaseSettingRow :label="t('settings.workspace.snapEnabled')" actions>
+        <template #actions>
+          <Switch
+            :model-value="appStore.settings.workspace.drawing.snap.enabled"
+            @update:model-value="
+              (v: boolean) => {
+                appStore.settings.workspace.drawing.snap.enabled = v;
+                save();
+              }
+            "
           />
-          <Button
-            v-if="appStore.settings.workspace.drawing.ruler.indicator.color"
-            variant="ghost"
-            size="icon-sm"
-            class="text-muted-foreground"
-            @click="onIndicatorColorReset"
-          >
-            <XIcon />
-          </Button>
-        </div>
+        </template>
       </BaseSettingRow>
       <BaseSettingDivider />
-      <BaseSettingRow :label="t('settings.workspace.snapEnabled')">
-        <Switch
-          :model-value="appStore.settings.workspace.drawing.snap.enabled"
-          @update:model-value="
-            (v: boolean) => {
-              appStore.settings.workspace.drawing.snap.enabled = v;
-              save();
-            }
-          "
-        />
+      <BaseSettingRow :label="t('settings.workspace.snapGrid')" actions>
+        <template #actions>
+          <Switch
+            :model-value="appStore.settings.workspace.drawing.snap.gridSnap"
+            @update:model-value="
+              (v: boolean) => {
+                appStore.settings.workspace.drawing.snap.gridSnap = v;
+                save();
+              }
+            "
+          />
+        </template>
       </BaseSettingRow>
       <BaseSettingDivider />
-      <BaseSettingRow :label="t('settings.workspace.snapGrid')">
-        <Switch
-          :model-value="appStore.settings.workspace.drawing.snap.gridSnap"
-          @update:model-value="
-            (v: boolean) => {
-              appStore.settings.workspace.drawing.snap.gridSnap = v;
-              save();
-            }
-          "
-        />
-      </BaseSettingRow>
-      <BaseSettingDivider />
-      <BaseSettingRow :label="t('settings.workspace.snapEdge')">
-        <Switch
-          :model-value="appStore.settings.workspace.drawing.snap.edgeSnap"
-          @update:model-value="
-            (v: boolean) => {
-              appStore.settings.workspace.drawing.snap.edgeSnap = v;
-              save();
-            }
-          "
-        />
+      <BaseSettingRow :label="t('settings.workspace.snapEdge')" actions>
+        <template #actions>
+          <Switch
+            :model-value="appStore.settings.workspace.drawing.snap.edgeSnap"
+            @update:model-value="
+              (v: boolean) => {
+                appStore.settings.workspace.drawing.snap.edgeSnap = v;
+                save();
+              }
+            "
+          />
+        </template>
       </BaseSettingRow>
       <BaseSettingDivider />
       <BaseSettingRow
-        :label="
-          t('settings.workspace.snapGridSize', {
-            value: appStore.settings.workspace.drawing.snap.gridSize,
-          })
-        "
+        :label="t('settings.workspace.snapGridSize')"
         :hint="t('settings.workspace.snapGridSizeHint')"
+        actions
       >
-        <Slider
-          :model-value="[appStore.settings.workspace.drawing.snap.gridSize]"
-          :min="10"
-          :max="200"
-          :step="10"
-          @update:model-value="
-            (v: any) => {
-              appStore.settings.workspace.drawing.snap.gridSize = v[0];
-              save();
-            }
-          "
-        />
+        <template #actions>
+          <NumberField
+            v-bind="RANGES.snapGridSize"
+            :model-value="appStore.settings.workspace.drawing.snap.gridSize"
+            unit="px"
+            class="w-[120px]"
+            @update:model-value="
+              (v: number | undefined) =>
+                onNumber(v, RANGES.snapGridSize, n => {
+                  appStore.settings.workspace.drawing.snap.gridSize = n;
+                })
+            "
+          />
+        </template>
       </BaseSettingRow>
     </BaseSettingCard>
 
     <!-- 绘图对象 -->
     <BaseSettingCard card-id="workspace-drawing" :title="t('settings.sidebar.drawingTools')">
       <BaseSettingRow
-        :label="
-          t('settings.workspace.lineWidth', {
-            value: appStore.settings.workspace.drawing.lineWidth,
-          })
-        "
+        :label="t('settings.workspace.lineWidth')"
         :hint="t('settings.workspace.lineWidthHint')"
+        actions
       >
-        <Slider
-          :model-value="[appStore.settings.workspace.drawing.lineWidth]"
-          :min="0.5"
-          :max="10"
-          :step="0.5"
-          @update:model-value="
-            (v: any) => {
-              appStore.settings.workspace.drawing.lineWidth = v[0];
-              save();
-            }
-          "
-        />
+        <template #actions>
+          <NumberField
+            v-bind="RANGES.lineWidth"
+            :model-value="appStore.settings.workspace.drawing.lineWidth"
+            unit="px"
+            class="w-[120px]"
+            @update:model-value="
+              (v: number | undefined) =>
+                onNumber(v, RANGES.lineWidth, n => {
+                  appStore.settings.workspace.drawing.lineWidth = n;
+                })
+            "
+          />
+        </template>
       </BaseSettingRow>
       <BaseSettingDivider />
       <BaseSettingRow
-        :label="
-          t('settings.workspace.handleSize', {
-            value: appStore.settings.workspace.drawing.resizeHandleSize,
-          })
-        "
+        :label="t('settings.workspace.handleSize')"
         :hint="t('settings.workspace.handleSizeHint')"
+        actions
       >
-        <Slider
-          :model-value="[appStore.settings.workspace.drawing.resizeHandleSize]"
-          :min="4"
-          :max="12"
-          :step="1"
-          @update:model-value="
-            (v: any) => {
-              appStore.settings.workspace.drawing.resizeHandleSize = v[0];
-              save();
-            }
-          "
-        />
+        <template #actions>
+          <NumberField
+            v-bind="RANGES.handleSize"
+            :model-value="appStore.settings.workspace.drawing.resizeHandleSize"
+            unit="px"
+            class="w-[120px]"
+            @update:model-value="
+              (v: number | undefined) =>
+                onNumber(v, RANGES.handleSize, n => {
+                  appStore.settings.workspace.drawing.resizeHandleSize = n;
+                })
+            "
+          />
+        </template>
       </BaseSettingRow>
       <BaseSettingDivider />
       <BaseSettingRow
-        :label="
-          t('settings.workspace.labelFontSize', {
-            value: appStore.settings.workspace.drawing.labelFontSize,
-          })
-        "
+        :label="t('settings.workspace.labelFontSize')"
         :hint="t('settings.workspace.labelFontSizeHint')"
+        actions
       >
-        <Slider
-          :model-value="[appStore.settings.workspace.drawing.labelFontSize]"
-          :min="8"
-          :max="20"
-          :step="1"
-          @update:model-value="
-            (v: any) => {
-              appStore.settings.workspace.drawing.labelFontSize = v[0];
-              save();
-            }
-          "
-        />
+        <template #actions>
+          <NumberField
+            v-bind="RANGES.labelFontSize"
+            :model-value="appStore.settings.workspace.drawing.labelFontSize"
+            unit="px"
+            class="w-[120px]"
+            @update:model-value="
+              (v: number | undefined) =>
+                onNumber(v, RANGES.labelFontSize, n => {
+                  appStore.settings.workspace.drawing.labelFontSize = n;
+                })
+            "
+          />
+        </template>
       </BaseSettingRow>
     </BaseSettingCard>
   </BaseSettingSection>

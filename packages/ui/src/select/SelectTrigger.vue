@@ -23,7 +23,7 @@ const forwardedProps = useForwardProps(delegatedProps);
     v-bind="forwardedProps"
     :class="
       cn(
-        'border-border data-placeholder:text-muted-foreground hover:bg-hover bg-elevated focus-visible:border-primary aria-invalid:border-destructive/70 dark:aria-invalid:border-destructive/60 disabled:bg-surface flex w-fit select-none items-center justify-between gap-1.5 whitespace-nowrap rounded-lg border py-2 pl-2.5 pr-2 text-sm outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-50 data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 [&_svg:not([class*=size-])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0',
+        'data-placeholder:text-muted-foreground hover:bg-hover bg-elevated shadow-[shadow:var(--field-shadow)] focus-visible:shadow-[shadow:var(--field-shadow-focus)] aria-invalid:shadow-[shadow:var(--field-shadow-invalid)] disabled:bg-surface flex w-fit select-none items-center justify-between gap-1.5 whitespace-nowrap rounded-lg py-2 pl-2.5 pr-2 text-sm outline-none transition-all disabled:cursor-not-allowed disabled:opacity-50 data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 [&_svg:not([class*=size-])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0',
         props.class,
       )
     "

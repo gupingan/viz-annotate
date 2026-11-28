@@ -2,7 +2,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::models::{AnnotationRecord, ProjectConfig};
+use crate::models::{AnnotationRecord, AppError, ProjectConfig};
 use crate::persist::{
     get_projects_dir, project_cfg_path, project_records_dir, read_project_config, read_record,
 };
@@ -10,7 +10,7 @@ use crate::persist::{
 /// 从磁盘加载项目配置和标注记录
 pub fn load_project_data(
     project_id: &str,
-) -> Result<(ProjectConfig, Vec<AnnotationRecord>), String> {
+) -> Result<(ProjectConfig, Vec<AnnotationRecord>), AppError> {
     let projects_dir = get_projects_dir();
 
     let cfg_path = project_cfg_path(&projects_dir, &project_id);
@@ -20,8 +20,12 @@ pub fn load_project_data(
     let mut records = Vec::new();
     let records_dir = project_records_dir(&projects_dir, project_id);
     if records_dir.exists() {
-        for entry in fs::read_dir(&records_dir).map_err(|e| e.to_string())? {
-            let entry = entry.map_err(|e| e.to_string())?;
+        for entry in fs::read_dir(&records_dir).map_err(|e| {
+            AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+        })? {
+            let entry = entry.map_err(|e| {
+                AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+            })?;
             let path = entry.path();
             if path.extension().map_or(false, |ext| ext == "json") {
                 match read_record(&path) {
@@ -41,17 +45,26 @@ pub fn write_zip_from_dir(
     base: &Path,
     dir: &Path,
     options: zip::write::FileOptions,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     for entry in walkdir::WalkDir::new(dir) {
-        let entry = entry.map_err(|e| e.to_string())?;
+        let entry = entry.map_err(|e| {
+            AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
         let path = entry.path();
         if path.is_file() {
-            let name = path.strip_prefix(base).map_err(|e| e.to_string())?;
+            let name = path
+                .strip_prefix(base)
+                .map_err(|e| AppError::detail("app.internalError", e))?;
             let name_str = name.to_string_lossy().replace('\\', "/");
-            zip.start_file(name_str, options)
-                .map_err(|e| e.to_string())?;
-            let mut f = fs::File::open(path).map_err(|e| e.to_string())?;
-            std::io::copy(&mut f, zip).map_err(|e| e.to_string())?;
+            zip.start_file(name_str, options).map_err(|e| {
+                AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+            })?;
+            let mut f = fs::File::open(path).map_err(|e| {
+                AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+            })?;
+            std::io::copy(&mut f, zip).map_err(|e| {
+                AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+            })?;
         }
     }
     Ok(())
@@ -62,7 +75,7 @@ pub fn copy_images(
     records: &[AnnotationRecord],
     image_dir: &str,
     dest_dir: &Path,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     for record in records {
         let src = PathBuf::from(image_dir).join(&record.image_filename);
         if src.exists() {
@@ -81,7 +94,7 @@ pub fn ensure_unique_stems(
     records: &[AnnotationRecord],
     format_name: &str,
     ext: &str,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     use std::collections::HashMap;
 
     const MAX_SHOWN: usize = 5;
@@ -107,14 +120,20 @@ pub fn ensure_unique_stems(
 
     let total = clashes.len();
     clashes.truncate(MAX_SHOWN);
-    let mut msg = format!(
-        "导出被拒绝：{format_name} 按去掉扩展名后的文件名配对，下列图片会互相覆盖：\n{}",
-        clashes.join("\n")
-    );
     if total > MAX_SHOWN {
-        msg.push_str(&format!("\n……另有 {} 处冲突未列出", total - MAX_SHOWN));
+        return Err(AppError::with(
+            "export.nameCollisionTruncated",
+            serde_json::json!({
+                "format": format_name,
+                "lines": clashes.join("\n"),
+                "count": total - MAX_SHOWN
+            }),
+        ));
     }
-    Err(msg)
+    Err(AppError::with(
+        "export.nameCollision",
+        serde_json::json!({ "format": format_name, "lines": clashes.join("\n") }),
+    ))
 }
 
 #[cfg(test)]
@@ -134,7 +153,9 @@ mod tests {
     #[test]
     fn same_stem_different_ext_collides() {
         let err =
-            ensure_unique_stems(&[rec("a.jpg"), rec("a.png")], "Pascal VOC", "xml").unwrap_err();
+            ensure_unique_stems(&[rec("a.jpg"), rec("a.png")], "Pascal VOC", "xml")
+                .unwrap_err()
+                .to_string();
         assert!(err.contains("a.xml"), "应点名冲突输出文件: {err}");
         assert!(
             err.contains("a.jpg") && err.contains("a.png"),
@@ -174,6 +195,10 @@ mod tests {
         .map(|n| rec(n))
         .collect();
         let err = ensure_unique_stems(&records, "Pascal VOC", "xml").unwrap_err();
-        assert!(err.contains("未列出"), "超长列表应截断: {err}");
+        assert_eq!(
+            err.code, "export.nameCollisionTruncated",
+            "超长列表应截断: {err}"
+        );
+        assert_eq!(err.params["count"], 1, "截断数应是超出的那部分: {err}");
     }
 }

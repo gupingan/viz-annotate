@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import draggable from 'vuedraggable';
 import {
@@ -10,6 +11,7 @@ import {
   LinkIcon,
 } from '@lucide/vue';
 import { useConfirm } from '@viz-annotate/composables';
+import { duplicateLabelNames } from '@viz-annotate/utils';
 import type { LabelDef } from '@viz-annotate/types';
 import { Button, ColorPicker } from '@viz-annotate/ui';
 
@@ -41,6 +43,8 @@ const defaultColors = [
   '#84cc16',
   '#a855f7',
 ];
+
+const duplicateNames = computed(() => new Set(duplicateLabelNames(props.modelValue)));
 
 function updateLabels(labels: LabelDef[]) {
   emit('update:modelValue', labels);
@@ -128,7 +132,12 @@ async function pasteLabels() {
           <input
             v-model="label.name"
             type="text"
-            class="h-8 flex-1 rounded-md border border-border bg-background px-2.5 text-xs outline-none transition-colors focus:border-ring"
+            class="h-8 flex-1 rounded-md bg-background px-2.5 text-xs outline-none transition-all"
+            :class="
+              duplicateNames.has(label.name.trim())
+                ? 'shadow-[shadow:var(--field-shadow-invalid)]'
+                : 'shadow-[shadow:var(--field-shadow)] focus:shadow-[shadow:var(--field-shadow-focus)]'
+            "
             :placeholder="t('workspace.labels.labelName')"
           />
           <Button

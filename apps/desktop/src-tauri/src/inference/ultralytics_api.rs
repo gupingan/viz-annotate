@@ -7,7 +7,7 @@
 ///
 /// ## 认证
 /// 所有请求需要 `Authorization: Bearer ul_xxxx...`（API Key 从平台 Settings → API Keys 获取）
-use crate::models::PredictResult;
+use crate::models::{AppError, PredictResult};
 use serde::{Deserialize, Serialize};
 
 const BASE_URL: &str = "https://platform.ultralytics.com/api";
@@ -65,21 +65,39 @@ struct ModelsResponse {
 /// 当前登录者的工作区名，即 `{owner}` 这一段。
 ///
 /// 项目与模型都挂在 owner 下，没有它连列表都拼不出地址。
-async fn resolve_owner(client: &reqwest::Client, api_key: &str) -> Result<String, String> {
+async fn resolve_owner(client: &reqwest::Client, api_key: &str) -> Result<String, AppError> {
     let resp = client
         .get(format!("{}/account/summary", BASE_URL))
         .header("Authorization", auth_header(api_key))
         .send()
         .await
-        .map_err(|e| format!("Request failed: {e}"))?;
+        .map_err(|e| {
+            AppError::with(
+                "inference.requestFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?;
     let status = resp.status();
-    let text = resp.text().await.map_err(|e| format!("Read failed: {e}"))?;
+    let text = resp.text().await.map_err(|e| {
+        AppError::with(
+            "inference.readFailed",
+            serde_json::json!({ "detail": e.to_string() }),
+        )
+    })?;
     if !status.is_success() {
-        return Err(format!("API error ({}): {}", status, truncate(&text, 300)));
+        return Err(AppError::with(
+            "inference.apiError",
+            serde_json::json!({ "status": status.to_string(), "body": truncate(&text, 300) }),
+        ));
     }
     serde_json::from_str::<AccountSummary>(&text)
         .map(|a| a.username)
-        .map_err(|e| format!("Unexpected response: {e}. Body: {}", truncate(&text, 300)))
+        .map_err(|e| {
+            AppError::with(
+                "inference.badResponse",
+                serde_json::json!({ "detail": e.to_string(), "body": truncate(&text, 300) }),
+            )
+        })
 }
 
 #[derive(Deserialize)]
@@ -131,12 +149,17 @@ struct ApiKeypoints {
 
 // ======================== HTTP 客户端 ========================
 
-fn build_client() -> Result<reqwest::Client, String> {
+fn build_client() -> Result<reqwest::Client, AppError> {
     reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(30))
         .redirect(reqwest::redirect::Policy::limited(5))
         .build()
-        .map_err(|e| format!("Failed to create HTTP client: {e}"))
+        .map_err(|e| {
+            AppError::with(
+                "inference.httpClientFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })
 }
 
 fn auth_header(api_key: &str) -> String {
@@ -146,7 +169,7 @@ fn auth_header(api_key: &str) -> String {
 // ======================== 项目 API ========================
 
 /// 获取当前用户的项目列表。
-pub async fn list_projects(api_key: &str) -> Result<Vec<UlProject>, String> {
+pub async fn list_projects(api_key: &str) -> Result<Vec<UlProject>, AppError> {
     let client = build_client()?;
     let owner = resolve_owner(&client, api_key).await?;
     let resp = client
@@ -154,13 +177,26 @@ pub async fn list_projects(api_key: &str) -> Result<Vec<UlProject>, String> {
         .header("Authorization", auth_header(api_key))
         .send()
         .await
-        .map_err(|e| format!("Request failed: {e}"))?;
+        .map_err(|e| {
+            AppError::with(
+                "inference.requestFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?;
 
     let status = resp.status();
-    let text = resp.text().await.map_err(|e| format!("Read failed: {e}"))?;
+    let text = resp.text().await.map_err(|e| {
+        AppError::with(
+            "inference.readFailed",
+            serde_json::json!({ "detail": e.to_string() }),
+        )
+    })?;
 
     if !status.is_success() {
-        return Err(format!("API error ({}): {}", status, truncate(&text, 300)));
+        return Err(AppError::with(
+            "inference.apiError",
+            serde_json::json!({ "status": status.to_string(), "body": truncate(&text, 300) }),
+        ));
     }
 
     // 响应可能是 { "projects": [...] } 或直接 [...]
@@ -169,7 +205,10 @@ pub async fn list_projects(api_key: &str) -> Result<Vec<UlProject>, String> {
     } else if let Ok(projects) = serde_json::from_str::<Vec<UlProject>>(&text) {
         Ok(projects)
     } else {
-        Err(format!("Unexpected response: {}", truncate(&text, 300)))
+        Err(AppError::with(
+            "inference.badResponse",
+            serde_json::json!({ "detail": "", "body": truncate(&text, 300) }),
+        ))
     }
 }
 
@@ -182,20 +221,33 @@ pub async fn list_models(
     api_key: &str,
     owner: &str,
     project: &str,
-) -> Result<Vec<UlModel>, String> {
+) -> Result<Vec<UlModel>, AppError> {
     let client = build_client()?;
     let resp = client
         .get(format!("{}/models/{}/{}", BASE_URL, owner, project))
         .header("Authorization", auth_header(api_key))
         .send()
         .await
-        .map_err(|e| format!("Request failed: {e}"))?;
+        .map_err(|e| {
+            AppError::with(
+                "inference.requestFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?;
 
     let status = resp.status();
-    let text = resp.text().await.map_err(|e| format!("Read failed: {e}"))?;
+    let text = resp.text().await.map_err(|e| {
+        AppError::with(
+            "inference.readFailed",
+            serde_json::json!({ "detail": e.to_string() }),
+        )
+    })?;
 
     if !status.is_success() {
-        return Err(format!("API error ({}): {}", status, truncate(&text, 300)));
+        return Err(AppError::with(
+            "inference.apiError",
+            serde_json::json!({ "status": status.to_string(), "body": truncate(&text, 300) }),
+        ));
     }
 
     if let Ok(data) = serde_json::from_str::<ModelsResponse>(&text) {
@@ -203,7 +255,10 @@ pub async fn list_models(
     } else if let Ok(models) = serde_json::from_str::<Vec<UlModel>>(&text) {
         Ok(models)
     } else {
-        Err(format!("Unexpected response: {}", truncate(&text, 300)))
+        Err(AppError::with(
+            "inference.badResponse",
+            serde_json::json!({ "detail": "", "body": truncate(&text, 300) }),
+        ))
     }
 }
 
@@ -220,9 +275,13 @@ pub async fn run_ultralytics_inference(
     conf: f32,
     iou: f32,
     seg_simplify: f32,
-) -> Result<Vec<PredictResult>, String> {
-    let image_bytes =
-        std::fs::read(image_path).map_err(|e| format!("Failed to read image: {e}"))?;
+) -> Result<Vec<PredictResult>, AppError> {
+    let image_bytes = std::fs::read(image_path).map_err(|e| {
+        AppError::with(
+            "file.readFailed",
+            serde_json::json!({ "detail": e.to_string() }),
+        )
+    })?;
 
     let filename = std::path::Path::new(image_path)
         .file_name()
@@ -238,7 +297,12 @@ pub async fn run_ultralytics_inference(
     let file_part = reqwest::multipart::Part::bytes(image_bytes)
         .file_name(filename)
         .mime_str(mime)
-        .map_err(|e| format!("Failed to create multipart: {e}"))?;
+        .map_err(|e| {
+            AppError::with(
+                "inference.multipartFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?;
 
     let form = reqwest::multipart::Form::new()
         .part("file", file_part)
@@ -258,8 +322,9 @@ pub async fn run_ultralytics_inference(
         // model_id 是 owner/project/model 三段，缺一段就拼不出地址
         let seg: Vec<&str> = clean_id.splitn(3, '/').collect();
         if seg.len() != 3 {
-            return Err(format!(
-                "模型标识应为 owner/project/model，实际是「{clean_id}」"
+            return Err(AppError::with(
+                "predict.ultralyticsModelIdInvalid",
+                serde_json::json!({ "id": clean_id }),
             ));
         }
         format!(
@@ -272,7 +337,12 @@ pub async fn run_ultralytics_inference(
         .timeout(std::time::Duration::from_secs(120))
         .redirect(reqwest::redirect::Policy::limited(5))
         .build()
-        .map_err(|e| format!("Failed to create HTTP client: {e}"))?;
+        .map_err(|e| {
+            AppError::with(
+                "inference.httpClientFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?;
 
     let resp = client
         .post(&url)
@@ -280,26 +350,35 @@ pub async fn run_ultralytics_inference(
         .multipart(form)
         .send()
         .await
-        .map_err(|e| format!("Ultralytics API request failed: {e}"))?;
+        .map_err(|e| {
+            AppError::with(
+                "inference.requestFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?;
 
     let status = resp.status();
     let resp_text = resp
         .text()
         .await
-        .map_err(|e| format!("Read response failed: {e}"))?;
+        .map_err(|e| {
+            AppError::with(
+                "inference.readFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?;
 
     if !status.is_success() {
-        return Err(format!(
-            "Ultralytics API error ({}): {}",
-            status,
-            truncate(&resp_text, 500)
+        return Err(AppError::with(
+            "inference.apiError",
+            serde_json::json!({ "status": status.to_string(), "body": truncate(&resp_text, 500) }),
         ));
     }
 
     let api_resp: PredictResponse = serde_json::from_str(&resp_text).map_err(|e| {
-        format!(
-            "Parse response failed: {e}. Body: {}",
-            truncate(&resp_text, 300)
+        AppError::with(
+            "inference.badResponse",
+            serde_json::json!({ "detail": e.to_string(), "body": truncate(&resp_text, 300) }),
         )
     })?;
 

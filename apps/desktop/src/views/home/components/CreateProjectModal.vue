@@ -5,6 +5,8 @@ import LabelEditor from '@/components/shared/LabelEditor.vue';
 import KeypointEditDialog from '@/views/workspace/components/KeypointEditDialog.vue';
 import FileButton from '@/components/shared/FileButton.vue';
 import type { ProjectConfig, Task } from '@viz-annotate/types';
+import { useToast } from '@viz-annotate/composables';
+import { duplicateLabelNames } from '@viz-annotate/utils';
 import {
   Dialog,
   DialogContent,
@@ -25,6 +27,7 @@ import {
 } from '@viz-annotate/ui';
 
 const { t } = useI18n();
+const toast = useToast();
 
 const props = defineProps<{
   visible: boolean;
@@ -97,6 +100,11 @@ function handleCreate() {
     folderError.value = t('home.projectSettings.folderRequired');
     return;
   }
+  const dupes = duplicateLabelNames(project.value.labels);
+  if (dupes.length) {
+    toast.error(t('workspace.labels.nameExists', { name: dupes.join(', ') }));
+    return;
+  }
 
   project.value.created_at = new Date().toISOString();
   emit('create', { ...project.value, labels: [...project.value.labels] });
@@ -119,7 +127,7 @@ function handleCreate() {
               v-model="project.name"
               :placeholder="t('home.create.projectNamePlaceholder')"
               class="h-8 text-xs"
-              :class="{ 'border-destructive': nameError }"
+              :aria-invalid="!!nameError"
             />
             <span v-if="nameError" class="text-[11px] text-destructive">{{ nameError }}</span>
           </div>
@@ -162,7 +170,7 @@ function handleCreate() {
                 :placeholder="t('home.create.selectFolder')"
                 readonly
                 class="h-8 min-w-0 flex-1 text-xs"
-                :class="{ 'border-destructive': nameError }"
+                :aria-invalid="!!nameError"
               />
               <FileButton directory @change="v => (project.image_dir = v as string)" />
             </div>

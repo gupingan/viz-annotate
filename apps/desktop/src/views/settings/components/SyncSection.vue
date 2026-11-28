@@ -40,6 +40,7 @@ import type {
   SyncProvider,
 } from '@viz-annotate/types';
 import { tauri } from '@/api';
+import { decodeError } from '@/api/invoke';
 import CheckList from '@/components/shared/CheckList.vue';
 import { providerLabel } from '@/lib/provider';
 import { armPauseResume, pauseClock } from '@/lib/syncPause';
@@ -47,6 +48,7 @@ import BaseSettingSection from './BaseSettingSection.vue';
 import BaseSettingCard from './BaseSettingCard.vue';
 import BaseSettingRow from './BaseSettingRow.vue';
 import BaseSettingDivider from './BaseSettingDivider.vue';
+import SettingActionButton from './SettingActionButton.vue';
 import WebDavForm from './sync-providers/WebDavForm.vue';
 import { useSyncProviderForm } from './sync-providers/useSyncProviderForm';
 
@@ -73,8 +75,17 @@ const providerForm: Partial<
 const provider = computed(() => appStore.settings.syncProvider);
 const activeForm = computed(() => providerForm[provider.value] ?? null);
 
-/** 正在推、拉或删远端。任一动作跑着时按钮都锁住，设置是同一份文件 */
-const busy = ref<'push' | 'pull' | 'remove' | 'pushAgent' | 'pullAgent' | 'removeAgent' | ''>('');
+/** 一个动作跑着时其余按钮都锁住：推、拉、删动的都是同一份配置 */
+type SyncAction =
+  | 'pushSettings'
+  | 'pullSettings'
+  | 'removeRemoteSettings'
+  | 'pushAgent'
+  | 'pullAgent'
+  | 'removeRemoteAgent'
+  | '';
+
+const busy = ref<SyncAction>('');
 const conflicts = ref<SettingsConflict[]>([]);
 const selectedCopies = ref<string[]>([]);
 
@@ -163,11 +174,11 @@ function formatDate(ts: number): string {
   return new Date(ts * 1000).toLocaleString();
 }
 
-async function push() {
-  busy.value = 'push';
+async function pushSettings() {
+  busy.value = 'pushSettings';
   try {
     const report = await tauri.syncPushSettings();
-    toast.success(report.message);
+    toast.success(decodeError(report.message));
     if (report.conflictCopy) {
       toast.warning(t('settings.sync.copySaved', { path: report.conflictCopy }));
     }
@@ -180,11 +191,11 @@ async function push() {
   }
 }
 
-async function pull() {
-  busy.value = 'pull';
+async function pullSettings() {
+  busy.value = 'pullSettings';
   try {
     const report = await tauri.syncPullSettings();
-    toast.success(report.message);
+    toast.success(decodeError(report.message));
     // 落地的是另一份 settings.json，主题与语言要重新应用一次
     if (report.changed) {
       await appStore.loadSettings();
@@ -198,14 +209,14 @@ async function pull() {
   }
 }
 
-async function removeRemote() {
+async function removeRemoteSettings() {
   const ok = await confirm({
     title: t('settings.sync.removeRemoteTitle'),
     message: t('settings.sync.removeRemoteConfirm'),
     danger: true,
   });
   if (!ok) return;
-  busy.value = 'remove';
+  busy.value = 'removeRemoteSettings';
   try {
     await tauri.syncDeleteRemoteSettings();
     toast.success(t('settings.sync.removeRemoteDone'));
@@ -218,7 +229,7 @@ async function removeRemote() {
   }
 }
 
-async function restore(name: string) {
+async function restoreCopy(name: string) {
   const ok = await confirm({
     title: t('settings.sync.restoreTitle'),
     message: t('settings.sync.restoreConfirm'),
@@ -226,9 +237,13 @@ async function restore(name: string) {
   });
   if (!ok) return;
   try {
-    if (name.startsWith('agent.json')) await tauri.syncRestoreAgentConflict(name);
-    else await tauri.syncRestoreSettingsConflict(name);
-    await appStore.loadSettings();
+    if (name.startsWith('agent.json')) {
+      await tauri.syncRestoreAgentConflict(name);
+      await reloadAgent();
+    } else {
+      await tauri.syncRestoreSettingsConflict(name);
+      await appStore.loadSettings();
+    }
     toast.success(t('settings.sync.restoreDone'));
   } catch (e) {
     toast.error(String(e));
@@ -237,7 +252,7 @@ async function restore(name: string) {
   }
 }
 
-async function remove(name: string) {
+async function removeCopy(name: string) {
   try {
     if (name.startsWith('agent.json')) await tauri.syncDeleteAgentConflict(name);
     else await tauri.syncDeleteSettingsConflict(name);
@@ -249,7 +264,7 @@ async function remove(name: string) {
   }
 }
 
-async function removeSelected() {
+async function removeSelectedCopies() {
   const names = [...selectedCopies.value];
   try {
     for (const name of names) {
@@ -264,7 +279,7 @@ async function removeSelected() {
   }
 }
 
-async function clearAll() {
+async function clearCopies() {
   const ok = await confirm({
     title: t('settings.sync.clearTitle'),
     message: t('settings.sync.clearConfirm'),
@@ -285,7 +300,7 @@ async function pushAgent() {
   busy.value = 'pushAgent';
   try {
     const report = await tauri.syncPushAgent();
-    toast.success(report.message);
+    toast.success(decodeError(report.message));
     if (report.conflictCopy)
       toast.warning(t('settings.sync.copySaved', { path: report.conflictCopy }));
   } catch (e) {
@@ -301,11 +316,16 @@ async function pullAgent() {
   busy.value = 'pullAgent';
   try {
     const report = await tauri.syncPullAgent();
-    toast.success(report.message);
+    toast.success(decodeError(report.message));
+    // 落地的是另一份 agent.json，本页那两个开关得跟着换
+    if (report.changed) {
+      await reloadAgent();
+    }
   } catch (e) {
     toast.error(String(e));
   } finally {
     busy.value = '';
+    await reloadConflicts();
     await reloadRateLimit();
   }
 }
@@ -317,7 +337,7 @@ async function removeRemoteAgent() {
     danger: true,
   });
   if (!ok) return;
-  busy.value = 'removeAgent';
+  busy.value = 'removeRemoteAgent';
   try {
     await tauri.syncDeleteRemoteAgent();
     toast.success(t('settings.sync.removeAgentDone'));
@@ -325,6 +345,7 @@ async function removeRemoteAgent() {
     toast.error(String(e));
   } finally {
     busy.value = '';
+    await reloadConflicts();
     await reloadRateLimit();
   }
 }
@@ -333,7 +354,6 @@ onMounted(() => {
   void reloadConflicts();
   void reloadRateLimit();
   void reloadAgent();
-  void reloadRateLimit();
 });
 </script>
 
@@ -383,17 +403,20 @@ onMounted(() => {
       <BaseSettingRow
         :label="t('settings.sync.syncAgent')"
         :hint="t('settings.sync.syncAgentHint')"
+        actions
       >
-        <Switch
-          :model-value="agentConfig?.syncAgent ?? false"
-          @update:model-value="
-            (v: boolean) => {
-              if (!agentConfig) return;
-              agentConfig.syncAgent = v;
-              saveAgent();
-            }
-          "
-        />
+        <template #actions>
+          <Switch
+            :model-value="agentConfig?.syncAgent ?? false"
+            @update:model-value="
+              (v: boolean) => {
+                if (!agentConfig) return;
+                agentConfig.syncAgent = v;
+                saveAgent();
+              }
+            "
+          />
+        </template>
       </BaseSettingRow>
 
       <BaseSettingDivider />
@@ -401,17 +424,20 @@ onMounted(() => {
       <BaseSettingRow
         :label="t('settings.sync.autoPushAgent')"
         :hint="t('settings.sync.autoPushAgentHint')"
+        actions
       >
-        <Switch
-          :model-value="agentConfig?.autoPushAgent ?? false"
-          @update:model-value="
-            (v: boolean) => {
-              if (!agentConfig) return;
-              agentConfig.autoPushAgent = v;
-              saveAgent();
-            }
-          "
-        />
+        <template #actions>
+          <Switch
+            :model-value="agentConfig?.autoPushAgent ?? false"
+            @update:model-value="
+              (v: boolean) => {
+                if (!agentConfig) return;
+                agentConfig.autoPushAgent = v;
+                saveAgent();
+              }
+            "
+          />
+        </template>
       </BaseSettingRow>
 
       <BaseSettingDivider />
@@ -423,33 +449,27 @@ onMounted(() => {
       >
         <template #actions>
           <div class="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              class="h-7 px-3 text-xs"
+            <SettingActionButton
+              :label="t('settings.sync.pushAgentBtn')"
+              :busy-label="t('settings.sync.pushing')"
+              :busy="busy === 'pushAgent'"
               :disabled="!canSyncAgent || busy !== ''"
               @click="pushAgent"
-            >
-              {{ busy === 'pushAgent' ? t('settings.sync.pushing') : t('settings.sync.pushBtn') }}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              class="h-7 px-3 text-xs"
+            />
+            <SettingActionButton
+              :label="t('settings.sync.pullAgentBtn')"
+              :busy-label="t('settings.sync.pulling')"
+              :busy="busy === 'pullAgent'"
               :disabled="!canSyncAgent || busy !== ''"
               @click="pullAgent"
-            >
-              {{ busy === 'pullAgent' ? t('settings.sync.pulling') : t('settings.sync.pullBtn') }}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              class="h-7 px-3 text-xs"
+            />
+            <SettingActionButton
+              :label="t('settings.sync.removeAgentBtn')"
+              :busy-label="t('settings.sync.removing')"
+              :busy="busy === 'removeRemoteAgent'"
               :disabled="!canManageRemote || busy !== ''"
               @click="removeRemoteAgent"
-            >
-              {{ t('settings.sync.removeRemoteBtn') }}
-            </Button>
+            />
           </div>
         </template>
       </BaseSettingRow>
@@ -482,16 +502,19 @@ onMounted(() => {
       <BaseSettingRow
         :label="t('settings.sync.syncSettings')"
         :hint="t('settings.sync.syncSettingsHint')"
+        actions
       >
-        <Switch
-          :model-value="appStore.settings.syncSettings"
-          @update:model-value="
-            (v: boolean) => {
-              appStore.settings.syncSettings = v;
-              save();
-            }
-          "
-        />
+        <template #actions>
+          <Switch
+            :model-value="appStore.settings.syncSettings"
+            @update:model-value="
+              (v: boolean) => {
+                appStore.settings.syncSettings = v;
+                save();
+              }
+            "
+          />
+        </template>
       </BaseSettingRow>
 
       <BaseSettingDivider />
@@ -499,16 +522,19 @@ onMounted(() => {
       <BaseSettingRow
         :label="t('settings.sync.autoPushSettings')"
         :hint="t('settings.sync.autoPushSettingsHint')"
+        actions
       >
-        <Switch
-          :model-value="appStore.settings.autoPushSettings"
-          @update:model-value="
-            (v: boolean) => {
-              appStore.settings.autoPushSettings = v;
-              save();
-            }
-          "
-        />
+        <template #actions>
+          <Switch
+            :model-value="appStore.settings.autoPushSettings"
+            @update:model-value="
+              (v: boolean) => {
+                appStore.settings.autoPushSettings = v;
+                save();
+              }
+            "
+          />
+        </template>
       </BaseSettingRow>
 
       <BaseSettingDivider />
@@ -516,16 +542,19 @@ onMounted(() => {
       <BaseSettingRow
         :label="t('settings.sync.autoPushProject')"
         :hint="t('settings.sync.autoPushProjectHint')"
+        actions
       >
-        <Switch
-          :model-value="appStore.settings.autoPushProject"
-          @update:model-value="
-            (v: boolean) => {
-              appStore.settings.autoPushProject = v;
-              save();
-            }
-          "
-        />
+        <template #actions>
+          <Switch
+            :model-value="appStore.settings.autoPushProject"
+            @update:model-value="
+              (v: boolean) => {
+                appStore.settings.autoPushProject = v;
+                save();
+              }
+            "
+          />
+        </template>
       </BaseSettingRow>
 
       <BaseSettingDivider />
@@ -538,35 +567,27 @@ onMounted(() => {
       >
         <template #actions>
           <div class="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              class="h-7 px-3 text-xs"
+            <SettingActionButton
+              :label="t('settings.sync.pushBtn')"
+              :busy-label="t('settings.sync.pushing')"
+              :busy="busy === 'pushSettings'"
               :disabled="!canSync || busy !== ''"
-              @click="push"
-            >
-              {{ busy === 'push' ? t('settings.sync.pushing') : t('settings.sync.pushBtn') }}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              class="h-7 px-3 text-xs"
+              @click="pushSettings"
+            />
+            <SettingActionButton
+              :label="t('settings.sync.pullBtn')"
+              :busy-label="t('settings.sync.pulling')"
+              :busy="busy === 'pullSettings'"
               :disabled="!canSync || busy !== ''"
-              @click="pull"
-            >
-              {{ busy === 'pull' ? t('settings.sync.pulling') : t('settings.sync.pullBtn') }}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              class="h-7 px-3 text-xs"
+              @click="pullSettings"
+            />
+            <SettingActionButton
+              :label="t('settings.sync.removeRemoteBtn')"
+              :busy-label="t('settings.sync.removing')"
+              :busy="busy === 'removeRemoteSettings'"
               :disabled="!canManageRemote || busy !== ''"
-              @click="removeRemote"
-            >
-              {{
-                busy === 'remove' ? t('settings.sync.removing') : t('settings.sync.removeRemoteBtn')
-              }}
-            </Button>
+              @click="removeRemoteSettings"
+            />
           </div>
         </template>
       </BaseSettingRow>
@@ -615,10 +636,10 @@ onMounted(() => {
             </div>
           </template>
           <template #actions="{ item }">
-            <Button size="sm" variant="ghost" class="h-6 px-2 text-xs" @click="restore(item.name)">
+            <Button size="sm" variant="ghost" class="h-6 px-2 text-xs" @click="restoreCopy(item.name)">
               {{ t('common.restore') }}
             </Button>
-            <Button size="sm" variant="ghost" class="h-6 px-2 text-xs" @click="remove(item.name)">
+            <Button size="sm" variant="ghost" class="h-6 px-2 text-xs" @click="removeCopy(item.name)">
               {{ t('common.delete') }}
             </Button>
           </template>
@@ -628,11 +649,11 @@ onMounted(() => {
               variant="outline"
               class="h-7 px-3 text-xs"
               :disabled="selectedCopies.length === 0"
-              @click="removeSelected"
+              @click="removeSelectedCopies"
             >
               {{ t('common.checkList.deleteSelected', { count: selectedCopies.length }) }}
             </Button>
-            <Button size="sm" variant="ghost" class="h-7 px-3 text-xs" @click="clearAll">
+            <Button size="sm" variant="ghost" class="h-7 px-3 text-xs" @click="clearCopies">
               {{ t('common.checkList.clearAll') }}
             </Button>
           </template>

@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::models::{AppSettings, CURRENT_SETTINGS_VERSION};
+use crate::models::{AppError, AppSettings, CURRENT_SETTINGS_VERSION};
 use crate::versioned::{VersionedConfig, adopt};
 
 use super::write_atomic;
@@ -74,16 +74,16 @@ pub fn load_settings() -> AppSettings {
 }
 
 /// 写 settings.json，版本号在这里盖章。
-pub fn save_settings(settings: &AppSettings) -> Result<(), String> {
+pub fn save_settings(settings: &AppSettings) -> Result<(), AppError> {
     save_settings_to(&get_settings_path(), settings)
 }
 
 /// 写指定路径的 settings.json，版本号在这里盖章。
 ///
 /// 同步层用它落地拉回来的那份，路径由调用方给。
-pub fn save_settings_to(path: &Path, settings: &AppSettings) -> Result<(), String> {
+pub fn save_settings_to(path: &Path, settings: &AppSettings) -> Result<(), AppError> {
     let mut settings = settings.clone();
     settings.version = CURRENT_SETTINGS_VERSION;
-    let json = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+    let json = serde_json::to_string_pretty(&settings).map_err(|e| AppError::detail("file.writeFailed", e))?;
     write_atomic(path, &json)
 }

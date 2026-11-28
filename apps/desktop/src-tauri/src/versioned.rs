@@ -12,6 +12,7 @@
 //!         CURRENT_RECORD_VERSION（project.rs 的 records/*.json）
 
 use serde::{Serialize, de::DeserializeOwned};
+use crate::models::AppError;
 
 /// 每个配置文件类型一个独立的版本计数器。
 ///
@@ -42,7 +43,7 @@ pub trait VersionedConfig: Serialize + DeserializeOwned {
 
 /// 统一入口。老配置升上来，新配置砍掉不认识的字段（serde 反序列化天然丢未知键，
 /// 把任何来源的字节归一化到本客户端 schema（补缺 → 逐级迁移 → 丢未知字段 → 盖戳）
-pub fn adopt<T: VersionedConfig>(mut raw: serde_json::Value) -> Result<T, String> {
+pub fn adopt<T: VersionedConfig>(mut raw: serde_json::Value) -> Result<T, AppError> {
     // 1. **先读版本** —— 必须在补缺之前：fill_defaults 若注入 version=CURRENT，
     // 顺序反了会把老文件当成最新版、静默跳过迁移
     let mut v = T::read_version(&raw);
@@ -53,7 +54,12 @@ pub fn adopt<T: VersionedConfig>(mut raw: serde_json::Value) -> Result<T, String
         v += 1;
     }
     let mut out: T =
-        serde_json::from_value(raw).map_err(|e| format!("config deserialize failed: {e}"))?;
+        serde_json::from_value(raw).map_err(|e| {
+            AppError::with(
+                "file.parseFailed",
+                serde_json::json!({ "file": "config", "detail": e.to_string() }),
+            )
+        })?;
     out.set_version(T::CURRENT);
     Ok(out)
 }
@@ -230,10 +236,9 @@ mod tests {
         let out = adopt::<Fake>(raw);
         assert!(out.is_err(), "类型不匹配必须报错，Err 里要带 serde 的信息");
         let err = out.unwrap_err();
-        assert!(
-            err.contains("deserialize"),
-            "错误信息应指明是反序列化失败: {err}"
-        );
+        assert_eq!(err.code, "file.parseFailed", "{err}");
+        let detail = err.params["detail"].as_str().unwrap_or_default();
+        assert!(!detail.is_empty(), "细节里要带 serde 的信息: {err}");
     }
 
     /// 附赠：merge_missing_fields 只补缺、不覆盖，递归进对象。

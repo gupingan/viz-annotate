@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 
 use crate::persist::write_atomic;
 use crate::versioned::{VersionedConfig, adopt, merge_missing_fields};
+use crate::models::AppError;
 
 pub const SYNC_STATE_FILE: &str = ".sync-state.json";
 
@@ -66,7 +67,7 @@ pub fn mark_deleted(
     image_filename: &str,
     remote: &str,
     remote_id: &str,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     crate::persist::add_deleted(
         &project_dir.join(crate::persist::DELETED_FILE),
         image_filename,
@@ -119,20 +120,29 @@ impl SyncState {
     /// 读台账。文件不存在返回默认值。
     ///
     /// `remote_id` 只在认领旧版平铺的 etag 时用到。
-    pub fn load(project_dir: &Path, remote_id: &str) -> Result<Self, String> {
+    pub fn load(project_dir: &Path, remote_id: &str) -> Result<Self, AppError> {
         let path = project_dir.join(SYNC_STATE_FILE);
         if !path.exists() {
             return Ok(Self::default());
         }
         let mut raw: serde_json::Value =
-            serde_json::from_str(&fs::read_to_string(&path).map_err(|e| e.to_string())?)
-                .map_err(|e| format!("[sync-state] invalid JSON: {e}"))?;
+            serde_json::from_str(&fs::read_to_string(&path).map_err(|e| {
+                AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+            })?)
+            .map_err(|e| {
+                AppError::with(
+                    "file.parseFailed",
+                    serde_json::json!({ "file": "sync-state", "detail": e.to_string() }),
+                )
+            })?;
         claim_legacy_etags(&mut raw, remote_id);
         adopt::<SyncState>(raw)
     }
 
-    pub fn save(&self, project_dir: &Path) -> Result<(), String> {
-        let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+    pub fn save(&self, project_dir: &Path) -> Result<(), AppError> {
+        let json = serde_json::to_string_pretty(self).map_err(|e| {
+            AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
         write_atomic(&project_dir.join(SYNC_STATE_FILE), &json)
     }
 }

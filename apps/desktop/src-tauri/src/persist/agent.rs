@@ -10,8 +10,15 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    AgentConfig, AgentSession, AgentSessionSummary, CURRENT_SESSION_VERSION, SessionAuditEntry,
-    SessionMessage, SessionSnapshot,
+    AgentConfig,
+    AgentSession,
+    AgentSessionSummary,
+    AppError,
+    AppMessage,
+    CURRENT_SESSION_VERSION,
+    SessionAuditEntry,
+    SessionMessage,
+    SessionSnapshot,
 };
 use crate::versioned::{VersionedConfig, adopt};
 
@@ -35,16 +42,19 @@ pub fn get_agent_sessions_dir() -> PathBuf {
 }
 
 /// 会话 id 与项目 id 都要当目录名或文件名用，含分隔符就是路径穿越。
-fn safe_segment(seg: &str) -> Result<&str, String> {
+fn safe_segment(seg: &str) -> Result<&str, AppError> {
     let is_all_dots = !seg.is_empty() && seg.chars().all(|c| c == '.');
     if seg.trim().is_empty() || seg.contains(['/', '\\']) || seg.contains("..") || is_all_dots {
-        return Err(format!("[agent] 非法的标识：{seg}"));
+        return Err(AppError::with(
+            "agent.invalidId",
+            serde_json::json!({ "id": seg }),
+        ));
     }
     Ok(seg)
 }
 
 /// 某个项目的会话目录。`root` 是会话根目录，由调用方给，这一层不读全局。
-fn session_dir(root: &Path, project_id: &str) -> Result<PathBuf, String> {
+fn session_dir(root: &Path, project_id: &str) -> Result<PathBuf, AppError> {
     Ok(root.join(safe_segment(project_id)?))
 }
 
@@ -53,12 +63,12 @@ fn session_dir(root: &Path, project_id: &str) -> Result<PathBuf, String> {
 /// 一个会话分三个文件放：元信息与消息、回滚点、审计各占一份。三者寿命不同 ——
 /// 消息跟着对话长但被模型上下文卡住、回滚点按 [`AgentConfig::revert_steps`] 裁、
 /// 审计只增不减，塞一个文件里就得整份重写。
-fn session_root(root: &Path, project_id: &str, session_id: &str) -> Result<PathBuf, String> {
+fn session_root(root: &Path, project_id: &str, session_id: &str) -> Result<PathBuf, AppError> {
     Ok(session_dir(root, project_id)?.join(safe_segment(session_id)?))
 }
 
 /// 老布局的单文件会话。读到就认，下次保存时写成目录。
-fn legacy_session_path(root: &Path, project_id: &str, session_id: &str) -> Result<PathBuf, String> {
+fn legacy_session_path(root: &Path, project_id: &str, session_id: &str) -> Result<PathBuf, AppError> {
     let name = format!("{}.{SESSION_FILE_EXT}", safe_segment(session_id)?);
     Ok(session_dir(root, project_id)?.join(name))
 }
@@ -110,17 +120,19 @@ pub fn load_agent() -> AgentConfig {
 }
 
 /// 写 agent.json，版本号在这里盖章。
-pub fn save_agent(config: &AgentConfig) -> Result<(), String> {
+pub fn save_agent(config: &AgentConfig) -> Result<(), AppError> {
     save_agent_to(&get_agent_path(), config)
 }
 
 /// 写指定路径的 agent.json，版本号在这里盖章。
 ///
 /// 同步层用它落地拉回来的那份，路径由调用方给。
-pub fn save_agent_to(path: &Path, config: &AgentConfig) -> Result<(), String> {
+pub fn save_agent_to(path: &Path, config: &AgentConfig) -> Result<(), AppError> {
     let mut config = config.clone();
     config.set_version(crate::models::CURRENT_AGENT_CONFIG_VERSION);
-    let json = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
+    let json = serde_json::to_string_pretty(&config).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
     write_atomic(path, &json)
 }
 
@@ -149,13 +161,23 @@ struct SnapshotsFile {
     snapshots: Vec<SessionSnapshot>,
 }
 
-fn to_json<T: Serialize>(value: &T) -> Result<String, String> {
-    serde_json::to_string_pretty(value).map_err(|e| e.to_string())
+fn to_json<T: Serialize>(value: &T) -> Result<String, AppError> {
+    serde_json::to_string_pretty(value).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })
 }
 
-fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
-    let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    serde_json::from_str(&content).map_err(|e| format!("[agent] 解析失败 {}: {e}", path.display()))
+fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, AppError> {
+    let content = fs::read_to_string(path).map_err(|e| {
+        AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
+    serde_json::from_str(&content)
+        .map_err(|e| {
+            AppError::with(
+                "file.parseFailed",
+                serde_json::json!({ "file": path.display().to_string(), "detail": e.to_string() }),
+            )
+        })
 }
 
 /// 新建一个会话并落盘。
@@ -164,7 +186,7 @@ pub fn create_session(
     project_id: &str,
     title: &str,
     revert_steps: u32,
-) -> Result<AgentSession, String> {
+) -> Result<AgentSession, AppError> {
     let now = chrono::Utc::now().to_rfc3339();
     let mut session = AgentSession {
         id: uuid::Uuid::new_v4().to_string(),
@@ -182,14 +204,18 @@ pub fn create_session(
 ///
 /// 不读 `audit.jsonl`：摘要用不上它，而那份文件只增不减，是会话里最容易长大的一份。
 /// 单个坏会话跳过，不该让整个列表读不出来。
-pub fn list_sessions(root: &Path, project_id: &str) -> Result<Vec<AgentSessionSummary>, String> {
+pub fn list_sessions(root: &Path, project_id: &str) -> Result<Vec<AgentSessionSummary>, AppError> {
     let dir = session_dir(root, project_id)?;
     if !dir.is_dir() {
         return Ok(vec![]);
     }
     let mut out = vec![];
-    for entry in fs::read_dir(&dir).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
+    for entry in fs::read_dir(&dir).map_err(|e| {
+        AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+    })? {
+        let entry = entry.map_err(|e| {
+            AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
         let summary = if path.is_dir() {
@@ -209,7 +235,7 @@ pub fn list_sessions(root: &Path, project_id: &str) -> Result<Vec<AgentSessionSu
 }
 
 /// 新布局：读元信息与回滚点两份凑出摘要。
-fn summary_of_dir(dir: &Path) -> Result<AgentSessionSummary, String> {
+fn summary_of_dir(dir: &Path) -> Result<AgentSessionSummary, AppError> {
     let meta: SessionFile = read_json(&dir.join(META_FILE))?;
     let snaps: SnapshotsFile = read_json(&dir.join(SNAPSHOTS_FILE))?;
     Ok(AgentSessionSummary {
@@ -224,8 +250,10 @@ fn summary_of_dir(dir: &Path) -> Result<AgentSessionSummary, String> {
 }
 
 /// 老布局：整个文件读出来数一数。
-fn summary_of_legacy(path: &Path) -> Result<AgentSessionSummary, String> {
-    let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
+fn summary_of_legacy(path: &Path) -> Result<AgentSessionSummary, AppError> {
+    let content = fs::read_to_string(path).map_err(|e| {
+        AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
     Ok(AgentSessionSummary::from(&load_session_json(&content)?))
 }
 
@@ -234,20 +262,25 @@ pub fn load_session(
     root: &Path,
     project_id: &str,
     session_id: &str,
-) -> Result<AgentSession, String> {
+) -> Result<AgentSession, AppError> {
     let dir = session_root(root, project_id, session_id)?;
     if dir.is_dir() {
         return read_session_dir(&dir);
     }
     let legacy = legacy_session_path(root, project_id, session_id)?;
     if legacy.is_file() {
-        return load_session_json(&fs::read_to_string(&legacy).map_err(|e| e.to_string())?);
+        return load_session_json(&fs::read_to_string(&legacy).map_err(|e| {
+            AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?);
     }
-    Err(format!("[agent] 会话不存在：{session_id}"))
+    Err(AppError::with(
+        "agent.sessionNotFound",
+        serde_json::json!({ "sessionId": session_id }),
+    ))
 }
 
 /// 从一个会话目录拼出完整的会话。
-fn read_session_dir(dir: &Path) -> Result<AgentSession, String> {
+fn read_session_dir(dir: &Path) -> Result<AgentSession, AppError> {
     let meta: SessionFile = read_json(&dir.join(META_FILE))?;
     let snaps: SnapshotsFile = read_json(&dir.join(SNAPSHOTS_FILE))?;
     Ok(AgentSession {
@@ -271,9 +304,11 @@ pub fn save_session(
     root: &Path,
     session: &mut AgentSession,
     revert_steps: u32,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let dir = session_root(root, &session.project_id, &session.id)?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
 
     trim_snapshots(&mut session.snapshots, revert_steps);
     session.updated_at = chrono::Utc::now().to_rfc3339();
@@ -301,17 +336,25 @@ pub fn append_audit(
     project_id: &str,
     session_id: &str,
     entry: &SessionAuditEntry,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let dir = session_root(root, project_id, session_id)?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let line = serde_json::to_string(entry).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
+    let line = serde_json::to_string(entry).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
     let mut file = fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(dir.join(AUDIT_FILE))
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| {
+            AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
     use std::io::Write;
-    writeln!(file, "{line}").map_err(|e| e.to_string())
+    writeln!(file, "{line}").map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })
 }
 
 /// 读审计日志。坏行跳过：日志是流水，一行坏了不该整份作废。
@@ -327,14 +370,18 @@ fn read_audit(path: &Path) -> Vec<SessionAuditEntry> {
 }
 
 /// 删掉一个会话。不存在视为成功。老布局的单文件一并删。
-pub fn delete_session(root: &Path, project_id: &str, session_id: &str) -> Result<(), String> {
+pub fn delete_session(root: &Path, project_id: &str, session_id: &str) -> Result<(), AppError> {
     let dir = session_root(root, project_id, session_id)?;
     if dir.is_dir() {
-        fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+        fs::remove_dir_all(&dir).map_err(|e| {
+            AppError::with("file.removeFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
     }
     let legacy = legacy_session_path(root, project_id, session_id)?;
     if legacy.exists() {
-        fs::remove_file(&legacy).map_err(|e| e.to_string())?;
+        fs::remove_file(&legacy).map_err(|e| {
+            AppError::with("file.removeFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
     }
     Ok(())
 }
@@ -352,13 +399,15 @@ pub fn revert_snapshot(
     session_id: &str,
     at: &str,
     revert_steps: u32,
-) -> Result<AgentSession, String> {
+) -> Result<AgentSession, AppError> {
     let mut session = load_session(root, project_id, session_id)?;
     let idx = session
         .snapshots
         .iter()
         .position(|s| s.at == at)
-        .ok_or_else(|| format!("[agent] 找不到回滚点：{at}"))?;
+        .ok_or_else(|| {
+            AppError::with("agent.revertPointNotFound", serde_json::json!({ "at": at }))
+        })?;
 
     let changes: Vec<_> = session.snapshots[idx]
         .images
@@ -379,7 +428,10 @@ pub fn revert_snapshot(
         at: chrono::Utc::now().to_rfc3339(),
         kind: crate::models::AUDIT_REVERT.to_string(),
         target: at.to_string(),
-        detail: format!("撤销这一步，连同之后的 {} 个回滚点", dropped - 1),
+        detail: AppMessage::with(
+            "agent.revertStep",
+            serde_json::json!({ "count": dropped - 1 }),
+        ),
         ok: true,
     };
     // 追加写盘，同时带进返回值，两边对得上
@@ -401,9 +453,15 @@ fn trim_snapshots(snapshots: &mut Vec<SessionSnapshot>, keep: u32) {
 
 /// 从一段 JSON 读会话。读不出来要报错：会话是用户的内容，
 /// 悄悄给个空会话等于把对话弄丢了。
-fn load_session_json(content: &str) -> Result<AgentSession, String> {
+fn load_session_json(content: &str) -> Result<AgentSession, AppError> {
     let raw: serde_json::Value =
-        serde_json::from_str(content).map_err(|e| format!("[agent] 解析失败: {e}"))?;
+        serde_json::from_str(content)
+        .map_err(|e| {
+            AppError::with(
+                "file.parseFailed",
+                serde_json::json!({ "file": "agent session", "detail": e.to_string() }),
+            )
+        })?;
     adopt::<AgentSession>(raw)
 }
 

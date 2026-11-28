@@ -12,6 +12,7 @@
     }
   },
   "scripts": {
+    "test": "vitest run",
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
@@ -22,7 +23,9 @@
     "vue": "^3.5.13"
   },
   "devDependencies": {
-    "typescript": "~6.0.3"
+    "@types/node": "^24.13.2",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.10"
   },
   "license": "GPL-3.0-only",
   "repository": {

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use base64::Engine;
 
 use crate::llm::wire::{Block, ChatReply, Role, Turn};
-use crate::models::{AgentSession, SessionMessage, SessionToolCall};
+use crate::models::{AgentSession, AppError, SessionMessage, SessionToolCall};
 
 /// 一张图编好之后的样子
 pub struct ImagePayload {
@@ -17,8 +17,13 @@ pub struct ImagePayload {
 }
 
 /// 读一张图，媒体类型按扩展名定。
-pub fn read_image(path: &std::path::Path) -> Result<ImagePayload, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+pub fn read_image(path: &std::path::Path) -> Result<ImagePayload, AppError> {
+    let bytes = std::fs::read(path).map_err(|e| {
+        AppError::with(
+            "agent.imageReadFailed",
+            serde_json::json!({ "path": path.display().to_string(), "detail": e.to_string() }),
+        )
+    })?;
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -30,7 +35,12 @@ pub fn read_image(path: &std::path::Path) -> Result<ImagePayload, String> {
         "webp" => "image/webp",
         "gif" => "image/gif",
         "bmp" => "image/bmp",
-        other => return Err(format!("[llm] 不认的图片类型：{other}")),
+        other => {
+            return Err(AppError::with(
+                "agent.imageTypeUnsupported",
+                serde_json::json!({ "name": other }),
+            ))
+        }
     };
     Ok(ImagePayload {
         media_type: media_type.to_string(),

@@ -105,7 +105,7 @@ pub async fn flush() -> usize {
                 Ok(_) => sent += 1,
                 Err(e) => {
                     eprintln!("[sync] 设置推送失败: {e}");
-                    if runtime::is_rate_limited(&e) {
+                    if e.is_rate_limited() {
                         // 收手：这一项和剩下的都留到恢复后再推
                         runtime::stash_pending(&config_dir, pending);
                         return sent;
@@ -122,7 +122,7 @@ pub async fn flush() -> usize {
                 Ok(_) => sent += 1,
                 Err(e) => {
                     eprintln!("[sync] Agent 配置推送失败: {e}");
-                    if runtime::is_rate_limited(&e) {
+                    if e.is_rate_limited() {
                         // 收手：这一项和剩下的都留到恢复后再推
                         runtime::stash_pending(&config_dir, pending);
                         return sent;
@@ -152,11 +152,11 @@ pub async fn flush() -> usize {
         let stopped = match result {
             Ok(report) => {
                 sent += 1;
-                report.errors.iter().any(|e| runtime::is_rate_limited(e))
+                report.errors.iter().any(|e| e.error.is_rate_limited())
             }
             Err(e) => {
                 eprintln!("[sync] 推送 {id} 失败: {e}");
-                runtime::is_rate_limited(&e)
+                e.is_rate_limited()
             }
         };
         if stopped {

@@ -14,19 +14,7 @@ use serde_json::Value;
 
 use crate::llm::dialect;
 use crate::llm::wire::{ChatReply, ChatRequest, ToolCall};
-
-/// 服务端的报错。状态码与响应体都留着，报错时要能看见对方说了什么
-#[derive(Debug)]
-pub struct HttpError {
-    pub status: u16,
-    pub message: String,
-}
-
-impl std::fmt::Display for HttpError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "[llm] HTTP {}：{}", self.status, self.message)
-    }
-}
+use crate::models::AppError;
 
 /// 调一次模型。
 ///
@@ -38,7 +26,7 @@ pub async fn send(
     timeout_secs: u64,
     cancel: &AtomicBool,
     mut on_text: impl FnMut(&str) + Send,
-) -> Result<ChatReply, String> {
+) -> Result<ChatReply, AppError> {
     let mut wire = dialect::build(provider, req)?;
     // 开了流，响应就不再是那份完整的 JSON
     wire.body["stream"] = Value::Bool(true);
@@ -51,7 +39,7 @@ pub async fn send(
         .timeout(Duration::from_secs(timeout_secs))
         .connect_timeout(Duration::from_secs(10))
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| AppError::detail("agent.requestFailed", e))?;
 
     let mut request = client.post(&wire.url);
     for (key, value) in &wire.headers {
@@ -61,15 +49,14 @@ pub async fn send(
         .json(&wire.body)
         .send()
         .await
-        .map_err(|e| format!("[llm] 请求没发出去：{e}"))?;
+        .map_err(|e| AppError::detail("agent.requestFailed", e))?;
     let status = resp.status();
     if !status.is_success() {
-        let text = resp.text().await.map_err(|e| e.to_string())?;
-        return Err(HttpError {
-            status: status.as_u16(),
-            message: server_message(&text),
-        }
-        .to_string());
+        let text = resp.text().await.map_err(|e| AppError::detail("agent.readFailed", e))?;
+        return Err(AppError::with(
+            "agent.apiError",
+            serde_json::json!({ "status": status.as_u16(), "body": server_message(&text) }),
+        ));
     }
 
     // 有的代理不认 stream，照样给一份完整 JSON。认 content-type 分岔，别当空回答吞掉
@@ -80,9 +67,13 @@ pub async fn send(
         .map(|v| v.contains("json"))
         .unwrap_or(false);
     if is_json {
-        let text = resp.text().await.map_err(|e| e.to_string())?;
-        let body: Value =
-            serde_json::from_str(&text).map_err(|e| format!("[llm] 响应不是 JSON：{e}"))?;
+        let text = resp.text().await.map_err(|e| AppError::detail("agent.readFailed", e))?;
+        let body: Value = serde_json::from_str(&text).map_err(|e| {
+            AppError::with(
+                "agent.badResponse",
+                serde_json::json!({ "detail": e.to_string(), "body": text }),
+            )
+        })?;
         return dialect::parse(provider, &body);
     }
 
@@ -94,7 +85,7 @@ pub async fn send(
             acc.reply.cancelled = true;
             break;
         }
-        let chunk = chunk.map_err(|e| format!("[llm] 流断了：{e}"))?;
+        let chunk = chunk.map_err(|e| AppError::detail("agent.streamBroken", e))?;
         buffer.push_str(&String::from_utf8_lossy(&chunk));
         // SSE 一行一条，行末可能是 \r\n
         while let Some(end) = buffer.find('\n') {

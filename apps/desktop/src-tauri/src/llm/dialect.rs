@@ -8,7 +8,7 @@
 use serde_json::{Value, json};
 
 use crate::llm::wire::{Block, ChatReply, ChatRequest, Role, ToolCall, Turn};
-use crate::models::{PROVIDER_ANTHROPIC, PROVIDER_OPENAI};
+use crate::models::{AppError, PROVIDER_ANTHROPIC, PROVIDER_OPENAI};
 
 /// Anthropic 的接口版本号。固定值，跟着 Messages 的契约走
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
@@ -45,7 +45,7 @@ pub struct Wire {
 }
 
 /// 把方言无关的请求组装成线上格式。
-pub fn build(provider: &str, req: &ChatRequest) -> Result<Wire, String> {
+pub fn build(provider: &str, req: &ChatRequest) -> Result<Wire, AppError> {
     let base = normalize_base(&req.base_url, provider);
     match provider {
         PROVIDER_ANTHROPIC => Ok(Wire {
@@ -96,16 +96,22 @@ pub fn build(provider: &str, req: &ChatRequest) -> Result<Wire, String> {
                 })).collect::<Vec<_>>(),
             }),
         }),
-        other => Err(format!("[llm] 未知的接口方言：{other}")),
+        other => Err(AppError::with(
+            "agent.unknownDialect",
+            serde_json::json!({ "name": other }),
+        )),
     }
 }
 
 /// 解响应体。解不出来就报错，不猜。
-pub fn parse(provider: &str, body: &Value) -> Result<ChatReply, String> {
+pub fn parse(provider: &str, body: &Value) -> Result<ChatReply, AppError> {
     match provider {
         PROVIDER_ANTHROPIC => parse_anthropic(body),
         PROVIDER_OPENAI => parse_openai(body),
-        other => Err(format!("[llm] 未知的接口方言：{other}")),
+        other => Err(AppError::with(
+            "agent.unknownDialect",
+            serde_json::json!({ "name": other }),
+        )),
     }
 }
 
@@ -159,10 +165,13 @@ fn anthropic_messages(turns: &[Turn]) -> Vec<Value> {
     out
 }
 
-fn parse_anthropic(body: &Value) -> Result<ChatReply, String> {
+fn parse_anthropic(body: &Value) -> Result<ChatReply, AppError> {
     let mut reply = ChatReply::default();
     let Some(blocks) = body["content"].as_array() else {
-        return Err(format!("[llm] 响应里没有 content：{body}"));
+        return Err(AppError::with(
+            "agent.noContent",
+            serde_json::json!({ "body": body.to_string() }),
+        ));
     };
     for block in blocks {
         match block["type"].as_str() {
@@ -258,10 +267,13 @@ fn openai_messages(turns: &[Turn]) -> Vec<Value> {
     out
 }
 
-fn parse_openai(body: &Value) -> Result<ChatReply, String> {
+fn parse_openai(body: &Value) -> Result<ChatReply, AppError> {
     let msg = &body["choices"][0]["message"];
     if msg.is_null() {
-        return Err(format!("[llm] 响应里没有 choices[0].message：{body}"));
+        return Err(AppError::with(
+            "agent.noChoices",
+            serde_json::json!({ "body": body.to_string() }),
+        ));
     }
     let mut reply = ChatReply::default();
     if let Some(text) = msg["content"].as_str() {

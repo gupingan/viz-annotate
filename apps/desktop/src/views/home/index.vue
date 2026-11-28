@@ -28,7 +28,9 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@viz-annotate/ui';
+import type { ReportError } from '@viz-annotate/types';
 import { tauri } from '@/api';
+import { decodeError, reportLine } from '@/api/invoke';
 import { useAppStore } from '@/stores/app';
 import { useProjectStore } from '@/stores/project';
 import TitleBar from '@/layouts/TitleBar.vue';
@@ -437,14 +439,17 @@ function batchTargets(kind: 'push' | 'pull', only?: Set<string>) {
 }
 
 /** 同一条原因归并成一行，避免几百个文件刷出几百行 */
-function errorLines(errors: string[]): string {
+function errorLines(errors: Array<string | ReportError>): string {
   const groups = new Map<string, { count: number; sample: string }>();
   for (const e of errors) {
-    const at = e.indexOf(': ');
-    const reason = at === -1 ? e : e.slice(at + 2);
+    // 批量失败里还混着「哪个项目: 原因」这种现成的一行，没有结构可用
+    const structured = typeof e !== 'string';
+    const sample = structured ? reportLine(e) : e;
+    const at = structured ? -1 : e.indexOf(': ');
+    const reason = structured ? decodeError(e.error) : at === -1 ? e : e.slice(at + 2);
     const g = groups.get(reason);
     if (g) g.count += 1;
-    else groups.set(reason, { count: 1, sample: e });
+    else groups.set(reason, { count: 1, sample });
   }
   const lines = [...groups.entries()].map(([reason, g]) =>
     g.count === 1 ? g.sample : t('home.sync.sameError', { count: g.count, reason }),
@@ -478,7 +483,7 @@ async function runBatch(kind: 'push' | 'pull', only?: Set<string>) {
   // 工作区卸载时的 flush 未等待，这里先等一次，避免与同步并发写同一个文件
   await useProjectStore().flushPendingSaves();
 
-  const failed: string[] = [];
+  const failed: Array<string | ReportError> = [];
   let done = 0;
   let okProjects = 0;
   let files = 0;
@@ -638,6 +643,10 @@ async function handleSettingsSaved(config: ProjectConfig) {
 
 <template>
   <div class="relative flex h-full flex-col bg-background">
+    <!-- 背景光晕：压在内容之上，几何按设计稿的比例给，跟着容器缩放 -->
+    <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+      <div class="home-glow absolute left-[26.6%] top-[-21.5%] h-[50.1%] w-[54.7%]" />
+    </div>
     <TitleBar>
       <template #left>
         <h1 class="text-sm font-bold tracking-tight text-primary">
@@ -650,7 +659,7 @@ async function handleSettingsSaved(config: ProjectConfig) {
           class="flex items-center gap-2"
           style="-webkit-app-region: no-drag"
         >
-          <InputGroup class="h-8 w-[200px]">
+          <InputGroup class="h-7 w-[200px]">
             <InputGroupAddon>
               <SearchIcon />
             </InputGroupAddon>
@@ -661,7 +670,7 @@ async function handleSettingsSaved(config: ProjectConfig) {
             />
           </InputGroup>
           <Select v-model="sortBy">
-            <SelectTrigger class="h-8 w-[110px] text-xs">
+            <SelectTrigger class="h-7 w-[110px] text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

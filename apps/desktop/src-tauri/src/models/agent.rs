@@ -4,6 +4,7 @@
 //! 一个字节都不上云 —— 它随对话长，云上放不下。
 use serde::{Deserialize, Serialize};
 
+use super::error::AppMessage;
 use super::project::{Annotation, LabelDef};
 use crate::versioned::VersionedConfig;
 /// agent.json 的 schema 版本
@@ -304,8 +305,22 @@ pub struct SessionAuditEntry {
     pub kind: String,
     /// 目标：权限键、回滚点摘要、配置项
     pub target: String,
-    pub detail: String,
+    #[serde(deserialize_with = "de_detail")]
+    pub detail: AppMessage,
     pub ok: bool,
+}
+
+/// detail 旧版是纯字符串，按 raw 兜底读回。
+fn de_detail<'de, D: serde::Deserializer<'de>>(d: D) -> Result<AppMessage, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    if let Some(s) = v.as_str() {
+        return Ok(AppMessage::from(s.to_string()));
+    }
+    Ok(AppMessage {
+        code: v.get("code").and_then(|c| c.as_str()).unwrap_or_default().to_string(),
+        params: v.get("params").cloned().unwrap_or_default(),
+        fallback: v.get("fallback").and_then(|f| f.as_str()).unwrap_or_default().to_string(),
+    })
 }
 
 /// 一个 Agent 会话，单文件放在 `agent-sessions/<project_id>/` 下。

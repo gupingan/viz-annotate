@@ -51,17 +51,31 @@ SettingsPage.vue                ← 设置页面（侧栏 + 内容区）
 
 ### BaseSettingRow
 
-```vue
-<!-- label + 控件 -->
-<BaseSettingRow label="线宽: 2px" hint="描边宽度">
-  <input type="range" />
-</BaseSettingRow>
+控件放哪一栏，看它是**短设置**还是**长设置**：
 
-<!-- label + actions（左右排列） -->
+- **短设置** — 开关、取色器、数字框、紧凑的三选组、按钮。加 `actions`，控件进 `#actions` 槽，标签与说明靠左、控件靠右。
+- **长设置** — 滑条、整宽文本输入、可拖拽预览。不加 `actions`，控件留在默认槽纵向铺满，横着压到右列会拖不准也看不清。
+
+数值类标签**不要拼值**（别写 `线宽: 2px`）——值和单位都在控件里，用 `NumberField` 的 `unit` 显示。
+
+```vue
+<!-- 短设置：标签靠左、控件靠右 -->
 <BaseSettingRow label="显示最近项目" hint="在首页顶部显示" actions>
   <template #actions>
-    <button class="toggle-btn">ON</button>
+    <Switch v-model="on" />
   </template>
+</BaseSettingRow>
+
+<!-- 短设置：数值框带单位，标题不拼值 -->
+<BaseSettingRow label="线宽" hint="描边宽度" actions>
+  <template #actions>
+    <NumberField v-model="width" unit="px" :min="0.5" :max="10" :step="0.5" />
+  </template>
+</BaseSettingRow>
+
+<!-- 长设置：整块内容留在默认槽 -->
+<BaseSettingRow label="面板布局">
+  <LayoutPanelPreview />
 </BaseSettingRow>
 
 <!-- 只有控件 -->

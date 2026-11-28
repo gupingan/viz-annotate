@@ -46,7 +46,8 @@ use chrono::Utc;
 use tauri::async_runtime::Mutex as AsyncMutex;
 
 use crate::persist::{CFG_FILE, write_atomic};
-use crate::sync::store::RemoteStore;
+use crate::sync::store::{RemoteStore, get_optional};
+use crate::models::AppError;
 
 /// 一个项目同时只跑一次同步的锁。
 ///
@@ -109,10 +110,10 @@ pub(crate) fn split_conflict_name(name: &str) -> Option<ConflictName> {
 /// 把将被替换的那份存成正主旁边的副本，返回副本路径。
 ///
 /// 项目与 settings.json 共用这一份命名规则。写不下就报错：留不下副本就不该覆盖。
-pub(crate) fn save_copy(original: &Path, body: &str, provider: &str) -> Result<PathBuf, String> {
+pub(crate) fn save_copy(original: &Path, body: &str, provider: &str) -> Result<PathBuf, AppError> {
     let name = original
         .file_name()
-        .ok_or_else(|| "副本要落在文件旁边".to_string())?
+        .ok_or_else(|| AppError::new("sync.copyBesideOriginal"))?
         .to_string_lossy()
         .into_owned();
     // 来源进文件名后还得拆得回来：分隔符与非字母数字一律压掉
@@ -161,7 +162,7 @@ pub(crate) fn same_content(a: &str, b: &str) -> bool {
     }
 }
 
-/// 远端 cfg 里的 id 必须等于远端目录名，不一致就返回拒绝理由。
+/// 远端 cfg 里的 id 必须等于远端目录名，不一致就返回那份 id。
 ///
 /// 对不上说明这份是从别的项目拷来的，动它就会与正主共用身份。老数据没有 id，
 /// 那种放行：它只是还没被赋过身份。
@@ -173,21 +174,25 @@ pub fn remote_id_conflict(cfg_body: &str, project_id: &str) -> Option<String> {
     if in_file.is_empty() || in_file == project_id {
         return None;
     }
-    Some(format!(
-        "项目 ID 不一致：云端 {project_id} 的 cfg 里写着 {in_file}，这份像是从别的项目拷来的，先在云端处理好再同步"
-    ))
+    Some(in_file)
 }
 
 /// 取远端 cfg 并核对它的 id。连 cfg 都读不到就当没有可验的。
-pub async fn check_remote_id(client: &dyn RemoteStore, project_id: &str) -> Result<(), String> {
+pub async fn check_remote_id(client: &dyn RemoteStore, project_id: &str) -> Result<(), AppError> {
     let path = format!(
         "{}/{CFG_FILE}",
         project::targets::remote_project_dir(project_id)
     );
-    let Ok((body, _)) = client.get(&path).await else {
+    let Some((body, _)) = get_optional(client, &path).await? else {
         return Ok(());
     };
-    remote_id_conflict(&body, project_id).map_or(Ok(()), Err)
+    match remote_id_conflict(&body, project_id) {
+        Some(remote_id) => Err(AppError::with(
+            "sync.projectIdMismatch",
+            serde_json::json!({ "projectId": project_id, "remoteId": remote_id }),
+        )),
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]
@@ -219,9 +224,8 @@ mod tests {
     /// 远端 cfg 的 id 与目录名对不上，就是从别处拷来的
     #[test]
     fn foreign_remote_id_is_reported() {
-        let reason = remote_id_conflict(r#"{"id":"a","name":"demo"}"#, "b").unwrap();
-        assert!(reason.contains("ID 不一致"), "{reason}");
-        assert!(reason.contains('a') && reason.contains('b'), "{reason}");
+        let remote_id = remote_id_conflict(r#"{"id":"a","name":"demo"}"#, "b").unwrap();
+        assert_eq!(remote_id, "a");
     }
 
     /// 老数据没有 id，那种放行

@@ -37,7 +37,7 @@
 /// - `keypoints` 为 `[[x, y, visible], ...]`（visible: 0=不可见, 1=遮挡, 2=可见）。
 /// - 所有字段均可同时存在，后端全部保留，前端按项目任务类型选择使用哪个字段。
 /// - 缺失的 bbox 会从 polygon 或 obb 自动推导。
-use crate::models::{PredictConfig, PredictResult};
+use crate::models::{AppError, PredictConfig, PredictResult};
 use serde::Deserialize;
 use std::path::PathBuf;
 
@@ -88,11 +88,11 @@ pub fn run_python_script(
     image_path: &str,
     project_dir: &str,
     config: &PredictConfig,
-) -> Result<Vec<PredictResult>, String> {
+) -> Result<Vec<PredictResult>, AppError> {
     // 1. 确定 Python 可执行文件（必须已填写，不在执行时回退检测）
     let python = config.python_script.python_executable.trim();
     if python.is_empty() {
-        return Err("Python 可执行文件路径未配置".to_string());
+        return Err(AppError::new("predict.pythonNotConfigured"));
     }
 
     // 2. 确定脚本来源，将 SDK 写入专用临时目录
@@ -120,7 +120,12 @@ pub fn run_python_script(
 
     let output = cmd
         .output()
-        .map_err(|e| format!("执行 Python 失败 ({}): {e}", python_owned))?;
+        .map_err(|e| {
+            AppError::with(
+                "inference.pythonLaunchFailed",
+                serde_json::json!({ "path": python_owned, "detail": e.to_string() }),
+            )
+        })?;
 
     // 5. 处理 stderr（日志输出）
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -138,9 +143,9 @@ pub fn run_python_script(
             .into_iter()
             .rev()
             .collect();
-        return Err(format!(
-            "Python 脚本退出码 {code} ({}): {tail}",
-            python_owned
+        return Err(AppError::with(
+            "inference.pythonScriptExited",
+            serde_json::json!({ "exitCode": code, "path": python_owned, "stderr": tail }),
         ));
     }
 
@@ -196,21 +201,34 @@ fn sdk_dir() -> PathBuf {
 /// 返回 `(脚本路径, 工作目录)`。
 /// - inline 模式：两者都在临时目录
 /// - 文件模式：脚本路径为用户指定的 .py 文件，工作目录为其所在目录
-fn prepare_script(config: &PredictConfig) -> Result<(PathBuf, PathBuf), String> {
+fn prepare_script(config: &PredictConfig) -> Result<(PathBuf, PathBuf), AppError> {
     if config.python_script.inline {
         if config.python_script.code.trim().is_empty() {
-            return Err("Python 脚本内容为空".to_string());
+            return Err(AppError::new("predict.pythonScriptEmpty"));
         }
         let dir = sdk_dir();
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(&dir).map_err(|e| {
+            AppError::with(
+                "file.writeFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?;
         let path = dir.join("__inline_script__.py");
         std::fs::write(&path, &config.python_script.code)
-            .map_err(|e| format!("写入临时脚本失败: {e}"))?;
+            .map_err(|e| {
+                AppError::with(
+                    "inference.tempScriptWriteFailed",
+                    serde_json::json!({ "detail": e.to_string() }),
+                )
+            })?;
         Ok((path, dir))
     } else {
         let p = PathBuf::from(config.python_script.script_path.trim());
         if !p.exists() {
-            return Err(format!("脚本文件不存在: {}", p.display()));
+            return Err(AppError::with(
+                "predict.pythonScriptNotFound",
+                serde_json::json!({ "path": p.display().to_string() }),
+            ));
         }
         let dir = p.parent().unwrap_or(&p).to_path_buf();
         Ok((p, dir))
@@ -221,12 +239,22 @@ fn prepare_script(config: &PredictConfig) -> Result<(PathBuf, PathBuf), String> 
 ///
 /// SDK 始终写入 `TEMP/viz-annotate-py/`，不写入用户项目目录。
 /// 通过 PYTHONPATH 环境变量使 Python 可找到该模块。
-fn write_sdk() -> Result<PathBuf, String> {
+fn write_sdk() -> Result<PathBuf, AppError> {
     let dir = sdk_dir();
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| {
+        AppError::with(
+            "file.writeFailed",
+            serde_json::json!({ "detail": e.to_string() }),
+        )
+    })?;
     let sdk_path = dir.join(SDK_FILENAME);
     if !sdk_path.exists() || std::fs::read_to_string(&sdk_path).map_or(true, |c| c != SDK_SOURCE) {
-        std::fs::write(&sdk_path, SDK_SOURCE).map_err(|e| format!("写入 SDK 模块失败: {e}"))?;
+        std::fs::write(&sdk_path, SDK_SOURCE).map_err(|e| {
+            AppError::with(
+                "inference.sdkWriteFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?;
     }
     Ok(dir)
 }
@@ -242,7 +270,7 @@ fn parse_keypoints(raw: &[Vec<f32>]) -> Vec<[f32; 3]> {
 }
 
 /// 从 Python 脚本 stdout 中提取 sentinel 标记后的 JSON 结果。
-fn parse_output(stdout: &str) -> Result<Vec<PredictResult>, String> {
+fn parse_output(stdout: &str) -> Result<Vec<PredictResult>, AppError> {
     // 从后向前找最后一个 sentinel（脚本可能有多行输出，取最后一次）
     let result_line = stdout
         .lines()
@@ -250,7 +278,10 @@ fn parse_output(stdout: &str) -> Result<Vec<PredictResult>, String> {
         .find(|line| line.trim_start().starts_with(RESULT_SENTINEL));
 
     let line = result_line.ok_or_else(|| {
-        format!("Python 脚本未输出检测结果（需以 {RESULT_SENTINEL} <JSON> 格式输出到 stdout）")
+        AppError::with(
+            "predict.noOutput",
+            serde_json::json!({ "sentinel": RESULT_SENTINEL }),
+        )
     })?;
 
     let json_str = line
@@ -260,9 +291,12 @@ fn parse_output(stdout: &str) -> Result<Vec<PredictResult>, String> {
         .trim();
 
     let raw: Vec<RawDetection> = serde_json::from_str(json_str).map_err(|e| {
-        format!(
-            "解析检测结果 JSON 失败: {e}. 原始内容: {}",
-            &json_str[..json_str.len().min(200)]
+        AppError::with(
+            "predict.outputNotJson",
+            serde_json::json!({
+                "detail": e.to_string(),
+                "raw": &json_str[..json_str.len().min(200)]
+            }),
         )
     })?;
 
@@ -367,14 +401,14 @@ mod tests {
     fn test_parse_output_no_sentinel() {
         let stdout = "just some output\nno result here\n";
         let err = parse_output(stdout).unwrap_err();
-        assert!(err.contains("未输出检测结果"));
+        assert_eq!(err.code, "predict.noOutput");
     }
 
     #[test]
     fn test_parse_output_invalid_json() {
         let stdout = "__PREDICT_RESULT__ not json\n";
         let err = parse_output(stdout).unwrap_err();
-        assert!(err.contains("解析检测结果 JSON 失败"));
+        assert_eq!(err.code, "predict.outputNotJson");
     }
 
     #[test]

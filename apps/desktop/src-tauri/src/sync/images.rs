@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use super::project::targets::remote_images_dir;
 use super::store::{PutProgress, RemoteStore, TransferOutcome};
+use crate::models::AppError;
 
 /// 认作图片的扩展名，与本地图片列表同一份判据。
 pub const IMAGE_EXTENSIONS: [&str; 8] = [
@@ -116,7 +117,7 @@ pub async fn list_images(
     client: &dyn RemoteStore,
     project_id: &str,
     local: &LocalScan,
-) -> Result<CloudImageList, String> {
+) -> Result<CloudImageList, AppError> {
     let dir = remote_images_dir(project_id);
     let mut images = Vec::new();
     let mut dir_missing = false;
@@ -176,7 +177,7 @@ pub async fn remote_presence(
     client: &dyn RemoteStore,
     project_id: &str,
     names: &[String],
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, AppError> {
     let want: HashSet<&str> = names.iter().map(String::as_str).collect();
 
     let mut out = Vec::new();
@@ -203,7 +204,7 @@ pub async fn rename_image(
     project_id: &str,
     from: &str,
     to: &str,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let dir = remote_images_dir(project_id);
     let (bytes, _) = read_bytes(client, &format!("{dir}/{from}")).await?;
     let quiet: PutProgress = Arc::new(|_, _| true);
@@ -220,7 +221,7 @@ pub async fn rename_image(
 async fn read_bytes(
     client: &dyn RemoteStore,
     path: &str,
-) -> Result<(Vec<u8>, Option<String>), String> {
+) -> Result<(Vec<u8>, Option<String>), AppError> {
     let out = Mutex::new(Vec::new());
     let etag = match client
         .get_into(path, &|chunk| {
@@ -230,7 +231,7 @@ async fn read_bytes(
         .await?
     {
         TransferOutcome::Done(e) => e,
-        TransferOutcome::Aborted => return Err("读取已中止".to_string()),
+        TransferOutcome::Aborted => return Err(AppError::new("sync.readAborted")),
     };
     Ok((out.into_inner().unwrap(), etag))
 }
@@ -240,7 +241,7 @@ pub async fn remove_images(
     client: &dyn RemoteStore,
     project_id: &str,
     names: &[String],
-) -> Result<usize, String> {
+) -> Result<usize, AppError> {
     let dir = remote_images_dir(project_id);
     for name in names {
         client.remove(&format!("{dir}/{name}")).await?;
@@ -252,7 +253,7 @@ pub async fn remove_images(
 ///
 /// 整个集合一条 DELETE 删完：上千个文件逐个删要上千次请求。
 /// 目录本身随它一起没了，下次上传会再建。
-pub async fn clear_images(client: &dyn RemoteStore, project_id: &str) -> Result<usize, String> {
+pub async fn clear_images(client: &dyn RemoteStore, project_id: &str) -> Result<usize, AppError> {
     let dir = remote_images_dir(project_id);
     let mut known = 0;
     if client.exists(&dir).await? {
@@ -266,19 +267,22 @@ pub async fn clear_images(client: &dyn RemoteStore, project_id: &str) -> Result<
 const FORBIDDEN_NAME_CHARS: [char; 9] = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
 
 /// 校验用户输入的文件名。只有改名会让名字来自键盘。
-pub fn validate_image_name(name: &str) -> Result<(), String> {
+pub fn validate_image_name(name: &str) -> Result<(), AppError> {
     let name = name.trim();
     if name.is_empty() {
-        return Err("文件名不能为空".to_string());
+        return Err(AppError::new("sync.imageNameEmpty"));
     }
     if name == "." || name == ".." {
-        return Err("文件名不能是 . 或 ..".to_string());
+        return Err(AppError::new("sync.imageNameReserved"));
     }
     if let Some(c) = name.chars().find(|c| FORBIDDEN_NAME_CHARS.contains(c)) {
-        return Err(format!("文件名不能含 {c}"));
+        return Err(AppError::with(
+            "sync.imageNameForbiddenChar",
+            serde_json::json!({ "char": c.to_string() }),
+        ));
     }
     if name.ends_with(PART_SUFFIX) {
-        return Err("文件名不能以 .part 结尾".to_string());
+        return Err(AppError::new("sync.imageNamePartSuffix"));
     }
     Ok(())
 }
@@ -288,7 +292,7 @@ mod tests {
     use futures_util::future::BoxFuture;
 
     use super::*;
-    use crate::sync::store::{GetSink, PutOutcome, RemoteEntry, TransferOutcome};
+    use crate::sync::store::{ERR_MISSING, GetSink, PutOutcome, RemoteEntry, TransferOutcome};
 
     /// 只会列目录的假远端，够 `presence` 用
     struct ListOnly(Vec<RemoteEntry>);
@@ -306,23 +310,23 @@ mod tests {
             1
         }
 
-        fn list<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
+        fn list<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, AppError>> {
             Box::pin(async move { Ok(self.0.clone()) })
         }
 
         fn get<'a>(
             &'a self,
-            path: &'a str,
-        ) -> BoxFuture<'a, Result<(String, Option<String>), String>> {
-            Box::pin(async move { Err(format!("远端路径不存在：{path}")) })
+            _path: &'a str,
+        ) -> BoxFuture<'a, Result<(String, Option<String>), AppError>> {
+            Box::pin(async move { Err(AppError::new(ERR_MISSING)) })
         }
 
         fn get_into<'a>(
             &'a self,
-            path: &'a str,
+            _path: &'a str,
             _sink: GetSink<'a>,
-        ) -> BoxFuture<'a, Result<TransferOutcome<Option<String>>, String>> {
-            Box::pin(async move { Err(format!("远端路径不存在：{path}")) })
+        ) -> BoxFuture<'a, Result<TransferOutcome<Option<String>>, AppError>> {
+            Box::pin(async move { Err(AppError::new(ERR_MISSING)) })
         }
 
         fn put<'a>(
@@ -330,8 +334,8 @@ mod tests {
             _path: &'a str,
             _body: &'a str,
             _expected: Option<&'a str>,
-        ) -> BoxFuture<'a, Result<PutOutcome, String>> {
-            Box::pin(async move { Err("ListOnly 只读".to_string()) })
+        ) -> BoxFuture<'a, Result<PutOutcome, AppError>> {
+            Box::pin(async move { Err("ListOnly 只读".into()) })
         }
 
         fn put_bytes<'a>(
@@ -339,19 +343,19 @@ mod tests {
             _path: &'a str,
             _body: &'a [u8],
             _progress: PutProgress,
-        ) -> BoxFuture<'a, Result<TransferOutcome<PutOutcome>, String>> {
-            Box::pin(async move { Err("ListOnly 只读".to_string()) })
+        ) -> BoxFuture<'a, Result<TransferOutcome<PutOutcome>, AppError>> {
+            Box::pin(async move { Err("ListOnly 只读".into()) })
         }
 
-        fn ensure_dir<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<(), String>> {
+        fn ensure_dir<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<(), AppError>> {
             Box::pin(async move { Ok(()) })
         }
 
-        fn exists<'a>(&'a self, _path: &'a str) -> BoxFuture<'a, Result<bool, String>> {
+        fn exists<'a>(&'a self, _path: &'a str) -> BoxFuture<'a, Result<bool, AppError>> {
             Box::pin(async move { Ok(true) })
         }
 
-        fn remove<'a>(&'a self, _path: &'a str) -> BoxFuture<'a, Result<(), String>> {
+        fn remove<'a>(&'a self, _path: &'a str) -> BoxFuture<'a, Result<(), AppError>> {
             Box::pin(async move { Ok(()) })
         }
 

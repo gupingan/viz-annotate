@@ -1,5 +1,9 @@
 {
   "common": {
+    "unit": {
+      "minutes": "min"
+    },
+    "itemError": "{path}: {reason}",
     "ok": "OK",
     "cancel": "Cancel",
     "close": "Close",
@@ -33,7 +37,6 @@
     "migrating": "Migrating...",
     "notSet": "Not set",
     "noResults": "No results",
-    "backToHome": "Back to home",
     "searchPlaceholder": "Search...",
     "pressAnyKey": "Press any key",
     "saving": "Saving...",
@@ -174,8 +177,7 @@
       "taskMismatch": "This project contains annotation types ({types}) that don't match the current task \"{task}\". These annotations may not export correctly.",
       "imageDir": "Image Directory",
       "selectFolder": "Select a folder...",
-      "createBtn": "Create Project",
-      "nameExists": "A project with this name already exists"
+      "createBtn": "Create Project"
     },
     "task": {
       "detect": "Detection",
@@ -294,7 +296,6 @@
       "auxiliary": "Crosshair Guidelines",
       "canvas": "Canvas",
       "drawingTools": "Drawing Tools",
-      "interaction": "Interaction",
       "shortcuts": "Keyboard Shortcuts",
       "configureShortcuts": "Configure Shortcuts",
       "sync": "Cloud Sync",
@@ -309,7 +310,6 @@
       "showRecent": "Show Recent Projects",
       "showRecentHint": "Display a recent projects section at the top of the home page.",
       "accentColor": "Accent Color",
-      "theme": "Theme",
       "dark": "Dark",
       "light": "Light",
       "system": "System",
@@ -325,7 +325,6 @@
       "resetAll": "Reset All Defaults",
       "resetAllConfirm": "Are you sure you want to reset all shortcuts to defaults?",
       "conflict": "Already used by \"{name}\"",
-      "cancelRecord": "Press {key} to cancel",
       "recordHint": "Enter to cancel · Backspace to clear",
       "slot": "Slot",
       "toolSlot": "Tool Slot",
@@ -363,22 +362,14 @@
       "auxiliary": {
         "enabled": "Show on Enter",
         "color": "Color",
-        "width": "Width: {value}px",
+        "width": "Width",
         "style": "Style"
       },
-      "panels": {
-        "images": "Images",
-        "labels": "Labels",
-        "annotations": "Annotations",
-        "detail": "Detail",
-        "keypoints": "Keypoints",
-        "kp_config": "KP Config"
-      },
-      "lineWidth": "Line Width: {value}px",
+      "lineWidth": "Line Width",
       "lineWidthHint": "The stroke width of drawn objects, e.g. the border thickness of a rectangle.",
-      "handleSize": "Resize Handle Size: {value}px",
+      "handleSize": "Resize Handle Size",
       "handleSizeHint": "The size of the draggable anchor points shown on a selected object's corners and edges.",
-      "labelFontSize": "Label Font Size: {value}px",
+      "labelFontSize": "Label Font Size",
       "labelFontSizeHint": "Base text size of the class name label. It shrinks with small shapes and is hidden when too small to read.",
       "rulerEnabled": "Show Ruler",
       "rulerEnabledHint": "Rulers along the top and left show image coordinates. Moving the mouse over the canvas marks the current position on both.",
@@ -388,24 +379,15 @@
       "snapEnabled": "Enable Snapping",
       "snapGrid": "Snap to Grid",
       "snapEdge": "Snap to Shape Edges",
-      "snapGridSize": "Grid Size: {value}px",
+      "snapGridSize": "Grid Size",
       "snapGridSizeHint": "Grid cell size in image pixels. The grid is drawn whenever grid snapping is on.",
-      "resizeThreshold": "Resize Threshold: {value}px",
-      "resizeThresholdHint": "The range within which the cursor triggers modification on the anchor points of a drawn object.",
-      "dragThreshold": "Drag Threshold: {value}px",
-      "dragThresholdHint": "Minimum distance before a click is considered a drag (prevents accidental selections).",
-      "selectionThreshold": "Selection Threshold: {value}px",
-      "selectionThresholdHint": "Maximum distance from an edge for it to be considered selected.",
-      "zoomMultiplier": "Zoom Multiplier: {value}x",
-      "zoomMultiplierHint": "How much to zoom per mouse wheel step (higher = faster zoom).",
       "layoutPreset": "Layout Preset",
       "customLayout": "Custom Layout",
       "customLayoutHint": "Drag panels between zones to customize the layout.",
       "presetDefault": "Default",
       "presetLeftHeavy": "Left Heavy",
       "presetRightHeavy": "Right Heavy",
-      "presetCustom": "Custom",
-      "presetCanvasFocus": "Canvas Focus"
+      "presetCustom": "Custom"
     },
     "advanced": {
       "title": "Advanced",
@@ -480,6 +462,9 @@
       "autoPushAgentHint": "Pushes model and permission changes automatically. Sessions are never included.",
       "agentTransfer": "Push / pull agent config",
       "agentTransferHint": "Same rules as settings: an edit from another device is saved as a copy before it is overwritten.",
+      "pushAgentBtn": "Push config",
+      "pullAgentBtn": "Pull config",
+      "removeAgentBtn": "Delete cloud config",
       "removeAgentTitle": "Delete the cloud agent config",
       "removeAgentConfirm": "Removes only the remote agent.json. Local config and saved copies stay.",
       "removeAgentDone": "Remote agent config deleted.",
@@ -516,7 +501,6 @@
     "assistSkipped": "{count} result(s) skipped: missing geometry for current task type",
     "assistError": "Inference failed: {error}",
     "exportKptLoss": "VOC format does not support keypoints. Keypoint data will be lost in export.",
-    "zipFilter": "Zip",
     "shortcutPreview": "Shortcut Reference",
     "shortcutPreviewToggle": "Show/hide shortcut preview",
     "toolbar": {
@@ -526,16 +510,8 @@
       "waitingToEnter": "Waiting to enter"
     },
     "hints": {
-      "rect": "Rect",
-      "poly": "Poly",
-      "point": "Point",
-      "line": "Line",
-      "fixed": "Fixed",
-      "label": "Label",
-      "image": "Image",
       "fit": "Fit",
       "center": "Center",
-      "lock": "Lock",
       "undo": "Undo",
       "redo": "Redo",
       "searchLabel": "Search Label",
@@ -543,7 +519,6 @@
       "nextImage": "Next Image",
       "prevLabel": "Previous Label",
       "nextLabel": "Next Label",
-      "mouse": "Mouse — L: Draw  M: Pan  Scroll: Zoom  R: Select",
       "leftPanel": "Left Panel",
       "rightPanel": "Right Panel",
       "agentPanel": "Agent panel"
@@ -568,7 +543,6 @@
       "search": "Search images",
       "locate": "Locate current image",
       "multi": "Multi-select",
-      "openInExplorer": "Open in file explorer",
       "hasConflict": "This image has conflict copies; click the thumbnail to view",
       "noImages": "No images found",
       "thumbnails": "Thumbs {done}/{total}",
@@ -594,10 +568,6 @@
     },
     "annotations": {
       "title": "Annotations",
-      "lock": "Lock",
-      "unlock": "Unlock",
-      "show": "Show",
-      "hide": "Hide",
       "toggleVisibilitySelected": "Visibility ({shortcut})",
       "copy": "Copy ({shortcut})",
       "paste": "Paste ({shortcut})",
@@ -617,10 +587,7 @@
     },
     "detail": {
       "title": "Detail",
-      "type": "Type",
       "label": "Label",
-      "size": "Size",
-      "length": "Length",
       "points": "Points",
       "geometry": "Geometry",
       "derived": "Derived",
@@ -633,8 +600,6 @@
       "radiusX": "Radius X",
       "radiusY": "Radius Y",
       "noLabel": "No label",
-      "searchLabels": "Search labels...",
-      "noLabels": "No labels found",
       "noSelection": "No selection",
       "deletePoint": "Delete point",
       "minPoints": "Minimum 3 points required",
@@ -676,12 +641,9 @@
     "labels": {
       "title": "Labels",
       "add": "Add label",
-      "changeColor": "Change color",
-      "rename": "Rename",
       "delete": "Delete",
       "noLabels": "No labels configured",
       "nameExists": "\"{name}\" already exists",
-      "defaultName": "label_{index}",
       "deleteTitle": "Delete Label",
       "deleteMsgWithAnnotations": "Delete label \"{name}\"? There are {count} annotation(s) using this label.",
       "deleteMsgSimple": "Delete label \"{name}\"?",
@@ -693,8 +655,6 @@
       "pasteLabels": "Paste Labels",
       "pasteLabelsHint": "Paste labels from clipboard (one per line)",
       "labelName": "Label name",
-      "removeLabel": "Remove label",
-      "removeAllExceptFirst": "Remove all except the first label",
       "dragToReorder": "Drag to reorder"
     },
     "export": {
@@ -703,23 +663,18 @@
       "structure": "Export structure:",
       "formats": {
         "yolo": {
-          "label": "YOLO",
           "desc": "Train/val split + labels txt"
         },
         "coco": {
-          "label": "COCO JSON",
           "desc": "Single JSON with bbox + segmentation"
         },
         "voc": {
-          "label": "Pascal VOC",
           "desc": "Per-image XML with bndbox"
         },
         "csv": {
-          "label": "CSV",
           "desc": "Flat table with points JSON"
         },
         "json": {
-          "label": "JSON",
           "desc": "Structured with full point data"
         }
       }
@@ -832,16 +787,10 @@
     "session": {
       "list": "Sessions",
       "create": "New",
-      "defaultTitle": "Untitled session",
-      "titlePh": "Session title",
       "empty": "No sessions yet",
       "counts": "{m} messages · {s} rollback points",
       "deleteTitle": "Delete session",
       "deleteConfirm": "Session records live only on this machine; deleting them is final.",
-      "snapshots": "Rollback points",
-      "untitledStep": "Untitled step",
-      "imagesChanged": "{count} images touched",
-      "noSnapshots": "No rollback points yet",
       "revert": "Undo",
       "revertHint": "Undoes this step and the ones after it",
       "revertTitle": "Undo this step",
@@ -872,7 +821,6 @@
       "fold": "Collapse",
       "unfold": "Show all",
       "thoughtFor": "Thought for {seconds}s",
-      "yourLast": "Your last message",
       "jumpTo": "Jump to this message",
       "history": "Session history",
       "rename": "Rename",
@@ -892,11 +840,9 @@
       "noSession": "Pick a session first"
     },
     "tool": {
-      "confirmTitle": "Agent wants to change annotations",
       "confirmMessage": "It is about to run {name}. This change is not auto-approved. Allow it?",
       "denied": "The user declined this change",
       "askedDetail": "This change needed a confirmation: {name}",
-      "step": "one step",
       "allow": "Allow",
       "deny": "Deny"
     }
@@ -904,40 +850,26 @@
   "predict": {
     "title": "Assisted Annotation Config",
     "predictBtn": "Predict",
-    "saveSuccess": "Config saved",
     "saveError": "Failed to save config: {error}",
     "provider": "Inference Provider",
-    "apiPlaceholder": "Remote API (coming soon)",
-    "scriptPlaceholder": "Python Script (coming soon)",
     "modelPath": "Model File Path",
     "modelPathPlaceholder": "model.onnx or /path/to/model.onnx",
-    "modelPathHint": "Relative to image directory, or absolute path. Leave empty to auto-detect model.onnx.",
     "inputSize": "Input Size",
     "confThreshold": "Confidence Threshold",
     "iouThreshold": "NMS IoU Threshold",
     "segSimplify": "Polygon Detail",
     "labelMapping": "Label Mapping",
     "labelMappingHint": "Map model class names to project labels. Unmapped classes use the active label.",
-    "modelClassName": "Model class name",
     "selectClass": "Select class",
-    "noClassNames": "No matching classes",
     "useActiveLabel": "(use active label)",
     "addMapping": "Add Mapping",
-    "apiEndpoint": "API Endpoint",
-    "apiEndpointPlaceholder": "Recommended: Alibaba Bailian API, e.g. https://dashscope.aliyuncs.com/compatible-mode/v1",
-    "apiEndpointHint": "OpenAI-compatible format only (/chat/completions)",
-    "apiKey": "API Key",
-    "customEndpoint": "Custom Endpoint",
     "ultralyticsApiKey": "API Key",
-    "ultralyticsApiKeyHint": "From Ultralytics Platform → Settings → API Keys (ul_...)",
     "ultralyticsModelId": "Model",
-    "ultralyticsModelIdHint": "Select from projects or enter model ID / endpoint URL",
     "ulNoProjects": "No projects found",
     "ulNoModels": "No models in this project",
     "ulLoadProjects": "Load Projects",
     "ulSelectProject": "Select Project",
     "ulSelectModel": "Select Model",
-    "ulSelected": "Selected",
     "ulModePlatform": "Platform",
     "ulModeDedicated": "Dedicated",
     "ulEndpointUrl": "Endpoint URL",
@@ -961,9 +893,6 @@
     "loadClassNames": "Load from Model",
     "editClassNames": "Edit",
     "classNamesEditor": "Edit Class Names",
-    "classNamePlaceholder": "Class name",
-    "addClass": "Add Class",
-    "pasteClasses": "Paste from Clipboard",
     "classNamesLoaded": "Loaded {count} class names from model",
     "classNamesLoadError": "Failed to load class names: {error}",
     "classNamesSaved": "Class names saved",
@@ -1008,6 +937,157 @@
       "pasteDuplicate": "All names already exist, nothing added",
       "pasteError": "Failed to read clipboard",
       "deleteConfirm": "Delete keypoint \"{name}\"? This will also remove related skeleton connections."
+    }
+  },
+  "errors": {
+    "app": {
+      "internalError": "Internal error: {detail}",
+      "openFailed": "Could not open the file manager: {detail}"
+    },
+    "file": {
+      "readFailed": "Could not read the file: {detail}",
+      "writeFailed": "Could not write the file: {detail}",
+      "removeFailed": "Could not delete the file: {detail}",
+      "parseFailed": "Could not parse {file}: {detail}"
+    },
+    "export": {
+      "outputNotAbsolute": "The path must be absolute — where a relative path ends up is undefined",
+      "fileExists": "A file is already here, so it will not be overwritten: {path}. Pick another name or delete it first",
+      "outputNotZip": "The package must be a .zip file",
+      "createDirFailed": "Could not create the export folder: {detail}",
+      "unknownFormat": "No such export format: {format}. Pick one of yolo / coco / voc / csv / json",
+      "nameCollision": "Export rejected: {format} pairs images by file name without the extension, and these would overwrite each other:\n{lines}",
+      "nameCollisionTruncated": "Export rejected: {format} pairs images by file name without the extension, and these would overwrite each other:\n{lines}\n…and {count} more clashes not listed"
+    },
+    "project": {
+      "idInvalid": "Project id is not valid",
+      "nameInvalid": "Project name is not valid",
+      "labelNotFound": "No such label: {id}",
+      "recordMissing": "Annotation record for {name} is missing"
+    },
+    "image": {
+      "dirMissing": "Directory does not exist",
+      "statFailed": "Could not read image info: {path}",
+      "zeroWidth": "Image has zero width",
+      "invalidPath": "Invalid path"
+    },
+    "predict": {
+      "ultralyticsConfigIncomplete": "Ultralytics API config is incomplete: api_key and model_id are both required",
+      "projectNotFound": "Project \"{projectId}\" does not exist",
+      "pythonNotConfigured": "Python executable path is not configured",
+      "pythonScriptEmpty": "The Python script is empty",
+      "pythonScriptNotFound": "Script file does not exist: {path}",
+      "ultralyticsModelIdInvalid": "Model id must be owner/project/model, but got \"{id}\"",
+      "sessionBuilderFailed": "Could not create the inference session: {detail}",
+      "modelLoadFailed": "Failed to load the model ({path}): {detail}",
+      "pythonRunFailed": "The Python script failed: {detail}",
+      "noOutput": "The Python script printed no detections (it must write `{sentinel} <JSON>` to stdout)",
+      "outputNotJson": "Detection result was not valid JSON: {detail}. Raw output: {raw}"
+    },
+    "inference": {
+      "pythonLaunchFailed": "Failed to run Python ({path}): {detail}",
+      "pythonScriptExited": "Python script exited with code {exitCode} ({path}): {stderr}",
+      "tempScriptWriteFailed": "Failed to write the temporary script: {detail}",
+      "sdkWriteFailed": "Failed to write the SDK module: {detail}",
+      "modelNotFound": "No .onnx model in {dir} — drop a model.onnx in there",
+      "segmentOutputCount": "A segmentation model should have 2 outputs, got {count}. Is this a detection model?",
+      "inputFailed": "Failed to build the model input: {detail}",
+      "runFailed": "Inference failed: {detail}",
+      "decodeFailed": "Could not decode the image: {detail}",
+      "modelNotLoaded": "The model is not loaded yet",
+      "outputExtractFailed": "Failed to read output[{index}]: {detail}",
+      "requestFailed": "Request failed: {detail}",
+      "readFailed": "Failed to read the response: {detail}",
+      "apiError": "API returned {status}: {body}",
+      "badResponse": "Unrecognised response: {detail}. Body: {body}",
+      "httpClientFailed": "Failed to create the HTTP client: {detail}",
+      "multipartFailed": "Failed to build the upload form: {detail}"
+    },
+    "sync": {
+      "cleanupFailed": "{count} items could not be deleted",
+      "projectCloudSyncOff": "Cloud sync is not enabled for project \"{projectId}\"",
+      "settingsSyncOff": "Settings sync is not enabled on this machine",
+      "agentSyncOff": "Agent config sync is not enabled on this machine",
+      "writeRefused": "The server kept refusing writes",
+      "readAborted": "The read was aborted",
+      "imageNameEmpty": "File name cannot be empty",
+      "imageNameReserved": "File name cannot be . or ..",
+      "imageNameForbiddenChar": "File name cannot contain {char}",
+      "imageNamePartSuffix": "File name cannot end with .part",
+      "invalidConflictPath": "Invalid copy path",
+      "notEnabled": "Cloud sync is not enabled",
+      "serverUrlInvalid": "Invalid server URL: {detail}",
+      "basePathInvalid": "The remote path must be a relative path under the server URL, for example /viz-annotate/",
+      "projectIdMismatch": "Project ID mismatch: the cfg in cloud {projectId} says {remoteId}, and this one looks copied from another project. Sort it out on the server first, then sync",
+      "imageDirNotSet": "This project has no image folder yet — pick one in project settings first",
+      "imageDirCreateFailed": "Could not create the image folder: {detail}",
+      "transferAlreadyRunning": "A transfer is already running for this project. Wait for it to finish, or cancel it",
+      "rateLimited": "Too many requests — the server is throttling you. Auto-push has been paused",
+      "rateLimitedDetail": "{detail}. Auto-push has been paused",
+      "authFailed": "Authentication failed: wrong username or password",
+      "remotePathMissing": "Remote path does not exist: {target}",
+      "methodRejected": "{method} was rejected: this address is not writable, or does not exist",
+      "parentMissing": "Parent folder does not exist: {target}",
+      "serverStatus": "WebDAV returned {status}",
+      "serverStatusDetail": "WebDAV returned {status}: {detail}",
+      "requestFailed": "Request failed: {detail}",
+      "readFailed": "Failed to read the response: {detail}",
+      "clientFailed": "Failed to create the HTTP client: {detail}",
+      "urlInvalid": "Could not build the remote URL: {detail}",
+      "downloadInterrupted": "Download interrupted: {detail}",
+      "propfindDecodeFailed": "Could not decode the PROPFIND text: {detail}",
+      "propfindParseFailed": "Could not parse the PROPFIND response: {detail}",
+      "copyBesideOriginal": "The copy must sit next to the original",
+      "recordImageMismatch": "The record names image \"{name}\", which does not match the file name",
+      "cloudAgentMissing": "There is no Agent config in the cloud yet",
+      "cloudSettingsMissing": "There are no settings in the cloud yet",
+      "autoPushPaused": "Auto-push is paused; nothing was sent"
+    },
+    "transfer": {
+      "duplicateName": "Same name as an earlier pick",
+      "aborted": "Transfer aborted unexpectedly",
+      "noSource": "No source file",
+      "sourceGone": "The source file is gone",
+      "writeRefused": "The server refused the write",
+      "writeFailed": "Could not write it: {detail}",
+      "notPersisted": "It never made it to disk"
+    },
+    "agent": {
+      "noModelSelected": "No model selected yet",
+      "invalidId": "Invalid identifier: {id}",
+      "sessionNotFound": "Session does not exist: {sessionId}",
+      "revertPointNotFound": "Rollback point not found: {at}",
+      "titleFailed": "Could not generate a title: {detail}",
+      "toolCallMissing": "Tool call not found: {id}",
+      "requestFailed": "The request never went out: {detail}",
+      "readFailed": "Failed to read the response: {detail}",
+      "streamBroken": "The stream broke: {detail}",
+      "apiError": "API returned {status}: {body}",
+      "badResponse": "The response was not JSON: {detail}. Body: {body}",
+      "unknownDialect": "Unknown API dialect: {name}",
+      "noContent": "The response has no content: {body}",
+      "noChoices": "The response has no choices[0].message: {body}",
+      "imageReadFailed": "Could not read the image ({path}): {detail}",
+      "imageTypeUnsupported": "Unsupported image type: {name}"
+    }
+  },
+  "messages": {
+    "agent": {
+      "revertStep": "Undo this step along with the next {count} rollback points",
+      "sync": {
+        "inSync": "Agent config matches the cloud",
+        "remoteChanged": "The cloud Agent config is not the one I last pushed, so auto-push did not overwrite it. Push manually once you have confirmed it",
+        "pushed": "Agent config pushed to the cloud",
+        "pulled": "Agent config pulled from the cloud"
+      }
+    },
+    "settings": {
+      "sync": {
+        "inSync": "Settings match the cloud",
+        "remoteChanged": "The cloud settings are not the ones I last pushed, so auto-push did not overwrite them. Push manually once you have confirmed them",
+        "pushed": "Settings pushed to the cloud",
+        "pulled": "Settings pulled from the cloud"
+      }
     }
   }
 }

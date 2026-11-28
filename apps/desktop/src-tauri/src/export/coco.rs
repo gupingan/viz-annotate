@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use super::geometry;
 use super::helpers;
+use crate::models::AppError;
 
 #[derive(Serialize)]
 struct CocoDataset {
@@ -76,7 +77,7 @@ struct CocoCategory {
 ///   ├── annotations.json
 ///   └── images/
 /// ```
-pub fn run(project_id: &str, output_zip: &str) -> Result<String, String> {
+pub fn run(project_id: &str, output_zip: &str) -> Result<String, AppError> {
     let (cfg, records) = helpers::load_project_data(project_id)?;
     let stem = cfg.name.clone();
 
@@ -84,7 +85,9 @@ pub fn run(project_id: &str, output_zip: &str) -> Result<String, String> {
         .join("viz-annotate-export")
         .join(format!("{}_coco", project_id));
     let images_dir = export_dir.join("images");
-    fs::create_dir_all(&images_dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&images_dir).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
 
     // label_id → 1-based category id
     let label_id_to_cat_id: HashMap<String, u32> = cfg
@@ -251,19 +254,27 @@ pub fn run(project_id: &str, output_zip: &str) -> Result<String, String> {
         categories,
     };
 
-    let json = serde_json::to_string_pretty(&dataset).map_err(|e| e.to_string())?;
-    fs::write(export_dir.join("annotations.json"), json).map_err(|e| e.to_string())?;
+    let json = serde_json::to_string_pretty(&dataset).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
+    fs::write(export_dir.join("annotations.json"), json).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
 
     helpers::copy_images(&records, &cfg.image_dir, &images_dir)?;
 
     // Create zip
     let zip_path = PathBuf::from(output_zip);
-    let zip_file = fs::File::create(&zip_path).map_err(|e| e.to_string())?;
+    let zip_file = fs::File::create(&zip_path).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
     let mut zip = zip::ZipWriter::new(zip_file);
     let options =
         zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     helpers::write_zip_from_dir(&mut zip, &export_dir, &export_dir, options)?;
-    zip.finish().map_err(|e| e.to_string())?;
+    zip.finish().map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
 
     let _ = fs::remove_dir_all(&export_dir);
     Ok(zip_path.to_string_lossy().to_string())

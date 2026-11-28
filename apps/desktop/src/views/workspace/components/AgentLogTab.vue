@@ -9,6 +9,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Badge } from '@viz-annotate/ui';
 import { useAgentStore, type AgentLogRow } from '@/stores/agent';
+import { decodeError } from '@/api/invoke';
 
 const { t } = useI18n();
 const agent = useAgentStore();
@@ -41,7 +42,7 @@ function kindLabel(row: AgentLogRow): string {
         <Badge variant="secondary" class="shrink-0 px-1 text-[10px]">{{ kindLabel(row) }}</Badge>
         <div class="min-w-0 flex-1">
           <p class="m-0 break-words text-[11px] leading-snug">
-            {{ row.detail || t('agent.log.noDetail') }}
+            {{ decodeError(row.detail) || t('agent.log.noDetail') }}
           </p>
           <p
             v-if="row.target && row.source === 'audit'"

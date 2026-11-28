@@ -29,7 +29,7 @@ const { filterState } = useCommand();
 <template>
   <div data-slot="command-input-wrapper" class="p-1 pb-0">
     <InputGroup
-      class="bg-elevated border-border h-8! rounded-lg! shadow-none! *:data-[slot=input-group-addon]:pl-2!"
+      class="bg-elevated h-8! rounded-lg! *:data-[slot=input-group-addon]:pl-2!"
     >
       <ListboxFilter
         v-bind="{ ...forwardedProps, ...$attrs }"

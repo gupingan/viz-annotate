@@ -1,6 +1,7 @@
 export * from './agent';
 export * from './annotation';
 export * from './canvas';
+export * from './error';
 export * from './export';
 export * from './i18n';
 export * from './predict';

@@ -35,7 +35,7 @@ const inputRef = ref<HTMLInputElement>();
 useTextUndo(inputRef);
 
 const focusClasses =
-  'focus-visible:border-primary aria-invalid:border-destructive/70 dark:aria-invalid:border-destructive/60';
+  'focus-visible:shadow-[shadow:var(--field-shadow-focus)] aria-invalid:shadow-[shadow:var(--field-shadow-invalid)]';
 
 defineExpose({
   focus: () => inputRef.value?.focus(),
@@ -56,7 +56,7 @@ defineExpose({
       data-slot="input"
       :class="
         cn(
-          'border-border bg-elevated disabled:bg-surface file:text-foreground placeholder:text-foreground-muted h-8 w-full min-w-0 rounded-lg border px-2.5 py-1 pr-8 text-base outline-none transition-colors file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
+          'bg-elevated disabled:bg-surface file:text-foreground placeholder:text-foreground-muted shadow-[shadow:var(--field-shadow)] h-8 w-full min-w-0 rounded-lg px-2.5 py-1 pr-8 text-base outline-none transition-all file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
           focusClasses,
           props.class,
         )
@@ -80,7 +80,7 @@ defineExpose({
     data-slot="input"
     :class="
       cn(
-        'border-border bg-elevated disabled:bg-surface file:text-foreground placeholder:text-foreground-muted h-8 w-full min-w-0 rounded-lg border px-2.5 py-1 text-base outline-none transition-colors file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
+        'bg-elevated disabled:bg-surface file:text-foreground placeholder:text-foreground-muted shadow-[shadow:var(--field-shadow)] h-8 w-full min-w-0 rounded-lg px-2.5 py-1 text-base outline-none transition-all file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
         focusClasses,
         props.class,
       )

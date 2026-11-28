@@ -26,25 +26,33 @@ pub use agent::*;
 pub use predict::*;
 pub use project::*;
 pub use settings::*;
+use crate::models::AppError;
 
 /// 原子写一个 JSON 文件：先写同目录下的临时文件，再 rename 覆盖。
 ///
 /// 中途崩溃只留下 `.json.tmp`，目标文件不会是半截内容。父目录不存在时自动创建。
 ///
 /// 限制：临时文件名由目标路径派生，同一目标的并发写会互相覆盖。
-pub fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
+pub fn write_atomic(path: &Path, content: &str) -> Result<(), AppError> {
     if let Some(dir) = path.parent() {
         if !dir.as_os_str().is_empty() {
-            fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            fs::create_dir_all(dir).map_err(|e| {
+                AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+            })?;
         }
     }
 
     let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, content).map_err(|e| e.to_string())?;
+    fs::write(&tmp, content).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
     // rename 在 Windows 上同样能覆盖已存在的目标
     if let Err(e) = fs::rename(&tmp, path) {
         let _ = fs::remove_file(&tmp);
-        return Err(e.to_string());
+        return Err(AppError::with(
+            "file.writeFailed",
+            serde_json::json!({ "detail": e.to_string() }),
+        ));
     }
     Ok(())
 }

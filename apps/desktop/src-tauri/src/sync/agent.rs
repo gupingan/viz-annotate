@@ -9,13 +9,13 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::models::AgentConfig;
+use crate::models::{AgentConfig, AppError, AppMessage};
 use crate::persist::{AGENT_CONFIG_FILE, save_agent_to};
 
 use super::PushMode;
 use super::ledger::Ledger;
 use super::remote::AgentConfigRemote;
-use super::store::{PutOutcome, RemoteStore};
+use super::store::{PutOutcome, RemoteStore, get_optional};
 use super::{ConflictName, is_conflict, same_content, save_copy, split_conflict_name};
 
 /// 云端 agent.json 的相对路径，与本地 `<config>/agent.json` 对齐。
@@ -35,7 +35,7 @@ pub struct AgentSyncReport {
     /// 覆盖前留下的本地副本路径
     pub conflict_copy: Option<String>,
     /// 给 toast 用的一句话
-    pub message: String,
+    pub message: AppMessage,
 }
 
 /// agent.json 的一个冲突副本。
@@ -53,7 +53,7 @@ pub struct AgentConflict {
 /// 删掉云端的 agent.json，本机那份与副本都不动。目标不存在视为成功。
 ///
 /// 这台远端的台账一并作废：远端没了，留着旧令牌会让下次推送误判成别人改过。
-pub async fn delete_remote_agent(client: &dyn RemoteStore, config_dir: &Path) -> Result<(), String> {
+pub async fn delete_remote_agent(client: &dyn RemoteStore, config_dir: &Path) -> Result<(), AppError> {
     client.remove(REMOTE_AGENT_FILE).await?;
     let remote_id = client.identity();
     let mut ledger = Ledger::load(config_dir, LEDGER_FILE, &remote_id);
@@ -72,7 +72,7 @@ pub async fn push_agent(
     client: &dyn RemoteStore,
     config_dir: &Path,
     config: &AgentConfig,
-) -> Result<AgentSyncReport, String> {
+) -> Result<AgentSyncReport, AppError> {
     run_push_agent(client, config_dir, config, PushMode::Manual).await
 }
 
@@ -81,7 +81,7 @@ pub async fn auto_push_agent(
     client: &dyn RemoteStore,
     config_dir: &Path,
     config: &AgentConfig,
-) -> Result<AgentSyncReport, String> {
+) -> Result<AgentSyncReport, AppError> {
     run_push_agent(client, config_dir, config, PushMode::Auto).await
 }
 
@@ -90,30 +90,29 @@ async fn run_push_agent(
     config_dir: &Path,
     config: &AgentConfig,
     mode: PushMode,
-) -> Result<AgentSyncReport, String> {
+) -> Result<AgentSyncReport, AppError> {
     let body = serde_json::to_string_pretty(&AgentConfigRemote::from(config))
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| AppError::detail("file.writeFailed", e))?;
     let path = config_dir.join(AGENT_CONFIG_FILE);
     let mut report = AgentSyncReport::default();
     let remote_id = client.identity();
     let mut ledger = Ledger::load(config_dir, LEDGER_FILE, &remote_id);
 
-    let remote: Option<(String, Option<String>)> = client.get(REMOTE_AGENT_FILE).await.ok();
+    let remote = get_optional(client, REMOTE_AGENT_FILE).await?;
     let now = remote.as_ref().and_then(|(_, e)| e.clone());
     if let Some((old, _)) = &remote {
         // 内容已经一样：不留副本，也不必再写一遍
         if same_content(old, &body) {
             ledger.book(&remote_id).etag = now;
             ledger.save(config_dir, LEDGER_FILE)?;
-            report.message = "Agent 配置与云端一致".to_string();
+            report.message = AppMessage::new("agent.sync.inSync");
             return Ok(report);
         }
         let moved = is_conflict(ledger.book(&remote_id).etag.as_deref(), now.as_deref());
         // 别的设备改过云端：自动推送只报不写
         if moved && mode == PushMode::Auto {
             report.remote_changed = true;
-            report.message =
-                "云端 Agent 配置不是我上次推的那份，自动推送没有覆盖；确认后手动推送即可".to_string();
+            report.message = AppMessage::new("agent.sync.remoteChanged");
             return Ok(report);
         }
         // 台账对得上就还是自己上次推的那份，覆盖它不必留底
@@ -132,7 +131,7 @@ async fn run_push_agent(
         PutOutcome::Conflict => {
             // 条件写入被拒说明取回来之后远端又变了：留底后无条件重写一次，
             // 推送是用户明确确认过的覆盖操作
-            if let Ok((raced, _)) = client.get(REMOTE_AGENT_FILE).await {
+            if let Some((raced, _)) = get_optional(client, REMOTE_AGENT_FILE).await? {
                 if !same_content(&raced, &body) {
                     let copy = save_copy(&path, &raced, &client.provider())?;
                     report.conflict_copy = Some(copy.to_string_lossy().into_owned());
@@ -140,7 +139,7 @@ async fn run_push_agent(
             }
             match client.put(REMOTE_AGENT_FILE, &body, None).await? {
                 PutOutcome::Written { .. } => {}
-                PutOutcome::Conflict => return Err("服务端连续拒绝写入".to_string()),
+                PutOutcome::Conflict => return Err(AppError::new("sync.writeRefused")),
             }
         }
     }
@@ -149,7 +148,7 @@ async fn run_push_agent(
         .record(config_dir, LEDGER_FILE, &remote_id, client, REMOTE_AGENT_FILE)
         .await?;
     report.changed = true;
-    report.message = "Agent 配置已推送到云端".to_string();
+    report.message = AppMessage::new("agent.sync.pushed");
     Ok(report)
 }
 
@@ -160,23 +159,26 @@ pub async fn pull_agent(
     client: &dyn RemoteStore,
     config_dir: &Path,
     local: &AgentConfig,
-) -> Result<AgentSyncReport, String> {
-    let (body, etag) = client
-        .get(REMOTE_AGENT_FILE)
-        .await
-        .map_err(|_| "云端还没有 Agent 配置".to_string())?;
-    let remote: AgentConfigRemote =
-        serde_json::from_str(&body).map_err(|e| format!("[agent] 远端 JSON 解析失败: {e}"))?;
+) -> Result<AgentSyncReport, AppError> {
+    let Some((body, etag)) = get_optional(client, REMOTE_AGENT_FILE).await? else {
+        return Err(AppError::new("sync.cloudAgentMissing"));
+    };
+    let remote: AgentConfigRemote = serde_json::from_str(&body).map_err(|e| {
+        AppError::with(
+            "file.parseFailed",
+            serde_json::json!({ "file": "agent.json", "detail": e.to_string() }),
+        )
+    })?;
     let mut report = AgentSyncReport::default();
     let remote_id = client.identity();
     let mut ledger = Ledger::load(config_dir, LEDGER_FILE, &remote_id);
 
     let ours = serde_json::to_string_pretty(&AgentConfigRemote::from(local))
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| AppError::detail("file.writeFailed", e))?;
     if same_content(&body, &ours) {
         ledger.book(&remote_id).etag = etag;
         ledger.save(config_dir, LEDGER_FILE)?;
-        report.message = "Agent 配置与云端一致".to_string();
+        report.message = AppMessage::new("agent.sync.inSync");
         return Ok(report);
     }
 
@@ -190,22 +192,22 @@ pub async fn pull_agent(
     ledger.save(config_dir, LEDGER_FILE)?;
 
     report.changed = true;
-    report.message = "已从云端拉取 Agent 配置".to_string();
+    report.message = AppMessage::new("agent.sync.pulled");
     Ok(report)
 }
 
-fn adopt_agent(config: AgentConfig) -> Result<AgentConfig, String> {
-    crate::versioned::adopt(serde_json::to_value(config).map_err(|e| e.to_string())?)
+fn adopt_agent(config: AgentConfig) -> Result<AgentConfig, AppError> {
+    crate::versioned::adopt(serde_json::to_value(config).map_err(|e| AppError::detail("file.writeFailed", e))?)
 }
 
 /// 列出 `config_dir` 里的 Agent 配置冲突副本，按产生时间倒序。
-pub fn list_conflicts(config_dir: &Path) -> Result<Vec<AgentConflict>, String> {
+pub fn list_conflicts(config_dir: &Path) -> Result<Vec<AgentConflict>, AppError> {
     if !config_dir.is_dir() {
         return Ok(vec![]);
     }
     let mut out = vec![];
-    for entry in fs::read_dir(config_dir).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
+    for entry in fs::read_dir(config_dir).map_err(|e| AppError::detail("file.readFailed", e))? {
+        let entry = entry.map_err(|e| AppError::detail("file.readFailed", e))?;
         let name = entry.file_name().to_string_lossy().into_owned();
         let Some(ConflictName {
             original,
@@ -230,11 +232,11 @@ pub fn list_conflicts(config_dir: &Path) -> Result<Vec<AgentConflict>, String> {
 }
 
 /// 副本文件名 → 绝对路径，只接受 `config_dir` 里 agent.json 的单个副本文件。
-fn resolve(config_dir: &Path, name: &str) -> Result<PathBuf, String> {
-    let bad = "非法的副本路径".to_string();
-    let ConflictName { original, .. } = split_conflict_name(name).ok_or_else(|| bad.clone())?;
+fn resolve(config_dir: &Path, name: &str) -> Result<PathBuf, AppError> {
+    let bad = || AppError::new("sync.invalidConflictPath");
+    let ConflictName { original, .. } = split_conflict_name(name).ok_or_else(bad)?;
     if original != AGENT_CONFIG_FILE || name.contains(['/', '\\']) || name.contains("..") {
-        return Err(bad);
+        return Err(bad());
     }
     Ok(config_dir.join(name))
 }
@@ -246,23 +248,29 @@ pub fn restore_conflict(
     config_dir: &Path,
     name: &str,
     local: &AgentConfig,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let copy = resolve(config_dir, name)?;
-    let body = fs::read_to_string(&copy).map_err(|e| e.to_string())?;
-    let remote: AgentConfigRemote =
-        serde_json::from_str(&body).map_err(|e| format!("[agent] 副本 JSON 解析失败: {e}"))?;
+    let body = fs::read_to_string(&copy)
+        .map_err(|e| AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() })))?;
+    let remote: AgentConfigRemote = serde_json::from_str(&body).map_err(|e| {
+        AppError::with(
+            "file.parseFailed",
+            serde_json::json!({ "file": name, "detail": e.to_string() }),
+        )
+    })?;
     let config = adopt_agent(remote.into_local(Some(local)))?;
     save_agent_to(&config_dir.join(AGENT_CONFIG_FILE), &config)?;
-    fs::remove_file(&copy).map_err(|e| e.to_string())
+    fs::remove_file(&copy)
+        .map_err(|e| AppError::with("file.removeFailed", serde_json::json!({ "detail": e.to_string() })))
 }
 
 /// 删掉一个副本。
-pub fn delete_conflict(config_dir: &Path, name: &str) -> Result<(), String> {
-    fs::remove_file(resolve(config_dir, name)?).map_err(|e| e.to_string())
+pub fn delete_conflict(config_dir: &Path, name: &str) -> Result<(), AppError> {
+    fs::remove_file(resolve(config_dir, name)?).map_err(|e| AppError::detail("file.removeFailed", e))
 }
 
 /// 删掉全部副本，返回删除条数。
-pub fn clear_conflicts(config_dir: &Path) -> Result<usize, String> {
+pub fn clear_conflicts(config_dir: &Path) -> Result<usize, AppError> {
     let items = list_conflicts(config_dir)?;
     for item in &items {
         delete_conflict(config_dir, &item.name)?;
@@ -346,9 +354,20 @@ mod tests {
         let dir = scratch("agent-pull-none");
         let store = MemStore::empty();
 
-        let err =
-            tauri::async_runtime::block_on(pull_agent(&store, &dir, &sample())).unwrap_err();
-        assert!(err.contains("云端还没有"), "{err}");
+        let err = tauri::async_runtime::block_on(pull_agent(&store, &dir, &sample())).unwrap_err();
+        assert_eq!(err.code, "sync.cloudAgentMissing", "{err}");
+        assert!(!dir.join(AGENT_CONFIG_FILE).exists(), "本地一个字节都不该写");
+    }
+
+    /// 读远端失败不是「云端没有」：认证失败、断网这些得原样冒出去，
+    /// 否则用户会当成云端是空的，转头就去覆盖
+    #[test]
+    fn pull_reports_a_read_failure_instead_of_an_empty_cloud() {
+        let dir = scratch("agent-pull-denied");
+        let store = MemStore::failing_get(AppError::new("sync.authFailed"));
+
+        let err = tauri::async_runtime::block_on(pull_agent(&store, &dir, &sample())).unwrap_err();
+        assert_eq!(err.code, "sync.authFailed", "{err}");
         assert!(!dir.join(AGENT_CONFIG_FILE).exists(), "本地一个字节都不该写");
     }
 

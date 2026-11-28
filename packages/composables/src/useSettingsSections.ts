@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { i18n } from '@viz-annotate/i18n';
 
 /** 单个设置 Card（对应一个 card 节点） */
@@ -16,7 +16,7 @@ export interface SettingsSections {
 }
 
 /** 所有设置分组 — 唯一数据源 */
-const sections: SettingsSections[] = [
+export const sections: SettingsSections[] = [
   {
     id: 'general',
     titleKey: 'settings.sidebar.general',
@@ -61,11 +61,6 @@ const sections: SettingsSections[] = [
         id: 'workspace-drawing',
         titleKey: 'settings.sidebar.drawingTools',
         searchKey: 'drawing tools line width thickness handle',
-      },
-      {
-        id: 'workspace-interaction',
-        titleKey: 'settings.sidebar.interaction',
-        searchKey: 'interaction drag threshold zoom sensitivity',
       },
     ],
   },
@@ -124,6 +119,19 @@ const cardKeywords: Record<string, string> = Object.fromEntries(
   sections.flatMap(g => g.cards.map(c => [c.id, c.searchKey])),
 );
 const cardIds: string[] = Object.keys(cardKeywords);
+const cardTitleKeys: Record<string, string> = Object.fromEntries(
+  sections.flatMap(g => g.cards.map(c => [c.id, c.titleKey])),
+);
+const cardSectionIds: Record<string, string> = Object.fromEntries(
+  sections.flatMap(g => g.cards.map(c => [c.id, g.id])),
+);
+
+/**
+ * 各卡片下的设置项文字，行挂上时登记、卸载时撤。
+ *
+ * 用界面实际显示的文字做索引，中文英文才都搜得到，新增设置项也不用再手写关键词。
+ */
+const rowTexts = reactive(new Map<string, { cardId: string; text: string }>());
 
 // 模块级状态 — 所有调用者共享
 const sectionEls = new Map<string, HTMLElement>();
@@ -131,19 +139,118 @@ const activeId = ref('');
 let observer: IntersectionObserver | null = null;
 let clickOverrideUntil = 0;
 const searchQuery = ref('');
-const visibleCardIds = computed(() => {
-  const q = searchQuery.value.toLowerCase().trim();
-  if (!q) return new Set(cardIds);
-  return new Set(cardIds.filter(id => cardKeywords[id]?.includes(q)));
-});
-export const visibleSections = computed(() => {
-  const q = searchQuery.value.toLowerCase().trim();
-  if (!q) return sections;
-  return sections.filter(g => {
-    if (i18n.global.t(g.titleKey).toLowerCase().includes(q)) return true;
-    return g.cards.some(c => visibleCardIds.value.has(c.id));
-  });
-});
+
+/** 空白分词，每个词都要命中，跟 VS Code 一样按「与」 */
+const queryTokens = computed(() => searchQuery.value.toLowerCase().split(/\s+/).filter(Boolean));
+
+function hit(text: string, tokens: string[]): boolean {
+  const s = text.toLowerCase();
+  return tokens.every(t => s.includes(t));
+}
+
+/**
+ * 标题或英文别名命中：整张卡片连同它的全部设置项一起放出来。
+ *
+ * `searchKey` 是界面文案里没有的英文别名，只作补充，不再是唯一来源。
+ */
+function headlineHits(cardId: string): boolean {
+  const tokens = queryTokens.value;
+  if (!tokens.length) return true;
+  const titleKey = cardTitleKeys[cardId];
+  return (
+    hit(cardKeywords[cardId] ?? '', tokens) ||
+    (titleKey !== undefined && hit(i18n.global.t(titleKey), tokens))
+  );
+}
+
+function anyRowHits(cardId: string): boolean {
+  for (const row of rowTexts.values()) {
+    if (row.cardId === cardId && hit(row.text, queryTokens.value)) return true;
+  }
+  return false;
+}
+
+function sectionHeadlineHits(sectionId: string): boolean {
+  const group = sections.find(g => g.id === sectionId);
+  return group !== undefined && hit(i18n.global.t(group.titleKey), queryTokens.value);
+}
+
+/** 卡片要不要留着：所在分组、自己、或底下任意一条设置项命中 */
+function isCardSearched(cardId?: string): boolean {
+  if (cardId === undefined || !queryTokens.value.length) return true;
+  const sectionId = cardSectionIds[cardId];
+  if (sectionId !== undefined && sectionHeadlineHits(sectionId)) return true;
+  return headlineHits(cardId) || anyRowHits(cardId);
+}
+
+/** 一条设置项要不要留着。上头的分组或卡片被标题带出来时，行全留 */
+function isRowSearched(cardId: string | undefined, text: string): boolean {
+  if (!queryTokens.value.length) return true;
+  if (cardId !== undefined) {
+    const sectionId = cardSectionIds[cardId];
+    if (sectionId !== undefined && sectionHeadlineHits(sectionId)) return true;
+    if (headlineHits(cardId)) return true;
+  }
+  return hit(text, queryTokens.value);
+}
+
+/** 分组要不要留着。与侧栏的判据是同一套，免得一边有内容一边空着 */
+function isSectionCardSearched(sectionId?: string): boolean {
+  if (sectionId === undefined || !queryTokens.value.length) return true;
+  if (sectionHeadlineHits(sectionId)) return true;
+  const group = sections.find(g => g.id === sectionId);
+  return group !== undefined && group.cards.some(c => isCardSearched(c.id));
+}
+
+function registerRow(id: string, cardId: string, text: string) {
+  rowTexts.set(id, { cardId, text });
+}
+
+function unregisterRow(id: string) {
+  rowTexts.delete(id);
+}
+
+export interface TextSegment {
+  text: string;
+  hit: boolean;
+}
+
+/** 把命中的词切成一段段，模板里把命中那几段包起来就行 */
+function highlight(text: string): TextSegment[] {
+  const tokens = queryTokens.value;
+  if (!tokens.length || !text) return [{ text, hit: false }];
+  const lower = text.toLowerCase();
+  const ranges: Array<[number, number]> = [];
+  for (const t of tokens) {
+    for (let from = 0; ; ) {
+      const i = lower.indexOf(t, from);
+      if (i < 0) break;
+      ranges.push([i, i + t.length]);
+      from = i + t.length;
+    }
+  }
+  if (!ranges.length) return [{ text, hit: false }];
+  ranges.sort((a, b) => a[0] - b[0]);
+  const merged: Array<[number, number]> = [];
+  for (const [a, b] of ranges) {
+    const last = merged[merged.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else merged.push([a, b]);
+  }
+  const out: TextSegment[] = [];
+  let at = 0;
+  for (const [a, b] of merged) {
+    if (a > at) out.push({ text: text.slice(at, a), hit: false });
+    out.push({ text: text.slice(a, b), hit: true });
+    at = b;
+  }
+  if (at < text.length) out.push({ text: text.slice(at), hit: false });
+  return out;
+}
+
+const visibleCardIds = computed(() => new Set(cardIds.filter(id => isCardSearched(id))));
+
+export const visibleSections = computed(() => sections.filter(g => isSectionCardSearched(g.id)));
 
 /**
  * 设置面板 section 管理。
@@ -152,20 +259,6 @@ export const visibleSections = computed(() => {
  * groups 是唯一的结构定义，侧栏和 section 组件都从这里读取。
  */
 export function useSettingsSections() {
-  /** card 是否被搜索到 */
-  function isCardSearched(cardId?: string) {
-    if (cardId === undefined) return true;
-    return visibleCardIds.value.has(cardId);
-  }
-
-  /** 对应 section 中的 card 被搜索到 */
-  function isSectionCardSearched(sectionId?: string): boolean {
-    if (sectionId === undefined) return true;
-    const group = sections.find(g => g.id === sectionId);
-    if (!group) return false;
-    return group.cards.some(s => visibleCardIds.value.has(s.id));
-  }
-
   /** 分组标题是否高亮（有子项被选中） */
   function isGroupActive(groupId: string): boolean {
     const group = sections.find(g => g.id === groupId);
@@ -230,8 +323,12 @@ export function useSettingsSections() {
     cardIds,
     visibleCardIds,
     isCardSearched,
+    isRowSearched,
     isSectionCardSearched,
     isGroupActive,
+    registerRow,
+    unregisterRow,
+    highlight,
     register,
     setupObserver,
     scrollTo,

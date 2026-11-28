@@ -3,7 +3,12 @@
 //! 会话只在这台机器上，这里的命令一个都不碰云端。
 
 use crate::models::{
-    AgentConfig, AgentSession, AgentSessionSummary, ProjectConfig, SessionMessage,
+    AgentConfig,
+    AgentSession,
+    AgentSessionSummary,
+    AppError,
+    ProjectConfig,
+    SessionMessage,
 };
 use crate::persist;
 use crate::sync::autopush;
@@ -23,27 +28,27 @@ pub fn load_agent_config() -> AgentConfig {
 
 /// 写 agent.json，然后排一次自动推送。
 #[tauri::command]
-pub fn save_agent_config(config: AgentConfig) -> Result<(), String> {
+pub fn save_agent_config(config: AgentConfig) -> Result<(), AppError> {
     autopush::mark_agent();
     persist::save_agent(&config)
 }
 
 /// 列出一个项目的会话摘要，按更新时间倒序。
 #[tauri::command]
-pub fn list_agent_sessions(project_id: String) -> Result<Vec<AgentSessionSummary>, String> {
+pub fn list_agent_sessions(project_id: String) -> Result<Vec<AgentSessionSummary>, AppError> {
     persist::list_sessions(&sessions_root(), &project_id)
 }
 
 /// 新建一个会话。
 #[tauri::command]
-pub fn create_agent_session(project_id: String, title: String) -> Result<AgentSession, String> {
+pub fn create_agent_session(project_id: String, title: String) -> Result<AgentSession, AppError> {
     let config = persist::load_agent();
     persist::create_session(&sessions_root(), &project_id, &title, config.revert_steps)
 }
 
 /// 读一个会话的完整内容。
 #[tauri::command]
-pub fn load_agent_session(project_id: String, session_id: String) -> Result<AgentSession, String> {
+pub fn load_agent_session(project_id: String, session_id: String) -> Result<AgentSession, AppError> {
     persist::load_session(&sessions_root(), &project_id, &session_id)
 }
 
@@ -51,14 +56,14 @@ pub fn load_agent_session(project_id: String, session_id: String) -> Result<Agen
 ///
 /// 审计日志不从这里写：它只增不减，由各条会动到数据的命令自己追加。
 #[tauri::command]
-pub fn save_agent_session(mut session: AgentSession) -> Result<(), String> {
+pub fn save_agent_session(mut session: AgentSession) -> Result<(), AppError> {
     let config = persist::load_agent();
     persist::save_session(&sessions_root(), &mut session, config.revert_steps)
 }
 
 /// 删掉一个会话。
 #[tauri::command]
-pub fn delete_agent_session(project_id: String, session_id: String) -> Result<(), String> {
+pub fn delete_agent_session(project_id: String, session_id: String) -> Result<(), AppError> {
     persist::delete_session(&sessions_root(), &project_id, &session_id)
 }
 
@@ -70,7 +75,7 @@ pub fn revert_agent_snapshot(
     project_id: String,
     session_id: String,
     at: String,
-) -> Result<AgentSession, String> {
+) -> Result<AgentSession, AppError> {
     validate_project_id(&project_id)?;
     let projects_dir = persist::get_projects_dir();
     let records_dir = persist::project_records_dir(&projects_dir, &project_id);
@@ -294,7 +299,7 @@ async fn run_turn(
     session: &mut AgentSession,
     permissions: &crate::models::AgentPermissions,
     revert_steps: u32,
-) -> Result<AgentTurn, String> {
+) -> Result<AgentTurn, AppError> {
     let payloads = read_images(project, session);
     let tools = crate::llm::tools::specs();
     let request = crate::llm::ChatRequest {
@@ -338,14 +343,14 @@ pub async fn agent_send_message(
     session_id: String,
     text: String,
     images: Vec<String>,
-) -> Result<AgentTurn, String> {
+) -> Result<AgentTurn, AppError> {
     validate_project_id(&project_id)?;
     let config = persist::load_agent();
     let model = config
         .models
         .iter()
         .find(|m| m.id == config.active_model)
-        .ok_or_else(|| "[agent] 还没有选模型".to_string())?
+        .ok_or_else(|| AppError::new("agent.noModelSelected"))?
         .clone();
 
     let projects_dir = persist::get_projects_dir();
@@ -381,13 +386,13 @@ pub async fn agent_send_message(
 ///
 /// 起不了就返回空串，不该因为命名失败影响对话。
 #[tauri::command]
-pub async fn agent_suggest_title(text: String) -> Result<String, String> {
+pub async fn agent_suggest_title(text: String) -> Result<String, AppError> {
     let config = persist::load_agent();
     let model = config
         .models
         .iter()
         .find(|m| m.id == config.active_model)
-        .ok_or_else(|| "[agent] 还没有选模型".to_string())?;
+        .ok_or_else(|| AppError::new("agent.noModelSelected"))?;
     let request = crate::llm::ChatRequest {
         model: model.model.clone(),
         base_url: model.base_url.clone(),
@@ -419,7 +424,7 @@ pub async fn agent_suggest_title(text: String) -> Result<String, String> {
             .trim_matches(['"', '「', '」'])
             .to_string()),
         // 冒到网页控制台：网页那边看不见 Rust 的 stderr
-        Err(e) => Err(format!("[agent] 起标题没成功：{e}")),
+        Err(e) => Err(AppError::detail("agent.titleFailed", e)),
     }
 }
 
@@ -434,14 +439,14 @@ pub async fn agent_apply_tools(
     project_id: String,
     session_id: String,
     outcomes: Vec<ToolOutcome>,
-) -> Result<AgentTurn, String> {
+) -> Result<AgentTurn, AppError> {
     validate_project_id(&project_id)?;
     let config = persist::load_agent();
     let model = config
         .models
         .iter()
         .find(|m| m.id == config.active_model)
-        .ok_or_else(|| "[agent] 还没有选模型".to_string())?
+        .ok_or_else(|| AppError::new("agent.noModelSelected"))?
         .clone();
 
     let projects_dir = persist::get_projects_dir();
@@ -457,7 +462,10 @@ pub async fn agent_apply_tools(
             outcome.ok,
             outcome.output.clone(),
         ) {
-            return Err(format!("[agent] 找不到工具调用：{}", outcome.tool_use_id));
+            return Err(AppError::with(
+                "agent.toolCallMissing",
+                serde_json::json!({ "id": outcome.tool_use_id }),
+            ));
         }
     }
     persist::save_session(&root, &mut session, config.revert_steps)?;

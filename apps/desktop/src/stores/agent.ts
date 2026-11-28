@@ -8,6 +8,7 @@ import type {
   AgentSession,
   AgentSessionSummary,
   AgentTurn,
+  AppText,
   ToolOutcome,
 } from '@viz-annotate/types';
 import { clonePlain } from '@viz-annotate/composables';
@@ -28,7 +29,8 @@ export interface AgentLogRow {
   kind: string;
   /** 审计目标。工具调用没有 */
   target: string;
-  detail: string;
+  /** 后端给的是文案码，前端自己记的已经是译好的字符串 */
+  detail: string | AppText;
   ok: boolean;
 }
 

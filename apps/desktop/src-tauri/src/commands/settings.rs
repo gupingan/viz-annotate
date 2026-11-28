@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 
-use crate::models::AppSettings;
+use crate::models::{AppError, AppSettings};
 use crate::persist::{AGENT_SESSIONS_DIR, PROJECTS_DIR, load_settings, save_settings};
 
 /// 获取当前应用设置（从 settings.json 加载）
 #[tauri::command]
-pub fn get_app_settings() -> Result<AppSettings, String> {
+pub fn get_app_settings() -> Result<AppSettings, AppError> {
     Ok(load_settings())
 }
 
@@ -17,21 +17,22 @@ pub fn get_default_settings() -> AppSettings {
 
 /// 保存应用设置到 settings.json
 #[tauri::command]
-pub fn save_app_settings(settings: AppSettings) -> Result<(), String> {
+pub fn save_app_settings(settings: AppSettings) -> Result<(), AppError> {
     crate::sync::autopush::mark_settings();
     save_settings(&settings)
 }
 
 /// 递归复制目录
-fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> Result<(), String> {
-    std::fs::create_dir_all(dst).map_err(|e| e.to_string())?;
-    for entry in std::fs::read_dir(src).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let ty = entry.file_type().map_err(|e| e.to_string())?;
+fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> Result<(), AppError> {
+    std::fs::create_dir_all(dst).map_err(|e| AppError::detail("file.writeFailed", e))?;
+    for entry in std::fs::read_dir(src).map_err(|e| AppError::detail("file.readFailed", e))? {
+        let entry = entry.map_err(|e| AppError::detail("file.readFailed", e))?;
+        let ty = entry.file_type().map_err(|e| AppError::detail("file.readFailed", e))?;
         if ty.is_dir() {
             copy_dir_all(&entry.path(), &dst.join(entry.file_name()))?;
         } else {
-            std::fs::copy(entry.path(), dst.join(entry.file_name())).map_err(|e| e.to_string())?;
+            std::fs::copy(entry.path(), dst.join(entry.file_name()))
+                .map_err(|e| AppError::detail("file.writeFailed", e))?;
         }
     }
     Ok(())
@@ -47,7 +48,7 @@ fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> Result<(), Stri
 /// # Arguments
 /// * `new_path` - 新的数据目录路径
 #[tauri::command]
-pub fn migrate_data_dir(new_path: String) -> Result<(), String> {
+pub fn migrate_data_dir(new_path: String) -> Result<(), AppError> {
     let old_settings = load_settings();
     let old_dir = PathBuf::from(&old_settings.data_dir);
     let new_dir = PathBuf::from(&new_path);
@@ -71,7 +72,7 @@ pub fn migrate_data_dir(new_path: String) -> Result<(), String> {
         // 原路径已不存在，但新路径已有 projects 目录，直接切换
     } else {
         // 原路径不存在，新路径也没有 projects，创建目录结构
-        std::fs::create_dir_all(&new_projects).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(&new_projects).map_err(|e| AppError::detail("file.writeFailed", e))?;
     }
 
     let new_settings = AppSettings {
@@ -89,7 +90,7 @@ pub fn migrate_data_dir(new_path: String) -> Result<(), String> {
 /// - macOS: `open -R {path}`
 /// - Linux: `nautilus --select {path}`，失败则 `xdg-open {parent_dir}`
 #[tauri::command]
-pub fn open_in_explorer(path: String) -> Result<(), String> {
+pub fn open_in_explorer(path: String) -> Result<(), AppError> {
     #[cfg(target_os = "windows")]
     {
         // 关键：Windows explorer的/select参数必须和路径合并为单个参数，不能分开
@@ -97,7 +98,7 @@ pub fn open_in_explorer(path: String) -> Result<(), String> {
         std::process::Command::new("explorer")
             .arg(&select_arg)
             .spawn()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| AppError::detail("app.openFailed", e))?;
     }
     #[cfg(target_os = "macos")]
     {
@@ -105,7 +106,7 @@ pub fn open_in_explorer(path: String) -> Result<(), String> {
         std::process::Command::new("open")
             .args(["-R", &path])
             .spawn()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| AppError::detail("app.openFailed", e))?;
     }
     #[cfg(target_os = "linux")]
     {
@@ -124,7 +125,7 @@ pub fn open_in_explorer(path: String) -> Result<(), String> {
             std::process::Command::new("xdg-open")
                 .arg(&parent_dir)
                 .spawn()
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| AppError::detail("app.openFailed", e))?;
         }
     }
     Ok(())

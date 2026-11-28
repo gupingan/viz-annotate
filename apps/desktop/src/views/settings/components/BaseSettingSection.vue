@@ -1,17 +1,29 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useSettingsSections } from '@viz-annotate/composables';
 
-defineProps<{
+const props = defineProps<{
   title?: string;
   sectionId?: string;
 }>();
 
-const { isSectionCardSearched } = useSettingsSections();
+const { isSectionCardSearched, highlight } = useSettingsSections();
+
+const visible = computed(() => isSectionCardSearched(props.sectionId));
+const titleParts = computed(() => highlight(props.title ?? ''));
 </script>
 
 <template>
-  <div v-if="isSectionCardSearched(sectionId)" class="px-6 pb-8 pt-6">
-    <h2 class="mb-3 text-sm font-semibold text-foreground">{{ title }}</h2>
+  <!-- v-show 不用 v-if：被搜掉的分组留在 DOM 里，底下的设置项才一直挂在索引上 -->
+  <div v-show="visible" class="px-6 pb-8 pt-6">
+    <h2 class="mb-3 text-xl font-bold text-foreground">
+      <template v-for="(seg, i) in titleParts" :key="i">
+        <mark v-if="seg.hit" class="rounded-sm bg-primary/20 text-inherit">
+          {{ seg.text }}
+        </mark>
+        <template v-else>{{ seg.text }}</template>
+      </template>
+    </h2>
     <slot />
   </div>
 </template>

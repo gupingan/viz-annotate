@@ -4,6 +4,7 @@ use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter};
+use crate::models::AppError;
 
 /// 本模块的命令里有大量**阻塞** IO 与整图解码（`fs::read`、`image::open`）。
 ///
@@ -15,15 +16,19 @@ use tauri::{AppHandle, Emitter};
 /// # Arguments
 /// * `dir` - 目标目录路径
 #[tauri::command]
-pub async fn list_images_in_dir(dir: String) -> Result<Vec<String>, String> {
+pub async fn list_images_in_dir(dir: String) -> Result<Vec<String>, AppError> {
     let path = Path::new(&dir);
     if !path.exists() {
-        return Err("Directory does not exist".to_string());
+        return Err(AppError::new("image.dirMissing"));
     }
     let extensions = ["jpg", "jpeg", "png", "bmp", "webp", "tiff", "tif", "gif"];
     let mut images = vec![];
-    for entry in fs::read_dir(path).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
+    for entry in fs::read_dir(path).map_err(|e| {
+        AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+    })? {
+        let entry = entry.map_err(|e| {
+            AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
         let file_name = entry.file_name().to_string_lossy().to_string();
         if let Some(ext) = Path::new(&file_name).extension() {
             let ext_lower = ext.to_string_lossy().to_lowercase();
@@ -40,14 +45,14 @@ pub async fn list_images_in_dir(dir: String) -> Result<Vec<String>, String> {
 ///
 /// 命令体保持 `async fn`，async worker 只负责等 —— 它一旦被占住，
 /// 后续所有 IPC 都排不上队，窗口就开始「未响应」。
-async fn spawn_blocking<T, F>(f: F) -> Result<T, String>
+async fn spawn_blocking<T, F>(f: F) -> Result<T, AppError>
 where
-    F: FnOnce() -> Result<T, String> + Send + 'static,
+    F: FnOnce() -> Result<T, AppError> + Send + 'static,
     T: Send + 'static,
 {
     tauri::async_runtime::spawn_blocking(f)
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| AppError::detail("file.readFailed", e))?
 }
 
 /// 读取图片文件并返回原始字节（二进制 IPC，无 base64 开销）。
@@ -58,9 +63,14 @@ where
 /// # Arguments
 /// * `path` - 图片文件路径
 #[tauri::command]
-pub async fn read_image_bytes(path: String) -> Result<Vec<u8>, String> {
+pub async fn read_image_bytes(path: String) -> Result<Vec<u8>, AppError> {
     // 大图几 MB，直接读会占住 async worker
-    spawn_blocking(move || fs::read(&path).map_err(|e| e.to_string())).await
+    spawn_blocking(move || {
+        fs::read(&path).map_err(|e| {
+            AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+        })
+    })
+    .await
 }
 
 /// 读取图片文件并返回 Base64 编码的 data URL（如 `data:image/png;base64,...`）。
@@ -68,9 +78,11 @@ pub async fn read_image_bytes(path: String) -> Result<Vec<u8>, String> {
 /// # Arguments
 /// * `path` - 图片文件路径
 #[tauri::command]
-pub async fn read_image_base64(path: String) -> Result<String, String> {
+pub async fn read_image_base64(path: String) -> Result<String, AppError> {
     spawn_blocking(move || {
-        let data = fs::read(&path).map_err(|e| e.to_string())?;
+        let data = fs::read(&path).map_err(|e| {
+            AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
         let ext = Path::new(&path)
             .extension()
             .unwrap_or_default()
@@ -96,10 +108,12 @@ pub async fn read_image_base64(path: String) -> Result<String, String> {
 /// # Arguments
 /// * `path` - 图片文件路径
 #[tauri::command]
-pub async fn get_image_dimensions(path: String) -> Result<(u32, u32), String> {
+pub async fn get_image_dimensions(path: String) -> Result<(u32, u32), AppError> {
     // image::open 会解码整张图，是重活
     spawn_blocking(move || {
-        let img = image::open(&path).map_err(|e| e.to_string())?;
+        let img = image::open(&path).map_err(|e| {
+            AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
         Ok((img.width(), img.height()))
     })
     .await
@@ -159,17 +173,21 @@ pub fn request_thumbnails(app: AppHandle, dir: String, files: Vec<String>) {
 ///
 /// 缓存键 = 源文件的 {字节数}-{mtime}-{路径哈希}：源文件一改就换名字，
 /// 不会读到过期缩略图。命中缓存只是读一个小文件，代价可忽略。
-fn generate_thumbnail(src: &Path) -> Result<String, String> {
-    let key = thumb_cache_key(src).ok_or_else(|| format!("Cannot stat image: {src:?}"))?;
+fn generate_thumbnail(src: &Path) -> Result<String, AppError> {
+    let key = thumb_cache_key(src).ok_or_else(|| {
+        AppError::with("image.statFailed", serde_json::json!({ "path": src.display().to_string() }))
+    })?;
     let cached = thumb_cache_dir().join(&key);
     if let Ok(bytes) = fs::read(&cached) {
         return Ok(to_data_url(&bytes));
     }
 
-    let img = image::open(src).map_err(|e| e.to_string())?;
+    let img = image::open(src).map_err(|e| {
+        AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
     let (w, h) = (img.width(), img.height());
     if w == 0 {
-        return Err("Image has zero width".to_string());
+        return Err(AppError::new("image.zeroWidth"));
     }
     let new_w = 120u32;
     let new_h = (h as u64 * new_w as u64 / w as u64).max(1) as u32;
@@ -181,7 +199,7 @@ fn generate_thumbnail(src: &Path) -> Result<String, String> {
     let mut cursor = Cursor::new(&mut buf);
     thumbnail
         .write_to(&mut cursor, image::ImageFormat::Jpeg)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| AppError::detail("app.internalError", e))?;
 
     // 写缓存失败只影响下次速度，不该让这次生成失败
     let dir = thumb_cache_dir();
@@ -269,16 +287,20 @@ pub async fn import_images(
     sources: Vec<String>,
     dest_dir: String,
     policy: DuplicatePolicy,
-) -> Result<ImportResult, String> {
+) -> Result<ImportResult, AppError> {
     let dest = Path::new(&dest_dir);
-    fs::create_dir_all(dest).map_err(|e| e.to_string())?;
+    fs::create_dir_all(dest).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
 
     let mut imported = 0;
     let mut skipped = 0;
 
     for src_path in &sources {
         let src = Path::new(src_path);
-        let filename = src.file_name().ok_or("Invalid path")?;
+        let filename = src
+            .file_name()
+            .ok_or_else(|| AppError::new("image.invalidPath"))?;
         let dest_path = dest.join(filename);
 
         if dest_path.exists() {
@@ -291,7 +313,9 @@ pub async fn import_images(
             }
         }
 
-        fs::copy(src, &dest_path).map_err(|e| e.to_string())?;
+        fs::copy(src, &dest_path).map_err(|e| {
+            AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
         imported += 1;
     }
 

@@ -157,14 +157,17 @@ const testDetail = computed(() => {
   <BaseSettingRow
     :label="t('settings.sync.concurrency')"
     :hint="t('settings.sync.concurrencyHint')"
+    actions
   >
-    <NumberField
-      :model-value="webdav.concurrency"
-      :min="1"
-      :max="32"
-      class="w-[120px]"
-      @update:model-value="setNumber('concurrency', $event)"
-    />
+    <template #actions>
+      <NumberField
+        :model-value="webdav.concurrency"
+        :min="1"
+        :max="32"
+        class="w-[120px]"
+        @update:model-value="setNumber('concurrency', $event)"
+      />
+    </template>
   </BaseSettingRow>
 
   <BaseSettingDivider />
@@ -172,14 +175,18 @@ const testDetail = computed(() => {
   <BaseSettingRow
     :label="t('settings.sync.pauseMinutes')"
     :hint="t('settings.sync.pauseMinutesHint')"
+    actions
   >
-    <NumberField
-      :model-value="webdav.pauseMinutes"
-      :min="1"
-      :max="1440"
-      class="w-[120px]"
-      @update:model-value="setNumber('pauseMinutes', $event)"
-    />
+    <template #actions>
+      <NumberField
+        :model-value="webdav.pauseMinutes"
+        :min="1"
+        :max="1440"
+        :unit="t('common.unit.minutes')"
+        class="w-[120px]"
+        @update:model-value="setNumber('pauseMinutes', $event)"
+      />
+    </template>
   </BaseSettingRow>
 
   <BaseSettingDivider />

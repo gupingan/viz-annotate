@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::geometry;
+use crate::models::AppError;
 
 /// 导出项目为 YOLO 格式。
 ///
@@ -14,7 +15,7 @@ use super::geometry;
 ///   ├── images/{train,val,test}/
 ///   └── labels/{train,val,test}/
 /// ```
-pub fn run(project_id: &str, output_zip: &str, train_ratio: f64) -> Result<String, String> {
+pub fn run(project_id: &str, output_zip: &str, train_ratio: f64) -> Result<String, AppError> {
     let (cfg, records) = super::helpers::load_project_data(project_id)?;
     let stem = cfg.name.clone();
     super::helpers::ensure_unique_stems(&records, "YOLO", "txt")?;
@@ -32,7 +33,9 @@ pub fn run(project_id: &str, output_zip: &str, train_ratio: f64) -> Result<Strin
         export_dir.join("labels").join("test"),
     ];
     for d in &dirs {
-        fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        fs::create_dir_all(d).map_err(|e| {
+            AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
     }
 
     // Build label index (by ID)
@@ -50,7 +53,9 @@ pub fn run(project_id: &str, output_zip: &str, train_ratio: f64) -> Result<Strin
         .map(|l| l.name.clone())
         .collect::<Vec<_>>()
         .join("\n");
-    fs::write(export_dir.join("classes.txt"), classes_content).map_err(|e| e.to_string())?;
+    fs::write(export_dir.join("classes.txt"), classes_content).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
 
     // Write data.yaml (YOLO dataset config)
     let mut yaml = String::new();
@@ -81,7 +86,9 @@ pub fn run(project_id: &str, output_zip: &str, train_ratio: f64) -> Result<Strin
             }
         }
     }
-    fs::write(export_dir.join("data.yaml"), yaml).map_err(|e| e.to_string())?;
+    fs::write(export_dir.join("data.yaml"), yaml).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
 
     let train_count = (records.len() as f64 * train_ratio).round() as usize;
 
@@ -180,18 +187,23 @@ pub fn run(project_id: &str, output_zip: &str, train_ratio: f64) -> Result<Strin
             }
         }
 
-        fs::write(lbl_dest.join(&label_filename), yolo_lines.join("\n"))
-            .map_err(|e| e.to_string())?;
+        fs::write(lbl_dest.join(&label_filename), yolo_lines.join("\n")).map_err(|e| {
+            AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
     }
 
     // Create zip
     let zip_path = PathBuf::from(output_zip);
-    let zip_file = fs::File::create(&zip_path).map_err(|e| e.to_string())?;
+    let zip_file = fs::File::create(&zip_path).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
     let mut zip = zip::ZipWriter::new(zip_file);
     let options =
         zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     super::helpers::write_zip_from_dir(&mut zip, &export_dir, &export_dir, options)?;
-    zip.finish().map_err(|e| e.to_string())?;
+    zip.finish().map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
 
     // Clean up temp directory
     let _ = fs::remove_dir_all(&export_dir);

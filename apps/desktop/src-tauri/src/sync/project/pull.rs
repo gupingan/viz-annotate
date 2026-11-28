@@ -9,6 +9,7 @@ use chrono::Utc;
 use futures_util::stream::{self, StreamExt};
 use serde::Serialize;
 
+use crate::models::{AppError, ReportError};
 use crate::persist::{
     CFG_FILE, DELETED_FILE, RECORDS_DIR, merge_deleted, parse_record, read_predict_config,
     read_project_config, write_predict_config, write_project_config, write_record,
@@ -16,7 +17,7 @@ use crate::persist::{
 
 use crate::sync::remote::{PredictConfigRemote, ProjectConfigRemote};
 use crate::sync::save_copy;
-use crate::sync::store::RemoteStore;
+use crate::sync::store::{RemoteStore, get_optional};
 
 use super::state::{SyncState, SyncStateEntry, cloud_body_hash};
 use super::targets::{
@@ -40,8 +41,8 @@ pub struct PullReport {
     pub deleted_locally: Vec<String>,
     /// 拉到了 cfg 但本机缺少图片目录
     pub needs_relink: bool,
-    /// 每项形如 `远端路径: 原因`
-    pub errors: Vec<String>,
+    /// 每项是出错的远端相对路径与原因
+    pub errors: Vec<ReportError>,
 }
 
 /// 云端的一个项目。目录名是 ID，显示名去那份 cfg.json 里读。
@@ -55,7 +56,7 @@ pub struct RemoteProject {
 /// 列出 `projects/` 下的子目录，即云端已有的项目。
 ///
 /// 这一层还没有就是还没有项目，不算错。
-pub async fn list_remote_projects(client: &dyn RemoteStore) -> Result<Vec<RemoteProject>, String> {
+pub async fn list_remote_projects(client: &dyn RemoteStore) -> Result<Vec<RemoteProject>, AppError> {
     if !client.exists(REMOTE_PROJECTS_DIR).await? {
         return Ok(vec![]);
     }
@@ -103,9 +104,12 @@ pub async fn pull_project(
     projects_dir: &Path,
     project_id: &str,
     include_predict: bool,
-) -> Result<PullReport, String> {
+) -> Result<PullReport, AppError> {
     if !is_sync_enabled(projects_dir, project_id) {
-        return Err(format!("项目「{project_id}」未开启云同步"));
+        return Err(AppError::with(
+            "sync.projectCloudSyncOff",
+            serde_json::json!({ "projectId": project_id }),
+        ));
     }
     // 远端那份的身份先验一遍，不验就把别的项目的副本拉进来了
     crate::sync::check_remote_id(client, project_id).await?;
@@ -139,7 +143,7 @@ pub async fn pull_project(
     // 远端没有这份清单时不必为它发请求
     let deleted_remote = format!("{remote_dir}/{DELETED_FILE}");
     let remote_body = if items.iter().any(|(rel, _)| rel == &deleted_remote) {
-        client.get(&deleted_remote).await.ok().map(|(b, _)| b)
+        get_optional(client, &deleted_remote).await?.map(|(b, _)| b)
     } else {
         None
     };
@@ -193,7 +197,7 @@ pub async fn pull_project(
     }
 
     // buffer_unordered 会打乱顺序，末尾再排序以保证报告稳定
-    let results: Vec<(String, Option<String>, Result<PullOutcome, String>)> = stream::iter(jobs)
+    let results: Vec<(String, Option<String>, Result<PullOutcome, AppError>)> = stream::iter(jobs)
         .map(|(target, etag, local_clean)| async move {
             let rel = target.remote.clone();
             let r = pull_one(client, project_id, &target, local_clean).await;
@@ -218,14 +222,14 @@ pub async fn pull_project(
                     },
                 );
             }
-            Err(e) => report.errors.push(format!("{rel}: {e}")),
+            Err(e) => report.errors.push(ReportError { path: rel, error: e }),
         }
     }
     report.pulled.sort();
     report.skipped.sort();
     report.unchanged.sort();
     report.deleted_locally.sort();
-    report.errors.sort();
+    report.errors.sort_by(|a, b| a.path.cmp(&b.path));
 
     // 台账只在真的写过东西后才落盘，否则一个文件都没有也要造出目录来
     if !report.pulled.is_empty() {
@@ -261,18 +265,22 @@ async fn pull_one(
     project_id: &str,
     target: &SyncTarget,
     local_clean: bool,
-) -> Result<PullOutcome, String> {
+) -> Result<PullOutcome, AppError> {
     let (body, _etag) = client.get(&target.remote).await?;
     if !local_clean && target.local.exists() {
-        let old = fs::read_to_string(&target.local).map_err(|e| e.to_string())?;
+        let old = fs::read_to_string(&target.local).map_err(|e| AppError::detail("file.readFailed", e))?;
         save_copy(&target.local, &old, &client.provider())?;
     }
     let needs_relink = match &target.kind {
         // 清单不走这条：分拣时已由 merge_deleted 合并落盘
         SyncKind::Tombstones => false,
         SyncKind::Config => {
-            let remote: ProjectConfigRemote = serde_json::from_str(&body)
-                .map_err(|e| format!("[cfg] 远端 JSON 解析失败: {e}"))?;
+            let remote: ProjectConfigRemote = serde_json::from_str(&body).map_err(|e| {
+                AppError::with(
+                    "file.parseFailed",
+                    serde_json::json!({ "file": target.remote, "detail": e.to_string() }),
+                )
+            })?;
             // 本地那份读不出来就当作没有
             let local = read_project_config(&target.local).ok();
             let mut cfg = remote.into_local(local.as_ref());
@@ -290,8 +298,12 @@ async fn pull_one(
             needs_relink
         }
         SyncKind::Predict => {
-            let remote: PredictConfigRemote = serde_json::from_str(&body)
-                .map_err(|e| format!("[predict] 远端 JSON 解析失败: {e}"))?;
+            let remote: PredictConfigRemote = serde_json::from_str(&body).map_err(|e| {
+                AppError::with(
+                    "file.parseFailed",
+                    serde_json::json!({ "file": target.remote, "detail": e.to_string() }),
+                )
+            })?;
             let local = read_predict_config(&target.local).ok();
             let cfg = remote.into_local(local.as_ref());
             write_predict_config(&target.local, cfg)?;
@@ -302,9 +314,9 @@ async fn pull_one(
             let record = parse_record(&body)?;
             // 图片名与文件名不符时不猜测归属
             if &record.image_filename != image_filename {
-                return Err(format!(
-                    "记录里的图片名「{}」与文件名不符",
-                    record.image_filename
+                return Err(AppError::with(
+                    "sync.recordImageMismatch",
+                    serde_json::json!({ "name": record.image_filename }),
                 ));
             }
             write_record(&target.local, record)?;
@@ -327,7 +339,9 @@ mod tests {
 
     use super::*;
     use crate::persist::{project_cfg_path, project_records_dir};
-    use crate::sync::store::{GetSink, PutOutcome, PutProgress, RemoteEntry, TransferOutcome};
+    use crate::sync::store::{
+        ERR_MISSING, GetSink, PutOutcome, PutProgress, RemoteEntry, TransferOutcome,
+    };
 
     /// 假远端的身份，`FakeStore::identity` 回的就是它
     const REMOTE_ID: &str = "fake";
@@ -387,7 +401,7 @@ mod tests {
             1
         }
 
-        fn list<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
+        fn list<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, AppError>> {
             Box::pin(async move {
                 let prefix = if dir.is_empty() {
                     String::new()
@@ -416,7 +430,7 @@ mod tests {
                 }
                 // 对不存在的集合 PROPFIND 会 404
                 if files.is_empty() && dirs.is_empty() && !prefix.is_empty() {
-                    return Err(format!("远端路径不存在：{dir}"));
+                    return Err(AppError::new(ERR_MISSING));
                 }
                 let mut out: Vec<RemoteEntry> = dirs
                     .into_iter()
@@ -436,13 +450,13 @@ mod tests {
         fn get<'a>(
             &'a self,
             path: &'a str,
-        ) -> BoxFuture<'a, Result<(String, Option<String>), String>> {
+        ) -> BoxFuture<'a, Result<(String, Option<String>), AppError>> {
             Box::pin(async move {
                 self.gets.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 self.files
                     .get(path)
                     .map(|body| (body.clone(), self.etag_of(path)))
-                    .ok_or_else(|| format!("远端路径不存在：{path}"))
+                    .ok_or_else(|| AppError::new(ERR_MISSING))
             })
         }
 
@@ -450,12 +464,12 @@ mod tests {
             &'a self,
             path: &'a str,
             sink: GetSink<'a>,
-        ) -> BoxFuture<'a, Result<TransferOutcome<Option<String>>, String>> {
+        ) -> BoxFuture<'a, Result<TransferOutcome<Option<String>>, AppError>> {
             Box::pin(async move {
                 let body = self
                     .files
                     .get(path)
-                    .ok_or_else(|| format!("远端路径不存在：{path}"))?;
+                    .ok_or_else(|| AppError::new(ERR_MISSING))?;
                 if !sink(body.as_bytes()) {
                     return Ok(TransferOutcome::Aborted);
                 }
@@ -468,8 +482,8 @@ mod tests {
             _path: &'a str,
             _body: &'a str,
             _expected: Option<&'a str>,
-        ) -> BoxFuture<'a, Result<PutOutcome, String>> {
-            Box::pin(async move { Err("FakeStore 只读".to_string()) })
+        ) -> BoxFuture<'a, Result<PutOutcome, AppError>> {
+            Box::pin(async move { Err("FakeStore 只读".into()) })
         }
 
         fn put_bytes<'a>(
@@ -477,15 +491,15 @@ mod tests {
             _path: &'a str,
             _body: &'a [u8],
             _progress: PutProgress,
-        ) -> BoxFuture<'a, Result<TransferOutcome<PutOutcome>, String>> {
-            Box::pin(async move { Err("FakeStore 只读".to_string()) })
+        ) -> BoxFuture<'a, Result<TransferOutcome<PutOutcome>, AppError>> {
+            Box::pin(async move { Err("FakeStore 只读".into()) })
         }
 
-        fn ensure_dir<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<(), String>> {
+        fn ensure_dir<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<(), AppError>> {
             Box::pin(async move { Ok(()) })
         }
 
-        fn exists<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<bool, String>> {
+        fn exists<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<bool, AppError>> {
             Box::pin(async move {
                 if path.is_empty() {
                     return Ok(!self.files.is_empty());
@@ -497,8 +511,8 @@ mod tests {
             })
         }
 
-        fn remove<'a>(&'a self, _path: &'a str) -> BoxFuture<'a, Result<(), String>> {
-            Box::pin(async move { Err("FakeStore 只读".to_string()) })
+        fn remove<'a>(&'a self, _path: &'a str) -> BoxFuture<'a, Result<(), AppError>> {
+            Box::pin(async move { Err("FakeStore 只读".into()) })
         }
     }
 
@@ -552,7 +566,7 @@ mod tests {
 
         let err =
             tauri::async_runtime::block_on(pull_project(&store, &dir, "demo", true)).unwrap_err();
-        assert!(err.contains("远端路径不存在"), "{err}");
+        assert_eq!(err.code, ERR_MISSING, "{err}");
         assert!(!dir.join("demo").exists(), "不该留下空的项目目录");
     }
 

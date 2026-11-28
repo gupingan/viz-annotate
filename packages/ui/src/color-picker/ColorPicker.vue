@@ -273,7 +273,7 @@ const alphaPercent = computed(() => Math.round(internalAlpha.value * 100));
         <div v-if="showInput" class="flex items-center gap-1.5">
           <ColorFieldRoot
             :model-value="color"
-            class="border-border bg-elevated focus-within:border-primary flex h-7 flex-1 items-center rounded-md border px-2"
+            class="bg-elevated shadow-[shadow:var(--field-shadow)] focus-within:shadow-[shadow:var(--field-shadow-focus)] flex h-7 flex-1 items-center rounded-md px-2 transition-all"
             @update:model-value="onChange"
           >
             <span class="text-foreground-muted mr-0.5 select-none text-[10px]">#</span>

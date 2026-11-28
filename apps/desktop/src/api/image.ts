@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './invoke';
 
 const api = {
   listImagesInDir: (dir: string) => invoke<string[]>('list_images_in_dir', { dir }),

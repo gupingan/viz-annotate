@@ -1,4 +1,5 @@
 import type { Annotation } from './annotation';
+import type { AppText } from './error';
 import type { LabelDef } from './project';
 
 /**
@@ -162,7 +163,8 @@ export interface SessionAuditEntry {
   kind: SessionAuditKind;
   /** 目标：权限键、回滚点摘要、配置项 */
   target: string;
-  detail: string;
+  /** 后端给的是文案码，前端自己记的已经是译好的字符串 */
+  detail: string | AppText;
   ok: boolean;
 }
 
@@ -229,7 +231,7 @@ export interface AgentSyncReport {
   /** 云端被别的设备改过，自动推送没有覆盖 */
   remoteChanged: boolean;
   conflictCopy: string | null;
-  message: string;
+  message: AppText;
 }
 
 /** agent.json 的一个冲突副本 */

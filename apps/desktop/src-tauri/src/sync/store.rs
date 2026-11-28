@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
+use crate::models::AppError;
 
 /// 远端的一个条目。
 #[derive(Debug, Clone, PartialEq)]
@@ -58,10 +59,10 @@ pub trait RemoteStore: Send + Sync {
     /// 列 `dir` 的直接子项，一层。`dir` 是相对路径，空串表示根。
     ///
     /// 不含目录自身。
-    fn list<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>>;
+    fn list<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, AppError>>;
 
     /// 读一个文件，返回 (内容, 版本令牌)。
-    fn get<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(String, Option<String>), String>>;
+    fn get<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(String, Option<String>), AppError>>;
 
     /// 把文件的字节逐段交给 `sink`，返回版本令牌。
     ///
@@ -70,7 +71,7 @@ pub trait RemoteStore: Send + Sync {
         &'a self,
         path: &'a str,
         sink: GetSink<'a>,
-    ) -> BoxFuture<'a, Result<TransferOutcome<Option<String>>, String>>;
+    ) -> BoxFuture<'a, Result<TransferOutcome<Option<String>>, AppError>>;
 
     /// 写一个文件。
     ///
@@ -81,7 +82,7 @@ pub trait RemoteStore: Send + Sync {
         path: &'a str,
         body: &'a str,
         expected: Option<&'a str>,
-    ) -> BoxFuture<'a, Result<PutOutcome, String>>;
+    ) -> BoxFuture<'a, Result<PutOutcome, AppError>>;
 
     /// 写一个二进制文件，`progress` 逐段回报已发出的字节。
     fn put_bytes<'a>(
@@ -89,17 +90,17 @@ pub trait RemoteStore: Send + Sync {
         path: &'a str,
         body: &'a [u8],
         progress: PutProgress,
-    ) -> BoxFuture<'a, Result<TransferOutcome<PutOutcome>, String>>;
+    ) -> BoxFuture<'a, Result<TransferOutcome<PutOutcome>, AppError>>;
 
     /// 确保 `dir` 这个集合存在，缺的上级一起建。空串即 base 本身。
-    fn ensure_dir<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<(), String>>;
+    fn ensure_dir<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<(), AppError>>;
 
     /// `path` 这个对象在不在。
-    fn exists<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<bool, String>>;
+    fn exists<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<bool, AppError>>;
 
     /// 删掉 `path` 这个对象：是集合就连同其中的全部内容，是文件就只删它。
     /// 目标不存在视为成功。
-    fn remove<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(), String>>;
+    fn remove<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(), AppError>>;
 }
 
 /// 写入结果。
@@ -109,4 +110,27 @@ pub enum PutOutcome {
     Written { etag: Option<String> },
     /// 版本令牌对不上，未写入
     Conflict,
+}
+
+/// 远端没有这个对象时抛的那个码，各同步方式都用它报「不存在」。
+pub const ERR_MISSING: &str = "sync.remotePathMissing";
+
+/// 这个错误是不是「远端没有它」。
+pub fn is_missing(e: &AppError) -> bool {
+    e.code == ERR_MISSING
+}
+
+/// 读一个远端文件，远端没有它就是 `None`，其余错误照抛。
+///
+/// 不要拿 `client.get(..).await.ok()` 顶它：认证失败、断网这些也长得像「没有」，
+/// 会把别人改过的那份当空的覆盖掉。
+pub async fn get_optional(
+    client: &dyn RemoteStore,
+    path: &str,
+) -> Result<Option<(String, Option<String>)>, AppError> {
+    match client.get(path).await {
+        Ok(v) => Ok(Some(v)),
+        Err(e) if is_missing(&e) => Ok(None),
+        Err(e) => Err(e),
+    }
 }

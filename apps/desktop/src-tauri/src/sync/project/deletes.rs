@@ -10,9 +10,10 @@ use futures_util::stream::{self, StreamExt};
 use crate::sync::store::RemoteStore;
 
 use super::state::SyncState;
+use crate::models::{AppError, ReportError};
 
 /// 本机删掉、云端还留着的远端路径，按名字排序。
-pub fn deleted_remotes(project_dir: &Path, remote_id: &str) -> Result<Vec<String>, String> {
+pub fn deleted_remotes(project_dir: &Path, remote_id: &str) -> Result<Vec<String>, AppError> {
     Ok(sorted_deleted(&SyncState::load(project_dir, remote_id)?))
 }
 
@@ -34,12 +35,12 @@ fn sorted_deleted(state: &SyncState) -> Vec<String> {
 pub async fn cleanup_deleted(
     client: &dyn RemoteStore,
     project_dir: &Path,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, AppError> {
     let mut state = SyncState::load(project_dir, &client.identity())?;
     let targets = sorted_deleted(&state);
 
     // buffer_unordered 会打乱顺序，末尾再排序以保证结果稳定
-    let results: Vec<(String, Result<(), String>)> = stream::iter(targets)
+    let results: Vec<(String, Result<(), AppError>)> = stream::iter(targets)
         .map(|path| async move {
             let removed = client.remove(&path).await;
             (path, removed)
@@ -49,7 +50,7 @@ pub async fn cleanup_deleted(
         .await;
 
     let mut removed = Vec::with_capacity(results.len());
-    let mut errors = Vec::new();
+    let mut errors: Vec<ReportError> = Vec::new();
     for (path, result) in results {
         match result {
             Ok(()) => {
@@ -57,7 +58,7 @@ pub async fn cleanup_deleted(
                 removed.push(path);
             }
             // 已经删掉的那些照样摘墓碑，重跑不必再走一遍
-            Err(e) => errors.push(format!("{path}: {e}")),
+            Err(e) => errors.push(ReportError { path, error: e }),
         }
     }
     removed.sort();
@@ -65,7 +66,11 @@ pub async fn cleanup_deleted(
         state.save(project_dir)?;
     }
     if !errors.is_empty() {
-        return Err(errors.join("; "));
+        // 子错误跟着 params 走，前端逐条翻好拼在标题后面
+        return Err(AppError::with(
+            "sync.cleanupFailed",
+            serde_json::json!({ "count": errors.len(), "errors": errors }),
+        ));
     }
     Ok(removed)
 }
@@ -129,23 +134,23 @@ mod tests {
             1
         }
 
-        fn list<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
-            Box::pin(async move { Err("只测删除".to_string()) })
+        fn list<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, AppError>> {
+            Box::pin(async move { Err("只测删除".into()) })
         }
 
         fn get<'a>(
             &'a self,
             _path: &'a str,
-        ) -> BoxFuture<'a, Result<(String, Option<String>), String>> {
-            Box::pin(async move { Err("只测删除".to_string()) })
+        ) -> BoxFuture<'a, Result<(String, Option<String>), AppError>> {
+            Box::pin(async move { Err("只测删除".into()) })
         }
 
         fn get_into<'a>(
             &'a self,
             _path: &'a str,
             _sink: GetSink<'a>,
-        ) -> BoxFuture<'a, Result<TransferOutcome<Option<String>>, String>> {
-            Box::pin(async move { Err("只测删除".to_string()) })
+        ) -> BoxFuture<'a, Result<TransferOutcome<Option<String>>, AppError>> {
+            Box::pin(async move { Err("只测删除".into()) })
         }
 
         fn put<'a>(
@@ -153,8 +158,8 @@ mod tests {
             _path: &'a str,
             _body: &'a str,
             _expected: Option<&'a str>,
-        ) -> BoxFuture<'a, Result<PutOutcome, String>> {
-            Box::pin(async move { Err("只测删除".to_string()) })
+        ) -> BoxFuture<'a, Result<PutOutcome, AppError>> {
+            Box::pin(async move { Err("只测删除".into()) })
         }
 
         fn put_bytes<'a>(
@@ -162,22 +167,22 @@ mod tests {
             _path: &'a str,
             _body: &'a [u8],
             _progress: PutProgress,
-        ) -> BoxFuture<'a, Result<TransferOutcome<PutOutcome>, String>> {
-            Box::pin(async move { Err("只测删除".to_string()) })
+        ) -> BoxFuture<'a, Result<TransferOutcome<PutOutcome>, AppError>> {
+            Box::pin(async move { Err("只测删除".into()) })
         }
 
-        fn ensure_dir<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<(), String>> {
+        fn ensure_dir<'a>(&'a self, _dir: &'a str) -> BoxFuture<'a, Result<(), AppError>> {
             Box::pin(async move { Ok(()) })
         }
 
-        fn exists<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<bool, String>> {
+        fn exists<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<bool, AppError>> {
             Box::pin(async move { Ok(self.alive.lock().unwrap().contains(path)) })
         }
 
-        fn remove<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(), String>> {
+        fn remove<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(), AppError>> {
             Box::pin(async move {
                 if self.failing.lock().unwrap().contains(path) {
-                    return Err(format!("删不掉：{path}"));
+                    return Err(format!("删不掉：{path}").into());
                 }
                 self.alive.lock().unwrap().remove(path);
                 self.removes.lock().unwrap().push(path.to_string());
@@ -251,7 +256,9 @@ mod tests {
         ]);
         store.fail_on("projects/demo/records/b.jpg.json");
 
-        let err = tauri::async_runtime::block_on(cleanup_deleted(&store, &dir)).unwrap_err();
+        let err = tauri::async_runtime::block_on(cleanup_deleted(&store, &dir))
+            .unwrap_err()
+            .to_string();
 
         assert!(err.contains("b.jpg.json"), "{err}");
         let state = SyncState::load(&dir, REMOTE_ID).unwrap();

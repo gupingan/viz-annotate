@@ -8,6 +8,7 @@ use std::path::Path;
 use chrono::Utc;
 use serde::Serialize;
 
+use crate::models::{AppError, ReportError};
 use crate::persist::{RECORDS_DIR, merge_deleted};
 
 use crate::sync::store::{PutOutcome, RemoteStore};
@@ -32,8 +33,8 @@ pub struct PushReport {
     ///
     /// 只有自动推送会填它：要不要覆盖别人改过的东西是人的决定。
     pub remote_changed: Vec<String>,
-    /// 每项形如 `远端路径: 原因`
-    pub errors: Vec<String>,
+    /// 每项是出错的远端相对路径与原因
+    pub errors: Vec<ReportError>,
 }
 
 /// 写一个文件，返回 (新版本令牌, 是否覆盖了远端的不同版本)。
@@ -46,7 +47,7 @@ async fn put_file(
     target: &SyncTarget,
     body: &str,
     expected: Option<&str>,
-) -> Result<(Option<String>, bool), String> {
+) -> Result<(Option<String>, bool), AppError> {
     match client.put(&target.remote, body, expected).await? {
         PutOutcome::Written { etag } => Ok((etag, false)),
         PutOutcome::Conflict => {
@@ -57,7 +58,7 @@ async fn put_file(
             }
             match client.put(&target.remote, body, None).await? {
                 PutOutcome::Written { etag } => Ok((etag, replaced)),
-                PutOutcome::Conflict => Err("服务端连续拒绝写入".to_string()),
+                PutOutcome::Conflict => Err(AppError::new("sync.writeRefused")),
             }
         }
     }
@@ -73,7 +74,7 @@ pub async fn push_project(
     projects_dir: &Path,
     project_id: &str,
     include_predict: bool,
-) -> Result<PushReport, String> {
+) -> Result<PushReport, AppError> {
     run_push(
         client,
         projects_dir,
@@ -93,7 +94,7 @@ pub async fn auto_push_project(
     projects_dir: &Path,
     project_id: &str,
     include_predict: bool,
-) -> Result<PushReport, String> {
+) -> Result<PushReport, AppError> {
     run_push(
         client,
         projects_dir,
@@ -110,9 +111,12 @@ async fn run_push(
     project_id: &str,
     include_predict: bool,
     mode: PushMode,
-) -> Result<PushReport, String> {
+) -> Result<PushReport, AppError> {
     if !is_sync_enabled(projects_dir, project_id) {
-        return Err(format!("项目「{project_id}」未开启云同步"));
+        return Err(AppError::with(
+            "sync.projectCloudSyncOff",
+            serde_json::json!({ "projectId": project_id }),
+        ));
     }
     // 远端那份的身份先验一遍，不验就把别的项目的副本覆盖了
     crate::sync::check_remote_id(client, project_id).await?;
@@ -180,7 +184,7 @@ async fn run_push(
         let body = match cloud_body(&target) {
             Ok(b) => b,
             Err(e) => {
-                report.errors.push(format!("{}: {}", target.remote, e));
+                report.errors.push(ReportError { path: target.remote.clone(), error: e });
                 continue;
             }
         };
@@ -208,7 +212,7 @@ async fn run_push(
             match client.get(&target.remote).await {
                 Ok((remote_body, _)) => old = Some(remote_body),
                 Err(e) => {
-                    report.errors.push(format!("{}: {}", target.remote, e));
+                    report.errors.push(ReportError { path: target.remote.clone(), error: e });
                     continue;
                 }
             }
@@ -233,7 +237,7 @@ async fn run_push(
         if let Some(old) = old {
             // 留不下副本就不覆盖，否则远端那份就真没了
             if let Err(e) = save_copy(&target.local, &old, &client.provider()) {
-                report.errors.push(format!("{}: {}", target.remote, e));
+                report.errors.push(ReportError { path: target.remote.clone(), error: e });
                 continue;
             }
         }
@@ -254,7 +258,9 @@ async fn run_push(
                     },
                 );
             }
-            Err(e) => report.errors.push(format!("{}: {}", target.remote, e)),
+            Err(e) => {
+                report.errors.push(ReportError { path: target.remote.clone(), error: e })
+            }
         }
     }
 
@@ -262,7 +268,7 @@ async fn run_push(
     report.overwritten.sort();
     report.unchanged.sort();
     report.remote_changed.sort();
-    report.errors.sort();
+    report.errors.sort_by(|a, b| a.path.cmp(&b.path));
 
     if report.pushed.is_empty() && report.unchanged.is_empty() {
         return Ok(report);
@@ -306,12 +312,12 @@ mod tests {
     use futures_util::future::BoxFuture;
 
     use super::*;
-    use crate::models::{CURRENT_PROJECT_CONFIG_VERSION, ProjectConfig, Task};
+    use crate::models::{AppError, CURRENT_PROJECT_CONFIG_VERSION, ProjectConfig, Task};
     use crate::persist::{
         project_cfg_path, project_deleted_path, project_records_dir, read_project_config,
         write_project_config,
     };
-    use crate::sync::store::{GetSink, PutProgress, RemoteEntry, TransferOutcome};
+    use crate::sync::store::{ERR_MISSING, GetSink, PutProgress, RemoteEntry, TransferOutcome};
 
     /// 每条测试独立目录，测试并行跑会互相删文件
     fn scratch_dir(tag: &str) -> PathBuf {
@@ -442,7 +448,7 @@ mod tests {
         }
 
         /// 确保目录存在，缺的上级一起建
-        fn ensure_dir_sync(&self, dir: &str) -> Result<(), String> {
+        fn ensure_dir_sync(&self, dir: &str) -> Result<(), AppError> {
             let mut s = self.state.lock().unwrap();
             s.dirs.insert(String::new());
             let mut level = String::new();
@@ -456,7 +462,7 @@ mod tests {
             Ok(())
         }
 
-        fn list_sync(&self, dir: &str) -> Result<Vec<RemoteEntry>, String> {
+        fn list_sync(&self, dir: &str) -> Result<Vec<RemoteEntry>, AppError> {
             let prefix = if dir.is_empty() {
                 String::new()
             } else {
@@ -489,7 +495,7 @@ mod tests {
             // 对不存在的集合 PROPFIND 会 404。目录是 mkdir 建出来的，空的也算存在
             let exists = s.dirs.contains(dir.trim_end_matches('/'));
             if files.is_empty() && dirs.is_empty() && !prefix.is_empty() && !exists {
-                return Err(format!("远端路径不存在：{dir}"));
+                return Err(AppError::new(ERR_MISSING));
             }
             files.extend(dirs.into_iter().map(|head| RemoteEntry {
                 path: format!("{prefix}{head}"),
@@ -501,12 +507,12 @@ mod tests {
             Ok(files)
         }
 
-        fn get_sync(&self, path: &str) -> Result<(String, Option<String>), String> {
+        fn get_sync(&self, path: &str) -> Result<(String, Option<String>), AppError> {
             let s = self.state.lock().unwrap();
             let bytes = s
                 .files
                 .get(path)
-                .ok_or_else(|| format!("远端路径不存在：{path}"))?;
+                .ok_or_else(|| AppError::new(ERR_MISSING))?;
             let text = String::from_utf8(bytes.clone()).map_err(|e| e.to_string())?;
             Ok((text, s.etags.get(path).cloned()))
         }
@@ -516,7 +522,7 @@ mod tests {
             path: &str,
             body: &str,
             expected: Option<&str>,
-        ) -> Result<PutOutcome, String> {
+        ) -> Result<PutOutcome, AppError> {
             let mut s = self.state.lock().unwrap();
             if expected.is_some() && self.fail_conditional.load(Ordering::Relaxed) {
                 return Ok(PutOutcome::Conflict);
@@ -554,14 +560,14 @@ mod tests {
             1
         }
 
-        fn list<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
+        fn list<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, AppError>> {
             Box::pin(async move { self.list_sync(dir) })
         }
 
         fn get<'a>(
             &'a self,
             path: &'a str,
-        ) -> BoxFuture<'a, Result<(String, Option<String>), String>> {
+        ) -> BoxFuture<'a, Result<(String, Option<String>), AppError>> {
             Box::pin(async move {
                 self.gets.fetch_add(1, Ordering::Relaxed);
                 self.get_sync(path)
@@ -572,14 +578,14 @@ mod tests {
             &'a self,
             path: &'a str,
             sink: GetSink<'a>,
-        ) -> BoxFuture<'a, Result<TransferOutcome<Option<String>>, String>> {
+        ) -> BoxFuture<'a, Result<TransferOutcome<Option<String>>, AppError>> {
             Box::pin(async move {
                 let (bytes, etag) = {
                     let s = self.state.lock().unwrap();
                     let b = s
                         .files
                         .get(path)
-                        .ok_or_else(|| format!("远端路径不存在：{path}"))?;
+                        .ok_or_else(|| AppError::new(ERR_MISSING))?;
                     (b.clone(), s.etags.get(path).cloned())
                 };
                 if sink(&bytes) {
@@ -595,7 +601,7 @@ mod tests {
             path: &'a str,
             body: &'a str,
             expected: Option<&'a str>,
-        ) -> BoxFuture<'a, Result<PutOutcome, String>> {
+        ) -> BoxFuture<'a, Result<PutOutcome, AppError>> {
             Box::pin(async move {
                 self.puts.fetch_add(1, Ordering::Relaxed);
                 self.put_sync(path, body, expected)
@@ -607,7 +613,7 @@ mod tests {
             path: &'a str,
             body: &'a [u8],
             progress: PutProgress,
-        ) -> BoxFuture<'a, Result<TransferOutcome<PutOutcome>, String>> {
+        ) -> BoxFuture<'a, Result<TransferOutcome<PutOutcome>, AppError>> {
             Box::pin(async move {
                 if !progress(body.len() as u64, body.len() as u64) {
                     return Ok(TransferOutcome::Aborted);
@@ -624,18 +630,18 @@ mod tests {
             })
         }
 
-        fn ensure_dir<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<(), String>> {
+        fn ensure_dir<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<(), AppError>> {
             Box::pin(async move { self.ensure_dir_sync(dir) })
         }
 
-        fn exists<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<bool, String>> {
+        fn exists<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<bool, AppError>> {
             Box::pin(async move {
                 let s = self.state.lock().unwrap();
                 Ok(s.files.contains_key(path) || s.dirs.contains(path.trim_end_matches('/')))
             })
         }
 
-        fn remove<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<(), String>> {
+        fn remove<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<(), AppError>> {
             Box::pin(async move {
                 let mut s = self.state.lock().unwrap();
                 let prefix = format!("{}/", dir.trim_end_matches('/'));

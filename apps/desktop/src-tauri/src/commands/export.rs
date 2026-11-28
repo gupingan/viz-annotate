@@ -5,39 +5,41 @@
 /// 2. 分发到对应格式导出模块
 /// 3. 返回结果
 
+use crate::models::AppError;
+
 #[tauri::command]
 pub async fn export_yolo(
     project_id: String,
     output_zip: String,
     train_ratio: f64,
-) -> Result<String, String> {
+) -> Result<String, AppError> {
     crate::export::yolo::run(&project_id, &output_zip, train_ratio)
 }
 
 #[tauri::command]
-pub async fn export_coco(project_id: String, output_zip: String) -> Result<String, String> {
+pub async fn export_coco(project_id: String, output_zip: String) -> Result<String, AppError> {
     crate::export::coco::run(&project_id, &output_zip)
 }
 
 #[tauri::command]
-pub async fn export_voc(project_id: String, output_zip: String) -> Result<String, String> {
+pub async fn export_voc(project_id: String, output_zip: String) -> Result<String, AppError> {
     crate::export::voc::run(&project_id, &output_zip)
 }
 
 #[tauri::command]
-pub async fn export_csv(project_id: String, output_zip: String) -> Result<String, String> {
+pub async fn export_csv(project_id: String, output_zip: String) -> Result<String, AppError> {
     crate::export::csv::run(&project_id, &output_zip)
 }
 
 #[tauri::command]
-pub async fn export_json(project_id: String, output_zip: String) -> Result<String, String> {
+pub async fn export_json(project_id: String, output_zip: String) -> Result<String, AppError> {
     crate::export::json::run(&project_id, &output_zip)
 }
 
 /// 导出包要落到哪。agent 不开保存对话框，落点只能由项目目录推出来。
 ///
 /// 包名与格式都夹过：拼进路径的两个串不夹等于放人写任意文件。
-fn export_target(project_id: &str, name: &str) -> Result<std::path::PathBuf, String> {
+fn export_target(project_id: &str, name: &str) -> Result<std::path::PathBuf, AppError> {
     super::project::validate_project_id(project_id)?;
     let clean: String = name
         .chars()
@@ -62,27 +64,32 @@ pub async fn export_project(
     name: String,
     train_ratio: f64,
     output: Option<String>,
-) -> Result<String, String> {
+) -> Result<String, AppError> {
     let target = match output.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
         Some(path) => {
             let p = std::path::PathBuf::from(&path);
             // 相对路径会落在哪儿取决于进程的工作目录，那是猜不出来的
             if !p.is_absolute() {
-                return Err("路径要是绝对路径，相对路径落点不定".to_string());
+                return Err(AppError::new("export.outputNotAbsolute"));
             }
             // 不覆盖已有文件：模型给错一个名字就抹掉别人的东西，赔不起
             if p.exists() {
-                return Err(format!("这里已经有文件了，不覆盖：{path}。换个名字或者先删掉它"));
+                return Err(AppError::with(
+                    "export.fileExists",
+                    serde_json::json!({ "path": path }),
+                ));
             }
             if p.extension().map_or(true, |e| e != "zip") {
-                return Err("包要是个 .zip 文件".to_string());
+                return Err(AppError::new("export.outputNotZip"));
             }
             p
         }
         None => export_target(&project_id, &name)?,
     };
     if let Some(dir) = target.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("建导出目录没成功：{e}"))?;
+        std::fs::create_dir_all(dir).map_err(|e| {
+            AppError::with("export.createDirFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
     }
     let out = target.to_string_lossy().to_string();
     match format.trim().to_ascii_lowercase().as_str() {
@@ -91,7 +98,10 @@ pub async fn export_project(
         "voc" => crate::export::voc::run(&project_id, &out),
         "csv" => crate::export::csv::run(&project_id, &out),
         "json" => crate::export::json::run(&project_id, &out),
-        other => Err(format!("没有这种导出格式：{other}。yolo / coco / voc / csv / json 里挑一个")),
+        other => Err(AppError::with(
+            "export.unknownFormat",
+            serde_json::json!({ "format": other }),
+        )),
     }?;
     Ok(out)
 }

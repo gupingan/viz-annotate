@@ -1,3 +1,5 @@
+import type { AppText, ReportError } from './error';
+
 /** 测试连接的结果 */
 export interface SyncConnectionTest {
   /** 远端根目录下现有的条目路径 */
@@ -18,8 +20,8 @@ export interface SyncPullReport {
   deletedLocally: string[];
   /** 拉到了 cfg 但本机缺少图片目录 */
   needsRelink: boolean;
-  /** 每项形如 `远端路径: 原因` */
-  errors: string[];
+  /** 每项是出错的远端相对路径与原因 */
+  errors: ReportError[];
 }
 
 /** 副本对应的对象 */
@@ -51,8 +53,8 @@ export interface SyncPushReport {
   unchanged: string[];
   /** 云端自上次同步后被别的设备改过，本次没有覆盖的远端相对路径 */
   remoteChanged: string[];
-  /** 每项形如 `远端路径: 原因` */
-  errors: string[];
+  /** 每项是出错的远端相对路径与原因 */
+  errors: ReportError[];
 }
 
 /** 云端的一个项目。目录名是 ID，显示名取自那份 cfg.json */
@@ -70,7 +72,7 @@ export interface SettingsSyncReport {
   /** 覆盖前留下的本地副本路径 */
   conflictCopy: string | null;
   /** 给 toast 用的一句话 */
-  message: string;
+  message: AppText;
 }
 
 /** settings.json 的一个冲突副本 */
@@ -99,7 +101,7 @@ export type TransferItemState =
   | { kind: 'done' }
   | { kind: 'skipped' }
   | { kind: 'cancelled' }
-  | { kind: 'failed'; message: string };
+  | { kind: 'failed'; message: AppText };
 
 /** 本地图盘的一个文件 */
 export interface LocalImage {
@@ -169,8 +171,8 @@ export interface TransferDone {
   direction: TransferDirection;
   done: number;
   skipped: number;
-  /** 每项形如 `文件名: 原因` */
-  failed: string[];
+  /** 每项是出错的文件名与原因 */
+  failed: ReportError[];
   cancelled: boolean;
 }
 

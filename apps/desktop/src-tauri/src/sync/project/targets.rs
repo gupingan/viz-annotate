@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::models::AppError;
 use crate::persist::{
     CFG_FILE, DELETED_FILE, PREDICT_CONFIG_FILE, RECORDS_DIR, project_cfg_path,
     project_deleted_path, project_predict_path, project_records_dir, read_deleted,
@@ -63,25 +64,26 @@ pub fn remote_record_path(project_id: &str, file_name: &str) -> String {
 ///
 /// 推送要写的就是它，台账里记的哈希也是它，两条管线必须走同一个出口，
 /// 各算各的会让脏标记当场失效。
-pub fn cloud_body(target: &SyncTarget) -> Result<String, String> {
+pub fn cloud_body(target: &SyncTarget) -> Result<String, AppError> {
     match &target.kind {
         SyncKind::Config => {
             let cfg = read_project_config(&target.local)?;
             serde_json::to_string_pretty(&ProjectConfigRemote::from(&cfg))
-                .map_err(|e| e.to_string())
+                .map_err(|e| AppError::detail("file.writeFailed", e))
         }
         SyncKind::Predict => {
             let cfg = read_predict_config(&target.local)?;
             serde_json::to_string_pretty(&PredictConfigRemote::from(&cfg))
-                .map_err(|e| e.to_string())
+                .map_err(|e| AppError::detail("file.writeFailed", e))
         }
         SyncKind::Record { .. } => {
             let record = read_record(&target.local)?;
-            serde_json::to_string_pretty(&record).map_err(|e| e.to_string())
+            serde_json::to_string_pretty(&record).map_err(|e| AppError::detail("file.writeFailed", e))
         }
         SyncKind::Tombstones => {
             let manifest = read_deleted(&target.local)?;
-            serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())
+            serde_json::to_string_pretty(&manifest)
+                .map_err(|e| AppError::detail("file.writeFailed", e))
         }
     }
 }
@@ -112,7 +114,7 @@ pub fn sync_targets(
     projects_dir: &Path,
     project_id: &str,
     include_predict: bool,
-) -> Result<Vec<SyncTarget>, String> {
+) -> Result<Vec<SyncTarget>, AppError> {
     if !is_sync_enabled(projects_dir, project_id) {
         return Ok(vec![]);
     }
@@ -151,8 +153,8 @@ pub fn sync_targets(
 
     let records_dir = project_records_dir(projects_dir, project_id);
     if records_dir.exists() {
-        for entry in fs::read_dir(&records_dir).map_err(|e| e.to_string())? {
-            let entry = entry.map_err(|e| e.to_string())?;
+        for entry in fs::read_dir(&records_dir).map_err(|e| AppError::detail("file.readFailed", e))? {
+            let entry = entry.map_err(|e| AppError::detail("file.readFailed", e))?;
             let path = entry.path();
             // 冲突副本的扩展名是 conflict-<ts>，在这一步过滤掉
             if !path.extension().map_or(false, |ext| ext == "json") {

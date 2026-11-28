@@ -11,18 +11,9 @@ use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::persist::write_atomic;
+use crate::models::AppError;
 
 const FILE: &str = ".sync-runtime.json";
-
-/// 限流类错误的固定字样，[`is_rate_limited`] 认它。
-///
-/// 错误串会被各层包上文件路径之类的前缀，所以只能用 `contains` 认。
-pub const RATE_LIMIT_MARK: &str = "限流：";
-
-/// 这个错误是不是服务端在限流（429 / 503 一类）。
-pub fn is_rate_limited(err: &str) -> bool {
-    err.contains(RATE_LIMIT_MARK)
-}
 
 /// 自动推送暂停到哪一刻。不在暂停中返回 `None`。
 pub fn pause_until(config_dir: &Path, remote_id: &str) -> Option<DateTime<Utc>> {
@@ -117,8 +108,8 @@ impl State {
             .unwrap_or_default()
     }
 
-    fn save(&self, config_dir: &Path) -> Result<(), String> {
-        let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+    fn save(&self, config_dir: &Path) -> Result<(), AppError> {
+        let json = serde_json::to_string_pretty(self).map_err(|e| AppError::detail("file.writeFailed", e))?;
         write_atomic(&config_dir.join(FILE), &json)
     }
 }

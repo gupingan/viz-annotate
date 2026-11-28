@@ -1,6 +1,11 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { COLOR_PRESETS, type ColorPreset } from '@viz-annotate/composables';
+import {
+  COLOR_PRESETS,
+  presetSwatch,
+  type ColorPreset,
+} from '@viz-annotate/composables';
 import type { Lang } from '@viz-annotate/types';
 import {
   Select,
@@ -27,6 +32,21 @@ const colorOptions = Object.entries(COLOR_PRESETS) as [
   ColorPreset,
   (typeof COLOR_PRESETS)[ColorPreset],
 ][];
+
+/**
+ * 色块显示的是**当前主题下点下去会得到的**颜色。
+ * 显示品牌本色的话，亮色档的实际观感会比色块深一截，看着就像「点错了」。
+ */
+const isDark = computed(() => {
+  const theme = appStore.settings.theme;
+  return theme === 'system'
+    ? window.matchMedia('(prefers-color-scheme: dark)').matches
+    : theme === 'dark';
+});
+
+function swatchOf(preset: (typeof COLOR_PRESETS)[ColorPreset]) {
+  return presetSwatch(preset, isDark.value ? 'dark' : 'light');
+}
 
 async function setColor(color: string) {
   await appStore.saveSettings({ ...appStore.settings, color });
@@ -86,16 +106,17 @@ async function toggleRecentProjects(val: boolean) {
       <BaseSettingRow :label="t('settings.general.accentColor')" actions>
         <template #actions>
           <div class="flex flex-wrap gap-2">
+            <!-- ring-offset 要跟色块背后的 Card 底色同色，不然圈和底色之间露出一圈色差 -->
             <button
               v-for="[key, preset] in colorOptions"
               :key="key"
-              class="flex size-6 cursor-pointer items-center justify-center rounded-md border-2 transition-all"
+              class="flex size-6 cursor-pointer items-center justify-center rounded-md ring-2 ring-offset-2 ring-offset-card outline-none transition-all"
               :class="
                 appStore.settings.color === key
-                  ? 'scale-110 border-foreground/50'
-                  : 'border-transparent hover:border-foreground/30'
+                  ? 'ring-foreground/45'
+                  : 'ring-transparent hover:ring-foreground/25 focus-visible:ring-ring/60'
               "
-              :style="{ background: preset.swatch }"
+              :style="{ background: swatchOf(preset) }"
               :title="preset.label"
               @click="setColor(key)"
             >

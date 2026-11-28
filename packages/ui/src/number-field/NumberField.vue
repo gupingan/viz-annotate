@@ -16,9 +16,22 @@ const props = withDefaults(
   defineProps<
     NumberFieldRootProps & {
       class?: HTMLAttributes['class'];
+      /**
+       * 数值框自身的类。
+       *
+       * 数值默认居中，两种布局一致。要改对齐从这里覆盖，比如 `text-left`。
+       */
       inputClass?: HTMLAttributes['class'];
       /** 输入框占位文本。reka 的 NumberFieldRoot 不吃它，只能绑到里面的 input 上 */
       placeholder?: string;
+      /**
+       * 数值单位，显示在框内数值之后，比如 `px`。
+       *
+       * 不给就不显示。它是给人看的标注，不参与数值解析。
+       * 符号类单位（`px`、`%`、`KB`）语言无关，直接写字面量；词类单位
+       * （分钟、个）要走 i18n，别写死。
+       */
+      unit?: string;
       size?: 'sm' | 'default';
       /**
        * 布局模式：
@@ -37,7 +50,15 @@ const props = withDefaults(
 
 const emits = defineEmits<NumberFieldRootEmits>();
 
-const delegatedProps = reactiveOmit(props, 'class', 'inputClass', 'placeholder', 'size', 'layout');
+const delegatedProps = reactiveOmit(
+  props,
+  'class',
+  'inputClass',
+  'placeholder',
+  'unit',
+  'size',
+  'layout',
+);
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
 </script>
@@ -48,10 +69,11 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
     v-if="layout === 'stepper'"
     data-slot="number-field"
     data-layout="stepper"
+    :data-size="size"
     v-bind="forwarded"
     :class="
       cn(
-        'border-border bg-elevated focus-within:border-primary aria-invalid:border-destructive/70 dark:aria-invalid:border-destructive/60 disabled:bg-surface group/number-field relative flex h-8 w-full min-w-0 items-center rounded-lg border text-sm transition-colors data-[disabled=true]:pointer-events-none data-[size=sm]:h-7 data-[disabled=true]:cursor-not-allowed data-[disabled=true]:opacity-50',
+        'bg-elevated shadow-[shadow:var(--field-shadow)] focus-within:shadow-[shadow:var(--field-shadow-focus)] aria-invalid:shadow-[shadow:var(--field-shadow-invalid)] disabled:bg-surface group/number-field relative flex h-8 w-full min-w-0 items-center rounded-lg text-sm transition-all data-[disabled=true]:pointer-events-none data-[size=sm]:h-7 data-[disabled=true]:cursor-not-allowed data-[disabled=true]:opacity-50',
         props.class,
       )
     "
@@ -61,27 +83,35 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
       :placeholder="placeholder"
       :class="
         cn(
-          'placeholder:text-foreground-muted w-full flex-1 bg-transparent px-2.5 py-1 text-left text-base outline-none disabled:cursor-not-allowed md:text-sm',
+          'placeholder:text-foreground-muted w-full flex-1 bg-transparent py-1 pl-2.5 text-center text-base outline-none disabled:cursor-not-allowed md:text-sm',
+          unit ? 'pr-1' : 'pr-2.5',
           props.inputClass,
         )
       "
     />
 
-    <div class="border-(--border-color) flex h-full shrink-0 flex-col border-l">
+    <!-- 单位只是给人看的标注，不参与数值解析；不给就不占位 -->
+    <span v-if="unit" class="shrink-0 pr-2.5 text-sm text-foreground-muted" aria-hidden="true">{{
+      unit
+    }}</span>
+
+    <!-- 分隔线用 border 画（比 background 更吃像素对齐），且内缩 3px：贴到框边会压住聚焦时的主题色内环 -->
+    <div class="my-[3px] w-0 shrink-0 self-stretch border-l border-[var(--border-color)]"></div>
+    <div class="flex h-full shrink-0 flex-col">
       <NumberFieldIncrement
         data-slot="number-field-increment"
-        class="text-foreground-muted hover:text-foreground flex h-1/2 w-6 shrink-0 items-center justify-center outline-none first:rounded-tr-[7px] disabled:pointer-events-none disabled:opacity-50 data-[size=sm]:w-5"
+        class="text-foreground-muted hover:text-foreground flex h-1/2 w-6 shrink-0 items-center justify-center outline-none first:rounded-tr-[7px] disabled:pointer-events-none disabled:opacity-50 group-data-[size=sm]/number-field:w-5"
       >
         <slot name="increment-icon">
           <ChevronUpIcon class="size-3" />
         </slot>
       </NumberFieldIncrement>
 
-      <div class="bg-(--border-color) h-px w-full" />
+      <div class="mr-[3px] h-0 shrink-0 border-t border-[var(--border-color)]" />
 
       <NumberFieldDecrement
         data-slot="number-field-decrement"
-        class="text-foreground-muted hover:text-foreground flex h-1/2 w-6 shrink-0 items-center justify-center outline-none last:rounded-br-[7px] disabled:pointer-events-none disabled:opacity-50 data-[size=sm]:w-5"
+        class="text-foreground-muted hover:text-foreground flex h-1/2 w-6 shrink-0 items-center justify-center outline-none last:rounded-br-[7px] disabled:pointer-events-none disabled:opacity-50 group-data-[size=sm]/number-field:w-5"
       >
         <slot name="decrement-icon">
           <ChevronDownIcon class="size-3" />
@@ -95,10 +125,11 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
     v-else
     data-slot="number-field"
     data-layout="split"
+    :data-size="size"
     v-bind="forwarded"
     :class="
       cn(
-        'border-border bg-elevated focus-within:border-primary aria-invalid:border-destructive/70 dark:aria-invalid:border-destructive/60 disabled:bg-surface group/number-field relative flex h-8 w-full min-w-0 items-center rounded-lg border text-sm transition-colors data-[disabled=true]:pointer-events-none data-[size=sm]:h-7 data-[disabled=true]:cursor-not-allowed data-[disabled=true]:opacity-50',
+        'bg-elevated shadow-[shadow:var(--field-shadow)] focus-within:shadow-[shadow:var(--field-shadow-focus)] aria-invalid:shadow-[shadow:var(--field-shadow-invalid)] disabled:bg-surface group/number-field relative flex h-8 w-full min-w-0 items-center rounded-lg text-sm transition-all data-[disabled=true]:pointer-events-none data-[size=sm]:h-7 data-[disabled=true]:cursor-not-allowed data-[disabled=true]:opacity-50',
         props.class,
       )
     "
@@ -118,10 +149,15 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
       :class="
         cn(
           'placeholder:text-foreground-muted w-full flex-1 bg-transparent py-1 text-center text-base outline-none disabled:cursor-not-allowed md:text-sm',
+          unit ? 'pr-1' : '',
           props.inputClass,
         )
       "
     />
+
+    <span v-if="unit" class="shrink-0 pr-1.5 text-sm text-foreground-muted" aria-hidden="true">{{
+      unit
+    }}</span>
 
     <NumberFieldIncrement
       data-slot="number-field-increment"

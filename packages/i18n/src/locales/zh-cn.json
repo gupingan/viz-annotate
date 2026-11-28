@@ -1,5 +1,9 @@
 {
   "common": {
+    "unit": {
+      "minutes": "分钟"
+    },
+    "itemError": "{path}：{reason}",
     "ok": "确定",
     "cancel": "取消",
     "close": "关闭",
@@ -33,7 +37,6 @@
     "migrating": "迁移中...",
     "notSet": "未设置",
     "noResults": "无结果",
-    "backToHome": "返回首页",
     "searchPlaceholder": "搜索...",
     "pressAnyKey": "按下任意键",
     "saving": "保存中...",
@@ -174,8 +177,7 @@
       "taskMismatch": "该项目包含与当前任务「{task}」不匹配的标注类型（{types}），这些标注可能无法正确导出。",
       "imageDir": "图片目录",
       "selectFolder": "选择文件夹...",
-      "createBtn": "创建项目",
-      "nameExists": "已存在同名项目"
+      "createBtn": "创建项目"
     },
     "task": {
       "detect": "目标检测",
@@ -294,7 +296,6 @@
       "auxiliary": "十字辅助线",
       "canvas": "画布",
       "drawingTools": "绘图对象",
-      "interaction": "交互设置",
       "shortcuts": "快捷键",
       "configureShortcuts": "配置快捷键",
       "sync": "云同步",
@@ -309,7 +310,6 @@
       "showRecent": "显示最近项目",
       "showRecentHint": "在首页顶部显示最近使用的项目列表。",
       "accentColor": "主题色",
-      "theme": "主题",
       "dark": "暗色",
       "light": "亮色",
       "system": "跟随系统",
@@ -325,7 +325,6 @@
       "resetAll": "重置全部默认",
       "resetAllConfirm": "确定要将所有快捷键恢复为默认值吗？",
       "conflict": "已被「{name}」占用",
-      "cancelRecord": "按 {key} 取消",
       "recordHint": "Enter 取消 · Backspace 清空",
       "slot": "槽位",
       "toolSlot": "工具槽位",
@@ -363,22 +362,14 @@
       "auxiliary": {
         "enabled": "进入项目时显示",
         "color": "颜色",
-        "width": "宽度：{value}px",
+        "width": "宽度",
         "style": "样式"
       },
-      "panels": {
-        "images": "图片",
-        "labels": "标签",
-        "annotations": "标注",
-        "detail": "详情",
-        "keypoints": "关键点",
-        "kp_config": "关键点配置"
-      },
-      "lineWidth": "线宽：{value}px",
+      "lineWidth": "线宽",
       "lineWidthHint": "绘制对象的描边宽度，例如矩形边框的粗细。",
-      "handleSize": "锚点大小：{value}px",
+      "handleSize": "锚点大小",
       "handleSizeHint": "选中对象角点和边上可拖拽锚点的大小。",
-      "labelFontSize": "类名字号：{value}px",
+      "labelFontSize": "类名字号",
       "labelFontSizeHint": "类名角标的基准字号。形状太小时角标会自动缩小，小到读不清就不再显示。",
       "rulerEnabled": "显示标尺",
       "rulerEnabledHint": "顶部和左侧标尺显示图片坐标；鼠标在画布上移动时会同步标出当前位置。",
@@ -388,24 +379,15 @@
       "snapEnabled": "启用吸附",
       "snapGrid": "吸附到网格",
       "snapEdge": "吸附到形状边缘",
-      "snapGridSize": "网格边长：{value}px",
+      "snapGridSize": "网格边长",
       "snapGridSizeHint": "网格单元边长（图片像素）。开启网格吸附时会画出网格。",
-      "resizeThreshold": "调整阈值：{value}px",
-      "resizeThresholdHint": "光标触发标注锚点修改的范围。",
-      "dragThreshold": "拖拽阈值：{value}px",
-      "dragThresholdHint": "点击被视为拖拽的最小距离（防止误触）。",
-      "selectionThreshold": "选中阈值：{value}px",
-      "selectionThresholdHint": "距边缘多远范围内可被视为选中。",
-      "zoomMultiplier": "缩放倍率：{value}x",
-      "zoomMultiplierHint": "每次鼠标滚轮的缩放幅度（越大越快）。",
       "layoutPreset": "布局预设",
       "customLayout": "自定义布局",
       "customLayoutHint": "拖拽面板到不同区域来自定义布局。",
       "presetDefault": "默认",
       "presetLeftHeavy": "左侧为主",
       "presetRightHeavy": "右侧为主",
-      "presetCustom": "自定义",
-      "presetCanvasFocus": "画布聚焦"
+      "presetCustom": "自定义"
     },
     "advanced": {
       "title": "高级",
@@ -480,6 +462,9 @@
       "autoPushAgentHint": "模型与权限改完自动推送。会话不在其中。",
       "agentTransfer": "Agent 配置推送 / 拉取",
       "agentTransferHint": "与设置同一套语义：覆盖别人改过的那份前会先留一份副本。",
+      "pushAgentBtn": "推送配置",
+      "pullAgentBtn": "拉取配置",
+      "removeAgentBtn": "删除云端配置",
       "removeAgentTitle": "删除云端 Agent 配置",
       "removeAgentConfirm": "只删云端那份 agent.json。本机配置与留下的副本都不动。",
       "removeAgentDone": "云端 Agent 配置已删除。",
@@ -516,7 +501,6 @@
     "assistSkipped": "{count} 个结果因缺少当前任务类型的几何数据被跳过",
     "assistError": "推理失败：{error}",
     "exportKptLoss": "VOC 格式不支持关键点数据，导出时关键点将丢失。",
-    "zipFilter": "压缩文件",
     "shortcutPreview": "快捷键一览",
     "shortcutPreviewToggle": "显示/隐藏快捷键预览",
     "toolbar": {
@@ -526,16 +510,8 @@
       "waitingToEnter": "等待进入"
     },
     "hints": {
-      "rect": "矩形",
-      "poly": "多边形",
-      "point": "点",
-      "line": "线段",
-      "fixed": "固定",
-      "label": "标签",
-      "image": "图片",
       "fit": "适应",
       "center": "居中",
-      "lock": "锁定",
       "undo": "撤销",
       "redo": "重做",
       "searchLabel": "搜索标签",
@@ -543,7 +519,6 @@
       "nextImage": "下一张图片",
       "prevLabel": "上一个标签",
       "nextLabel": "下一个标签",
-      "mouse": "鼠标 — 左: 绘制  中: 平移  滚轮: 缩放  右: 选择",
       "leftPanel": "左侧面板",
       "rightPanel": "右侧面板",
       "agentPanel": "Agent 面板"
@@ -568,7 +543,6 @@
       "search": "搜索图片",
       "locate": "定位到当前图片",
       "multi": "多选",
-      "openInExplorer": "在资源管理器中打开",
       "hasConflict": "这张图有冲突副本，点缩略图查看",
       "noImages": "未找到图片",
       "thumbnails": "缩略图 {done}/{total}",
@@ -594,10 +568,6 @@
     },
     "annotations": {
       "title": "标注",
-      "lock": "锁定",
-      "unlock": "解锁",
-      "show": "显示",
-      "hide": "隐藏",
       "toggleVisibilitySelected": "可见性 ({shortcut})",
       "copy": "复制 ({shortcut})",
       "paste": "粘贴 ({shortcut})",
@@ -617,10 +587,7 @@
     },
     "detail": {
       "title": "详情",
-      "type": "类型",
       "label": "标签",
-      "size": "尺寸",
-      "length": "长度",
       "points": "坐标点",
       "geometry": "几何",
       "derived": "派生量",
@@ -633,8 +600,6 @@
       "radiusX": "半径X",
       "radiusY": "半径Y",
       "noLabel": "无标签",
-      "searchLabels": "搜索标签...",
-      "noLabels": "未找到标签",
       "noSelection": "未选中",
       "deletePoint": "删除节点",
       "minPoints": "至少需要保留 3 个节点",
@@ -676,12 +641,9 @@
     "labels": {
       "title": "标签",
       "add": "添加标签",
-      "changeColor": "修改颜色",
-      "rename": "重命名",
       "delete": "删除",
       "noLabels": "未配置标签",
       "nameExists": "「{name}」已存在",
-      "defaultName": "标签_{index}",
       "deleteTitle": "删除标签",
       "deleteMsgWithAnnotations": "删除标签「{name}」？有 {count} 个标注正在使用此标签。",
       "deleteMsgSimple": "删除标签「{name}」？",
@@ -693,8 +655,6 @@
       "pasteLabels": "粘贴标签",
       "pasteLabelsHint": "从剪贴板粘贴标签（每行一个）",
       "labelName": "标签名称",
-      "removeLabel": "移除标签",
-      "removeAllExceptFirst": "移除除第一个以外的所有标签",
       "dragToReorder": "拖拽排序"
     },
     "export": {
@@ -703,23 +663,18 @@
       "structure": "导出结构：",
       "formats": {
         "yolo": {
-          "label": "YOLO",
           "desc": "训练/验证集划分 + 标签 txt"
         },
         "coco": {
-          "label": "COCO JSON",
           "desc": "单个 JSON，含 bbox + 分割"
         },
         "voc": {
-          "label": "Pascal VOC",
           "desc": "每张图一个 XML，含 bndbox"
         },
         "csv": {
-          "label": "CSV",
           "desc": "扁平表格，坐标为 JSON"
         },
         "json": {
-          "label": "JSON",
           "desc": "结构化，含完整坐标数据"
         }
       }
@@ -832,16 +787,10 @@
     "session": {
       "list": "会话",
       "create": "新建",
-      "defaultTitle": "未命名会话",
-      "titlePh": "会话标题",
       "empty": "还没有会话",
       "counts": "{m} 条消息 · {s} 个回滚点",
       "deleteTitle": "删除会话",
       "deleteConfirm": "会话记录只在本机，删掉就没了。",
-      "snapshots": "回滚点",
-      "untitledStep": "未命名的一步",
-      "imagesChanged": "动了 {count} 张图",
-      "noSnapshots": "还没有回滚点",
       "revert": "撤销",
       "revertHint": "撤销这一步，之后的几步一并撤掉",
       "revertTitle": "撤销这一步",
@@ -872,7 +821,6 @@
       "fold": "收起",
       "unfold": "展开全文",
       "thoughtFor": "思考了 {seconds} 秒",
-      "yourLast": "你最近说的",
       "jumpTo": "跳到这条发言",
       "history": "会话历史",
       "rename": "重命名",
@@ -892,11 +840,9 @@
       "noSession": "先选一个会话"
     },
     "tool": {
-      "confirmTitle": "Agent 想改动标注",
       "confirmMessage": "它要执行 {name}。这次改动没有免确认，要不要放行？",
       "denied": "用户拒绝了这次改动",
       "askedDetail": "这次改动要问过人：{name}",
-      "step": "一步改动",
       "allow": "允许",
       "deny": "拒绝"
     }
@@ -904,40 +850,26 @@
   "predict": {
     "title": "辅助标注配置",
     "predictBtn": "预测",
-    "saveSuccess": "配置已保存",
     "saveError": "保存配置失败：{error}",
     "provider": "推理提供者",
-    "apiPlaceholder": "远程 API（即将支持）",
-    "scriptPlaceholder": "Python 脚本（即将支持）",
     "modelPath": "模型文件路径",
     "modelPathPlaceholder": "model.onnx 或 /path/to/model.onnx",
-    "modelPathHint": "相对于图片目录的路径，或绝对路径。留空自动查找 model.onnx。",
     "inputSize": "输入尺寸",
     "confThreshold": "置信度阈值",
     "iouThreshold": "NMS IoU 阈值",
     "segSimplify": "多边形精度",
     "labelMapping": "标签映射",
     "labelMappingHint": "将模型类别名映射到项目标签。未映射的类别使用当前激活标签。",
-    "modelClassName": "模型类别名",
     "selectClass": "选择类别",
-    "noClassNames": "无匹配类别",
     "useActiveLabel": "（使用当前激活标签）",
     "addMapping": "添加映射",
-    "apiEndpoint": "API 端点",
-    "apiEndpointPlaceholder": "推荐阿里云百炼平台接口，例如：https://dashscope.aliyuncs.com/compatible-mode/v1",
-    "apiEndpointHint": "仅支持 OpenAI 兼容格式（/chat/completions）",
-    "apiKey": "API 密钥",
-    "customEndpoint": "自定义端点",
     "ultralyticsApiKey": "API Key",
-    "ultralyticsApiKeyHint": "从 Ultralytics Platform → Settings → API Keys 获取（ul_...）",
     "ultralyticsModelId": "模型",
-    "ultralyticsModelIdHint": "从项目中选择或手动输入模型 ID / 部署 URL",
     "ulNoProjects": "未找到项目",
     "ulNoModels": "该项目下无模型",
     "ulLoadProjects": "加载项目",
     "ulSelectProject": "选择项目",
     "ulSelectModel": "选择模型",
-    "ulSelected": "已选择",
     "ulModePlatform": "平台",
     "ulModeDedicated": "自部署",
     "ulEndpointUrl": "端点 URL",
@@ -961,9 +893,6 @@
     "loadClassNames": "从模型加载",
     "editClassNames": "编辑",
     "classNamesEditor": "编辑类别名",
-    "classNamePlaceholder": "类别名",
-    "addClass": "添加类别",
-    "pasteClasses": "从剪贴板粘贴",
     "classNamesLoaded": "从模型加载了 {count} 个类别名",
     "classNamesLoadError": "加载类别名失败：{error}",
     "classNamesSaved": "类别名已保存",
@@ -1008,6 +937,157 @@
       "pasteDuplicate": "所有名称均已存在，未添加",
       "pasteError": "读取剪贴板失败",
       "deleteConfirm": "确定删除关键点「{name}」？相关骨架连接也会被移除。"
+    }
+  },
+  "errors": {
+    "app": {
+      "internalError": "内部错误：{detail}",
+      "openFailed": "打开文件管理器失败：{detail}"
+    },
+    "file": {
+      "readFailed": "读文件失败：{detail}",
+      "writeFailed": "写文件失败：{detail}",
+      "removeFailed": "删文件失败：{detail}",
+      "parseFailed": "{file} 解析失败：{detail}"
+    },
+    "export": {
+      "outputNotAbsolute": "路径要是绝对路径，相对路径落点不定",
+      "fileExists": "这里已经有文件了，不覆盖：{path}。换个名字或者先删掉它",
+      "outputNotZip": "包要是个 .zip 文件",
+      "createDirFailed": "建导出目录没成功：{detail}",
+      "unknownFormat": "没有这种导出格式：{format}。yolo / coco / voc / csv / json 里挑一个",
+      "nameCollision": "导出被拒绝：{format} 按去掉扩展名后的文件名配对，下列图片会互相覆盖：\n{lines}",
+      "nameCollisionTruncated": "导出被拒绝：{format} 按去掉扩展名后的文件名配对，下列图片会互相覆盖：\n{lines}\n……另有 {count} 处冲突未列出"
+    },
+    "project": {
+      "idInvalid": "项目标识不合法",
+      "nameInvalid": "项目名不合法",
+      "labelNotFound": "没有这个标签：{id}",
+      "recordMissing": "缺少 {name} 的标注记录"
+    },
+    "image": {
+      "dirMissing": "目录不存在",
+      "statFailed": "拿不到图片信息：{path}",
+      "zeroWidth": "图片宽度为 0",
+      "invalidPath": "路径不合法"
+    },
+    "predict": {
+      "ultralyticsConfigIncomplete": "Ultralytics API 配置不完整：api_key 和 model_id 都得填",
+      "projectNotFound": "项目「{projectId}」不存在",
+      "pythonNotConfigured": "Python 可执行文件路径未配置",
+      "pythonScriptEmpty": "Python 脚本内容为空",
+      "pythonScriptNotFound": "脚本文件不存在：{path}",
+      "ultralyticsModelIdInvalid": "模型标识应为 owner/project/model，实际是「{id}」",
+      "sessionBuilderFailed": "建推理会话没成功：{detail}",
+      "modelLoadFailed": "模型加载失败（{path}）：{detail}",
+      "pythonRunFailed": "Python 脚本执行失败：{detail}",
+      "noOutput": "Python 脚本未输出检测结果（需以 {sentinel} <JSON> 格式输出到 stdout）",
+      "outputNotJson": "解析检测结果 JSON 失败：{detail}。原始内容：{raw}"
+    },
+    "inference": {
+      "pythonLaunchFailed": "执行 Python 失败（{path}）：{detail}",
+      "pythonScriptExited": "Python 脚本退出码 {exitCode}（{path}）：{stderr}",
+      "tempScriptWriteFailed": "写入临时脚本失败：{detail}",
+      "sdkWriteFailed": "写入 SDK 模块失败：{detail}",
+      "modelNotFound": "{dir} 下没有 .onnx 模型，放一个 model.onnx 进去",
+      "segmentOutputCount": "分割模型应该有 2 脚输出，实际是 {count} 个，这是不是检测模型？",
+      "inputFailed": "构造模型输入失败：{detail}",
+      "runFailed": "推理没跑成功：{detail}",
+      "decodeFailed": "图片解不开：{detail}",
+      "modelNotLoaded": "模型还没加载",
+      "outputExtractFailed": "取第 {index} 路输出失败：{detail}",
+      "requestFailed": "请求失败：{detail}",
+      "readFailed": "读响应失败：{detail}",
+      "apiError": "接口返回 {status}：{body}",
+      "badResponse": "响应看不懂：{detail}。原文：{body}",
+      "httpClientFailed": "建 HTTP 客户端失败：{detail}",
+      "multipartFailed": "构造上传表单失败：{detail}"
+    },
+    "sync": {
+      "cleanupFailed": "有 {count} 处没删掉",
+      "projectCloudSyncOff": "项目「{projectId}」未开启云同步",
+      "settingsSyncOff": "本机未开启设置同步",
+      "agentSyncOff": "本机未开启 Agent 配置同步",
+      "writeRefused": "服务端连续拒绝写入",
+      "readAborted": "读取已中止",
+      "imageNameEmpty": "文件名不能为空",
+      "imageNameReserved": "文件名不能是 . 或 ..",
+      "imageNameForbiddenChar": "文件名不能含 {char}",
+      "imageNamePartSuffix": "文件名不能以 .part 结尾",
+      "invalidConflictPath": "非法的副本路径",
+      "notEnabled": "未启用云同步",
+      "serverUrlInvalid": "服务器地址无效：{detail}",
+      "basePathInvalid": "远端路径必须是服务器地址下的相对路径，例如 /viz-annotate/",
+      "projectIdMismatch": "项目 ID 不一致：云端 {projectId} 的 cfg 里写着 {remoteId}，这份像是从别的项目拷来的，先在云端处理好再同步",
+      "imageDirNotSet": "项目还没选图片目录，先到项目设置里选一个",
+      "imageDirCreateFailed": "图片目录建不起来：{detail}",
+      "transferAlreadyRunning": "这个项目已经有传输在跑，等它结束或先取消",
+      "rateLimited": "请求过于频繁，服务端临时限制了访问；自动推送已暂停",
+      "rateLimitedDetail": "{detail}；自动推送已暂停",
+      "authFailed": "认证失败：用户名或密码不正确",
+      "remotePathMissing": "远端路径不存在：{target}",
+      "methodRejected": "{method} 被拒：这个地址不可写或不存在",
+      "parentMissing": "上级目录不存在：{target}",
+      "serverStatus": "WebDAV 返回 {status}",
+      "serverStatusDetail": "WebDAV 返回 {status}：{detail}",
+      "requestFailed": "请求失败：{detail}",
+      "readFailed": "读响应失败：{detail}",
+      "clientFailed": "建 HTTP 客户端失败：{detail}",
+      "urlInvalid": "拼不出远端地址：{detail}",
+      "downloadInterrupted": "下载中断：{detail}",
+      "propfindDecodeFailed": "PROPFIND 文本解码失败：{detail}",
+      "propfindParseFailed": "PROPFIND 响应解析失败：{detail}",
+      "copyBesideOriginal": "副本要落在文件旁边",
+      "recordImageMismatch": "记录里的图片名「{name}」与文件名不符",
+      "cloudAgentMissing": "云端还没有 Agent 配置",
+      "cloudSettingsMissing": "云端还没有设置",
+      "autoPushPaused": "自动推送暂停中，未发送请求"
+    },
+    "transfer": {
+      "duplicateName": "与前面所选的同名",
+      "aborted": "传输异常中止",
+      "noSource": "没有来源文件",
+      "sourceGone": "源文件已不存在",
+      "writeRefused": "服务端拒绝写入",
+      "writeFailed": "写不进去：{detail}",
+      "notPersisted": "落不了盘"
+    },
+    "agent": {
+      "noModelSelected": "还没有选模型",
+      "invalidId": "非法的标识：{id}",
+      "sessionNotFound": "会话不存在：{sessionId}",
+      "revertPointNotFound": "找不到回滚点：{at}",
+      "titleFailed": "起标题没成功：{detail}",
+      "toolCallMissing": "找不到工具调用：{id}",
+      "requestFailed": "请求没发出去：{detail}",
+      "readFailed": "读响应失败：{detail}",
+      "streamBroken": "流断了：{detail}",
+      "apiError": "接口返回 {status}：{body}",
+      "badResponse": "响应不是 JSON：{detail}。原文：{body}",
+      "unknownDialect": "不认识的接口方言：{name}",
+      "noContent": "响应里没有 content：{body}",
+      "noChoices": "响应里没有 choices[0].message：{body}",
+      "imageReadFailed": "图片读不出来（{path}）：{detail}",
+      "imageTypeUnsupported": "不认的图片类型：{name}"
+    }
+  },
+  "messages": {
+    "agent": {
+      "revertStep": "撤销这一步，连同之后的 {count} 个回滚点",
+      "sync": {
+        "inSync": "Agent 配置与云端一致",
+        "remoteChanged": "云端 Agent 配置不是我上次推的那份，自动推送没有覆盖；确认后手动推送即可",
+        "pushed": "Agent 配置已推送到云端",
+        "pulled": "已从云端拉取 Agent 配置"
+      }
+    },
+    "settings": {
+      "sync": {
+        "inSync": "设置与云端一致",
+        "remoteChanged": "云端设置不是我上次推的那份，自动推送没有覆盖；确认后手动推送即可",
+        "pushed": "设置已推送到云端",
+        "pulled": "已从云端拉取设置"
+      }
     }
   }
 }

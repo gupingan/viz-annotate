@@ -5,6 +5,7 @@ import { Trash2Icon } from '@lucide/vue';
 import { tauri } from '@/api';
 import type { ProjectConfig, LabelDef, Task } from '@viz-annotate/types';
 import { useConfirm, useToast } from '@viz-annotate/composables';
+import { duplicateLabelNames } from '@viz-annotate/utils';
 import { useAppStore } from '@/stores/app';
 import { useTransferStore } from '@/stores/transfer';
 import LabelEditor from '@/components/shared/LabelEditor.vue';
@@ -179,6 +180,11 @@ async function handleSave() {
     nameError.value = t('home.projectSettings.nameRequired');
     return;
   }
+  const dupes = duplicateLabelNames(editLabels.value);
+  if (dupes.length) {
+    toast.error(t('workspace.labels.nameExists', { name: dupes.join(', ') }));
+    return;
+  }
   // Warn if task type changed
   const taskChanged = editTask.value !== (props.project.task || 'detect');
   if (taskChanged) {
@@ -232,7 +238,7 @@ async function handleSave() {
               v-model="editName"
               :placeholder="t('home.projectSettings.projectNamePlaceholder')"
               class="h-8 text-xs"
-              :class="{ 'border-destructive': nameError }"
+              :aria-invalid="!!nameError"
             />
             <span v-if="nameError" class="text-[11px] text-destructive">{{ nameError }}</span>
           </div>

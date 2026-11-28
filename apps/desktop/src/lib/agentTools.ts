@@ -1,6 +1,7 @@
 import type { Annotation, KeypointDef, LabelDef } from '@viz-annotate/types';
 import { clonePlain } from '@viz-annotate/composables';
 import { tauri } from '@/api';
+import { reportLine } from '@/api/invoke';
 import type { useProjectStore } from '@/stores/project';
 import { resultsToAnnotations } from '@/lib/predictAnnotations';
 import { withSlotPositions } from '@/lib/keypointLayout';
@@ -475,7 +476,7 @@ async function syncPush(store: ProjectStore): Promise<ToolResult> {
     );
   }
   if (report.errors.length)
-    parts.push(`出错 ${report.errors.length} 处：${report.errors.join('；')}`);
+    parts.push(`出错 ${report.errors.length} 处：${report.errors.map(reportLine).join('；')}`);
   return { ok: true, output: parts.join('，') };
 }
 

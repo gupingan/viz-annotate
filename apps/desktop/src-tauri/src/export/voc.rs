@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::geometry;
 use super::helpers;
+use crate::models::AppError;
 
 /// XML 特殊字符转义
 fn xml_escape(s: &str) -> String {
@@ -26,7 +27,7 @@ fn xml_escape(s: &str) -> String {
 ///
 /// 每个标注导出为 bndbox (xmin, ymin, xmax, ymax)。
 /// polygon 导出其 AABB 包围盒。
-pub fn run(project_id: &str, output_zip: &str) -> Result<String, String> {
+pub fn run(project_id: &str, output_zip: &str) -> Result<String, AppError> {
     let (cfg, records) = helpers::load_project_data(project_id)?;
     helpers::ensure_unique_stems(&records, "Pascal VOC", "xml")?;
 
@@ -35,8 +36,12 @@ pub fn run(project_id: &str, output_zip: &str) -> Result<String, String> {
         .join(format!("{}_voc", project_id));
     let ann_dir = export_dir.join("Annotations");
     let img_dir = export_dir.join("JPEGImages");
-    fs::create_dir_all(&ann_dir).map_err(|e| e.to_string())?;
-    fs::create_dir_all(&img_dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&ann_dir).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
+    fs::create_dir_all(&img_dir).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
 
     let label_id_to_name: HashMap<String, &str> = cfg
         .labels
@@ -123,7 +128,9 @@ pub fn run(project_id: &str, output_zip: &str) -> Result<String, String> {
         xml.push_str("</annotation>\n");
 
         let xml_path = ann_dir.join(format!("{}.xml", stem));
-        fs::write(&xml_path, xml).map_err(|e| e.to_string())?;
+        fs::write(&xml_path, xml).map_err(|e| {
+            AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
 
         let src_img = PathBuf::from(&cfg.image_dir).join(&record.image_filename);
         if src_img.exists() {
@@ -133,12 +140,16 @@ pub fn run(project_id: &str, output_zip: &str) -> Result<String, String> {
 
     // Create zip
     let zip_path = PathBuf::from(output_zip);
-    let zip_file = fs::File::create(&zip_path).map_err(|e| e.to_string())?;
+    let zip_file = fs::File::create(&zip_path).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
     let mut zip = zip::ZipWriter::new(zip_file);
     let options =
         zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     helpers::write_zip_from_dir(&mut zip, &export_dir, &export_dir, options)?;
-    zip.finish().map_err(|e| e.to_string())?;
+    zip.finish().map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
 
     let _ = fs::remove_dir_all(&export_dir);
     Ok(zip_path.to_string_lossy().to_string())

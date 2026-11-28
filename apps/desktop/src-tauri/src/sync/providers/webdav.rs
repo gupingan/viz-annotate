@@ -18,10 +18,9 @@ use quick_xml::events::Event;
 use quick_xml::reader::Reader;
 use reqwest::Method;
 
-use crate::models::WebDavSettings;
-use crate::sync::runtime::RATE_LIMIT_MARK;
+use crate::models::{AppError, WebDavSettings};
 use crate::sync::store::{
-    GetSink, PutOutcome, PutProgress, RemoteEntry, RemoteStore, TransferOutcome,
+    ERR_MISSING, GetSink, PutOutcome, PutProgress, RemoteEntry, RemoteStore, TransferOutcome,
 };
 
 const PROPFIND_BODY: &str = r#"<?xml version="1.0" encoding="utf-8"?>
@@ -61,17 +60,17 @@ pub struct WebDavClient {
 }
 
 impl WebDavClient {
-    pub fn new(cfg: &WebDavSettings, provider: &str) -> Result<Self, String> {
+    pub fn new(cfg: &WebDavSettings, provider: &str) -> Result<Self, AppError> {
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
             .connect_timeout(Duration::from_secs(10))
             .build()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| AppError::detail("sync.clientFailed", e))?;
         let bulk = reqwest::Client::builder()
             .read_timeout(Duration::from_secs(60))
             .connect_timeout(Duration::from_secs(10))
             .build()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| AppError::detail("sync.clientFailed", e))?;
         let base = join_base(&cfg.endpoint, &cfg.base_path)?;
         let auth = if cfg.username.is_empty() {
             None
@@ -100,49 +99,52 @@ impl WebDavClient {
     }
 
     /// 把非 2xx 响应翻译成用户可见的错误。只在失败路径调用，会消费 resp。
-    async fn error_from(&self, resp: reqwest::Response, target: &str, method: &str) -> String {
+    async fn error_from(&self, resp: reqwest::Response, target: &str, method: &str) -> AppError {
         let status = resp.status().as_u16();
         let body = resp.text().await.unwrap_or_default();
         match status {
-            401 => "认证失败：用户名或密码不正确".to_string(),
-            404 => format!("远端路径不存在：{target}"),
+            401 => AppError::new("sync.authFailed"),
+            404 => AppError::with(ERR_MISSING, serde_json::json!({ "target": target })),
             // 不带地址：调用方已经报了是哪个文件，带上就每条都不一样，没法归并
-            405 => format!("{method} 被拒：这个地址不可写或不存在"),
+            405 => AppError::with("sync.methodRejected", serde_json::json!({ "method": method })),
             // WebDAV 的 409 是「上级目录不在」，不是两端改了同一份东西
-            409 => format!("上级目录不存在：{target}"),
+            409 => AppError::with("sync.parentMissing", serde_json::json!({ "target": target })),
             429 | 503 => {
                 self.note_rate_limit();
                 let detail = error_detail(&body);
                 if detail.is_empty() {
-                    format!("{RATE_LIMIT_MARK}请求过于频繁，服务端临时限制了访问；自动推送已暂停")
+                    AppError::new("sync.rateLimited")
                 } else {
-                    format!("{RATE_LIMIT_MARK}{detail}；自动推送已暂停")
+                    AppError::with("sync.rateLimitedDetail", serde_json::json!({ "detail": detail }))
                 }
             }
             s => {
                 let detail = error_detail(&body);
                 // 有些服务器只回状态码不回 body
                 if detail.is_empty() {
-                    format!("WebDAV 返回 {s}")
+                    AppError::with("sync.serverStatus", serde_json::json!({ "status": s }))
                 } else {
-                    format!("WebDAV 返回 {s}: {detail}")
+                    AppError::with(
+                        "sync.serverStatusDetail",
+                        serde_json::json!({ "status": s, "detail": detail }),
+                    )
                 }
             }
         }
     }
 
     /// 把相对路径解析成完整 URL。`path` 来自 `SyncTarget.remote`。
-    fn url_for(&self, path: &str) -> Result<reqwest::Url, String> {
+    fn url_for(&self, path: &str) -> Result<reqwest::Url, AppError> {
         let rel = path.trim_start_matches('/');
         if rel.is_empty() {
             Ok(self.base.clone())
         } else {
-            self.base.join(rel).map_err(|e| e.to_string())
+            self.base.join(rel).map_err(|e| AppError::detail("sync.urlInvalid", e))
         }
     }
 
     /// PROPFIND Depth:1，返回原始条目（href 是服务器绝对路径）。
-    async fn propfind(&self, path: &str) -> Result<Vec<PropfindEntry>, String> {
+    async fn propfind(&self, path: &str) -> Result<Vec<PropfindEntry>, AppError> {
         let url = self.url_for(path)?;
         // 报错给出解析后的绝对地址。path 是相对路径，根目录传的是空串
         let target = url.to_string();
@@ -161,12 +163,17 @@ impl WebDavClient {
             req = req.basic_auth(u, Some(p));
         }
 
-        let resp = req.send().await.map_err(|e| format!("请求失败: {}", e))?;
+        let resp = req.send().await.map_err(|e| {
+            AppError::with("sync.requestFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
         if !resp.status().is_success() {
             return Err(self.error_from(resp, &target, "PROPFIND").await);
         }
 
-        let body = resp.text().await.map_err(|e| e.to_string())?;
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| AppError::detail("sync.readFailed", e))?;
         parse_propfind(&body)
     }
 
@@ -175,7 +182,7 @@ impl WebDavClient {
     /// 与 `list` 同一份 PROPFIND：有的服务对 Depth 0 回 207、对 Depth 1 回 404，
     /// 两个判据不一致的话，会先说「有」、接着列不出来。
     /// 404 与 409 算不在，其余错误照报，认证失败不该被当成「没有」。
-    async fn probe(&self, path: &str) -> Result<bool, String> {
+    async fn probe(&self, path: &str) -> Result<bool, AppError> {
         let url = self.url_for(path)?;
         let target = url.to_string();
 
@@ -192,7 +199,9 @@ impl WebDavClient {
             req = req.basic_auth(u, Some(p));
         }
 
-        let resp = req.send().await.map_err(|e| format!("请求失败: {e}"))?;
+        let resp = req.send().await.map_err(|e| {
+            AppError::with("sync.requestFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
         match resp.status().as_u16() {
             // 409 是上级目录不在，读这条路时它一样是空的
             404 | 409 => Ok(false),
@@ -202,7 +211,7 @@ impl WebDavClient {
     }
 
     /// GET 一个远端文件，返回 (内容, 版本令牌)。服务器未给令牌时为 `None`。
-    async fn fetch(&self, path: &str) -> Result<(String, Option<String>), String> {
+    async fn fetch(&self, path: &str) -> Result<(String, Option<String>), AppError> {
         let url = self.url_for(path)?;
         let target = url.to_string();
 
@@ -211,7 +220,9 @@ impl WebDavClient {
             req = req.basic_auth(u, Some(p));
         }
 
-        let resp = req.send().await.map_err(|e| format!("请求失败: {}", e))?;
+        let resp = req.send().await.map_err(|e| {
+            AppError::with("sync.requestFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
         if !resp.status().is_success() {
             return Err(self.error_from(resp, &target, "GET").await);
         }
@@ -222,7 +233,10 @@ impl WebDavClient {
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
 
-        let body = resp.text().await.map_err(|e| e.to_string())?;
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| AppError::detail("sync.readFailed", e))?;
         Ok((body, etag))
     }
 
@@ -250,7 +264,7 @@ impl WebDavClient {
         path: &str,
         body: &str,
         expected: Option<&str>,
-    ) -> Result<PutOutcome, String> {
+    ) -> Result<PutOutcome, AppError> {
         let mut can_create_parent = true;
         loop {
             let url = self.url_for(path)?;
@@ -265,7 +279,9 @@ impl WebDavClient {
                 req = req.header("If-Match", etag);
             }
 
-            let resp = req.send().await.map_err(|e| format!("请求失败: {e}"))?;
+            let resp = req.send().await.map_err(|e| {
+            AppError::with("sync.requestFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
             match resp.status().as_u16() {
                 412 => return Ok(PutOutcome::Conflict),
                 409 if can_create_parent => {
@@ -291,7 +307,7 @@ impl WebDavClient {
         path: &str,
         body: &[u8],
         progress: PutProgress,
-    ) -> Result<TransferOutcome<PutOutcome>, String> {
+    ) -> Result<TransferOutcome<PutOutcome>, AppError> {
         let url = self.url_for(path)?;
         let target = url.to_string();
 
@@ -321,7 +337,12 @@ impl WebDavClient {
         let resp = match req.send().await {
             Ok(r) => r,
             Err(_) if aborted.load(Ordering::Relaxed) => return Ok(TransferOutcome::Aborted),
-            Err(e) => return Err(format!("请求失败: {e}")),
+            Err(e) => {
+                return Err(AppError::with(
+                    "sync.requestFailed",
+                    serde_json::json!({ "detail": e.to_string() }),
+                ))
+            }
         };
         if !resp.status().is_success() {
             return Err(self.error_from(resp, &target, "PUT").await);
@@ -338,7 +359,7 @@ impl WebDavClient {
         &self,
         path: &str,
         sink: GetSink<'_>,
-    ) -> Result<TransferOutcome<Option<String>>, String> {
+    ) -> Result<TransferOutcome<Option<String>>, AppError> {
         let url = self.url_for(path)?;
         let target = url.to_string();
 
@@ -347,7 +368,9 @@ impl WebDavClient {
             req = req.basic_auth(u, Some(p));
         }
 
-        let resp = req.send().await.map_err(|e| format!("请求失败: {e}"))?;
+        let resp = req.send().await.map_err(|e| {
+            AppError::with("sync.requestFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
         if !resp.status().is_success() {
             return Err(self.error_from(resp, &target, "GET").await);
         }
@@ -355,7 +378,12 @@ impl WebDavClient {
 
         let mut stream = resp.bytes_stream();
         while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|e| format!("下载中断: {e}"))?;
+            let chunk = chunk.map_err(|e| {
+                AppError::with(
+                    "sync.downloadInterrupted",
+                    serde_json::json!({ "detail": e.to_string() }),
+                )
+            })?;
             if !sink(&chunk) {
                 return Ok(TransferOutcome::Aborted);
             }
@@ -364,7 +392,7 @@ impl WebDavClient {
     }
 
     /// MKCOL 建一层集合。405 表示已存在或这个地址不许建。
-    async fn mkcol(&self, dir: &str) -> Result<(), String> {
+    async fn mkcol(&self, dir: &str) -> Result<(), AppError> {
         let url = self.url_for(&format!("{}/", dir.trim_end_matches('/')))?;
         let target = url.to_string();
 
@@ -375,7 +403,9 @@ impl WebDavClient {
             req = req.basic_auth(u, Some(p));
         }
 
-        let resp = req.send().await.map_err(|e| format!("请求失败: {e}"))?;
+        let resp = req.send().await.map_err(|e| {
+            AppError::with("sync.requestFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
         if resp.status().is_success() || resp.status().as_u16() == 405 {
             return Ok(());
         }
@@ -386,7 +416,7 @@ impl WebDavClient {
     ///
     /// 从 base 一层层往下走，每一层都可能从来没建过。建不出来不报错：
     /// 有的服务不认 MKCOL，得靠写入时自动补上级，那条路照样走得通。
-    async fn ensure_collection(&self, dir: &str) -> Result<(), String> {
+    async fn ensure_collection(&self, dir: &str) -> Result<(), AppError> {
         let rel = dir.trim_matches('/');
         let mut level = String::new();
         let _ = self.mkcol(&level).await;
@@ -403,7 +433,7 @@ impl WebDavClient {
     /// DELETE 删掉一个对象：集合连同其中的全部内容，文件只删它自己。
     ///
     /// RFC 4918 里对集合的 DELETE 是递归的，一条就够。
-    async fn remove(&self, path: &str) -> Result<(), String> {
+    async fn remove(&self, path: &str) -> Result<(), AppError> {
         let url = self.url_for(path)?;
         let target = url.to_string();
 
@@ -412,7 +442,9 @@ impl WebDavClient {
             req = req.basic_auth(u, Some(p));
         }
 
-        let resp = req.send().await.map_err(|e| format!("请求失败: {e}"))?;
+        let resp = req.send().await.map_err(|e| {
+            AppError::with("sync.requestFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
         // 已经不在了也算删成功。409 是上级目录不在，那它更不在
         if matches!(resp.status().as_u16(), 404 | 409) {
             return Ok(());
@@ -456,10 +488,9 @@ impl Stream for ChunkStream {
         let chunk = this.data[this.offset..end].to_vec();
         this.offset = end;
         if !(this.progress)(this.offset as u64, this.data.len() as u64) {
-            return Poll::Ready(Some(Err(std::io::Error::new(
-                std::io::ErrorKind::Interrupted,
-                "上传已中止",
-            ))));
+            // 只给 kind，不给文案：真的被中止时 put_bytes 认 aborted 标志，
+            // 这个错误只在竞态下冒出去，那时它是 detail 里的数据，不是给用户写的话
+            return Poll::Ready(Some(Err(std::io::Error::from(std::io::ErrorKind::Interrupted))));
         }
         Poll::Ready(Some(Ok(chunk)))
     }
@@ -478,7 +509,7 @@ impl RemoteStore for WebDavClient {
         self.concurrency
     }
 
-    fn list<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, String>> {
+    fn list<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<Vec<RemoteEntry>, AppError>> {
         Box::pin(async move {
             let entries = self.propfind(dir).await?;
             Ok(entries
@@ -498,7 +529,7 @@ impl RemoteStore for WebDavClient {
         })
     }
 
-    fn get<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(String, Option<String>), String>> {
+    fn get<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(String, Option<String>), AppError>> {
         Box::pin(async move { self.fetch(path).await })
     }
 
@@ -506,7 +537,7 @@ impl RemoteStore for WebDavClient {
         &'a self,
         path: &'a str,
         sink: GetSink<'a>,
-    ) -> BoxFuture<'a, Result<TransferOutcome<Option<String>>, String>> {
+    ) -> BoxFuture<'a, Result<TransferOutcome<Option<String>>, AppError>> {
         Box::pin(async move { self.fetch_into(path, sink).await })
     }
 
@@ -515,7 +546,7 @@ impl RemoteStore for WebDavClient {
         path: &'a str,
         body: &'a str,
         expected: Option<&'a str>,
-    ) -> BoxFuture<'a, Result<PutOutcome, String>> {
+    ) -> BoxFuture<'a, Result<PutOutcome, AppError>> {
         Box::pin(async move { self.store(path, body, expected).await })
     }
 
@@ -524,19 +555,19 @@ impl RemoteStore for WebDavClient {
         path: &'a str,
         body: &'a [u8],
         progress: PutProgress,
-    ) -> BoxFuture<'a, Result<TransferOutcome<PutOutcome>, String>> {
+    ) -> BoxFuture<'a, Result<TransferOutcome<PutOutcome>, AppError>> {
         Box::pin(async move { self.store_bytes(path, body, progress).await })
     }
 
-    fn ensure_dir<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<(), String>> {
+    fn ensure_dir<'a>(&'a self, dir: &'a str) -> BoxFuture<'a, Result<(), AppError>> {
         Box::pin(async move { self.ensure_collection(dir).await })
     }
 
-    fn exists<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<bool, String>> {
+    fn exists<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<bool, AppError>> {
         Box::pin(async move { self.probe(path).await })
     }
 
-    fn remove<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(), String>> {
+    fn remove<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<(), AppError>> {
         Box::pin(async move { self.remove(path).await })
     }
 }
@@ -546,8 +577,10 @@ impl RemoteStore for WebDavClient {
 /// `Url::join` 按引用解析而非拼路径：`join("/viz-annotate/")` 会吃掉
 /// `https://host/dav/` 的整段路径，`join("https://evil/x/")` 直接换掉 host。
 /// base_path 先归一成相对段，join 之后再校验结果仍在 endpoint 之下。
-fn join_base(endpoint: &str, base_path: &str) -> Result<reqwest::Url, String> {
-    let mut u = reqwest::Url::parse(endpoint).map_err(|e| format!("服务器地址无效: {e}"))?;
+fn join_base(endpoint: &str, base_path: &str) -> Result<reqwest::Url, AppError> {
+    let mut u = reqwest::Url::parse(endpoint).map_err(|e| {
+        AppError::with("sync.serverUrlInvalid", serde_json::json!({ "detail": e.to_string() }))
+    })?;
     // 保证以 / 结尾，Url::join 才是相对拼接而不是把最后一段当文件吃掉
     if !u.path().ends_with('/') {
         u.set_path(&format!("{}/", u.path()));
@@ -560,7 +593,7 @@ fn join_base(endpoint: &str, base_path: &str) -> Result<reqwest::Url, String> {
     let rel = rel.trim_matches('/');
     if !rel.is_empty() {
         // Url::join 不修改 self，返回新 Url
-        u = u.join(rel).map_err(|e| e.to_string())?;
+        u = u.join(rel).map_err(|e| AppError::detail("sync.urlInvalid", e))?;
     }
 
     // 结果必须仍在 endpoint 之下：绝对 URL 换 host、`..` 逃出前缀都会破坏它
@@ -568,7 +601,7 @@ fn join_base(endpoint: &str, base_path: &str) -> Result<reqwest::Url, String> {
         || u.host_str() != root.host_str()
         || !u.path().starts_with(root.path())
     {
-        return Err("远端路径必须是服务器地址下的相对路径，例如 /viz-annotate/".to_string());
+        return Err(AppError::new("sync.basePathInvalid"));
     }
 
     // join 之后再补一次尾斜杠：后续 url_for 才是相对拼接
@@ -645,7 +678,7 @@ fn parse_http_date(s: &str) -> Option<u64> {
         .map(|dt| dt.and_utc().timestamp().max(0) as u64)
 }
 
-fn parse_propfind(xml: &str) -> Result<Vec<PropfindEntry>, String> {
+fn parse_propfind(xml: &str) -> Result<Vec<PropfindEntry>, AppError> {
     let mut reader = Reader::from_str(xml);
     // 去掉标签之间的换行空白，否则会被当成 Text 事件
     reader.config_mut().trim_text(true);
@@ -695,7 +728,12 @@ fn parse_propfind(xml: &str) -> Result<Vec<PropfindEntry>, String> {
                 };
                 let s = t
                     .unescape()
-                    .map_err(|err| format!("PROPFIND 文本解码失败: {err}"))?
+                    .map_err(|err| {
+                        AppError::with(
+                            "sync.propfindDecodeFailed",
+                            serde_json::json!({ "detail": err.to_string() }),
+                        )
+                    })?
                     .into_owned();
                 match f {
                     Field::Href => e.href = s,
@@ -718,7 +756,12 @@ fn parse_propfind(xml: &str) -> Result<Vec<PropfindEntry>, String> {
                 _ => {}
             },
             Ok(Event::Eof) => break,
-            Err(e) => return Err(format!("PROPFIND 响应解析失败: {e}")),
+            Err(e) => {
+                return Err(AppError::with(
+                    "sync.propfindParseFailed",
+                    serde_json::json!({ "detail": e.to_string() }),
+                ))
+            }
             _ => {}
         }
     }

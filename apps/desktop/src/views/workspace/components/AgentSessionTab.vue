@@ -107,6 +107,31 @@ function formatSeconds(seconds: number): string {
   return seconds >= 10 ? String(Math.round(seconds)) : seconds.toFixed(1);
 }
 
+// ==================== 流式 ====================
+
+/** 一行开头是块级标记时整块交给 markdown，按行切会把列表与代码块拆散 */
+const BLOCK_START = /^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|```|~~~|\||<)/;
+
+type StreamPiece = { block: boolean; text: string };
+
+/**
+ * 流式输出切成小块，每块在生成那一刻只淡入一次。
+ *
+ * 整段重绘是「生硬」的来源：推来一段就把整段 innerHTML 换掉，先前的字跟着重排。
+ * 切块之后旧字一个都不动，只有新长出来的那块落下来，视觉上才连成一片。
+ */
+function splitStream(text: string): StreamPiece[] {
+  const out: StreamPiece[] = [];
+  for (const section of text.split(/\n{2,}/)) {
+    const lines = section.split('\n');
+    if (lines.some(line => BLOCK_START.test(line))) out.push({ block: true, text: section });
+    else for (const line of lines) out.push({ block: false, text: line });
+  }
+  return out;
+}
+
+const streamPieces = computed(() => splitStream(agent.streamingText));
+
 // ==================== 带图 ====================
 
 /** 除了「带当前图」之外另外挑的图 */
@@ -524,7 +549,7 @@ onMounted(() => void reload());
                 <p class="m-0 truncate text-xs">
                   {{ s.title || t('agent.session.untitled') }}
                 </p>
-                <p class="m-0 truncate text-[10px] text-muted-foreground">
+                <p class="m-0 truncate text-[10px] text-muted-foreground tabular-nums">
                   {{ formatDate(s.updatedAt) }} ·
                   {{ t('agent.session.counts', { m: s.messageCount, s: s.snapshotCount }) }}
                 </p>
@@ -583,7 +608,7 @@ onMounted(() => void reload());
     <!-- 对话 -->
     <div
       ref="threadRef"
-      class="selectable flex min-h-0 flex-1 flex-col overflow-y-auto pr-0.5"
+      class="selectable flex min-h-0 flex-1 flex-col overflow-y-auto pr-0.5 text-pretty"
       @scroll="onThreadScroll"
     >
       <template v-for="(m, i) in messages" :key="i">
@@ -649,7 +674,7 @@ onMounted(() => void reload());
           <template v-if="showThinking && m.thinking">
             <button
               type="button"
-              class="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground"
+              class="flex items-center gap-1 text-[10px] text-muted-foreground tabular-nums hover:text-foreground"
               @click="toggleThinking(i)"
             >
               <Icon
@@ -732,8 +757,12 @@ onMounted(() => void reload());
         </div>
       </template>
 
-      <!-- 想的过程就在对话里说，不另占一条状态栏 -->
-      <div v-if="agent.busy" class="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+      <!-- 想的过程就在对话里说，不另占一条状态栏。开始出字就换流式那一块，
+           两块都留着的话这行会浮到正文上面去 -->
+      <div
+        v-if="agent.busy && !agent.streamingText"
+        class="flex items-center gap-1.5 text-[10px] text-muted-foreground"
+      >
         <span class="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary"></span>
         <span>{{ t('agent.session.thinking') }}</span>
       </div>
@@ -742,8 +771,12 @@ onMounted(() => void reload());
       <div v-if="agent.streamingText" class="flex flex-col items-start gap-0.5">
         <p class="m-0 text-[10px] text-muted-foreground">{{ t('agent.title') }}</p>
         <div class="w-full rounded-lg bg-muted px-2.5 py-1.5 text-xs leading-snug">
-          <Markdown :text="agent.streamingText" />
-          <span class="animate-pulse">▍</span>
+          <!-- 每块只在生成那一刻淡入一次，先前的字不再跟着重排 -->
+          <div v-for="(p, i) in streamPieces" :key="i" class="stream-ink">
+            <Markdown v-if="p.block" :text="p.text" />
+            <Markdown v-else inline :text="p.text" />
+            <span v-if="i === streamPieces.length - 1" class="animate-pulse">▍</span>
+          </div>
         </div>
       </div>
 
@@ -957,6 +990,31 @@ onMounted(() => void reload());
 /* 工具结果默认单行截断，点开才看全 */
 /* 工具输出：三行截断，底下渐隐 */
 /* 停止按钮：一圈脉冲光环，提示它随时能打断 */
+/* 流式新长出来的一块从淡到实落下来。同一块继续长大时元素没换，动画不重放 */
+.stream-ink {
+  animation: stream-ink 320ms ease-out both;
+}
+
+@keyframes stream-ink {
+  from {
+    opacity: 0;
+    filter: blur(1.5px);
+    transform: translateY(2px);
+  }
+
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stream-ink {
+    animation: none;
+  }
+}
+
 .agent-stop::before {
   content: '';
   position: absolute;

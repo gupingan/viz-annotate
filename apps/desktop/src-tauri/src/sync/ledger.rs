@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::persist::write_atomic;
 
-use super::store::RemoteStore;
+use super::store::{RemoteStore, get_optional};
+use crate::models::AppError;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -44,8 +45,8 @@ impl Ledger {
         serde_json::from_value(raw).unwrap_or_default()
     }
 
-    pub fn save(&self, dir: &Path, ledger_file: &str) -> Result<(), String> {
-        let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+    pub fn save(&self, dir: &Path, ledger_file: &str) -> Result<(), AppError> {
+        let json = serde_json::to_string_pretty(self).map_err(|e| AppError::detail("file.writeFailed", e))?;
         write_atomic(&dir.join(ledger_file), &json)
     }
 
@@ -79,8 +80,8 @@ impl Ledger {
         remote_id: &str,
         client: &dyn RemoteStore,
         remote_path: &str,
-    ) -> Result<(), String> {
-        let etag = client.get(remote_path).await.ok().and_then(|(_, e)| e);
+    ) -> Result<(), AppError> {
+        let etag = get_optional(client, remote_path).await?.and_then(|(_, e)| e);
         self.note(remote_id, etag);
         self.save(dir, ledger_file)
     }

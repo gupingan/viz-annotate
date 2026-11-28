@@ -29,6 +29,7 @@
 - **动画系统**：AnimationManager + Easings 缓动函数
 - **几何工具**：SegmentBVH 加速、OBB 计算、pointInPolygon 等
 - **336 项单元测试**
+- **导出 `DEFAULT_AUXILIARY`**：十字辅助线的默认配置此前只在包内。宿主要给空值兜底就得自己抄一份颜色，抄出来的那份会跟引擎默认值漂开
 
 #### 修复
 

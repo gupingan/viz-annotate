@@ -7,8 +7,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::models::{
-    Annotation, AnnotationRecord, CURRENT_PROJECT_CONFIG_VERSION, CURRENT_RECORD_VERSION,
-    DeletedManifest, ProjectConfig,
+    Annotation,
+    AnnotationRecord,
+    AppError,
+    CURRENT_PROJECT_CONFIG_VERSION,
+    CURRENT_RECORD_VERSION,
+    DeletedManifest,
+    ProjectConfig,
 };
 use crate::versioned::adopt;
 
@@ -43,9 +48,14 @@ pub fn new_project_id() -> String {
 }
 
 /// 把 cfg.json 的文本解析成 `ProjectConfig`，走 `adopt` 补默认值和迁移。
-pub fn parse_project_config(content: &str) -> Result<ProjectConfig, String> {
+pub fn parse_project_config(content: &str) -> Result<ProjectConfig, AppError> {
     let raw = serde_json::from_str::<serde_json::Value>(content)
-        .map_err(|e| format!("[cfg] invalid JSON: {e}"))?;
+        .map_err(|e| {
+            AppError::with(
+                "file.parseFailed",
+                serde_json::json!({ "file": "cfg.json", "detail": e.to_string() }),
+            )
+        })?;
     adopt::<ProjectConfig>(raw)
 }
 
@@ -53,21 +63,27 @@ pub fn parse_project_config(content: &str) -> Result<ProjectConfig, String> {
 ///
 /// `id` 与 `name` 一律以文件为准，不由目录补：老布局那两个字段都不落盘，
 /// 补出来的值会被下次写盘固化，把该迁的项目钉死在旧名字上。
-pub fn read_project_config(cfg_path: &Path) -> Result<ProjectConfig, String> {
-    let content = fs::read_to_string(cfg_path).map_err(|e| e.to_string())?;
+pub fn read_project_config(cfg_path: &Path) -> Result<ProjectConfig, AppError> {
+    let content = fs::read_to_string(cfg_path).map_err(|e| {
+        AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
     parse_project_config(&content)
 }
 
 /// 写 cfg.json，版本号在这里盖章。
-pub fn write_project_config(cfg_path: &Path, config: &ProjectConfig) -> Result<(), String> {
-    let mut raw = serde_json::to_value(config).map_err(|e| e.to_string())?;
+pub fn write_project_config(cfg_path: &Path, config: &ProjectConfig) -> Result<(), AppError> {
+    let mut raw = serde_json::to_value(config).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
     if let Some(obj) = raw.as_object_mut() {
         obj.insert(
             "version".to_string(),
             serde_json::json!(CURRENT_PROJECT_CONFIG_VERSION),
         );
     }
-    let content = serde_json::to_string_pretty(&raw).map_err(|e| e.to_string())?;
+    let content = serde_json::to_string_pretty(&raw).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
     write_atomic(cfg_path, &content)
 }
 
@@ -76,13 +92,17 @@ pub fn write_project_config(cfg_path: &Path, config: &ProjectConfig) -> Result<(
 /// 老布局是 `projects/<名字>/`，名字即目录名，因此不能重名。新布局目录名是 ID，
 /// 名字只住在 cfg.json 里。判断依据是文件里的 `id` 与目录名是否一致，所以已经
 /// 迁过的会原样跳过，重跑没有副作用。
-pub fn migrate_projects_to_ids(projects_dir: &Path) -> Result<usize, String> {
+pub fn migrate_projects_to_ids(projects_dir: &Path) -> Result<usize, AppError> {
     if !projects_dir.is_dir() {
         return Ok(0);
     }
     let mut migrated = 0;
-    for entry in fs::read_dir(projects_dir).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
+    for entry in fs::read_dir(projects_dir).map_err(|e| {
+        AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+    })? {
+        let entry = entry.map_err(|e| {
+            AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
         let dir = entry.path();
         if !dir.is_dir() {
             continue;
@@ -124,7 +144,9 @@ pub fn migrate_projects_to_ids(projects_dir: &Path) -> Result<usize, String> {
             );
             continue;
         }
-        fs::rename(&dir, &target).map_err(|e| e.to_string())?;
+        fs::rename(&dir, &target).map_err(|e| {
+            AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
         write_project_config(&target.join(CFG_FILE), &config)?;
         migrated += 1;
     }
@@ -140,21 +162,30 @@ pub fn record_filename(image_filename: &str) -> String {
 }
 
 /// 读删除墓碑清单。
-pub fn read_deleted(path: &Path) -> Result<DeletedManifest, String> {
+pub fn read_deleted(path: &Path) -> Result<DeletedManifest, AppError> {
     let raw: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(path).map_err(|e| e.to_string())?)
-            .map_err(|e| format!("[deleted] invalid JSON: {e}"))?;
+        serde_json::from_str(&fs::read_to_string(path).map_err(|e| {
+            AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?)
+        .map_err(|e| {
+            AppError::with(
+                "file.parseFailed",
+                serde_json::json!({ "file": "deleted.json", "detail": e.to_string() }),
+            )
+        })?;
     adopt::<DeletedManifest>(raw)
 }
 
 /// 写删除墓碑清单。
-pub fn write_deleted(path: &Path, manifest: &DeletedManifest) -> Result<(), String> {
-    let json = serde_json::to_string_pretty(manifest).map_err(|e| e.to_string())?;
+pub fn write_deleted(path: &Path, manifest: &DeletedManifest) -> Result<(), AppError> {
+    let json = serde_json::to_string_pretty(manifest).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
     write_atomic(path, &json)
 }
 
 /// 记下一张图的标注被删了。
-pub fn add_deleted(path: &Path, image_filename: &str) -> Result<(), String> {
+pub fn add_deleted(path: &Path, image_filename: &str) -> Result<(), AppError> {
     let mut m = read_deleted(path).unwrap_or_default();
     let at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     m.deleted.insert(image_filename.to_string(), at);
@@ -165,7 +196,7 @@ pub fn add_deleted(path: &Path, image_filename: &str) -> Result<(), String> {
 ///
 /// 推送与拉取都走它：两台机器各删各的，取并集才不会互相盖掉。
 /// 远端读不出来就当空的，本地的删除照样成立。
-pub fn merge_deleted(path: &Path, remote_body: Option<&str>) -> Result<DeletedManifest, String> {
+pub fn merge_deleted(path: &Path, remote_body: Option<&str>) -> Result<DeletedManifest, AppError> {
     let mut local = read_deleted(path).unwrap_or_default();
     if let Some(body) = remote_body {
         if let Ok(raw) = serde_json::from_str::<serde_json::Value>(body) {
@@ -182,22 +213,31 @@ pub fn merge_deleted(path: &Path, remote_body: Option<&str>) -> Result<DeletedMa
 }
 
 /// 把一条 records/*.json 的文本解析成 `AnnotationRecord`，走 `adopt`。
-pub fn parse_record(content: &str) -> Result<AnnotationRecord, String> {
+pub fn parse_record(content: &str) -> Result<AnnotationRecord, AppError> {
     let raw = serde_json::from_str::<serde_json::Value>(content)
-        .map_err(|e| format!("[record] invalid JSON: {e}"))?;
+        .map_err(|e| {
+            AppError::with(
+                "file.parseFailed",
+                serde_json::json!({ "file": "records/*.json", "detail": e.to_string() }),
+            )
+        })?;
     adopt::<AnnotationRecord>(raw)
 }
 
 /// 从路径读一条记录。已有文本时用 [`parse_record`]。
-pub fn read_record(path: &Path) -> Result<AnnotationRecord, String> {
-    let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
+pub fn read_record(path: &Path) -> Result<AnnotationRecord, AppError> {
+    let content = fs::read_to_string(path).map_err(|e| {
+        AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
     parse_record(&content)
 }
 
 /// 写一条记录，版本号在这里盖章。
-pub fn write_record(path: &Path, mut record: AnnotationRecord) -> Result<(), String> {
+pub fn write_record(path: &Path, mut record: AnnotationRecord) -> Result<(), AppError> {
     record.version = CURRENT_RECORD_VERSION;
-    let content = serde_json::to_string_pretty(&record).map_err(|e| e.to_string())?;
+    let content = serde_json::to_string_pretty(&record).map_err(|e| {
+        AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
+    })?;
     write_atomic(path, &content)
 }
 
@@ -209,7 +249,7 @@ pub fn write_record(path: &Path, mut record: AnnotationRecord) -> Result<(), Str
 pub fn restore_records(
     records_dir: &Path,
     changes: &[(String, Vec<Annotation>)],
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let mut staged = Vec::with_capacity(changes.len());
     for (image_filename, before) in changes {
         let path = records_dir.join(record_filename(image_filename));
@@ -217,7 +257,10 @@ pub fn restore_records(
             if before.is_empty() {
                 continue;
             }
-            return Err(format!("record of {image_filename} is missing"));
+            return Err(AppError::with(
+                "project.recordMissing",
+                serde_json::json!({ "name": image_filename }),
+            ));
         }
         let mut record = read_record(&path)?;
         record.annotations = before.clone();

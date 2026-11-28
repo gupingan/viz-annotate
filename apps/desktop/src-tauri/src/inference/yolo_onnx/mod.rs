@@ -30,6 +30,7 @@ use serde_json::Value as JsonValue;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use crate::models::AppError;
 
 // ===================== 推理状态 =====================
 
@@ -59,7 +60,7 @@ impl InferenceState {
 ///
 /// - `path` 指向具体 `.onnx` 文件时直接加载
 /// - `path` 指向目录时按 `find_onnx_file` 策略查找
-pub fn load_model_from_path(path: &PathBuf) -> Result<PathBuf, String> {
+pub fn load_model_from_path(path: &PathBuf) -> Result<PathBuf, AppError> {
     if path.is_file() {
         return Ok(path.clone());
     }
@@ -67,12 +68,17 @@ pub fn load_model_from_path(path: &PathBuf) -> Result<PathBuf, String> {
     find_onnx_file(path)
 }
 
-pub fn find_onnx_file(dir: &PathBuf) -> Result<PathBuf, String> {
+pub fn find_onnx_file(dir: &PathBuf) -> Result<PathBuf, AppError> {
     if dir.join("model.onnx").exists() {
         return Ok(dir.join("model.onnx"));
     }
     std::fs::read_dir(dir)
-        .map_err(|e| e.to_string())?
+        .map_err(|e| {
+            AppError::with(
+                "file.readFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?
         .filter_map(|e| e.ok())
         .find(|e| {
             e.path()
@@ -82,7 +88,10 @@ pub fn find_onnx_file(dir: &PathBuf) -> Result<PathBuf, String> {
         })
         .map(|e| e.path())
         .ok_or_else(|| {
-            "No .onnx model found. Please place a model.onnx in the project directory.".to_string()
+            AppError::with(
+                "inference.modelNotFound",
+                serde_json::json!({ "dir": dir.display().to_string() }),
+            )
         })
 }
 
@@ -149,25 +158,45 @@ pub fn run_inference(
     session: &mut Session,
     image_path: &str,
     input_size: u32,
-) -> Result<(RawOutput, u32, u32, f32, f32, f32), String> {
+) -> Result<(RawOutput, u32, u32, f32, f32, f32), AppError> {
     let img = ImageReader::open(image_path)
-        .map_err(|e| format!("Failed to open image: {e}"))?
+        .map_err(|e| {
+            AppError::with(
+                "file.readFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?
         .decode()
-        .map_err(|e| format!("Failed to decode image: {e}"))?;
+        .map_err(|e| AppError::detail("inference.decodeFailed", e))?;
 
     let (input_data, orig_w, orig_h, scale, pad_x, pad_y) = letterbox(&img, input_size)?;
 
     let input_shape: Vec<usize> = vec![1, 3, input_size as usize, input_size as usize];
     let input_value = Value::from_array((input_shape, input_data))
-        .map_err(|e| format!("Failed to create input value: {e}"))?;
+        .map_err(|e| {
+            AppError::with(
+                "inference.inputFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?;
 
     let outputs = session
         .run(ort::inputs![input_value])
-        .map_err(|e| format!("Inference failed: {e}"))?;
+        .map_err(|e| {
+            AppError::with(
+                "inference.runFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?;
 
     let (output_shape, output_data) = outputs[0]
         .try_extract_tensor::<f32>()
-        .map_err(|e| format!("Failed to extract output: {e}"))?;
+        .map_err(|e| {
+            AppError::with(
+                "inference.outputExtractFailed",
+                serde_json::json!({ "index": 0, "detail": e.to_string() }),
+            )
+        })?;
 
     let shape: Vec<usize> = output_shape.as_ref().iter().map(|&s| s as usize).collect();
 
@@ -193,33 +222,53 @@ pub fn run_seg_inference(
     session: &mut Session,
     image_path: &str,
     input_size: u32,
-) -> Result<(RawOutput, RawOutput, u32, u32, f32, f32, f32), String> {
+) -> Result<(RawOutput, RawOutput, u32, u32, f32, f32, f32), AppError> {
     let img = ImageReader::open(image_path)
-        .map_err(|e| format!("Failed to open image: {e}"))?
+        .map_err(|e| {
+            AppError::with(
+                "file.readFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?
         .decode()
-        .map_err(|e| format!("Failed to decode image: {e}"))?;
+        .map_err(|e| AppError::detail("inference.decodeFailed", e))?;
 
     let (input_data, orig_w, orig_h, scale, pad_x, pad_y) = letterbox(&img, input_size)?;
 
     let input_shape: Vec<usize> = vec![1, 3, input_size as usize, input_size as usize];
     let input_value = Value::from_array((input_shape, input_data))
-        .map_err(|e| format!("Failed to create input value: {e}"))?;
+        .map_err(|e| {
+            AppError::with(
+                "inference.inputFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?;
 
     let outputs = session
         .run(ort::inputs![input_value])
-        .map_err(|e| format!("Inference failed: {e}"))?;
+        .map_err(|e| {
+            AppError::with(
+                "inference.runFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?;
 
     if outputs.len() < 2 {
-        return Err(format!(
-            "Segmentation model expected 2 outputs, got {}. Is this a detection model?",
-            outputs.len()
+        return Err(AppError::with(
+            "inference.segmentOutputCount",
+            serde_json::json!({ "count": outputs.len() }),
         ));
     }
 
-    let extract = |idx: usize| -> Result<RawOutput, String> {
+    let extract = |idx: usize| -> Result<RawOutput, AppError> {
         let (shape_ref, data_ref) = outputs[idx]
             .try_extract_tensor::<f32>()
-            .map_err(|e| format!("Failed to extract output[{idx}]: {e}"))?;
+            .map_err(|e| {
+                AppError::with(
+                    "inference.outputExtractFailed",
+                    serde_json::json!({ "index": idx, "detail": e.to_string() }),
+                )
+            })?;
         Ok(RawOutput {
             shape: shape_ref.as_ref().iter().map(|&s| s as usize).collect(),
             data: data_ref.to_vec(),

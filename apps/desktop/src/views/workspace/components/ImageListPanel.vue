@@ -470,19 +470,6 @@ async function handleDeleteSelected() {
             <Button
               variant="ghost"
               size="icon-sm"
-              :disabled="store.images.length === 0"
-              @click="handleLocateCurrent"
-            >
-              <LocateFixedIcon />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{{ t('workspace.imageList.locate') }}</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger as-child>
-            <Button
-              variant="ghost"
-              size="icon-sm"
               :class="store.imageMultiSelect && 'bg-primary/10 text-primary'"
               :disabled="store.images.length === 0"
               @click="store.imageMultiSelect ? store.exitImageMulti() : store.enterImageMulti()"
@@ -495,7 +482,7 @@ async function handleDeleteSelected() {
       </TooltipProvider>
     </template>
 
-    <div v-if="store.showSearch" class="px-3 py-2" @keydown="handleSearchKeydown">
+    <div v-if="store.showSearch" class="px-3 pb-2" @keydown="handleSearchKeydown">
       <InputGroup class="h-7">
         <InputGroupAddon>
           <SearchIcon />
@@ -617,6 +604,26 @@ async function handleDeleteSelected() {
       <div v-if="store.images.length === 0" class="p-4 text-center text-xs text-muted-foreground">
         {{ t('workspace.imageList.noImages') }}
       </div>
+    </div>
+
+    <!-- 定位到当前图片：浮在列表右下角。放标题栏里会挤掉 IMAGES 标题 -->
+    <div class="pointer-events-none absolute bottom-2 right-2">
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button
+              variant="bare"
+              size="icon"
+              class="pointer-events-auto border-border/70 bg-background/80 shadow-sm"
+              :disabled="store.images.length === 0"
+              @click="handleLocateCurrent"
+            >
+              <LocateFixedIcon />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{{ t('workspace.imageList.locate') }}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </div>
 
     <template #footer>

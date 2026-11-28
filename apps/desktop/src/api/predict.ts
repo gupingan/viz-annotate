@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './invoke';
 import type { PredictConfig, PredictResult } from '@viz-annotate/types';
 
 const api = {

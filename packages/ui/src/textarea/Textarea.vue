@@ -40,7 +40,7 @@ defineExpose({
     data-slot="textarea"
     :class="
       cn(
-        'border-border bg-elevated focus-visible:border-primary aria-invalid:border-destructive/70 dark:aria-invalid:border-destructive/60 disabled:bg-surface field-sizing-content placeholder:text-foreground-muted flex min-h-16 w-full rounded-lg border px-2.5 py-2 text-base outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
+        'bg-elevated shadow-[shadow:var(--field-shadow)] focus-visible:shadow-[shadow:var(--field-shadow-focus)] aria-invalid:shadow-[shadow:var(--field-shadow-invalid)] disabled:bg-surface field-sizing-content placeholder:text-foreground-muted flex min-h-16 w-full rounded-lg px-2.5 py-2 text-base outline-none transition-all disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
         props.class,
       )
     "

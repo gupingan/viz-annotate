@@ -12,6 +12,8 @@ export const buttonVariants = cva(
         outline: 'border-border bg-background text-foreground hover:bg-hover',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-hover',
         ghost: 'text-foreground-subtle hover:bg-hover hover:text-foreground',
+        // 纯图标按钮：底色永远透明，悬停只提亮图标本身，不浮出底色块
+        bare: 'text-foreground-subtle hover:text-foreground',
         destructive:
           'bg-destructive-subtle text-destructive hover:bg-destructive/15 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 focus-visible:border-destructive/40',
         link: 'text-primary underline-offset-4 hover:underline',

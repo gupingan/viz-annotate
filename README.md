@@ -2,13 +2,14 @@
 
 跨平台桌面图像标注工具，基于 **Tauri v2 + Vue 3 + TypeScript + Rust**。
 
-支持矩形、多边形、点、线段、OBB、姿态关键点六类标注，导出 YOLO / COCO / VOC / CSV / JSON，内置三种 AI 辅助标注后端，并通过 WebDAV 做多设备云同步。
+支持矩形、多边形、点、线段、圆、椭圆、OBB 与姿态关键点等十类标注对象，导出 YOLO / COCO / VOC / CSV / JSON，内置三种 AI 辅助标注后端与一个对话式标注 Agent，并通过 WebDAV 做多设备云同步。
 
 ## 功能
 
 ### 标注
 
-- 六种标注对象：`rectangle` / `polygon` / `point` / `line` / `obb` / `pose`
+- 十种标注对象：`rectangle` / `polygon` / `point` / `line` / `circle` / `ellipse` / `obb` / `fixed_obb` / `line_obb` / `pose`
+- 十一种绘图工具，含定宽矩形、定宽 OBB、定长 OBB 等按约束落点的变体
 - 五种任务类型：目标检测、实例分割、姿态估计、旋转目标检测、自由模式
 - 分组与嵌套组合、单对象锁定与隐藏
 - 无限撤销重做、对齐吸附、标尺与准星、可自定义快捷键
@@ -32,6 +33,18 @@
 - **本地 ONNX** — YOLO 系列 detect / segment / obb / pose，走 ONNX Runtime，无需 Python
 - **Ultralytics Cloud** — Ultralytics REST API
 - **自定义 Python 脚本** — 用户脚本经 `viz_sdk` 的 stdout 哨兵协议回传结果
+
+### Agent 标注助手
+
+对话式改标注：说「给第二张图加一个 person 框」「把选中的那条标签换成 bus」，助手直接落盘。
+
+- **14 件工具**：读写标注、增删改标签、列图与切图、删图、跑预测、导出、云同步、撤回滚点
+- **权限逐条控制**：只读永远放行；增删改标注、增删改标签、回滚、删图、推同步各自独立开关，关着就每次问人，没有一开全开的总开关
+- **读后再写**：改人工标过的标注前必须先 `annotation_read`，`expect` 逐字段比对当前值，对不上就拒
+- **多图明确归属**：动标注的工具都带 `image`，文件名逐字符对齐，`a.b.jpg` 与 `a_b.jpg` 不会认错
+- **可回滚点**挂在用户发言上，按图分栈；助手自己改坏了能一键退回动手之前
+- **只动当前图**：选中状态跟着工作区当前图走，切图即清
+- 会话记录只存本机，**不参与同步**
 
 ### 云同步
 
@@ -114,6 +127,8 @@ graph TD
 - **项目状态** — [apps/desktop/src/stores/project.ts](apps/desktop/src/stores/project.ts)：标注记录、标签、图片导航
 - **应用设置** — [apps/desktop/src/stores/app.ts](apps/desktop/src/stores/app.ts)：主题、快捷键、画布参数
 - **Tauri 命令** — [apps/desktop/src-tauri/src/commands/](apps/desktop/src-tauri/src/commands/)
+- **Agent 工具层** — [apps/desktop/src/lib/agentTools.ts](apps/desktop/src/lib/agentTools.ts)：14 件工具的执行、`expect` 比对、坐标校验
+- **Agent 工具声明** — [apps/desktop/src-tauri/src/llm/](apps/desktop/src-tauri/src/llm/)：工具 schema、权限归属、系统提示词
 - **导出格式** — [apps/desktop/src-tauri/src/export/](apps/desktop/src-tauri/src/export/)
 - **推理后端** — [apps/desktop/src-tauri/src/inference/](apps/desktop/src-tauri/src/inference/)
 - **云同步** — [apps/desktop/src-tauri/src/sync/](apps/desktop/src-tauri/src/sync/)
@@ -148,14 +163,17 @@ cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml   # 后端
 
 | 范围                     |  用例数 |
 | ------------------------ | ------: |
-| Rust（`src-tauri`）      |     158 |
+| Rust（`src-tauri`）      |     227 |
 | `packages/canvas-engine` |     336 |
-| `packages/composables`   |     132 |
-| `packages/utils`         |      26 |
+| `packages/composables`   |     153 |
+| `packages/ui`            |      35 |
+| `packages/utils`         |      29 |
+| `apps/desktop`           |      27 |
 | `packages/canvas-vue`    |      17 |
-| **前端合计**             | **511** |
+| `packages/i18n`          |       4 |
+| **前端合计**             | **601** |
 
-`apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs` 里的端到端用例需要本地模型与样图，位于未随仓库分发的 `test_models/`；目录不存在时这些用例自动跳过，其余 152 条照常运行。
+`apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs` 里的 6 条端到端用例需要本地模型与样图，位于未随仓库分发的 `test_models/`；目录不存在时这些用例自动跳过，其余 221 条照常运行。
 
 CI（[.github/workflows/ci.yml](.github/workflows/ci.yml)）跑同样的两组检查：Node 20 / 22 矩阵做类型检查、构建与前端测试，Rust job 单独跑后端测试。
 
@@ -193,14 +211,14 @@ WebDAV 密码明文保存在本机 `settings.json`，不加密。这是有意的
 
 ## 开源发布
 
-公开分支不带 AOCI 认知资产与本机配置：
+公开分支只带源码与文档，内部开发资产与本机配置不随分支发布：
 
 ```sh
 bash scripts/make-public-branch.sh   # 默认切出 public 分支
 git push -u origin public
 ```
 
-脚本会剔除 `.aoci/`、`aoci*.txt`、`AGENTS.md`、`.mcp.json`、`scripts/`，并把它们追加进 `.gitignore`。推之前可以 `git ls-files | grep -i aoci` 确认干净。
+脚本会剔除内部开发资产（仓库认知索引、开发约定文档、MCP 配置）与发布脚本本身，并把它们追加进 `.gitignore`。推之前照脚本末尾列出的检查命令确认干净。
 
 ## 设计模式
 
@@ -218,10 +236,15 @@ git push -u origin public
 
 ## 主题与样式
 
-- Tailwind CSS 3 + OKLCH CSS 变量管理主题色
-- `--primary` 等变量存 **OKLCH 分量**（如 `0.205 0 0`），供 Tailwind 读取
-- `--primary-color` 等别名存完整 `oklch(...)`，供普通 CSS 使用
-- 主题切换逻辑在 [packages/composables/src/useTheme.ts](packages/composables/src/useTheme.ts)
+令牌表集中在 [apps/desktop/src/styles/tailwind.css](apps/desktop/src/styles/tailwind.css)，`:root` 是亮色、`.dark` 是暗色，两块同名变量只换值。
+
+- **值是裸 OKLCH 三元组**（`L C H`，0-1 制，如 `0.406 0.0256 256.79`），`oklch(...)` 包裹由 [tailwind.config.js](apps/desktop/tailwind.config.js) 统一做，别在变量里写包裹
+- **表面四级严格递进**：`background` < `surface` < `elevated` < `overlay`。亮色下 `elevated` / `overlay` 同为纯白，层高由阴影决定
+- **文字四档**，每档对着 surface 验过对比度：正文 >14:1、次级 ≥8.5:1、弱化 ≥4.5:1、极淡 ≥3:1
+- **主色是参数不是常量**：11 个可选主题色，亮暗各有一档明度，由 [useTheme.ts](packages/composables/src/useTheme.ts) 运行时写进 `--accent-light` / `--accent-dark`，`--primary` / `--ring` 全部从它派生
+- **主色上的字按模式分档**：亮色档主色深用白字，暗色档主色亮用深字，写在 `--primary-fg-light` / `--primary-fg-dark`
+- **别名层两块都走 `var()` 链**（`--card: var(--surface)`），改层级才都跟着走
+- 设置里的主题色色块显示**当前主题下会得到的那个颜色**，不是品牌本色
 
 ## 注意事项
 

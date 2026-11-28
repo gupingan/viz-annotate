@@ -15,6 +15,7 @@ use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
+use crate::models::{AppError, ReportError};
 use crate::persist::{get_projects_dir, load_settings, project_cfg_path, read_project_config};
 
 use super::images::{PART_SUFFIX, scan_local};
@@ -57,7 +58,7 @@ pub enum ItemState {
     Skipped,
     /// 用户中止
     Cancelled,
-    Failed(String),
+    Failed(AppError),
 }
 
 /// 一条要传的文件。
@@ -119,16 +120,16 @@ impl Job {
             .count()
     }
 
-    fn failures(&self) -> Vec<String> {
-        let mut out: Vec<String> = self
+    fn failures(&self) -> Vec<ReportError> {
+        let mut out: Vec<ReportError> = self
             .items
             .iter()
             .filter_map(|i| match i.state() {
-                ItemState::Failed(e) => Some(format!("{}: {}", i.name, e)),
+                ItemState::Failed(e) => Some(ReportError { path: i.name.clone(), error: e }),
                 _ => None,
             })
             .collect();
-        out.sort();
+        out.sort_by(|a, b| a.path.cmp(&b.path));
         out
     }
 
@@ -197,8 +198,8 @@ struct DoneEvent {
     direction: Direction,
     done: usize,
     skipped: usize,
-    /// 每项形如 `文件名: 原因`
-    failed: Vec<String>,
+    /// 每项是出错的文件名与原因
+    failed: Vec<ReportError>,
     cancelled: bool,
 }
 
@@ -295,7 +296,7 @@ pub async fn start_upload(
     project_id: &str,
     sources: Vec<String>,
     policy: DuplicatePolicy,
-) -> Result<String, String> {
+) -> Result<String, AppError> {
     let settings = load_settings();
     let client: Arc<dyn RemoteStore> = super::providers::client_for(&settings)?.into();
     let existing = remote_names(client.as_ref(), project_id).await?;
@@ -309,7 +310,7 @@ pub async fn start_upload(
         };
         // 云端名就是文件名，两个来源同名时后者没有位置可写
         if let Some(first) = seen.get(&name) {
-            items[*first].set_state(ItemState::Failed("与前面所选的同名".to_string()));
+            items[*first].set_state(ItemState::Failed(AppError::new("transfer.duplicateName")));
             continue;
         }
         seen.insert(name.clone(), items.len());
@@ -344,7 +345,7 @@ pub async fn start_download(
     project_id: &str,
     names: Vec<String>,
     policy: DuplicatePolicy,
-) -> Result<String, String> {
+) -> Result<String, AppError> {
     let image_dir = image_dir_of(project_id)?;
     let local = scan_local(&image_dir.to_string_lossy());
 
@@ -379,14 +380,16 @@ pub async fn start_download(
 }
 
 /// 项目的图片目录。没选就是不能下，选了但目录没了就建一个。
-fn image_dir_of(project_id: &str) -> Result<PathBuf, String> {
+fn image_dir_of(project_id: &str) -> Result<PathBuf, AppError> {
     let config = read_project_config(&project_cfg_path(&get_projects_dir(), project_id))?;
     if config.image_dir.trim().is_empty() {
-        return Err("项目还没选图片目录，先到项目设置里选一个".to_string());
+        return Err(AppError::new("sync.imageDirNotSet"));
     }
     let dir = PathBuf::from(&config.image_dir);
     if !dir.is_dir() {
-        fs::create_dir_all(&dir).map_err(|e| format!("图片目录建不起来：{e}"))?;
+        fs::create_dir_all(&dir).map_err(|e| {
+            AppError::with("sync.imageDirCreateFailed", serde_json::json!({ "detail": e.to_string() }))
+        })?;
     }
     Ok(dir)
 }
@@ -397,11 +400,11 @@ fn register(
     direction: Direction,
     image_dir: PathBuf,
     items: Vec<Arc<Item>>,
-) -> Result<Arc<Job>, String> {
+) -> Result<Arc<Job>, AppError> {
     let mut jobs = JOBS.lock().unwrap();
     jobs.retain(|_, j| !j.finished.load(Ordering::Relaxed));
     if jobs.values().any(|j| j.project_id == project_id) {
-        return Err("这个项目已经有传输在跑，等它结束或先取消".to_string());
+        return Err(AppError::new("sync.transferAlreadyRunning"));
     }
     let total = items.iter().map(|i| i.size).sum();
     let job = Arc::new(Job {
@@ -448,7 +451,7 @@ async fn run(app: AppHandle, job: Arc<Job>, client: Arc<dyn RemoteStore>) {
     // 目录由写入产生，缺的从 base 一层层补下来；建不出来整个任务就别跑了
     if guard.job.direction == Direction::Upload {
         if let Err(e) = client.ensure_dir(&guard.job.remote_dir).await {
-            guard.settle(Some(e));
+            guard.settle(Some(ReportError { path: String::new(), error: e }));
             return;
         }
     }
@@ -493,7 +496,7 @@ struct FinishGuard {
 }
 
 impl FinishGuard {
-    fn settle(&mut self, fatal: Option<String>) {
+    fn settle(&mut self, fatal: Option<ReportError>) {
         self.finished = true;
         finish(&self.app, &self.job, fatal);
     }
@@ -502,7 +505,9 @@ impl FinishGuard {
 impl Drop for FinishGuard {
     fn drop(&mut self) {
         if !self.finished {
-            finish(&self.app, &self.job, Some("传输异常中止".to_string()));
+            // 不挂在某个文件上：整条任务没跑完就散了
+            let fatal = ReportError { path: String::new(), error: AppError::new("transfer.aborted") };
+            finish(&self.app, &self.job, Some(fatal));
         }
     }
 }
@@ -526,14 +531,19 @@ async fn upload_one(
     item: &Arc<Item>,
 ) -> ItemState {
     let Some(source) = item.source.clone() else {
-        return ItemState::Failed("没有来源文件".to_string());
+        return ItemState::Failed(AppError::new("transfer.noSource"));
     };
     let body = match fs::read(&source) {
         Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return ItemState::Failed("源文件已不存在".to_string());
+            return ItemState::Failed(AppError::new("transfer.sourceGone"));
         }
-        Err(e) => return ItemState::Failed(e.to_string()),
+        Err(e) => {
+            return ItemState::Failed(AppError::with(
+                "file.readFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            ))
+        }
     };
 
     let progress = upload_progress(app.clone(), job.clone(), item.clone());
@@ -541,7 +551,7 @@ async fn upload_one(
     match client.put_bytes(&path, &body, progress).await {
         Ok(TransferOutcome::Done(PutOutcome::Written { .. })) => ItemState::Done,
         Ok(TransferOutcome::Done(PutOutcome::Conflict)) => {
-            ItemState::Failed("服务端拒绝写入".to_string())
+            ItemState::Failed(AppError::new("transfer.writeRefused"))
         }
         Ok(TransferOutcome::Aborted) => {
             // 半截文件是这次造出来的就删掉；覆盖别人的那份不能删，让它留着由人判断
@@ -585,10 +595,13 @@ async fn download_one(
     let target = job.image_dir.join(&item.name);
     let part = PathBuf::from(format!("{}{PART_SUFFIX}", target.display()));
     let Ok(file) = create_part(&part) else {
-        return ItemState::Failed(format!("写不进去：{}", target.display()));
+        return ItemState::Failed(AppError::with(
+            "transfer.writeFailed",
+            serde_json::json!({ "detail": target.display().to_string() }),
+        ));
     };
     let file = Mutex::new(file);
-    let write_err = Arc::new(Mutex::new(None::<String>));
+    let write_err = Arc::new(Mutex::new(None::<AppError>));
 
     let app2 = app.clone();
     let job2 = job.clone();
@@ -600,7 +613,10 @@ async fn download_one(
         }
         let mut f = file.lock().unwrap();
         if let Err(e) = f.write_all(chunk) {
-            *err2.lock().unwrap() = Some(e.to_string());
+            *err2.lock().unwrap() = Some(AppError::with(
+                "transfer.writeFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            ));
             return false;
         }
         item2.done.fetch_add(chunk.len() as u64, Ordering::Relaxed);
@@ -620,7 +636,7 @@ async fn download_one(
                 ItemState::Done
             } else {
                 let _ = fs::remove_file(&part);
-                ItemState::Failed("落不了盘".to_string())
+                ItemState::Failed(AppError::new("transfer.notPersisted"))
             }
         }
         Ok(TransferOutcome::Aborted) => {
@@ -635,7 +651,7 @@ async fn download_one(
 
     // sink 里写盘失败也表现为「中止」，这里把真正的原因换回来
     match write_err.lock().unwrap().take() {
-        Some(e) => ItemState::Failed(format!("写不进去：{e}")),
+        Some(e) => ItemState::Failed(e),
         None => state,
     }
 }
@@ -693,7 +709,7 @@ fn emit_progress(app: &AppHandle, job: &Job, item: &Item) {
     );
 }
 
-fn finish(app: &AppHandle, job: &Job, fatal: Option<String>) {
+fn finish(app: &AppHandle, job: &Job, fatal: Option<ReportError>) {
     // 收尾可能被跑两次：正常路径一次，守卫兜底再一次
     if job.finished.swap(true, Ordering::Relaxed) {
         return;
@@ -721,12 +737,12 @@ fn finish(app: &AppHandle, job: &Job, fatal: Option<String>) {
 }
 
 /// 云端某个项目的文件名集合。目录还没建出来时是空的。
-async fn remote_names(client: &dyn RemoteStore, project_id: &str) -> Result<HashSet<String>, String> {
+async fn remote_names(client: &dyn RemoteStore, project_id: &str) -> Result<HashSet<String>, AppError> {
     Ok(remote_sizes(client, project_id).await?.into_keys().collect())
 }
 
 /// 云端某个项目的 `文件名 → 字节数`。目录还没建出来时是空的。
-async fn remote_sizes(client: &dyn RemoteStore, project_id: &str) -> Result<HashMap<String, u64>, String> {
+async fn remote_sizes(client: &dyn RemoteStore, project_id: &str) -> Result<HashMap<String, u64>, AppError> {
     let dir = remote_images_dir(project_id);
     let mut out = HashMap::new();
     if !client.exists(&dir).await? {

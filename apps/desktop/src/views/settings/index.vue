@@ -127,7 +127,7 @@ function goBack() {
           <AdvancedSection />
           <div class="h-32"></div>
           <div
-            v-if="visibleCardIds.size === 0"
+            v-if="visibleSections.length === 0"
             class="flex flex-col items-center gap-2 p-12 text-muted-foreground"
           >
             <SearchIcon class="size-8" />

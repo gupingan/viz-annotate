@@ -58,6 +58,8 @@ import {
   selectionUnitOf,
   registerDefaultTypes,
   drawGrid,
+  DEFAULT_AUXILIARY,
+  type AuxiliaryConfig,
   type SceneEvent,
 } from '@viz-annotate/canvas-engine';
 import {
@@ -724,10 +726,7 @@ const engine = useCanvasEngine({
   // 只把常态提到十字：标注工具的常态就是「这里可以落点」，
   // 引擎默认给 idle 的是箭头，其余上下文一律用引擎默认值。
   cursorMap: { idle: 'crosshair' },
-  auxiliary: {
-    ...appStore.settings.workspace.drawing.auxiliary,
-    contexts: ['idle', 'drawing', 'hover-shape'],
-  },
+  auxiliary: auxiliaryForEngine(),
   resizeHandleSize: appStore.settings.workspace.drawing.resizeHandleSize,
   labelFontSize: appStore.settings.workspace.drawing.labelFontSize,
   keyBindings: {
@@ -781,13 +780,28 @@ watch(
   },
 );
 
+/**
+ * 交给引擎的辅助线配置。
+ *
+ * 空颜色是设置层的「用预设色」约定（设置默认就是空串，取色器才有重置一说）；
+ * 引擎那边 color 是直接赋给 strokeStyle 的值，空串是非法值、画出来什么颜色不确定。
+ * 交出去之前补上预设。
+ */
+function auxiliaryForEngine(): AuxiliaryConfig {
+  return {
+    ...appStore.settings.workspace.drawing.auxiliary,
+    color: appStore.settings.workspace.drawing.auxiliary.color || DEFAULT_AUXILIARY.color,
+    contexts: ['idle', 'drawing', 'hover-shape'],
+  };
+}
+
 // 辅助十字线：设置面板里改完要立刻反映到画布上
 watch(
   () => appStore.settings.workspace.drawing.auxiliary,
-  aux => {
+  () => {
     const s = engine.stage.value;
     if (!s) return;
-    s.auxiliary.setConfig({ ...aux, contexts: ['idle', 'drawing', 'hover-shape'] });
+    s.auxiliary.setConfig(auxiliaryForEngine());
     s.draw();
   },
   { deep: true },
@@ -996,7 +1010,7 @@ function handleContainerReady(el: HTMLDivElement) {
   km.disable('redo-alt');
 
   // 辅助十字线 + 吸附（applySnap 自带一次重绘）
-  s.auxiliary.setConfig(appStore.settings.workspace.drawing.auxiliary);
+  s.auxiliary.setConfig(auxiliaryForEngine());
   applySnap();
 
   // ── 引擎场景变化 → 同步到 store ──

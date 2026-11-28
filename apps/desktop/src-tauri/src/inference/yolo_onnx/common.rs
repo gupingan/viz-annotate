@@ -3,6 +3,7 @@
 /// 提供 letterbox 预处理、NMS、IoU、插值、轮廓追踪、Douglas-Peucker 简化等基础能力，
 /// 供 detect / obb / segment 后处理模块共用。
 use image::DynamicImage;
+use crate::models::AppError;
 
 // ===================== 数据结构 =====================
 
@@ -33,7 +34,7 @@ pub(crate) struct RawOutput {
 pub fn letterbox(
     img: &DynamicImage,
     target_size: u32,
-) -> Result<(Vec<f32>, u32, u32, f32, f32, f32), String> {
+) -> Result<(Vec<f32>, u32, u32, f32, f32, f32), AppError> {
     let (orig_w, orig_h) = (img.width(), img.height());
     let scale = (target_size as f32 / orig_w as f32).min(target_size as f32 / orig_h as f32);
     // 与 ultralytics 一致：round(orig * gain)（Python round 四舍五入）

@@ -2,6 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ══════════════════════════════════════════════════════════════════
+   色彩令牌
+   - 值一律是裸 OKLCH 三元组 `L C H`（0-1 制），包裹由 tailwind.config.js 做
+   - 中性色固定；主色的色相由 useTheme.ts 按用户选的主题色写入 --accent-*
+   - 表面层级严格递进：background < surface < elevated < overlay
+   - 文字四档对着 surface 验过对比度：正文>14:1 / 次级≥8.5:1 /
+     弱化≥4.5:1 / 极淡≥3:1
+   ══════════════════════════════════════════════════════════════════ */
+
 :root {
   /* ── Typography ─────────────────────────────────────────────── */
   --font-sans: 'Geist', system-ui, -apple-system, sans-serif;
@@ -15,52 +24,62 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
-  /* ══════════════════════════════════════════════════════════════
-     LIGHT MODE
-     Surface hierarchy: background → surface → elevated → overlay
-     ══════════════════════════════════════════════════════════════ */
+  /* ══ LIGHT ═══════════════════════════════════════════════════
+     elevated 与 overlay 同为纯白，层高由阴影决定，不靠色差
+     ═══════════════════════════════════════════════════════════ */
 
-  /* Surface layers */
-  --background: 0.988 0.002 260;
-  --surface: 0.973 0.002 260;
+  /* Surface ladder */
+  --background: 0.9532 0.0069 247.9;
+  --surface: 0.9812 0.0034 247.86;
   --elevated: 1 0 0;
   --overlay: 1 0 0;
 
-  /* Foregrounds */
-  --foreground: 0.145 0.004 260;
-  --foreground-subtle: 0.45 0.004 260;
-  --foreground-muted: 0.555 0.004 260;
-  --foreground-faint: 0.73 0.003 260;
+  /* Text ladder */
+  --foreground: 0.2308 0.0143 266.95;
+  --foreground-subtle: 0.406 0.0256 256.79;
+  --foreground-muted: 0.5533 0.0224 260.15;
+  --foreground-faint: 0.6544 0.0215 260.16;
 
   /* Borders */
-  --border: 0.895 0.003 260;
-  --border-strong: 0.835 0.003 260;
+  --border: 0.9266 0.0092 258.34;
+  --border-strong: 0.8899 0.0122 259.82;
 
   /* Interactive surfaces */
-  --hover: 0.945 0.003 260;
-  --active: 0.92 0.003 260;
+  --hover: 0.9345 0.0115 252.09;
+  --active: 0.9063 0.015 251.17;
 
-  /* Semantic colors */
-  --accent-light: 0.4 0.22 250;
-  --accent-dark: 0.55 0.22 250;
+  /* 代码块底色：比所在气泡深一档，才认得出是块 */
+  --code-surface: 0.945 0.006 258;
+
+  /* 代码语法着色。色相是首版，调口味就改这一组 */
+  --code-keyword: 0.52 0.15 300;
+  --code-string: 0.5 0.1 155;
+  --code-number: 0.58 0.12 55;
+  --code-type: 0.52 0.09 215;
+  --code-fn: 0.5 0.13 250;
+
+  /* ── Brand ────────────────────────────────────────────────────
+     --accent-light / --accent-dark 是**品牌色**，由 useTheme.ts 按
+     主题色预设写入；下面的 primary/ring 全部从它推导，换任何色相都成立。
+     注意与 shadcn 的 --accent（悬停态，见下）不是一回事。
+     这里的值只是尚未应用主题色时的缺省，等于 blue 预设。
+     ──────────────────────────────────────────────────────────── */
+  --accent-light: 0.578 0.232 260;
+  --accent-dark: 0.623 0.188 260;
+  /* 主色上的字：亮色档主色深用白字，暗色档主色亮用深字 */
+  --primary-fg-light: 0.98 0 0;
+  --primary-fg-dark: 0.2 0.05 260;
   --primary: var(--accent-light);
-  --primary-foreground: 0.98 0 0;
-  --ring: var(--accent-light);
+  --primary-foreground: var(--primary-fg-light);
+  --ring: var(--primary);
+
+  /* Semantic */
   --destructive: 0.577 0.245 27.325;
   --destructive-foreground: 0.985 0 0;
   --destructive-subtle: 0.935 0.025 25;
 
-  /* Charts */
-  --chart-1: 0.87 0 0;
-  --chart-2: 0.556 0 0;
-  --chart-3: 0.439 0 0;
-  --chart-4: 0.371 0 0;
-  --chart-5: 0.269 0 0;
-
   /* ── Tailwind theme aliases ───────────────────────────────────
-     Map shadcn variable names → semantic layer tokens so that
-     bg-card, text-muted-foreground, bg-input, etc. resolve
-     correctly without changing tailwind.config.js.
+     shadcn 语义名 → 层级令牌。两套模式都走 var() 链，改层级才都跟着走。
      ──────────────────────────────────────────────────────────── */
   --card: var(--surface);
   --card-foreground: var(--foreground);
@@ -81,59 +100,94 @@
   --ring-color: oklch(var(--ring));
   --border-color: oklch(var(--border));
   --surface-color: oklch(var(--surface));
+  --card-color: oklch(var(--card));
+  --muted-color: oklch(var(--muted));
+  --secondary-color: oklch(var(--secondary));
   --hover-color: oklch(var(--hover));
   --active-color: oklch(var(--active));
   --popover-color: oklch(var(--popover));
+
+  /* 输入框边缘：外阴影托起 + inset 内环勾边，不用 border 描边。
+     内环比 --border 淡一档，边才读作厚度而不是画上去的线 */
+  --field-shadow: inset 0 0 0 1px oklch(var(--border) / 0.9), 0 1px 2px rgb(0 0 0 / 0.07);
+  --field-shadow-focus:
+    inset 0 0 0 1px oklch(var(--primary)), 0 0 0 3px oklch(var(--primary) / 0.16);
+  --field-shadow-invalid:
+    inset 0 0 0 1px oklch(var(--destructive) / 0.7), 0 0 0 3px oklch(var(--destructive) / 0.16);
 
   /* 画布底色：画布与其上的标尺共用同一个值，两者才像一整块而不是标尺浮在画布上 */
   --canvas-backdrop: color-mix(in oklch, var(--background-color) 85%, var(--foreground-color));
 }
 
 .dark {
-  /* Surface layers */
-  --background: 0.13 0.004 260;
-  --surface: 0.165 0.004 260;
-  --elevated: 0.2 0.004 260;
-  --overlay: 0.2 0.004 260;
+  /* ══ DARK ════════════════════════════════════════════════════
+     层级靠明度递进，四档间距均匀，越高越亮
+     ═══════════════════════════════════════════════════════════ */
 
-  /* Foregrounds */
-  --foreground: 0.935 0.002 260;
-  --foreground-subtle: 0.62 0.004 260;
-  --foreground-muted: 0.5 0.004 260;
-  --foreground-faint: 0.35 0.003 260;
+  /* Surface ladder */
+  --background: 0.1874 0.0126 270.66;
+  --surface: 0.2217 0.0168 264.15;
+  --elevated: 0.2515 0.0204 264.11;
+  --overlay: 0.2804 0.0238 264.08;
+
+  /* Text ladder */
+  --foreground: 0.9364 0.0046 258.33;
+  --foreground-subtle: 0.824 0.0241 260.71;
+  --foreground-muted: 0.6106 0.027 259.81;
+  --foreground-faint: 0.5251 0.0281 259.79;
 
   /* Borders */
-  --border: 0.3 0.004 260;
-  --border-strong: 0.38 0.004 260;
+  --border: 0.2926 0.0236 264.11;
+  --border-strong: 0.3175 0.0265 266.74;
 
   /* Interactive surfaces */
-  --hover: 0.23 0.004 260;
-  --active: 0.26 0.004 260;
+  --hover: 0.2728 0.0257 265.4;
+  --active: 0.3047 0.0272 264.05;
 
-  /* Semantic colors */
+  /* 代码块底色：比所在气泡深一档，才认得出是块 */
+  --code-surface: 0.152 0.011 268;
+
+  /* 代码语法着色。色相是首版，调口味就改这一组 */
+  --code-keyword: 0.76 0.13 300;
+  --code-string: 0.76 0.13 155;
+  --code-number: 0.8 0.12 60;
+  --code-type: 0.76 0.1 215;
+  --code-fn: 0.74 0.12 250;
+
+  /* Brand —— 只换档位，色相仍由 useTheme.ts 写入 */
   --primary: var(--accent-dark);
-  --primary-foreground: 0.98 0 0;
-  --ring: var(--accent-dark);
+  --primary-foreground: var(--primary-fg-dark);
+  --ring: var(--primary);
+
+  /* Semantic */
   --destructive: 0.55 0.22 25;
   --destructive-foreground: 0.985 0 0;
   --destructive-subtle: 0.22 0.035 25;
 
-  /* Tailwind aliases — direct values, no var() chain */
-  --card: 0.165 0.004 260;
-  --card-foreground: 0.935 0.002 260;
-  --popover: 0.2 0.004 260;
-  --popover-foreground: 0.935 0.002 260;
-  --secondary: 0.165 0.004 260;
-  --secondary-foreground: 0.62 0.004 260;
-  --muted: 0.165 0.004 260;
-  --muted-foreground: 0.5 0.004 260;
-  --accent: 0.23 0.004 260;
-  --accent-foreground: 0.935 0.002 260;
-  --input: 0.2 0.004 260;
+  /* Aliases —— 与亮色同一套写法，都走 var() 链 */
+  --card: var(--surface);
+  --card-foreground: var(--foreground);
+  --popover: var(--overlay);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--surface);
+  --secondary-foreground: var(--foreground-subtle);
+  --muted: var(--surface);
+  --muted-foreground: var(--foreground-muted);
+  --accent: var(--hover);
+  --accent-foreground: var(--foreground);
+  --input: var(--elevated);
+
+  /* 暗色档 --border 比填充亮，内环按原强度会描出一圈亮线，减半；外阴影加重补厚度 */
+  --field-shadow: inset 0 0 0 1px oklch(var(--border) / 0.5), 0 1px 2px rgb(0 0 0 / 0.3);
+  --field-shadow-invalid:
+    inset 0 0 0 1px oklch(var(--destructive) / 0.6), 0 0 0 3px oklch(var(--destructive) / 0.16);
 }
 
 @layer base {
-  * {
+  /* 伪元素也在内：preflight 的边色规则写了 *, ::before, ::after，只盖 * 会漏掉伪元素 */
+  *,
+  ::before,
+  ::after {
     border-color: var(--border-color);
     outline-color: color-mix(in oklch, var(--ring-color) 50%, transparent);
   }
@@ -198,4 +252,13 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: color-mix(in oklch, var(--border-color) 70%, var(--foreground-color));
+}
+
+/* 首页背景光晕。
+   压在所有内容之上（含标题栏与卡片），设计稿就是这么叠的，靠外层关掉
+   pointer-events 才不挡着点卡片。柔和感来自 13% 峰值 alpha 的自然衰减，
+   不是模糊——设计稿里没有 blur 层，加了反而糊。
+   色相跟着 --primary 走：主色有 11 个可选，写死绿色换个主题就穿帮了。 */
+.home-glow {
+  background: radial-gradient(closest-side, oklch(var(--primary) / 0.13), transparent);
 }

@@ -17,47 +17,77 @@ export type ColorPreset =
   | 'lime'
   | 'cyan';
 
-/** 主题色预设定义（OKLCH L/C，H 通道） */
+/** OKLCH 三元组，写进 CSS 变量时原样拼 */
+export type Oklch = [number, number, number];
+
+/**
+ * 主题色预设。
+ *
+ * `swatch` 是品牌本色，也等于暗色档的取值；亮色档是它压暗后的样子 ——
+ * 压到「白字 ≥4.5:1」为止，并保住色域内能给的最大彩度，所以颜色不会掉成灰。
+ *
+ * 两档都给死值，不靠运行时算：算出来的东西没法预览，设置里的色块也无从对齐。
+ * 重新生成这套数字用 `scripts/` 里的对比度求解口径：固定色相，明度压到文字达标，
+ * 彩度取该明度下的色域上限。
+ */
 export const COLOR_PRESETS: Record<
   ColorPreset,
-  { label: string; hue: number; chroma: number; swatch: string }
+  { label: string; swatch: string; light: Oklch; dark: Oklch }
 > = {
-  green: { label: 'Green', hue: 142, chroma: 0.22, swatch: '#22c55e' },
-  teal: { label: 'Teal', hue: 175, chroma: 0.22, swatch: '#14b8a6' },
-  cyan: { label: 'Cyan', hue: 200, chroma: 0.18, swatch: '#06b6d4' },
-  blue: { label: 'Blue', hue: 250, chroma: 0.22, swatch: '#3b82f6' },
-  indigo: { label: 'Indigo', hue: 275, chroma: 0.2, swatch: '#6366f1' },
-  purple: { label: 'Purple', hue: 300, chroma: 0.22, swatch: '#a855f7' },
-  rose: { label: 'Rose', hue: 350, chroma: 0.2, swatch: '#f43f5e' },
-  red: { label: 'Red', hue: 25, chroma: 0.22, swatch: '#ef4444' },
-  orange: { label: 'Orange', hue: 55, chroma: 0.22, swatch: '#f97316' },
-  amber: { label: 'Amber', hue: 85, chroma: 0.18, swatch: '#eab308' },
-  lime: { label: 'Lime', hue: 130, chroma: 0.2, swatch: '#84cc16' },
+  green:  { label: 'Green',  swatch: '#22C55E', light: [0.551, 0.153, 150], dark: [0.723, 0.192, 150] },
+  teal:   { label: 'Teal',   swatch: '#14B8A6', light: [0.555, 0.099, 183], dark: [0.704, 0.123, 183] },
+  cyan:   { label: 'Cyan',   swatch: '#06B6D4', light: [0.559, 0.099, 215], dark: [0.715, 0.126, 215] },
+  blue:   { label: 'Blue',   swatch: '#3B82F6', light: [0.578, 0.232, 260], dark: [0.623, 0.188, 260] },
+  indigo: { label: 'Indigo', swatch: '#6366F1', light: [0.585, 0.229, 277], dark: [0.609, 0.204, 277] },
+  purple: { label: 'Purple', swatch: '#A855F7', light: [0.602, 0.269, 304], dark: [0.627, 0.233, 304] },
+  rose:   { label: 'Rose',   swatch: '#F43F5E', light: [0.598, 0.239, 16],  dark: [0.645, 0.215, 16] },
+  red:    { label: 'Red',    swatch: '#EF4444', light: [0.597, 0.242, 25],  dark: [0.637, 0.208, 25] },
+  orange: { label: 'Orange', swatch: '#F97316', light: [0.583, 0.160, 48],  dark: [0.705, 0.187, 48] },
+  amber:  { label: 'Amber',  swatch: '#EAB308', light: [0.570, 0.117, 86],  dark: [0.795, 0.162, 86] },
+  lime:   { label: 'Lime',   swatch: '#84CC16', light: [0.556, 0.152, 131], dark: [0.768, 0.204, 131] },
 };
+
+/** 主色上的字：亮色档主色深、用白字；暗色档主色亮、用带色相的深字 */
+const FG_LIGHT: Oklch = [0.98, 0, 0];
+
+function fgDark(hue: number): Oklch {
+  return [0.2, 0.05, hue];
+}
+
+function oklch([l, c, h]: Oklch): string {
+  return `${l} ${c} ${h}`;
+}
+
+/**
+ * 色块该显示哪个颜色 —— 显示**当前主题下点下去会得到的**那个，
+ * 不是品牌本色。否则设置里的色块和实际观感对不上。
+ */
+export function presetSwatch(
+  preset: { light: Oklch; dark: Oklch },
+  theme: ResolvedTheme,
+): string {
+  return `oklch(${oklch(theme === 'dark' ? preset.dark : preset.light)})`;
+}
 
 /** 将主题色应用到 DOM（覆盖 --primary 等 CSS 变量） */
 function applyColor(color: string) {
   const preset = COLOR_PRESETS[color as ColorPreset];
   if (!preset) return;
 
-  const { hue, chroma } = preset;
   const root = document.documentElement;
+
+  // 只写原始档位，让 CSS 的层叠（--primary: var(--accent-*）按 .dark / 亮色作用域挑。
+  // 直接把 --primary / --ring 设成内联样式会盖掉 .dark {} 里的规则，主题预览就失效了。
+  root.style.setProperty('--accent-light', oklch(preset.light));
+  root.style.setProperty('--accent-dark', oklch(preset.dark));
+  root.style.setProperty('--primary-fg-light', oklch(FG_LIGHT));
+  root.style.setProperty('--primary-fg-dark', oklch(fgDark(preset.dark[2])));
+
+  // 给 Tailwind 之外的普通 CSS 用的完整 oklch 别名，按当前主题取
   const isDark = root.classList.contains('dark');
-
-  const lightL = 0.4;
-  const darkL = 0.55;
-
-  // Only set the raw accent variants — let CSS cascade (--primary: var(--accent-*))
-  // pick the right one based on .dark / .light-preview scope.
-  // Setting --primary / --ring as inline styles would override .dark {} rules
-  // and break theme previews.
-  root.style.setProperty('--accent-light', `${lightL} ${chroma} ${hue}`);
-  root.style.setProperty('--accent-dark', `${darkL} ${chroma} ${hue}`);
-
-  // Full oklch aliases for plain CSS usage outside Tailwind
-  const lightness = isDark ? darkL : lightL;
-  root.style.setProperty('--primary-color', `oklch(${lightness} ${chroma} ${hue})`);
-  root.style.setProperty('--ring-color', `oklch(${lightness} ${chroma} ${hue})`);
+  const active = isDark ? preset.dark : preset.light;
+  root.style.setProperty('--primary-color', `oklch(${oklch(active)})`);
+  root.style.setProperty('--ring-color', `oklch(${oklch(active)})`);
 }
 
 export const states = {

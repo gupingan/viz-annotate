@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use tauri::AppHandle;
 
-use crate::models::{AgentConfig, AppSettings};
+use crate::models::{AgentConfig, AppError, AppMessage, AppSettings};
 use crate::persist::{
     PREDICT_CONFIG_FILE, get_projects_dir, get_settings_dir, load_agent, load_settings,
     project_cfg_path, read_project_config,
@@ -28,10 +28,10 @@ use crate::sync::transfer::{self, DuplicatePolicy, JobSummary};
 use super::project::validate_project_id;
 
 /// 扫本地图盘是阻塞 IO，丢到阻塞线程池。async worker 一旦被占住，后续 IPC 都排不上队。
-async fn scan_local(image_dir: String) -> Result<images::LocalScan, String> {
+async fn scan_local(image_dir: String) -> Result<images::LocalScan, AppError> {
     tauri::async_runtime::spawn_blocking(move || images::scan_local(&image_dir))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| AppError::detail("app.internalError", e))
 }
 
 /// 测试连接的结果。
@@ -46,7 +46,7 @@ pub struct ConnectionTest {
 
 /// 测试连接，返回远端根目录下各条目的路径。
 #[tauri::command]
-pub async fn sync_test_connection() -> Result<ConnectionTest, String> {
+pub async fn sync_test_connection() -> Result<ConnectionTest, AppError> {
     let s = load_settings();
     let client = client_for(&s)?;
     if !client.exists("").await? {
@@ -65,7 +65,7 @@ pub async fn sync_test_connection() -> Result<ConnectionTest, String> {
 
 /// 列出云端已有的项目：ID 与显示名。
 #[tauri::command]
-pub async fn sync_list_remote_projects() -> Result<Vec<RemoteProject>, String> {
+pub async fn sync_list_remote_projects() -> Result<Vec<RemoteProject>, AppError> {
     let s = load_settings();
     let client = client_for(&s)?;
     list_remote_projects(client.as_ref()).await
@@ -75,7 +75,7 @@ pub async fn sync_list_remote_projects() -> Result<Vec<RemoteProject>, String> {
 ///
 /// 调用方需确保该项目未打开，否则未落盘的编辑会被覆盖。
 #[tauri::command]
-pub async fn sync_pull_project(project_id: String) -> Result<PullReport, String> {
+pub async fn sync_pull_project(project_id: String) -> Result<PullReport, AppError> {
     validate_project_id(&project_id)?;
     let s = load_settings();
     let client = client_for(&s)?;
@@ -88,7 +88,7 @@ pub async fn sync_pull_project(project_id: String) -> Result<PullReport, String>
 
 /// 把一个项目的本地内容推到云端。
 #[tauri::command]
-pub async fn sync_push_project(project_id: String) -> Result<PushReport, String> {
+pub async fn sync_push_project(project_id: String) -> Result<PushReport, AppError> {
     validate_project_id(&project_id)?;
     let s = load_settings();
     let client = client_for(&s)?;
@@ -104,7 +104,7 @@ pub async fn sync_push_project(project_id: String) -> Result<PushReport, String>
 /// 云端被别的设备改过时一个字节都不写，只报进 `remote_changed`，
 /// 那是提示用户先拉取的信号。
 #[tauri::command]
-pub async fn sync_auto_push_project(project_id: String) -> Result<PushReport, String> {
+pub async fn sync_auto_push_project(project_id: String) -> Result<PushReport, AppError> {
     validate_project_id(&project_id)?;
     let s = load_settings();
     // 暂停中一个请求都不发，改动攒在会话里等恢复
@@ -123,7 +123,7 @@ pub async fn sync_auto_push_project(project_id: String) -> Result<PushReport, St
 ///
 /// 不看 `cloud_sync`：能调到这里说明调用方已经确认过，开关只是日常同步的闸。
 #[tauri::command]
-pub async fn sync_delete_remote_project(project_id: String) -> Result<(), String> {
+pub async fn sync_delete_remote_project(project_id: String) -> Result<(), AppError> {
     validate_project_id(&project_id)?;
     let s = load_settings();
     let client = client_for(&s)?;
@@ -132,7 +132,7 @@ pub async fn sync_delete_remote_project(project_id: String) -> Result<(), String
 
 /// 云端有没有 predict.json。项目设置据此决定出不出删除按钮。
 #[tauri::command]
-pub async fn sync_remote_has_predict(project_id: String) -> Result<bool, String> {
+pub async fn sync_remote_has_predict(project_id: String) -> Result<bool, AppError> {
     validate_project_id(&project_id)?;
     let s = load_settings();
     let client = client_for(&s)?;
@@ -147,7 +147,7 @@ pub async fn sync_remote_has_predict(project_id: String) -> Result<bool, String>
 
 /// 删掉云端的 predict.json。目标不存在视为成功。
 #[tauri::command]
-pub async fn sync_delete_remote_predict(project_id: String) -> Result<(), String> {
+pub async fn sync_delete_remote_predict(project_id: String) -> Result<(), AppError> {
     validate_project_id(&project_id)?;
     let s = load_settings();
     let client = client_for(&s)?;
@@ -161,35 +161,35 @@ pub async fn sync_delete_remote_predict(project_id: String) -> Result<(), String
 
 /// 列出项目里的冲突副本，按产生时间倒序。
 #[tauri::command]
-pub async fn sync_list_conflicts(project_id: String) -> Result<Vec<ConflictItem>, String> {
+pub async fn sync_list_conflicts(project_id: String) -> Result<Vec<ConflictItem>, AppError> {
     validate_project_id(&project_id)?;
     conflicts::list_conflicts(&get_projects_dir().join(&project_id))
 }
 
 /// 把一个冲突副本写回正主文件，成功后删除副本。
 #[tauri::command]
-pub async fn sync_restore_conflict(project_id: String, relative_path: String) -> Result<(), String> {
+pub async fn sync_restore_conflict(project_id: String, relative_path: String) -> Result<(), AppError> {
     validate_project_id(&project_id)?;
     conflicts::restore(&get_projects_dir().join(&project_id), &relative_path)
 }
 
 /// 删掉一个冲突副本。
 #[tauri::command]
-pub async fn sync_delete_conflict(project_id: String, relative_path: String) -> Result<(), String> {
+pub async fn sync_delete_conflict(project_id: String, relative_path: String) -> Result<(), AppError> {
     validate_project_id(&project_id)?;
     conflicts::delete(&get_projects_dir().join(&project_id), &relative_path)
 }
 
 /// 删掉项目里的全部冲突副本，返回删除条数。
 #[tauri::command]
-pub async fn sync_clear_conflicts(project_id: String) -> Result<usize, String> {
+pub async fn sync_clear_conflicts(project_id: String) -> Result<usize, AppError> {
     validate_project_id(&project_id)?;
     conflicts::clear(&get_projects_dir().join(&project_id))
 }
 
 /// 本机删掉、云端还留着的标注备份，按名字排序。只读本地台账，不联网。
 #[tauri::command]
-pub async fn sync_list_deleted_records(project_id: String) -> Result<Vec<String>, String> {
+pub async fn sync_list_deleted_records(project_id: String) -> Result<Vec<String>, AppError> {
     validate_project_id(&project_id)?;
     require_cloud_sync(&project_id)?;
     let s = load_settings();
@@ -199,7 +199,7 @@ pub async fn sync_list_deleted_records(project_id: String) -> Result<Vec<String>
 
 /// 清掉云端上属于已删标注的备份，返回删了哪些远端路径。
 #[tauri::command]
-pub async fn sync_cleanup_deleted_records(project_id: String) -> Result<Vec<String>, String> {
+pub async fn sync_cleanup_deleted_records(project_id: String) -> Result<Vec<String>, AppError> {
     validate_project_id(&project_id)?;
     require_cloud_sync(&project_id)?;
     let s = load_settings();
@@ -208,17 +208,20 @@ pub async fn sync_cleanup_deleted_records(project_id: String) -> Result<Vec<Stri
 }
 
 /// 云管理的准入。图片备份是云同步的一部分，闸没开就不该碰。
-fn require_cloud_sync(project_id: &str) -> Result<(), String> {
+fn require_cloud_sync(project_id: &str) -> Result<(), AppError> {
     if is_sync_enabled(&get_projects_dir(), project_id) {
         Ok(())
     } else {
-        Err(format!("项目「{project_id}」未开启云同步"))
+        Err(AppError::with(
+            "sync.projectCloudSyncOff",
+            serde_json::json!({ "projectId": project_id }),
+        ))
     }
 }
 
 /// 云管理弹窗一次要的现状：云端图片、本地缺失、图片目录状态。
 #[tauri::command]
-pub async fn sync_cloud_images(project_id: String) -> Result<CloudImageList, String> {
+pub async fn sync_cloud_images(project_id: String) -> Result<CloudImageList, AppError> {
     validate_project_id(&project_id)?;
     require_cloud_sync(&project_id)?;
     let config = read_project_config(&project_cfg_path(&get_projects_dir(), &project_id))?;
@@ -234,7 +237,7 @@ pub async fn sync_cloud_images(project_id: String) -> Result<CloudImageList, Str
 pub async fn sync_local_presence(
     project_id: String,
     names: Vec<String>,
-) -> Result<HashMap<String, u64>, String> {
+) -> Result<HashMap<String, u64>, AppError> {
     validate_project_id(&project_id)?;
     require_cloud_sync(&project_id)?;
     let config = read_project_config(&project_cfg_path(&get_projects_dir(), &project_id))?;
@@ -247,7 +250,7 @@ pub async fn sync_local_presence(
 pub async fn sync_remote_presence(
     project_id: String,
     names: Vec<String>,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, AppError> {
     validate_project_id(&project_id)?;
     require_cloud_sync(&project_id)?;
     let client = client_for(&load_settings())?;
@@ -256,7 +259,7 @@ pub async fn sync_remote_presence(
 
 /// 改一个云端图片的名字。只改云端，本地那份与标注记录不动。
 #[tauri::command]
-pub async fn sync_rename_cloud_image(project_id: String, from: String, to: String) -> Result<(), String> {
+pub async fn sync_rename_cloud_image(project_id: String, from: String, to: String) -> Result<(), AppError> {
     validate_project_id(&project_id)?;
     require_cloud_sync(&project_id)?;
     images::validate_image_name(&to)?;
@@ -269,7 +272,7 @@ pub async fn sync_rename_cloud_image(project_id: String, from: String, to: Strin
 
 /// 删掉若干云端图片，返回条数。本地那份不动。
 #[tauri::command]
-pub async fn sync_delete_cloud_images(project_id: String, names: Vec<String>) -> Result<usize, String> {
+pub async fn sync_delete_cloud_images(project_id: String, names: Vec<String>) -> Result<usize, AppError> {
     validate_project_id(&project_id)?;
     require_cloud_sync(&project_id)?;
     for name in &names {
@@ -281,7 +284,7 @@ pub async fn sync_delete_cloud_images(project_id: String, names: Vec<String>) ->
 
 /// 清空云端图片，返回清掉的条数。本地那份不动。
 #[tauri::command]
-pub async fn sync_clear_cloud_images(project_id: String) -> Result<usize, String> {
+pub async fn sync_clear_cloud_images(project_id: String) -> Result<usize, AppError> {
     validate_project_id(&project_id)?;
     require_cloud_sync(&project_id)?;
     let client = client_for(&load_settings())?;
@@ -295,7 +298,7 @@ pub async fn sync_start_upload(
     project_id: String,
     sources: Vec<String>,
     policy: DuplicatePolicy,
-) -> Result<String, String> {
+) -> Result<String, AppError> {
     validate_project_id(&project_id)?;
     require_cloud_sync(&project_id)?;
     transfer::start_upload(app, &project_id, sources, policy).await
@@ -308,7 +311,7 @@ pub async fn sync_start_download(
     project_id: String,
     names: Vec<String>,
     policy: DuplicatePolicy,
-) -> Result<String, String> {
+) -> Result<String, AppError> {
     validate_project_id(&project_id)?;
     require_cloud_sync(&project_id)?;
     transfer::start_download(app, &project_id, names, policy).await
@@ -316,29 +319,29 @@ pub async fn sync_start_download(
 
 /// 让一个任务停下。跑着的那条传完当前这段就收手。
 #[tauri::command]
-pub async fn sync_cancel_transfer(job_id: String) -> Result<bool, String> {
+pub async fn sync_cancel_transfer(job_id: String) -> Result<bool, AppError> {
     Ok(transfer::cancel(&job_id))
 }
 
 /// 一个项目的在跑任务。弹窗重开时拿它把进度条补回原样。
 #[tauri::command]
-pub async fn sync_transfer_jobs(project_id: String) -> Result<Vec<JobSummary>, String> {
+pub async fn sync_transfer_jobs(project_id: String) -> Result<Vec<JobSummary>, AppError> {
     validate_project_id(&project_id)?;
     Ok(transfer::jobs_of(&project_id))
 }
 
 /// settings.json 同步的闸门：同步方式归 `client_for` 管，这里只看本机开关。
-fn require_settings_sync(s: &AppSettings) -> Result<(), String> {
+fn require_settings_sync(s: &AppSettings) -> Result<(), AppError> {
     if s.sync_settings {
         Ok(())
     } else {
-        Err("本机未开启设置同步".to_string())
+        Err(AppError::new("sync.settingsSyncOff"))
     }
 }
 
 /// 把本机设置推送到云端，覆盖前留底。
 #[tauri::command]
-pub async fn sync_push_settings() -> Result<SettingsSyncReport, String> {
+pub async fn sync_push_settings() -> Result<SettingsSyncReport, AppError> {
     let s = load_settings();
     require_settings_sync(&s)?;
     let client = client_for(&s)?;
@@ -347,13 +350,13 @@ pub async fn sync_push_settings() -> Result<SettingsSyncReport, String> {
 
 /// 自动推送本机设置：云端被别的设备改过就一个字节不写。
 #[tauri::command]
-pub async fn sync_auto_push_settings() -> Result<SettingsSyncReport, String> {
+pub async fn sync_auto_push_settings() -> Result<SettingsSyncReport, AppError> {
     let s = load_settings();
     require_settings_sync(&s)?;
     // 暂停中一个请求都不发，改动攒在会话里等恢复
     if autopush::paused_until().is_some() {
         return Ok(SettingsSyncReport {
-            message: "自动推送暂停中，未发送请求".to_string(),
+            message: AppMessage::new("sync.autoPushPaused"),
             ..Default::default()
         });
     }
@@ -383,7 +386,7 @@ pub fn sync_rate_limit_state() -> Option<RateLimitState> {
 ///
 /// 恢复是用户自己点的，撞上仍在生效的限流会再被记一次暂停。
 #[tauri::command]
-pub async fn sync_rate_limit_resume() -> Result<usize, String> {
+pub async fn sync_rate_limit_resume() -> Result<usize, AppError> {
     let s = load_settings();
     runtime::resume(&get_settings_dir(), &s.provider_config().identity());
     Ok(autopush::flush().await)
@@ -391,13 +394,13 @@ pub async fn sync_rate_limit_resume() -> Result<usize, String> {
 
 /// 把攒下的改动送出去，返回送走了几项。
 #[tauri::command]
-pub async fn sync_flush_pending() -> Result<usize, String> {
+pub async fn sync_flush_pending() -> Result<usize, AppError> {
     Ok(autopush::flush().await)
 }
 
 /// 把云端设置拉回本机，机器相关字段保持本机那份。
 #[tauri::command]
-pub async fn sync_pull_settings() -> Result<SettingsSyncReport, String> {
+pub async fn sync_pull_settings() -> Result<SettingsSyncReport, AppError> {
     let s = load_settings();
     require_settings_sync(&s)?;
     let client = client_for(&s)?;
@@ -409,7 +412,7 @@ pub async fn sync_pull_settings() -> Result<SettingsSyncReport, String> {
 /// 不看 `syncSettings`：这一步就是关掉同步之后来收拾残局的，只用 `client_for`
 /// 确认连得上远端。
 #[tauri::command]
-pub async fn sync_delete_remote_settings() -> Result<(), String> {
+pub async fn sync_delete_remote_settings() -> Result<(), AppError> {
     let s = load_settings();
     let client = client_for(&s)?;
     settings::delete_remote_settings(client.as_ref(), &get_settings_dir()).await
@@ -417,40 +420,40 @@ pub async fn sync_delete_remote_settings() -> Result<(), String> {
 
 /// settings.json 的冲突副本，按产生时间倒序。
 #[tauri::command]
-pub async fn sync_list_settings_conflicts() -> Result<Vec<SettingsConflict>, String> {
+pub async fn sync_list_settings_conflicts() -> Result<Vec<SettingsConflict>, AppError> {
     settings::list_conflicts(&get_settings_dir())
 }
 
 /// 把副本写回 settings.json，成功后删除副本。
 #[tauri::command]
-pub async fn sync_restore_settings_conflict(name: String) -> Result<(), String> {
+pub async fn sync_restore_settings_conflict(name: String) -> Result<(), AppError> {
     settings::restore_conflict(&get_settings_dir(), &name, &load_settings())
 }
 
 /// 删掉一个设置副本。
 #[tauri::command]
-pub async fn sync_delete_settings_conflict(name: String) -> Result<(), String> {
+pub async fn sync_delete_settings_conflict(name: String) -> Result<(), AppError> {
     settings::delete_conflict(&get_settings_dir(), &name)
 }
 
 /// 删掉全部设置副本，返回删除条数。
 #[tauri::command]
-pub async fn sync_clear_settings_conflicts() -> Result<usize, String> {
+pub async fn sync_clear_settings_conflicts() -> Result<usize, AppError> {
     settings::clear_conflicts(&get_settings_dir())
 }
 
 /// 本机没开 Agent 配置同步时，推送与拉取都拒绝。
-fn require_agent_sync(c: &AgentConfig) -> Result<(), String> {
+fn require_agent_sync(c: &AgentConfig) -> Result<(), AppError> {
     if c.sync_agent {
         Ok(())
     } else {
-        Err("本机未开启 Agent 配置同步".to_string())
+        Err(AppError::new("sync.agentSyncOff"))
     }
 }
 
 /// 把本机 Agent 配置推送到云端，覆盖前留底。
 #[tauri::command]
-pub async fn sync_push_agent() -> Result<AgentSyncReport, String> {
+pub async fn sync_push_agent() -> Result<AgentSyncReport, AppError> {
     let c = load_agent();
     require_agent_sync(&c)?;
     let s = load_settings();
@@ -460,7 +463,7 @@ pub async fn sync_push_agent() -> Result<AgentSyncReport, String> {
 
 /// 把云端 Agent 配置拉回本机，两个同步开关保持本机那份。
 #[tauri::command]
-pub async fn sync_pull_agent() -> Result<AgentSyncReport, String> {
+pub async fn sync_pull_agent() -> Result<AgentSyncReport, AppError> {
     let c = load_agent();
     require_agent_sync(&c)?;
     let s = load_settings();
@@ -472,7 +475,7 @@ pub async fn sync_pull_agent() -> Result<AgentSyncReport, String> {
 ///
 /// 不看 `syncAgent`：这一步就是关掉同步之后来收拾残局的。
 #[tauri::command]
-pub async fn sync_delete_remote_agent() -> Result<(), String> {
+pub async fn sync_delete_remote_agent() -> Result<(), AppError> {
     let s = load_settings();
     let client = client_for(&s)?;
     agent::delete_remote_agent(client.as_ref(), &get_settings_dir()).await
@@ -480,7 +483,7 @@ pub async fn sync_delete_remote_agent() -> Result<(), String> {
 
 /// 自动推送本机 Agent 配置。两个开关没开就一个请求都不发。
 #[tauri::command]
-pub async fn sync_auto_push_agent() -> Result<AgentSyncReport, String> {
+pub async fn sync_auto_push_agent() -> Result<AgentSyncReport, AppError> {
     let c = load_agent();
     if !c.sync_agent || !c.auto_push_agent {
         return Ok(AgentSyncReport::default());
@@ -489,7 +492,7 @@ pub async fn sync_auto_push_agent() -> Result<AgentSyncReport, String> {
     // 暂停中一个请求都不发，改动攒在会话里等恢复
     if autopush::paused_until().is_some() {
         return Ok(AgentSyncReport {
-            message: "自动推送暂停中，未发送请求".to_string(),
+            message: AppMessage::new("sync.autoPushPaused"),
             ..Default::default()
         });
     }
@@ -499,24 +502,24 @@ pub async fn sync_auto_push_agent() -> Result<AgentSyncReport, String> {
 
 /// agent.json 的冲突副本，按产生时间倒序。
 #[tauri::command]
-pub async fn sync_list_agent_conflicts() -> Result<Vec<AgentConflict>, String> {
+pub async fn sync_list_agent_conflicts() -> Result<Vec<AgentConflict>, AppError> {
     agent::list_conflicts(&get_settings_dir())
 }
 
 /// 把副本写回 agent.json，成功后删除副本。
 #[tauri::command]
-pub async fn sync_restore_agent_conflict(name: String) -> Result<(), String> {
+pub async fn sync_restore_agent_conflict(name: String) -> Result<(), AppError> {
     agent::restore_conflict(&get_settings_dir(), &name, &load_agent())
 }
 
 /// 删掉一个 Agent 配置副本。
 #[tauri::command]
-pub async fn sync_delete_agent_conflict(name: String) -> Result<(), String> {
+pub async fn sync_delete_agent_conflict(name: String) -> Result<(), AppError> {
     agent::delete_conflict(&get_settings_dir(), &name)
 }
 
 /// 删掉全部 Agent 配置副本，返回删除条数。
 #[tauri::command]
-pub async fn sync_clear_agent_conflicts() -> Result<usize, String> {
+pub async fn sync_clear_agent_conflicts() -> Result<usize, AppError> {
     agent::clear_conflicts(&get_settings_dir())
 }

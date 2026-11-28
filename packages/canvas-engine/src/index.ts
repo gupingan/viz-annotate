@@ -61,6 +61,7 @@ export { HitTestManager } from './hittest/HitTestManager';
 export { SelectionManager } from './interaction/SelectionManager';
 export type { SelectionChange } from './interaction/SelectionManager';
 export { ResizeHandleManager } from './interaction/ResizeHandleManager';
+export { DEFAULT_AUXILIARY } from './interaction/Auxiliary';
 export { ToolManager } from './interaction/ToolManager';
 export { PointerMode } from './interaction/PointerMode';
 export { KeyboardShortcutManager } from './interaction/KeyboardShortcutManager';

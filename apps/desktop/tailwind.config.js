@@ -52,12 +52,6 @@ export default {
         muted: 'oklch(var(--muted) / <alpha-value>)',
         'muted-foreground': 'oklch(var(--muted-foreground) / <alpha-value>)',
 
-        /* Charts */
-        'chart-1': 'oklch(var(--chart-1) / <alpha-value>)',
-        'chart-2': 'oklch(var(--chart-2) / <alpha-value>)',
-        'chart-3': 'oklch(var(--chart-3) / <alpha-value>)',
-        'chart-4': 'oklch(var(--chart-4) / <alpha-value>)',
-        'chart-5': 'oklch(var(--chart-5) / <alpha-value>)',
       },
       borderRadius: {
         xs: 'var(--radius-sm)',
@@ -69,6 +63,10 @@ export default {
       },
       ringWidth: {
         3: '3px',
+      },
+      /* Tailwind 默认的 aria 变体表里没有 invalid，不补则 aria-invalid:* 一律不生成 */
+      aria: {
+        invalid: 'invalid="true"',
       },
       zIndex: {
         60: '60',

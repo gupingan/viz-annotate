@@ -237,7 +237,7 @@ const showExpandDialog = ref(false);
             :value="row.def.name"
             @input="updateKeypointName(row.idx, ($event.target as HTMLInputElement).value)"
             type="text"
-            class="h-6 min-w-0 flex-1 rounded border border-border bg-background px-1.5 text-[10px] outline-none focus:border-ring"
+            class="h-6 min-w-0 flex-1 rounded bg-background shadow-[shadow:var(--field-shadow)] px-1.5 text-[10px] outline-none transition-all focus:shadow-[shadow:var(--field-shadow-focus)]"
             :placeholder="t('pose.kptNamePlaceholder')"
           />
           <Button

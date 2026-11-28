@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use tauri::State;
 
 use crate::inference::yolo_onnx::{self, InferenceState};
-use crate::models::{PredictConfig, PredictResult};
+use crate::models::{AppError, PredictConfig, PredictResult};
 use crate::persist::{
     get_projects_dir, project_cfg_path, project_predict_path, read_predict_config,
     write_predict_config,
@@ -27,7 +27,7 @@ pub async fn load_predict_model(
     project_dir: String,
     model_path: Option<String>,
     state: State<'_, InferenceState>,
-) -> Result<String, String> {
+) -> Result<String, AppError> {
     let search_path = match model_path {
         Some(p) if !p.is_empty() => PathBuf::from(&p),
         _ => PathBuf::from(&project_dir),
@@ -38,9 +38,22 @@ pub async fn load_predict_model(
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
     let session = Session::builder()
-        .map_err(|e| format!("Failed to create session builder: {e}"))?
+        .map_err(|e| {
+            AppError::with(
+                "predict.sessionBuilderFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?
         .commit_from_file(&resolved)
-        .map_err(|e| format!("Failed to load model {}: {e}", resolved.display()))?;
+        .map_err(|e| {
+            AppError::with(
+                "predict.modelLoadFailed",
+                serde_json::json!({
+                    "path": resolved.display().to_string(),
+                    "detail": e.to_string()
+                }),
+            )
+        })?;
 
     let names = yolo_onnx::extract_class_names(&session);
     *state.class_names.lock().unwrap() = names;
@@ -51,7 +64,7 @@ pub async fn load_predict_model(
 
 /// 释放当前加载的模型（切换项目时调用）。
 #[tauri::command]
-pub async fn unload_predict_model(state: State<'_, InferenceState>) -> Result<(), String> {
+pub async fn unload_predict_model(state: State<'_, InferenceState>) -> Result<(), AppError> {
     *state.session.lock().unwrap() = None;
     *state.model_dir.lock().unwrap() = None;
     state.class_names.lock().unwrap().clear();
@@ -65,7 +78,7 @@ fn ensure_loaded(
     state: &State<'_, InferenceState>,
     project_dir: &str,
     model_path: Option<&str>,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let search_path = match model_path {
         Some(p) if !p.is_empty() => PathBuf::from(p),
         _ => PathBuf::from(project_dir),
@@ -84,9 +97,22 @@ fn ensure_loaded(
 
     let resolved = yolo_onnx::load_model_from_path(&search_path)?;
     let session = Session::builder()
-        .map_err(|e| format!("Failed to create session builder: {e}"))?
+        .map_err(|e| {
+            AppError::with(
+                "predict.sessionBuilderFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?
         .commit_from_file(&resolved)
-        .map_err(|e| format!("Failed to load model {}: {e}", resolved.display()))?;
+        .map_err(|e| {
+            AppError::with(
+                "predict.modelLoadFailed",
+                serde_json::json!({
+                    "path": resolved.display().to_string(),
+                    "detail": e.to_string()
+                }),
+            )
+        })?;
     let names = yolo_onnx::extract_class_names(&session);
     *state.class_names.lock().unwrap() = names;
     *state.session.lock().unwrap() = Some(session);
@@ -105,7 +131,7 @@ pub async fn run_predict_with_config(
     config: PredictConfig,
     task_type: Option<String>,
     state: State<'_, InferenceState>,
-) -> Result<Vec<PredictResult>, String> {
+) -> Result<Vec<PredictResult>, AppError> {
     // ---- python-script：执行 Python 脚本 ----
     if config.provider == "python-script" {
         let mut results = {
@@ -116,7 +142,12 @@ pub async fn run_predict_with_config(
                 crate::inference::python_script::run_python_script(&img, &dir, &cfg)
             })
             .await
-            .map_err(|e| format!("Python 脚本执行失败: {e}"))??
+            .map_err(|e| {
+                AppError::with(
+                    "predict.pythonRunFailed",
+                    serde_json::json!({ "detail": e.to_string() }),
+                )
+            })??
         };
 
         // 应用标签映射
@@ -138,7 +169,7 @@ pub async fn run_predict_with_config(
         };
 
         if api_key.is_empty() || model_id.is_empty() {
-            return Err("Ultralytics API 配置不完整：需要 api_key 和 model_id".to_string());
+            return Err(AppError::new("predict.ultralyticsConfigIncomplete"));
         }
 
         let mut results = crate::inference::ultralytics_api::run_ultralytics_inference(
@@ -167,7 +198,9 @@ pub async fn run_predict_with_config(
     let is_obb = task_type.as_deref() == Some("obb");
     let is_pose = task_type.as_deref() == Some("pose");
     let mut guard = state.session.lock().unwrap();
-    let session = guard.as_mut().ok_or("Model not loaded")?;
+    let session = guard
+        .as_mut()
+        .ok_or_else(|| AppError::new("inference.modelNotLoaded"))?;
     let state_names = state.class_names.lock().unwrap().clone();
 
     let resolve_label = |class_id: usize| -> String {
@@ -429,13 +462,26 @@ pub async fn run_predict_with_config(
 #[tauri::command]
 pub async fn load_class_names_from_model(
     model_path: String,
-) -> Result<std::collections::HashMap<String, String>, String> {
+) -> Result<std::collections::HashMap<String, String>, AppError> {
     let path = PathBuf::from(&model_path);
     let resolved = yolo_onnx::load_model_from_path(&path)?;
     let session = Session::builder()
-        .map_err(|e| format!("Failed to create session builder: {e}"))?
+        .map_err(|e| {
+            AppError::with(
+                "predict.sessionBuilderFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })?
         .commit_from_file(&resolved)
-        .map_err(|e| format!("Failed to load model {}: {e}", resolved.display()))?;
+        .map_err(|e| {
+            AppError::with(
+                "predict.modelLoadFailed",
+                serde_json::json!({
+                    "path": resolved.display().to_string(),
+                    "detail": e.to_string()
+                }),
+            )
+        })?;
     let names = yolo_onnx::extract_class_names(&session);
     // 转换 key: usize → String（JSON 序列化需要字符串 key）
     Ok(names.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
@@ -446,7 +492,7 @@ pub async fn load_class_names_from_model(
 /// 检测系统中可用的 Python 可执行文件路径。
 /// 前端在加载配置时调用，用于填充 `python_executable` 的默认值。
 #[tauri::command]
-pub async fn get_default_python() -> Result<String, String> {
+pub async fn get_default_python() -> Result<String, AppError> {
     Ok(crate::inference::python_script::get_default_python())
 }
 
@@ -456,7 +502,7 @@ pub async fn get_default_python() -> Result<String, String> {
 #[tauri::command]
 pub async fn ultralytics_list_projects(
     api_key: String,
-) -> Result<Vec<crate::inference::ultralytics_api::UlProject>, String> {
+) -> Result<Vec<crate::inference::ultralytics_api::UlProject>, AppError> {
     crate::inference::ultralytics_api::list_projects(&api_key).await
 }
 
@@ -466,7 +512,7 @@ pub async fn ultralytics_list_models(
     api_key: String,
     owner: String,
     project: String,
-) -> Result<Vec<crate::inference::ultralytics_api::UlModel>, String> {
+) -> Result<Vec<crate::inference::ultralytics_api::UlModel>, AppError> {
     crate::inference::ultralytics_api::list_models(&api_key, &owner, &project).await
 }
 
@@ -475,7 +521,7 @@ pub async fn ultralytics_list_models(
 /// 加载项目的预测配置（predict.json）。文件不存在时返回默认值。
 /// 加载后自动填充缺失的默认值（如 Python 路径检测）。
 #[tauri::command]
-pub async fn load_predict_config(project_id: String) -> Result<PredictConfig, String> {
+pub async fn load_predict_config(project_id: String) -> Result<PredictConfig, AppError> {
     let projects_dir = get_projects_dir();
     let path = project_predict_path(&projects_dir, &project_id);
     let mut config: PredictConfig = if path.exists() {
@@ -495,12 +541,15 @@ pub async fn load_predict_config(project_id: String) -> Result<PredictConfig, St
 
 /// 保存项目的预测配置（predict.json）。
 #[tauri::command]
-pub async fn save_predict_config(project_id: String, config: PredictConfig) -> Result<(), String> {
+pub async fn save_predict_config(project_id: String, config: PredictConfig) -> Result<(), AppError> {
     let projects_dir = get_projects_dir();
     // 只认真正的项目目录：传错名字时写下去会在 projects/ 下造出一个没有 cfg.json 的空壳，
     // list_projects 不认它，配置也就再也找不回来
     if !project_cfg_path(&projects_dir, &project_id).exists() {
-        return Err(format!("项目「{project_id}」不存在"));
+        return Err(AppError::with(
+            "predict.projectNotFound",
+            serde_json::json!({ "projectId": project_id }),
+        ));
     }
     let path = project_predict_path(&projects_dir, &project_id);
     crate::sync::autopush::mark_project(&project_id);

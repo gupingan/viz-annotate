@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::models::AppError;
 use crate::persist::{
     CFG_FILE, DELETED_FILE, PREDICT_CONFIG_FILE, RECORDS_DIR, parse_record, read_predict_config,
     read_project_config, write_predict_config, write_project_config, write_record,
@@ -46,24 +47,24 @@ pub struct ConflictItem {
 }
 
 /// 把调用方给的相对路径解析成绝对路径，只接受项目目录下的单个副本文件。
-fn resolve(project_dir: &Path, relative_path: &str) -> Result<PathBuf, String> {
+fn resolve(project_dir: &Path, relative_path: &str) -> Result<PathBuf, AppError> {
     let (dir, file_name) = match relative_path.split_once('/') {
         None => (project_dir.to_path_buf(), relative_path),
         Some((d, name)) if d == RECORDS_DIR => (project_dir.join(RECORDS_DIR), name),
-        Some(_) => return Err("非法的副本路径".to_string()),
+        Some(_) => return Err(AppError::new("sync.invalidConflictPath")),
     };
     if file_name.is_empty()
         || file_name.contains(['/', '\\'])
         || file_name.contains("..")
         || split_conflict_name(file_name).is_none()
     {
-        return Err("非法的副本路径".to_string());
+        return Err(AppError::new("sync.invalidConflictPath"));
     }
     Ok(dir.join(file_name))
 }
 
 /// 列出项目里的冲突副本，按产生时间倒序。
-pub fn list_conflicts(project_dir: &Path) -> Result<Vec<ConflictItem>, String> {
+pub fn list_conflicts(project_dir: &Path) -> Result<Vec<ConflictItem>, AppError> {
     let mut out = vec![];
     collect(project_dir, "", &mut out)?;
     let records = project_dir.join(RECORDS_DIR);
@@ -74,9 +75,9 @@ pub fn list_conflicts(project_dir: &Path) -> Result<Vec<ConflictItem>, String> {
     Ok(out)
 }
 
-fn collect(dir: &Path, prefix: &str, out: &mut Vec<ConflictItem>) -> Result<(), String> {
-    for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
+fn collect(dir: &Path, prefix: &str, out: &mut Vec<ConflictItem>) -> Result<(), AppError> {
+    for entry in fs::read_dir(dir).map_err(|e| AppError::detail("file.readFailed", e))? {
+        let entry = entry.map_err(|e| AppError::detail("file.readFailed", e))?;
         let name = entry.file_name().to_string_lossy().into_owned();
         let Some(ConflictName {
             original,
@@ -124,59 +125,69 @@ fn classify(original: &str, prefix: &str) -> (ConflictKind, Option<String>) {
 /// 把副本写回正主文件，成功后删除副本。
 ///
 /// cfg 与 predict 经 `into_local` 合并，本机字段保持不变；记录没有本机字段。
-pub fn restore(project_dir: &Path, relative_path: &str) -> Result<(), String> {
+pub fn restore(project_dir: &Path, relative_path: &str) -> Result<(), AppError> {
     let copy = resolve(project_dir, relative_path)?;
     let file_name = copy
         .file_name()
         .and_then(|n| n.to_str())
-        .ok_or("非法的副本路径")?;
-    let ConflictName { original, .. } = split_conflict_name(file_name).ok_or("非法的副本路径")?;
+        .ok_or_else(|| AppError::new("sync.invalidConflictPath"))?;
+    let ConflictName { original, .. } =
+        split_conflict_name(file_name).ok_or_else(|| AppError::new("sync.invalidConflictPath"))?;
     let target = copy.parent().unwrap_or(project_dir).join(&original);
-    let body = fs::read_to_string(&copy).map_err(|e| e.to_string())?;
+    let body = fs::read_to_string(&copy).map_err(|e| AppError::detail("file.readFailed", e))?;
 
     match original.as_str() {
         CFG_FILE => {
-            let remote: ProjectConfigRemote = serde_json::from_str(&body)
-                .map_err(|e| format!("[cfg] 副本 JSON 解析失败: {e}"))?;
+            let remote: ProjectConfigRemote = serde_json::from_str(&body).map_err(|e| {
+                AppError::with(
+                    "file.parseFailed",
+                    serde_json::json!({ "file": file_name, "detail": e.to_string() }),
+                )
+            })?;
             let local = read_project_config(&target).ok();
             write_project_config(&target, &remote.into_local(local.as_ref()))?;
         }
         PREDICT_CONFIG_FILE => {
-            let remote: PredictConfigRemote = serde_json::from_str(&body)
-                .map_err(|e| format!("[predict] 副本 JSON 解析失败: {e}"))?;
+            let remote: PredictConfigRemote = serde_json::from_str(&body).map_err(|e| {
+                AppError::with(
+                    "file.parseFailed",
+                    serde_json::json!({ "file": file_name, "detail": e.to_string() }),
+                )
+            })?;
             let local = read_predict_config(&target).ok();
             write_predict_config(&target, remote.into_local(local.as_ref()))?;
         }
         // 清单没有本机字段，原样写回
-        DELETED_FILE => fs::write(&target, &body).map_err(|e| e.to_string())?,
+        DELETED_FILE => fs::write(&target, &body).map_err(|e| AppError::detail("file.writeFailed", e))?,
         _ => write_record(&target, parse_record(&body)?)?,
     }
 
-    fs::remove_file(&copy).map_err(|e| e.to_string())
+    fs::remove_file(&copy).map_err(|e| AppError::detail("file.removeFailed", e))
 }
 
 /// 删掉一个副本。
-pub fn delete(project_dir: &Path, relative_path: &str) -> Result<(), String> {
-    fs::remove_file(resolve(project_dir, relative_path)?).map_err(|e| e.to_string())
+pub fn delete(project_dir: &Path, relative_path: &str) -> Result<(), AppError> {
+    fs::remove_file(resolve(project_dir, relative_path)?)
+        .map_err(|e| AppError::detail("file.removeFailed", e))
 }
 
 /// 删掉某个正主的全部副本，返回删除条数。
 ///
 /// 正主没了副本无处可回，留着只会一直挂在冲突列表里。
-pub fn remove_copies_of(original: &Path) -> Result<usize, String> {
+pub fn remove_copies_of(original: &Path) -> Result<usize, AppError> {
     let dir = original
         .parent()
-        .ok_or_else(|| "副本要落在文件旁边".to_string())?;
+        .ok_or_else(|| AppError::new("sync.copyBesideOriginal"))?;
     let name = original
         .file_name()
-        .ok_or_else(|| "副本要落在文件旁边".to_string())?
+        .ok_or_else(|| AppError::new("sync.copyBesideOriginal"))?
         .to_string_lossy()
         .into_owned();
     let prefix = format!("{name}{CONFLICT_MARK}");
     let mut removed = 0;
-    for entry in fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
+    for entry in fs::read_dir(dir).map_err(|e| AppError::detail("file.readFailed", e))?.flatten() {
         if entry.file_name().to_string_lossy().starts_with(&prefix) {
-            fs::remove_file(entry.path()).map_err(|e| e.to_string())?;
+            fs::remove_file(entry.path()).map_err(|e| AppError::detail("file.removeFailed", e))?;
             removed += 1;
         }
     }
@@ -184,7 +195,7 @@ pub fn remove_copies_of(original: &Path) -> Result<usize, String> {
 }
 
 /// 删掉项目里的全部副本，返回删除条数。
-pub fn clear(project_dir: &Path) -> Result<usize, String> {
+pub fn clear(project_dir: &Path) -> Result<usize, AppError> {
     let items = list_conflicts(project_dir)?;
     for item in &items {
         delete(project_dir, &item.relative_path)?;
