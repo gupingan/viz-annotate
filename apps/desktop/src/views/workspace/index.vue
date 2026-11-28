@@ -3307,8 +3307,9 @@ onUnmounted(() => {
               leftExpanded.indexOf(pk) < leftExpanded.length - 1
             "
             class="resize-handle resize-handle-h"
-            @mousedown="
-              (e: MouseEvent) => onPanelResize(pk, leftExpanded[leftExpanded.indexOf(pk) + 1]!, e)
+            @pointerdown="
+              (e: PointerEvent) =>
+                onPanelResize(pk, leftExpanded[leftExpanded.indexOf(pk) + 1]!, e)
             "
             @dblclick="() => resetPanelResize(pk, leftExpanded[leftExpanded.indexOf(pk) + 1]!)"
           />
@@ -3318,8 +3319,8 @@ onUnmounted(() => {
       <!-- Left resize bar -->
       <div
         class="resize-handle resize-handle-v border-y"
-        @mousedown="
-          (e: MouseEvent) => {
+        @pointerdown="
+          (e: PointerEvent) => {
             leftPanelVisible = true;
             onHorizontalResize('left', e);
           }
@@ -3340,8 +3341,8 @@ onUnmounted(() => {
       <!-- Right resize bar -->
       <div
         class="resize-handle resize-handle-v border-y"
-        @mousedown="
-          (e: MouseEvent) => {
+        @pointerdown="
+          (e: PointerEvent) => {
             rightPanelVisible = true;
             onHorizontalResize('right', e);
           }
@@ -3396,8 +3397,9 @@ onUnmounted(() => {
               rightExpanded.indexOf(pk) < rightExpanded.length - 1
             "
             class="resize-handle resize-handle-h"
-            @mousedown="
-              (e: MouseEvent) => onPanelResize(pk, rightExpanded[rightExpanded.indexOf(pk) + 1]!, e)
+            @pointerdown="
+              (e: PointerEvent) =>
+                onPanelResize(pk, rightExpanded[rightExpanded.indexOf(pk) + 1]!, e)
             "
             @dblclick="() => resetPanelResize(pk, rightExpanded[rightExpanded.indexOf(pk) + 1]!)"
           />
@@ -3509,26 +3511,6 @@ onUnmounted(() => {
 .image-filename:hover {
   color: var(--foreground-color);
   text-decoration: underline;
-}
-
-.resize-handle {
-  flex-shrink: 0;
-  position: relative;
-  z-index: 10;
-  background: transparent;
-  transition: background 0.15s;
-}
-.resize-handle:hover,
-.resize-handle:active {
-  background: var(--primary);
-}
-.resize-handle-v {
-  width: 2px;
-  cursor: col-resize;
-}
-.resize-handle-h {
-  height: 2px;
-  cursor: row-resize;
 }
 
 .canvas-bg {

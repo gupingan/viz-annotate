@@ -104,7 +104,7 @@ function formatBytes(n: number): string {
     </div>
     <button
       type="button"
-      class="fixed right-3 top-11 z-[45] flex items-center gap-2 rounded-full border bg-card px-2.5 py-1 text-[11px] text-muted-foreground shadow-sm hover:bg-muted"
+      class="tap fixed right-3 top-11 z-[45] flex items-center gap-2 rounded-full border bg-card px-2.5 py-1 text-[11px] text-muted-foreground shadow-sm hover:bg-muted"
       :title="t('home.cloud.barHint')"
       @click="onBadgeClick"
     >

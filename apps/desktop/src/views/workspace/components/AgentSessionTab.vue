@@ -642,7 +642,7 @@ onMounted(() => void reload());
               <button
                 v-if="m.tool.output.length > 120"
                 type="button"
-                class="absolute bottom-0.5 right-0.5 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/tool:opacity-100"
+                class="tap absolute bottom-0.5 right-0.5 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground opacity-0 hover:text-foreground group-hover/tool:opacity-100"
                 @click="toggleTool(i)"
               >
                 {{ openTool.has(i) ? t('agent.session.fold') : t('agent.session.unfold') }}
@@ -674,7 +674,7 @@ onMounted(() => void reload());
           <template v-if="showThinking && m.thinking">
             <button
               type="button"
-              class="flex items-center gap-1 text-[10px] text-muted-foreground tabular-nums hover:text-foreground"
+              class="tap flex items-center gap-1 text-[10px] text-muted-foreground tabular-nums hover:text-foreground"
               @click="toggleThinking(i)"
             >
               <Icon
@@ -713,7 +713,7 @@ onMounted(() => void reload());
                 <button
                   v-if="m.text.length > LONG_TEXT"
                   type="button"
-                  class="absolute bottom-0.5 right-0.5 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/msg:opacity-100"
+                  class="tap absolute bottom-0.5 right-0.5 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground opacity-0 hover:text-foreground group-hover/msg:opacity-100"
                   @click="toggleLongText(i)"
                 >
                   {{ openLong.has(i) ? t('agent.session.fold') : t('agent.session.unfold') }}
@@ -732,7 +732,7 @@ onMounted(() => void reload());
             <button
               v-if="m.text"
               type="button"
-              class="flex items-center gap-1 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/msg:opacity-100"
+              class="tap flex items-center gap-1 text-[10px] text-muted-foreground opacity-0 hover:text-foreground group-hover/msg:opacity-100"
               :title="t('agent.session.copy')"
               @click="copyText(m.text, i)"
             >
@@ -746,7 +746,7 @@ onMounted(() => void reload());
             <button
               v-if="m.role === 'user' && snapshotAt(m.at)"
               type="button"
-              class="flex items-center gap-1 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover/msg:opacity-100"
+              class="tap flex items-center gap-1 text-[10px] text-muted-foreground opacity-0 hover:text-destructive group-hover/msg:opacity-100"
               :title="t('agent.session.revertHint')"
               @click="revert(m.at)"
             >
@@ -855,7 +855,7 @@ onMounted(() => void reload());
           <span class="max-w-[120px] truncate">{{ name }}</span>
           <button
             type="button"
-            class="shrink-0 rounded-full p-0.5 hover:bg-background hover:text-foreground"
+            class="tap shrink-0 rounded-full p-0.5 hover:bg-background hover:text-foreground"
             :title="t('agent.session.dropImage')"
             @click="removeAttached(name)"
           >
@@ -866,7 +866,7 @@ onMounted(() => void reload());
           <DropdownMenuTrigger as-child>
             <button
               type="button"
-              class="rounded-full border bg-muted/50 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
+              class="tap rounded-full border bg-muted/50 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
               :title="t('agent.session.attachedList')"
             >
               +{{ sendImages.length - 2 }}
@@ -879,7 +879,7 @@ onMounted(() => void reload());
               </DropdownMenuLabel>
               <button
                 type="button"
-                class="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
+                class="tap shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
                 :title="t('agent.session.clearImages')"
                 @click="clearAttached"
               >
@@ -896,7 +896,7 @@ onMounted(() => void reload());
                 <span class="min-w-0 flex-1 truncate">{{ name }}</span>
                 <button
                   type="button"
-                  class="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  class="tap shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                   :title="t('agent.session.dropImage')"
                   @click="removeAttached(name)"
                 >

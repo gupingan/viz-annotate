@@ -64,6 +64,10 @@ export default {
       ringWidth: {
         3: '3px',
       },
+      /* ease-[cubic-bezier(...)] 会被判成 ambiguous 而一个类都不生成，命名档才编译得出来 */
+      transitionTimingFunction: {
+        spring: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+      },
       /* Tailwind 默认的 aria 变体表里没有 invalid，不补则 aria-invalid:* 一律不生成 */
       aria: {
         invalid: 'invalid="true"',

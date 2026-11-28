@@ -1,0 +1,142 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import postcss from 'postcss';
+import tailwindcss from 'tailwindcss';
+import { describe, expect, it } from 'vitest';
+// @ts-ignore 项目配置是 JS，无类型声明
+import projectConfig from '../../../tailwind.config.js';
+
+const here = fileURLToPath(new URL('.', import.meta.url));
+const repoRoot = resolve(here, '../../../../..');
+const roots = [
+  resolve(here, '../..'),
+  resolve(repoRoot, 'packages/ui/src'),
+  resolve(repoRoot, 'packages/canvas-vue/src'),
+  resolve(repoRoot, 'apps/engine-demo/src'),
+];
+
+function walk(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) {
+      if (name !== '__tests__') walk(p, out);
+    } else if (/\.(vue|css)$/.test(name)) out.push(p);
+  }
+  return out;
+}
+
+const files = roots.flatMap(r => walk(r));
+const sources = new Map(files.map(f => [f, readFileSync(f, 'utf8')]));
+
+/** .vue 只看 style 块，.css 看全文 */
+function cssOf(src: string): string {
+  return /\.vue$/.test(src)
+    ? [...src.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n')
+    : src;
+}
+
+const COLOR_PROPS =
+  /(?:^|[\s;{])(?:background|background-color|color|border-color|outline-color|fill|stroke)\s*:\s*var\((--[a-z0-9-]+)\)/g;
+const TRIPLET = /^[\d.]+ [\d.]+ [\d.]+$/;
+
+const definitions = new Map<string, string>();
+for (const src of sources.values()) {
+  for (const m of src.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;{}]+)[;{}]/g)) {
+    if (!definitions.has(m[1])) definitions.set(m[1], m[2].trim());
+  }
+}
+
+/** 令牌表的值是裸 OKLCH 三元组，包 oklch() 是用法侧的责任 */
+function isBareTriplet(name: string, seen = new Set<string>()): boolean {
+  const value = definitions.get(name);
+  if (value === undefined || seen.has(name)) return false;
+  seen.add(name);
+  if (TRIPLET.test(value)) return true;
+  const alias = value.match(/^var\((--[a-z0-9-]+)\)$/);
+  return alias ? isBareTriplet(alias[1], seen) : false;
+}
+
+describe('交互样式约定', () => {
+  it('颜色属性不吃裸 OKLCH 三元组', () => {
+    const offenders: string[] = [];
+    for (const [file, src] of sources) {
+      src.split(/\r?\n/).forEach((line, i) => {
+        for (const m of line.matchAll(COLOR_PROPS)) {
+          if (isBareTriplet(m[1])) offenders.push(`${file}:${i + 1} ${m[0].trim()}`);
+        }
+      });
+    }
+    // 裸三元组会让浏览器丢掉整条声明，等于那个状态完全没有样式
+    expect(offenders).toEqual([]);
+  });
+
+  it('拖拽手柄只在样式表里定义一处', () => {
+    const definers = files.filter(f => /\.resize-handle\b[^{]*\{/.test(cssOf(sources.get(f)!)));
+    expect(definers).toEqual([resolve(here, '../tailwind.css')]);
+  });
+
+  it('手柄的悬停与拖动色用 oklch 包住主色', () => {
+    const css = readFileSync(resolve(here, '../tailwind.css'), 'utf8');
+    const hover = css.match(/\.resize-handle:hover\s*\{([^}]+)\}/);
+    const dragging = css.match(/\.resize-handle\[data-dragging='true'\]\s*\{([^}]+)\}/);
+    expect(hover?.[1]).toMatch(/background:\s*oklch\(var\(--primary\) \/ 0\.6\)/);
+    expect(dragging?.[1]).toMatch(/background:\s*oklch\(var\(--primary\)\)/);
+  });
+
+  /**
+   * 未知的任意值变体不报错，只是一个类都不生成。
+   * Button 的按压位移全靠这条，写错了就是「点了没反应」。
+   */
+  it('Button 的按压规则真的编译成 CSS', async () => {
+    const buttonSrc = readFileSync(resolve(repoRoot, 'packages/ui/src/button/index.ts'), 'utf8');
+    const base = buttonSrc.match(/cva\(\s*\n?\s*'([^']+)'/)?.[1];
+    expect(base).toBeTruthy();
+
+    const result = await postcss([
+      tailwindcss({
+        ...projectConfig,
+        content: [{ raw: base, extension: 'html' }],
+        corePlugins: { preflight: false },
+      }),
+    ]).process('@tailwind utilities;', { from: 'interactionPolish.test.css' });
+
+    expect(result.css).toMatch(
+      /:not\(\[aria-haspopup\]\):active[^{]*\{[^}]*--tw-scale-(?:x|y): 0\.96/s,
+    );
+    expect(result.css).toMatch(
+      /:not\(\[aria-haspopup\]\):active[^{]*\{[^}]*--tw-translate-y: 1px/s,
+    );
+    expect(result.css).toContain('transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)');
+  });
+
+  /**
+   * `ease-[cubic-bezier(...)]` 被判 ambiguous，一个类都不生成，只有一条 warning。
+   * 弹簧曲线走配置里的 `ease-spring`。
+   */
+  it('源码里没有 ease-[cubic-bezier(...)] 内联写法', () => {
+    const offenders: string[] = [];
+    for (const [file, src] of sources) {
+      src.split(/\r?\n/).forEach((line, i) => {
+        if (line.includes('ease-[cubic-bezier')) {
+          offenders.push(`${file}:${i + 1}`);
+        }
+      });
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('tap 不与自带 transform 的 utility 同用', () => {
+    const offenders: string[] = [];
+    for (const [file, src] of sources) {
+      for (const m of src.matchAll(/class="([^"]+)"/g)) {
+        const tokens = m[1].split(/\s+/);
+        if (!tokens.includes('tap')) continue;
+        const clash = tokens.filter(t => /(^|:)(scale|rotate|translate)-/.test(t) || /-(scale|rotate|translate)-/.test(t));
+        if (clash.length) offenders.push(`${file} ${clash.join(' ')}`);
+      }
+    }
+    // tap 的 :active 写的是整条 transform，会把居中偏移与旋转一起顶掉
+    expect(offenders).toEqual([]);
+  });
+});

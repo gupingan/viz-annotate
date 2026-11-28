@@ -149,7 +149,7 @@ async function activate() {
           v-for="m in agent.config.models"
           :key="m.id"
           type="button"
-          class="flex items-center gap-1.5 rounded-md border px-2 py-1 text-left text-xs transition-colors"
+          class="tap flex items-center gap-1.5 rounded-md border px-2 py-1 text-left text-xs"
           :class="
             editingId === m.id
               ? 'border-primary/40 bg-primary/10 text-foreground'

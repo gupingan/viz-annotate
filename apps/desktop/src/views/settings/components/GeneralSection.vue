@@ -110,7 +110,7 @@ async function toggleRecentProjects(val: boolean) {
             <button
               v-for="[key, preset] in colorOptions"
               :key="key"
-              class="flex size-6 cursor-pointer items-center justify-center rounded-md ring-2 ring-offset-2 ring-offset-card outline-none transition-all"
+              class="tap flex size-6 cursor-pointer items-center justify-center rounded-md ring-2 ring-offset-2 ring-offset-card outline-none"
               :class="
                 appStore.settings.color === key
                   ? 'ring-foreground/45'

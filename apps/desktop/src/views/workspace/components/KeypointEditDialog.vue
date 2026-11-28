@@ -192,7 +192,7 @@ function handleSave() {
                   :placeholder="t('pose.kptNamePlaceholder')"
                 />
                 <button
-                  class="shrink-0 text-muted-foreground/50 hover:text-destructive"
+                  class="tap shrink-0 text-muted-foreground/50 hover:text-destructive"
                   @click="removeKeypoint(row.idx)"
                 >
                   ×

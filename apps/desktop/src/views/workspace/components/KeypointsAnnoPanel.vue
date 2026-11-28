@@ -160,7 +160,7 @@ function updateCoord(idx: number, axis: 'x' | 'y', value: number) {
             <Tooltip>
               <TooltipTrigger as-child>
                 <button
-                  class="size-3.5 shrink-0 rounded-full border-2 transition-all hover:scale-125"
+                  class="size-3.5 shrink-0 rounded-full border-2 transition-all hover:scale-125 active:scale-95"
                   :style="
                     kps[idx]!.visibility > 0 ? { background: kp.color } : { borderColor: kp.color }
                   "

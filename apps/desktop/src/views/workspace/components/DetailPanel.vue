@@ -981,7 +981,7 @@ function hoverRaw(idx: number): void {
             />
             <button
               :disabled="editPoints.length <= 3"
-              class="flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
+              class="tap flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
               :title="
                 editPoints.length <= 3
                   ? t('workspace.detail.minPoints')

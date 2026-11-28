@@ -3,6 +3,7 @@ export * from './useVirtualRange';
 export * from './diagnostics';
 export * from './debugData';
 export * from './usePanelResize';
+export * from './dragTracker';
 export * from './clonePlain';
 export * from './useToast';
 export * from './useConfirm';

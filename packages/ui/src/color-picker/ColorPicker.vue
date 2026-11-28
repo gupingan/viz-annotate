@@ -300,7 +300,7 @@ const alphaPercent = computed(() => Math.round(internalAlpha.value * 100));
                 v-for="c in presets"
                 :key="c"
                 :value="c"
-                class="focus-visible:border-primary relative size-4 cursor-pointer rounded border border-transparent transition-transform hover:scale-110 focus-visible:outline-none"
+                class="focus-visible:border-primary relative size-4 cursor-pointer rounded border border-transparent transition-transform hover:scale-110 active:scale-95 focus-visible:outline-none"
               >
                 <span
                   class="block size-full rounded ring-1 ring-inset ring-black/10"

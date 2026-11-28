@@ -30,7 +30,7 @@ const overflow = computed(() => props.images.length - shown.value.length);
       v-for="name in shown"
       :key="name"
       type="button"
-      class="inline-flex min-w-0 items-center gap-1 rounded-md border bg-background/60 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
+      class="tap inline-flex min-w-0 items-center gap-1 rounded-md border bg-background/60 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
       :title="t('agent.session.openImage')"
       @click="emit('open', name)"
     >
@@ -42,7 +42,7 @@ const overflow = computed(() => props.images.length - shown.value.length);
       <DropdownMenuTrigger as-child>
         <button
           type="button"
-          class="rounded-md border bg-background/60 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
+          class="tap rounded-md border bg-background/60 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
           :title="t('agent.session.attachedList')"
         >
           +{{ overflow }}

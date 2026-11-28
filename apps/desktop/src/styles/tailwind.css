@@ -217,9 +217,67 @@
   }
 }
 
-/* Tauri drag region */
-[data-tauri-drag-region] {
-  -webkit-app-region: drag;
+/* ═══════════════════════════════════════════════════════════════
+   拖拽手柄与按压反馈
+   ═══════════════════════════════════════════════════════════════ */
+@layer components {
+  /* 左右侧区、面板之间、Agent 面板左缘共用一份定义。各自用 utility 拼的话，
+     hover 强度和命中宽度迟早会漂——之前就是这样只有 Agent 面板那条线会亮。 */
+  .resize-handle {
+    position: relative;
+    z-index: 10;
+    flex-shrink: 0;
+    background: transparent;
+    transition: background-color 150ms ease;
+  }
+
+  /* 可见线 2px，命中区外扩 3px：可点的宽度不该等于看得见的宽度 */
+  .resize-handle::after {
+    content: '';
+    position: absolute;
+  }
+
+  .resize-handle-v {
+    width: 2px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .resize-handle-v::after {
+    inset: 0 -3px;
+  }
+
+  .resize-handle-h {
+    height: 2px;
+    cursor: row-resize;
+    touch-action: none;
+  }
+  .resize-handle-h::after {
+    inset: -3px 0;
+  }
+
+  .resize-handle:hover {
+    background: oklch(var(--primary) / 0.6);
+  }
+
+  /* 拖动时指针多半已经离开这条 2px 线，只靠 :hover 线会闪断 */
+  .resize-handle[data-dragging='true'] {
+    background: oklch(var(--primary));
+  }
+}
+
+/* 不进 @layer：这条是按压手感的唯一出处，元素自带的 transition-* utility
+   不该把它顶掉（否则弹簧曲线在那些元素上失效）。需要压感的地方都点名了 .tap。
+   只给没有 transform utility 的元素用：`:active` 的 transform 会顶掉居中与旋转。 */
+.tap {
+  transition:
+    transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 150ms ease,
+    box-shadow 150ms ease,
+    color 150ms ease,
+    opacity 150ms ease;
+}
+.tap:active:not(:disabled) {
+  transform: scale(0.94);
 }
 
 [data-tauri-drag-region] button,

@@ -540,7 +540,7 @@ defineExpose({ resetView, fitContent, scheduleRender });
           kptLabel(pair[1])
         }}</span>
         <button
-          class="shrink-0 text-muted-foreground/50 hover:text-destructive"
+          class="tap shrink-0 text-muted-foreground/50 hover:text-destructive"
           @click="
             () => {
               const skel = [...skeleton];
@@ -560,7 +560,7 @@ defineExpose({ resetView, fitContent, scheduleRender });
         <span class="text-[10px] text-muted-foreground">{{ Math.round(zoom * 100) }}%</span>
         <div class="flex-1" />
         <button
-          class="rounded p-0.5 text-muted-foreground/60 hover:bg-accent/50 hover:text-foreground"
+          class="tap rounded p-0.5 text-muted-foreground/60 hover:bg-accent/50 hover:text-foreground"
           :title="t('pose.skeletonFitContent')"
           @click="fitContent"
         >
@@ -578,7 +578,7 @@ defineExpose({ resetView, fitContent, scheduleRender });
           </svg>
         </button>
         <button
-          class="rounded p-0.5 text-muted-foreground/60 hover:bg-accent/50 hover:text-foreground"
+          class="tap rounded p-0.5 text-muted-foreground/60 hover:bg-accent/50 hover:text-foreground"
           :title="t('pose.skeletonResetView')"
           @click="resetView"
         >

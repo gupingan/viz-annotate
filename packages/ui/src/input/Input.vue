@@ -65,7 +65,7 @@ defineExpose({
     <button
       type="button"
       tabindex="-1"
-      class="text-foreground-muted hover:text-foreground absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 outline-none transition-colors"
+      class="text-foreground-muted hover:text-foreground absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 outline-none transition-[color,transform] active:scale-95"
       @click="showPassword = !showPassword"
     >
       <EyeOffIcon v-if="showPassword" class="size-3.5" />

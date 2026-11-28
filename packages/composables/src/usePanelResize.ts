@@ -1,5 +1,6 @@
 import { computed, type Ref } from 'vue';
 import type { PanelSettings } from '@viz-annotate/types';
+import { startTrackedDrag } from './dragTracker';
 
 const MIN_WIDTH = 220;
 const MAX_WIDTH = 400;
@@ -11,36 +12,26 @@ export function usePanelResize(panelSettings: Ref<PanelSettings>, onSave?: () =>
 
   // ==================== 侧区宽度拖拽 ====================
 
-  function onHorizontalResize(side: 'left' | 'right', e: MouseEvent) {
-    e.preventDefault();
+  function onHorizontalResize(side: 'left' | 'right', e: PointerEvent) {
     const startX = e.clientX;
     const startWidth =
       (side === 'left'
         ? panelSettings.value.zoneWidths?.left
         : panelSettings.value.zoneWidths?.right) ?? 280;
 
-    function onMove(ev: MouseEvent) {
-      const delta = ev.clientX - startX;
-      const newWidth = Math.min(
-        MAX_WIDTH,
-        Math.max(MIN_WIDTH, startWidth + (side === 'left' ? delta : -delta)),
-      );
-      const prev = panelSettings.value.zoneWidths ?? { left: 250, right: 280 };
-      panelSettings.value.zoneWidths = { ...prev, [side === 'left' ? 'left' : 'right']: newWidth };
-    }
-
-    function onUp() {
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-      onSave?.();
-    }
-
-    document.body.style.cursor = 'col-resize';
-    document.body.style.userSelect = 'none';
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
+    startTrackedDrag(e, {
+      cursor: 'col-resize',
+      onMove: ev => {
+        const delta = ev.clientX - startX;
+        const newWidth = Math.min(
+          MAX_WIDTH,
+          Math.max(MIN_WIDTH, startWidth + (side === 'left' ? delta : -delta)),
+        );
+        const prev = panelSettings.value.zoneWidths ?? { left: 250, right: 280 };
+        panelSettings.value.zoneWidths = { ...prev, [side === 'left' ? 'left' : 'right']: newWidth };
+      },
+      onEnd: () => onSave?.(),
+    });
   }
 
   function resetZoneWidth(side: 'left' | 'right') {
@@ -72,8 +63,7 @@ export function usePanelResize(panelSettings: Ref<PanelSettings>, onSave?: () =>
   }
 
   /** 相邻面板之间的 resize 拖拽 */
-  function onPanelResize(pkAbove: string, pkBelow: string, e: MouseEvent) {
-    e.preventDefault();
+  function onPanelResize(pkAbove: string, pkBelow: string, e: PointerEvent) {
     const handle = e.currentTarget as HTMLElement;
     const prevSibling = handle.previousElementSibling as HTMLElement;
     const nextSibling = handle.nextElementSibling as HTMLElement;
@@ -85,12 +75,10 @@ export function usePanelResize(panelSettings: Ref<PanelSettings>, onSave?: () =>
       (prevSibling?.getBoundingClientRect().height ?? 0) +
       (nextSibling?.getBoundingClientRect().height ?? 0);
     const totalRatio = ratioAbove + ratioBelow;
-    let raf = 0;
 
-    function onMove(ev: MouseEvent) {
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
+    startTrackedDrag(e, {
+      cursor: 'row-resize',
+      onMove: ev => {
         const delta = ev.clientY - startY;
         // pairHeight 取自两个面板的实测高度；为 0 时 pct 是 NaN/Infinity，
         // 而 Math.max(0.1, NaN) 还是 NaN，会把 panelRatios 直接写脏
@@ -104,20 +92,9 @@ export function usePanelResize(panelSettings: Ref<PanelSettings>, onSave?: () =>
           [pkAbove]: newAbove,
           [pkBelow]: newBelow,
         };
-      });
-    }
-    function onUp() {
-      if (raf) cancelAnimationFrame(raf);
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-      onSave?.();
-    }
-    document.body.style.cursor = 'row-resize';
-    document.body.style.userSelect = 'none';
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
+      },
+      onEnd: () => onSave?.(),
+    });
   }
 
   /** 双击重置相邻面板比例 */

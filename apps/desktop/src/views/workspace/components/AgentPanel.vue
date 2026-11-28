@@ -8,6 +8,7 @@
 import { computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button, Separator, Tabs, TabsContent, TabsList, TabsTrigger } from '@viz-annotate/ui';
+import { startTrackedDrag } from '@viz-annotate/composables';
 import { useAgentStore, type AgentTab } from '@/stores/agent';
 import { useAppStore } from '@/stores/app';
 import AgentSessionTab from './AgentSessionTab.vue';
@@ -36,28 +37,20 @@ const tab = computed({
 });
 
 /** 拖左边缘改宽度。松手才落盘，拖动过程不写 */
-function onResize(e: MouseEvent) {
-  e.preventDefault();
+function onResize(e: PointerEvent) {
   const startX = e.clientX;
   const startWidth = width.value;
 
-  function onMove(ev: MouseEvent) {
-    const next = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, startWidth + (startX - ev.clientX)));
-    appStore.settings.workspace.panel.agentWidth = next;
-  }
-
-  function onUp() {
-    document.removeEventListener('mousemove', onMove);
-    document.removeEventListener('mouseup', onUp);
-    document.body.style.cursor = '';
-    document.body.style.userSelect = '';
-    void appStore.persistSettings();
-  }
-
-  document.body.style.cursor = 'col-resize';
-  document.body.style.userSelect = 'none';
-  document.addEventListener('mousemove', onMove);
-  document.addEventListener('mouseup', onUp);
+  startTrackedDrag(e, {
+    cursor: 'col-resize',
+    onMove: ev => {
+      appStore.settings.workspace.panel.agentWidth = Math.min(
+        MAX_WIDTH,
+        Math.max(MIN_WIDTH, startWidth + (startX - ev.clientX)),
+      );
+    },
+    onEnd: () => void appStore.persistSettings(),
+  });
 }
 
 function resetWidth() {
@@ -85,12 +78,12 @@ const tabs = computed(() => [
   >
     <!-- 左边缘拖拽条 -->
     <div
-      class="absolute inset-y-0 left-0 z-10 w-[4px] cursor-col-resize bg-transparent transition-colors hover:bg-primary/60"
-      @mousedown="onResize"
+      class="resize-handle resize-handle-v absolute inset-y-0 left-0"
+      @pointerdown="onResize"
       @dblclick="resetWidth"
     />
 
-    <div class="flex min-w-0 flex-1 flex-col pl-[4px]">
+    <div class="flex min-w-0 flex-1 flex-col pl-[2px]">
       <div class="flex h-8 shrink-0 items-center gap-1 px-2">
         <span class="text-xs font-semibold">{{ t('agent.title') }}</span>
         <span class="truncate text-[11px] text-muted-foreground">
