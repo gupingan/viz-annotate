@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-11-28T15:03:21Z",
+  "updated_at": "2026-11-28T16:17:09Z",
   "files": {
     ".changeset/config.json": {
       "sha256": "ea7faf0a08a3d5a96bceadc511459dbe891a8b5fa5c6288f87d8765c444d73c2",
@@ -95,14 +95,14 @@
       "normalized_sha256": "ba59b4974372de42baa9dd8343125307c2faf0b23d55c12b0c49af10e3dbd9a9"
     },
     "README.md": {
-      "sha256": "2ae3dc5429b29e1f72cc94f740890d0f1c3429ababbe59d0ca16891c1e9e400a",
+      "sha256": "3f3fb00efa1583f7356b6e2034600eeb7f825f95a8a0b5200ceecbcaad3eb713",
       "size": 12981,
-      "normalized_sha256": "2ae3dc5429b29e1f72cc94f740890d0f1c3429ababbe59d0ca16891c1e9e400a"
+      "normalized_sha256": "3f3fb00efa1583f7356b6e2034600eeb7f825f95a8a0b5200ceecbcaad3eb713"
     },
     "aoci.code.txt": {
-      "sha256": "72e4d7b004f0fd7fd459c3b3180641165dcb455305b3b99a47fe7028021d4d6f",
-      "size": 291580,
-      "normalized_sha256": "72e4d7b004f0fd7fd459c3b3180641165dcb455305b3b99a47fe7028021d4d6f"
+      "sha256": "c448cd14d7d9bdf5cd917f866c7a72a7d611fdb1c3e93d61d595c203f2e8126b",
+      "size": 291716,
+      "normalized_sha256": "c448cd14d7d9bdf5cd917f866c7a72a7d611fdb1c3e93d61d595c203f2e8126b"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -855,9 +855,9 @@
       "normalized_sha256": "a839c528ab4bcb43eb450f51dd2a315c71bed2c1f606f34cc0eccfaeb4bfdc2f"
     },
     "apps/desktop/src/components/shared/MultiSelectBar.vue": {
-      "sha256": "fcd51a29cf26a9b5fc7457f67c5bdff7235213e0c9781f1e359b3902f7836ca4",
-      "size": 4720,
-      "normalized_sha256": "fcd51a29cf26a9b5fc7457f67c5bdff7235213e0c9781f1e359b3902f7836ca4"
+      "sha256": "b15957b4eb32a4605daf5fec17dda39bb3160d7077f06e4d9ce347d89b6140d3",
+      "size": 4718,
+      "normalized_sha256": "b15957b4eb32a4605daf5fec17dda39bb3160d7077f06e4d9ce347d89b6140d3"
     },
     "apps/desktop/src/components/shared/PythonEditor.vue": {
       "sha256": "7e2c13ec4e2b2397e51df682ef8cec3e8412d373fcbde8544153b8b3f8b3e928",
@@ -1271,9 +1271,9 @@
       "normalized_sha256": "22cea1e335c43bec569eed299b9bfc724b8c8bd85ce7d1b837bd56a4591b1536"
     },
     "apps/desktop/src/views/workspace/index.vue": {
-      "sha256": "94c28e8dca66c8c77ef3478fe5d48078099da8992abc8bba64ecc3fe4080c157",
-      "size": 131252,
-      "normalized_sha256": "94c28e8dca66c8c77ef3478fe5d48078099da8992abc8bba64ecc3fe4080c157"
+      "sha256": "f62f10d113e7daea3518a89fc5fac57acd416e3c76086ab6927c8ce2f7d9b5f5",
+      "size": 132650,
+      "normalized_sha256": "f62f10d113e7daea3518a89fc5fac57acd416e3c76086ab6927c8ce2f7d9b5f5"
     },
     "apps/desktop/src/vue-attrs.d.ts": {
       "sha256": "01f326456dbc38c027b87d49989489f5f4f3e8e56b19b25afb8221746711c649",
@@ -3628,9 +3628,9 @@
     },
     "packages/utils/src/__tests__/label.test.ts": {
       "role": "observe",
-      "sha256": "116e26d33a8c94c2673e46969e312a136f845bbaefc28793a07f7500b08c8fa8",
-      "size": 779,
-      "normalized_sha256": "116e26d33a8c94c2673e46969e312a136f845bbaefc28793a07f7500b08c8fa8"
+      "sha256": "add0e4ad0365bc601a5202bf74a4d43b169149d50666de5a9a6fbb7f904b210c",
+      "size": 2093,
+      "normalized_sha256": "add0e4ad0365bc601a5202bf74a4d43b169149d50666de5a9a6fbb7f904b210c"
     },
     "packages/utils/src/annotation-params.ts": {
       "sha256": "a2ba161a8f664be6bdfceb701ca0662b3ba4116ca7f1910ab3aa201953867f73",
@@ -3649,9 +3649,9 @@
       "normalized_sha256": "e9775cd884fe38ed42c1a9d1809da30bd2ed9512d943c051db78f8903b61ff24"
     },
     "packages/utils/src/label.ts": {
-      "sha256": "b2664b9b3ac5ca70438cb2aa47f80c0c8267cfa4e5259fa15d36c08183c253e3",
-      "size": 465,
-      "normalized_sha256": "b2664b9b3ac5ca70438cb2aa47f80c0c8267cfa4e5259fa15d36c08183c253e3"
+      "sha256": "a81e764cd347b356a43438a70c9200ab206972b39146c073429061f392a9f109",
+      "size": 1171,
+      "normalized_sha256": "a81e764cd347b356a43438a70c9200ab206972b39146c073429061f392a9f109"
     },
     "packages/utils/src/obb-geometry.ts": {
       "sha256": "acb7f2d7237f826bc58b270a1cf3c0f5631bab956266892fe1721b66af8463ac",

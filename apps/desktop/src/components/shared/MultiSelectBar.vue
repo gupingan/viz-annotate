@@ -97,7 +97,7 @@ const countClass = computed(() =>
 <template>
   <div
     class="flex items-center gap-0.5 rounded-full border bg-background shadow-md"
-    :class="compact ? 'w-full py-0.5 pl-1.5 pr-0.5' : 'py-0.5 pl-3 pr-0.5'"
+    :class="compact ? 'w-full py-0.5 pl-1.5 pr-1' : 'py-0.5 pl-3 pr-1.5'"
   >
     <span :class="countClass">
       {{ t('common.multiSelect.selectedRatio', { selected: selectedCount, total: totalCount }) }}

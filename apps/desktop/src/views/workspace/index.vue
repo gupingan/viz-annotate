@@ -90,6 +90,7 @@ import type {
   SyncConflictItem,
 } from '@viz-annotate/types';
 import { Button } from '@viz-annotate/ui';
+import { changedLabelIds, labelFingerprint } from '@viz-annotate/utils';
 import { useProjectStore } from '@/stores/project';
 import { useAgentStore } from '@/stores/agent';
 import { useAppStore } from '@/stores/app';
@@ -687,16 +688,53 @@ function refreshPosePlacing() {
   poseTool.skeleton = skeleton;
 }
 
-// 标签的关键点定义/骨架被编辑后要跟着换：工具配置要更新，画布上已有的 pose 组
+// 标签的关键点定义/骨架被编辑后要跟着换：工具配置要更新，画布上已有的形状
 // 也要把新的名字/颜色推下去 —— 否则改了要重进项目才生效。
 watch(
   () => [store.activeLabelId, store.config?.labels],
   () => {
     refreshPosePlacing();
-    _rebuildPoseShapes();
+    _refreshLabelDrivenShapes();
   },
   { deep: true },
 );
+
+let labelFingerprints = new Map<string, string>();
+const pendingLabelIds = new Set<string>();
+let labelSyncFrame = 0;
+
+/**
+ * 标签改了之后刷新画布上已落地的形状。
+ *
+ * 合帧 + 只刷受影响标签：颜色选择器是拖动连发的，全量重推每条标注会卡。
+ * 寄存的形状（切走的图）一并作废，否则切回去还是旧名字。
+ */
+function _refreshLabelDrivenShapes() {
+  const labels = store.config?.labels ?? [];
+  const next = new Map(labels.map(l => [l.id, labelFingerprint(l)]));
+  for (const id of changedLabelIds(labelFingerprints, next)) pendingLabelIds.add(id);
+  labelFingerprints = next;
+
+  if (labelSyncFrame) return;
+  labelSyncFrame = requestAnimationFrame(() => {
+    labelSyncFrame = 0;
+    if (!engineShapeLayer) return;
+    const ids = new Set(pendingLabelIds);
+    pendingLabelIds.clear();
+
+    // pose 组的名字、颜色、骨架都来自标签定义，任何标签改动都整组重推
+    _rebuildPoseShapes();
+    if (!ids.size) return;
+
+    parkedShapes.clear();
+    for (const ann of store.currentAnnotations) {
+      // pose 由上面整组重推，这里只管普通形状
+      if (ann.annotation_type === 'pose') continue;
+      if (ids.has(ann.label_id)) _syncAnnotationToEngine(ann.id);
+    }
+    engine.stage.value?.batchDraw();
+  });
+}
 
 // ===================== 引擎初始化（Phase 1：渲染层替换） =====================
 
