@@ -94,7 +94,7 @@ describe('交互样式约定', () => {
 
   /**
    * 未知的任意值变体不报错，只是一个类都不生成。
-   * Button 的按压位移全靠这条，写错了就是「点了没反应」。
+   * Button 的按压反馈全靠这几条，写错了就是「点了没反应」。
    */
   it('Button 的按压规则真的编译成 CSS', async () => {
     const buttonSrc = readFileSync(resolve(repoRoot, 'packages/ui/src/button/index.ts'), 'utf8');
@@ -104,7 +104,7 @@ describe('交互样式约定', () => {
     const result = await postcss([
       tailwindcss({
         ...projectConfig,
-        content: [{ raw: base, extension: 'html' }],
+        content: [{ raw: buttonSrc, extension: 'html' }],
         corePlugins: { preflight: false },
       }),
     ]).process('@tailwind utilities;', { from: 'interactionPolish.test.css' });
@@ -116,6 +116,9 @@ describe('交互样式约定', () => {
       /:not\(\[aria-haspopup\]\):active[^{]*\{[^}]*--tw-translate-y: 1px/s,
     );
     expect(result.css).toContain('transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)');
+    // 缩放只给图标尺寸：文字按钮密集排布时（多选控制条、页签）整块缩放会读成抖动
+    expect(base).not.toContain('scale-[');
+    expect(buttonSrc).toContain('PRESS_SCALE');
   });
 
   /**

@@ -56,8 +56,8 @@ function toggle() {
       展开时这一格由 flex-1 撑开；收起时按内容高，否则 0fr 拿不到可过渡的起点。
     -->
     <div
-      class="grid min-h-0 grid-rows-[1fr] transition-[grid-template-rows] duration-200 ease-out"
-      :class="isCollapsed ? '' : 'flex-1'"
+      class="grid min-h-0 transition-[grid-template-rows] duration-200 ease-out"
+      :class="isCollapsed ? 'grid-rows-[0fr]' : 'grid-rows-[1fr] flex-1'"
     >
       <div
         class="flex min-h-0 flex-col overflow-hidden transition-[opacity,transform,visibility] duration-200 ease-out"

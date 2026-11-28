@@ -277,7 +277,7 @@
     opacity 150ms ease;
 }
 .tap:active:not(:disabled) {
-  transform: scale(0.94);
+  transform: scale(0.96);
 }
 
 [data-tauri-drag-region] button,
