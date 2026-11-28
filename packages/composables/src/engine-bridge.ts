@@ -710,6 +710,28 @@ export function remapKeypoints(
 }
 
 /**
+ * 一次批量同步用的 `annotationId → 节点` 索引。
+ *
+ * 逐条 `layer.walk` 找同一个 id 是 O(S)，批量刷新就成了 O(M·S)。这里一次遍历建表，
+ * 把每条查找降到 O(1)。语义与逐个线性查找对齐：前序遍历，**先命中的算数**，后来者
+ * 不覆盖（正常场景一个 id 只有一个节点，重复只可能是脏数据）。
+ *
+ * pose 组带 annotationId、子 Rect/Point 不带，所以命中的是组本身；用户组自身不带，
+ * 下探到子形状 —— 与 `annotationTargets` 的口径一致。
+ *
+ * 表是**建表时刻**的快照：批内若某条走了重建分支，表里仍是那个被摘掉的旧节点。
+ * 所以同一批里一个 id 只允许同步一次。
+ */
+export function buildAnnotationNodeIndex(root: Container | null | undefined): Map<string, Node> {
+  const index = new Map<string, Node>();
+  root?.walk((node: Node) => {
+    const id = (node as { getAttr?: (key: string) => unknown }).getAttr?.('annotationId');
+    if (typeof id === 'string' && id && !index.has(id)) index.set(id, node);
+  });
+  return index;
+}
+
+/**
  * 把形状挂进容器，并按 groupPath 还原用户组合（含嵌套）。
  *
  * 路径逐段建组：`G/A` 会先确保顶层有组 G、再确保 G 里有组 A，最后把形状挂进 A。

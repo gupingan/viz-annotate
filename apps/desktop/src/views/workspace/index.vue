@@ -67,6 +67,7 @@ import {
   applyAnnotationMeta,
   applyAnnotationToShape,
   applyNameLabel,
+  buildAnnotationNodeIndex,
   setAnnotationMeta,
   shapeToAnnotation,
   annotationTargets,
@@ -706,8 +707,8 @@ let labelSyncFrame = 0;
 /**
  * 标签改了之后刷新画布上已落地的形状。
  *
- * 合帧 + 只刷受影响标签：颜色选择器是拖动连发的，全量重推每条标注会卡。
- * 寄存的形状（切走的图）一并作废，否则切回去还是旧名字。
+ * 合帧 + 只刷受影响标签 + 一批共一张查找表：颜色选择器是拖动连发的，全量重推每条标注
+ * 会卡。寄存的形状（切走的图）一并作废，否则切回去还是旧名字。
  */
 function _refreshLabelDrivenShapes() {
   const labels = store.config?.labels ?? [];
@@ -723,14 +724,17 @@ function _refreshLabelDrivenShapes() {
     pendingLabelIds.clear();
 
     // pose 组的名字、颜色、骨架都来自标签定义，任何标签改动都整组重推
-    _rebuildPoseShapes();
+    if (!ids.size && !store.currentAnnotations.some(a => a.annotation_type === 'pose')) return;
+
+    const index = _buildLabelSyncIndex();
+    _rebuildPoseShapes(index);
     if (!ids.size) return;
 
     parkedShapes.clear();
     for (const ann of store.currentAnnotations) {
-      // pose 由上面整组重推，这里只管普通形状
+      // pose 由上面整组重推，这里只管普通形状；一条标注一批只碰一次
       if (ann.annotation_type === 'pose') continue;
-      if (ids.has(ann.label_id)) _syncAnnotationToEngine(ann.id);
+      if (ids.has(ann.label_id)) _syncAnnotationToEngine(ann.id, index);
     }
     engine.stage.value?.batchDraw();
   });
@@ -1464,6 +1468,27 @@ function _removeShapeFromEngine(annId: string) {
 }
 
 /**
+ * 一批同步共用的查找表。
+ *
+ * `currentAnnotations.find` 与 `layer.walk` 都是线性的，逐条同步就把一次刷新放大成
+ * O(M·N)；建一次表（O(N+S)）后每条降到 O(1)。表是建表时刻的快照，所以同一批里一个
+ * 标注只同步一次 —— 走了重建分支的话，表里留的是刚被摘掉的旧节点。
+ */
+interface LabelSyncIndex {
+  anns: Map<string, Annotation>;
+  nodes: Map<string, any>;
+}
+
+function _buildLabelSyncIndex(): LabelSyncIndex {
+  const anns = new Map<string, Annotation>();
+  // 取第一条，与 currentAnnotations.find 对齐：id 重复时两边必须挑同一个对象
+  for (const a of store.currentAnnotations) {
+    if (!anns.has(a.id)) anns.set(a.id, a);
+  }
+  return { anns, nodes: buildAnnotationNodeIndex(engineShapeLayer) };
+}
+
+/**
  * 把单条 store 标注重建为引擎形状（存在则替换）。
  * 面板改点数/坐标/关键点后调用 —— 否则 store 与画布分叉，
  * 下一次 undo 合并时会用画布上的旧几何覆盖面板里刚改的值。
@@ -1472,15 +1497,17 @@ function _removeShapeFromEngine(annId: string) {
  * 走 attachShapes 而不是直接 add：形状带 groupPath 时要落回它原来的用户组（含嵌套），
  * 否则面板改一次坐标，组内标注就「掉」出组。
  */
-function _syncAnnotationToEngine(annId: string) {
+function _syncAnnotationToEngine(annId: string, index?: LabelSyncIndex) {
   // 先取一次：闭包里再读 module 级 let，类型收窄会丢
   const layer = engineShapeLayer;
   if (!layer) return;
   diag.run('syncOne', () => {
     _invalidateKeypointHoverCache();
-    const ann = store.currentAnnotations.find(a => a.id === annId);
+    const ann = index
+      ? index.anns.get(annId)
+      : store.currentAnnotations.find(a => a.id === annId);
     const labels = store.config?.labels ?? [];
-    const existing = _findShapeByAnnotationId(annId);
+    const existing = index ? index.nodes.get(annId) : _findShapeByAnnotationId(annId);
 
     // 优先**就地更新**：撤销栈里的命令持有这个节点（MoveShapeCommand 存的就是它的顶点），
     // 换掉它之后那些命令就全指向死节点，之后的 undo 一步步落空。
@@ -2359,11 +2386,11 @@ function _findGroupByKey(key: string): any {
 }
 
 /** 关键点定义变了 → 该图的 pose 形状按新定义重建（新名字/颜色是新建节点时读的） */
-function _rebuildPoseShapes() {
+function _rebuildPoseShapes(index?: LabelSyncIndex) {
   if (!engineShapeLayer) return;
   for (const ann of store.currentAnnotations) {
     if (ann.annotation_type !== 'pose') continue;
-    _syncAnnotationToEngine(ann.id);
+    _syncAnnotationToEngine(ann.id, index);
   }
   engine.stage.value?.batchDraw();
 }

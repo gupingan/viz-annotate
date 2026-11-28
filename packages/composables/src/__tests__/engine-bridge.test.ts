@@ -25,6 +25,7 @@ import {
   applyAnnotationFlags,
   applyAnnotationMeta,
   applyAnnotationToShape,
+  buildAnnotationNodeIndex,
   getAnnotationMeta,
   setAnnotationMeta,
   shapeToAnnotation,
@@ -1316,5 +1317,49 @@ describe('engine-bridge 业务字段随节点走（payload）', () => {
     const shape = annotationToShape(ann('obb', rectCorners(50, 50, 30, 20, 0)), LABELS)!;
     (shape as unknown as { points: () => unknown[] }).points().pop();
     expect(shapeToAnnotation(shape, LABELS)!.annotation_type).toBe('polygon');
+  });
+});
+
+describe('buildAnnotationNodeIndex', () => {
+  const rectWith = (id?: string) => {
+    const r = new Rect({ width: 10, height: 10 });
+    if (id) r.setAttr('annotationId', id);
+    return r;
+  };
+
+  it('只收带 annotationId 的节点，空的与不带的都跳过', () => {
+    const layer = new Layer();
+    layer.add(rectWith('a1'));
+    layer.add(rectWith());
+    layer.add(rectWith(''));
+
+    const index = buildAnnotationNodeIndex(layer);
+    expect([...index.keys()]).toEqual(['a1']);
+    expect(buildAnnotationNodeIndex(null).size).toBe(0);
+    expect(buildAnnotationNodeIndex(new Layer()).size).toBe(0);
+  });
+
+  it('嵌套用户组里的形状也建进来，组自身不算', () => {
+    const layer = new Layer();
+    const outer = new Group();
+    const inner = new Group();
+    inner.setAttr('groupId', 'G2');
+    inner.add(rectWith('a2'));
+    outer.setAttr('groupId', 'G1');
+    outer.add(inner);
+    layer.add(outer);
+
+    const index = buildAnnotationNodeIndex(layer);
+    expect(index.get('a2')).toBe(inner.getChildren()[0]);
+    expect(index.size).toBe(1);
+  });
+
+  it('重复 id 取先遍历到的，与逐个 walk 查找同语义', () => {
+    const layer = new Layer();
+    const first = rectWith('dup');
+    layer.add(first);
+    layer.add(rectWith('dup'));
+
+    expect(buildAnnotationNodeIndex(layer).get('dup')).toBe(first);
   });
 });

@@ -165,13 +165,13 @@ cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml   # 后端
 | ------------------------ | ------: |
 | Rust（`src-tauri`）      |     227 |
 | `packages/canvas-engine` |     336 |
-| `packages/composables`   |     156 |
+| `packages/composables`   |     159 |
 | `packages/ui`            |      35 |
 | `packages/utils`         |      33 |
 | `apps/desktop`           |      36 |
 | `packages/canvas-vue`    |      17 |
 | `packages/i18n`          |       4 |
-| **前端合计**             | **617** |
+| **前端合计**             | **620** |
 
 `apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs` 里的 6 条端到端用例需要本地模型与样图，位于未随仓库分发的 `test_models/`；目录不存在时这些用例自动跳过，其余 221 条照常运行。
 
