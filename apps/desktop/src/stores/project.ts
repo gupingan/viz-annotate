@@ -455,7 +455,9 @@ export const useProjectStore = defineStore('project', () => {
   /** 重命名标签并更新颜色 */
   async function renameLabel(labelId: string, newName: string, newColor: string) {
     if (!config.value) return;
-    // Rust 会顺带改磁盘上的记录。待写盘的不清掉，旧记录会把它的改动盖回去
+    // rename_label 只写 cfg.json，记录里也不带标签名，落盘不是它的前提；
+    // 留着是为了让改名与合并窗口里的标注改动赶同一次推送 —— Rust 侧只标脏，
+    // 真正排推送的那条计时器在这条 flush 里
     await flushPendingSaves();
     config.value = await tauri.renameLabel(config.value.id, labelId, newName, newColor);
   }
