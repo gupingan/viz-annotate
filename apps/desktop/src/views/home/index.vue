@@ -798,16 +798,30 @@ async function handleSettingsSaved(config: ProjectConfig) {
       </template>
     </main>
 
-    <MultiSelectBar
-      v-if="multiSelect"
-      :selected-count="selectedIds.size"
-      :total-count="filteredProjects.length"
-      :busy="batch !== null"
-      @select-all="selectAll"
-      @invert-selection="invertSelection"
-      @clear-selection="clearSelection"
-      @exit-multi="exitMulti"
-    />
+    <!--
+      浮在左下角，不占文档流：进多选时 main 高度不变，卡片不会往上跳一下。
+      共享组件本身不带定位（工作区那处要贴在面板里），定位归调用方。
+    -->
+    <Transition
+      enter-active-class="transition duration-150 ease-out"
+      enter-from-class="translate-y-2 opacity-0"
+      enter-to-class="translate-y-0 opacity-100"
+      leave-active-class="transition duration-100 ease-in"
+      leave-from-class="translate-y-0 opacity-100"
+      leave-to-class="translate-y-1 opacity-0"
+    >
+      <div v-if="multiSelect" class="absolute bottom-6 left-6 z-40">
+        <MultiSelectBar
+          :selected-count="selectedIds.size"
+          :total-count="filteredProjects.length"
+          :busy="batch !== null"
+          @select-all="selectAll"
+          @invert-selection="invertSelection"
+          @clear-selection="clearSelection"
+          @exit-multi="exitMulti"
+        />
+      </div>
+    </Transition>
 
     <ProjectFab
       :sync-on="appStore.settings.syncProvider !== 'none'"

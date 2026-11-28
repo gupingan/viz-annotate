@@ -496,30 +496,39 @@ async function handleDeleteSelected() {
       </InputGroup>
     </div>
 
-    <div v-if="store.imageMultiSelect" class="shrink-0 pb-2">
-      <MultiSelectBar
-        compact
-        :selected-count="store.selectedImageCount"
-        :total-count="filterImages.length"
-        @select-all="store.selectAllImages"
-        @invert-selection="store.invertImageSelection"
-        @clear-selection="store.clearImageSelection"
-        @exit-multi="store.exitImageMulti"
-      >
-        <template #actions>
-          <Button
-            variant="ghost"
-            size="xs"
-            class="px-1 text-destructive hover:bg-destructive/10 hover:text-destructive"
-            :disabled="!store.selectedImageCount"
-            :title="t('workspace.imageList.deleteSelectedTitle')"
-            @click="handleDeleteSelected"
-          >
-            <Trash2Icon />
-          </Button>
-        </template>
-      </MultiSelectBar>
-    </div>
+    <Transition
+      enter-active-class="transition duration-150 ease-out"
+      enter-from-class="-translate-y-1 opacity-0"
+      enter-to-class="translate-y-0 opacity-100"
+      leave-active-class="transition duration-100 ease-in"
+      leave-from-class="translate-y-0 opacity-100"
+      leave-to-class="-translate-y-1 opacity-0"
+    >
+      <div v-if="store.imageMultiSelect" class="shrink-0 pb-2">
+        <MultiSelectBar
+          compact
+          :selected-count="store.selectedImageCount"
+          :total-count="filterImages.length"
+          @select-all="store.selectAllImages"
+          @invert-selection="store.invertImageSelection"
+          @clear-selection="store.clearImageSelection"
+          @exit-multi="store.exitImageMulti"
+        >
+          <template #actions>
+            <Button
+              variant="ghost"
+              size="xs"
+              class="px-1 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              :disabled="!store.selectedImageCount"
+              :title="t('workspace.imageList.deleteSelectedTitle')"
+              @click="handleDeleteSelected"
+            >
+              <Trash2Icon />
+            </Button>
+          </template>
+        </MultiSelectBar>
+      </div>
+    </Transition>
 
     <div :ref="bindListRef" class="min-h-0 flex-1 overflow-y-auto py-1" @scroll="onScroll">
       <div :style="{ height: `${padTop}px` }" aria-hidden="true" />

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-11-28T14:42:11Z",
+  "updated_at": "2026-11-28T15:03:21Z",
   "files": {
     ".changeset/config.json": {
       "sha256": "ea7faf0a08a3d5a96bceadc511459dbe891a8b5fa5c6288f87d8765c444d73c2",
@@ -100,9 +100,9 @@
       "normalized_sha256": "2ae3dc5429b29e1f72cc94f740890d0f1c3429ababbe59d0ca16891c1e9e400a"
     },
     "aoci.code.txt": {
-      "sha256": "3775ce85d4e7104e5cff75d0520ca74af6620f6c63225417a9dcb740598dd1d3",
-      "size": 291585,
-      "normalized_sha256": "3775ce85d4e7104e5cff75d0520ca74af6620f6c63225417a9dcb740598dd1d3"
+      "sha256": "72e4d7b004f0fd7fd459c3b3180641165dcb455305b3b99a47fe7028021d4d6f",
+      "size": 291580,
+      "normalized_sha256": "72e4d7b004f0fd7fd459c3b3180641165dcb455305b3b99a47fe7028021d4d6f"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -1048,9 +1048,9 @@
       "normalized_sha256": "fd70c9fe4f89663e1bb73bf2103e458e11007ef788b0951849d2e125faf3c96f"
     },
     "apps/desktop/src/views/home/index.vue": {
-      "sha256": "040f2cc7ed93a343ab48c5427aa150354c057d22e7f696ae022e552f8fb2a85d",
-      "size": 27672,
-      "normalized_sha256": "040f2cc7ed93a343ab48c5427aa150354c057d22e7f696ae022e552f8fb2a85d"
+      "sha256": "22bf708fdc8a04d1217057182356f9cde9fdc81868ff71393b04ade0584b543f",
+      "size": 28343,
+      "normalized_sha256": "22bf708fdc8a04d1217057182356f9cde9fdc81868ff71393b04ade0584b543f"
     },
     "apps/desktop/src/views/settings/components/AdvancedSection.vue": {
       "role": "index",
@@ -1199,9 +1199,9 @@
       "normalized_sha256": "e357da97cf40c9eb5b1098c31e42ce37a63e35710cc5a2b2d37719ab4d2e14cd"
     },
     "apps/desktop/src/views/workspace/components/ImageListPanel.vue": {
-      "sha256": "d5e37afde1a94f36a798f924139252b5f7fe37c43a758905f5f3509318f4c275",
-      "size": 21876,
-      "normalized_sha256": "d5e37afde1a94f36a798f924139252b5f7fe37c43a758905f5f3509318f4c275"
+      "sha256": "1ec64228334f46be504349985daba7250bc6ad961a6e162af80cbcb2fec46200",
+      "size": 22281,
+      "normalized_sha256": "1ec64228334f46be504349985daba7250bc6ad961a6e162af80cbcb2fec46200"
     },
     "apps/desktop/src/views/workspace/components/KeypointEditDialog.vue": {
       "sha256": "a9f2b8d116ed017feb4911e7c5c357f96ff7ddc5c1bdd0d26b20491e6da2f67d",
