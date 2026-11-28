@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   CloudDownloadIcon,
@@ -21,9 +21,7 @@ import { Button } from '@viz-annotate/ui';
  * 多选时这里只剩批量动作，选择类动作在左下角的 MultiSelectBar 上。
  * 动作由父组件执行，这里只管外观与开合。
  */
-const { t } = useI18n();
-
-defineProps<{
+const props = defineProps<{
   /** 同步总开关。只决定一键推送、一键拉取出不出现 */
   syncOn?: boolean;
   /** 批量操作进行中 */
@@ -47,120 +45,136 @@ const emit = defineEmits<{
   'delete-selected': [];
 }>();
 
+const { t } = useI18n();
+
 /** 菜单开合。鼠标移入展开、移出收起，点按钮也能切 */
 const open = ref(false);
+
+type FabItem = { key: string; label: string; icon: Component; disabled: boolean; run: () => void };
 
 /** 收起菜单再派发动作 */
 function fire(action: () => void) {
   open.value = false;
   action();
 }
+
+const items = computed<FabItem[]>(() => {
+  if (props.multi) {
+    const blocked = !!props.busy || !props.selectedCount;
+    const count = props.selectedCount ?? 0;
+    return [
+      {
+        key: 'push-selected',
+        label: t('home.batch.pushSelected', { count }),
+        icon: CloudUploadIcon,
+        disabled: blocked,
+        run: () => emit('push-selected'),
+      },
+      {
+        key: 'pull-selected',
+        label: t('home.batch.pullSelected', { count }),
+        icon: CloudDownloadIcon,
+        disabled: blocked,
+        run: () => emit('pull-selected'),
+      },
+      {
+        key: 'delete-selected',
+        label: t('home.batch.deleteSelected', { count }),
+        icon: TrashIcon,
+        disabled: blocked,
+        run: () => emit('delete-selected'),
+      },
+    ];
+  }
+  const list: FabItem[] = [];
+  if (props.syncOn) {
+    list.push(
+      {
+        key: 'push-all',
+        label: t('home.batch.pushAll'),
+        icon: CloudUploadIcon,
+        disabled: !!props.busy,
+        run: () => emit('push-all'),
+      },
+      {
+        key: 'pull-all',
+        label: t('home.batch.pullAll'),
+        icon: CloudDownloadIcon,
+        disabled: !!props.busy,
+        run: () => emit('pull-all'),
+      },
+      {
+        key: 'purge-deleted',
+        label: t('home.batch.purgeDeleted'),
+        icon: Trash2Icon,
+        disabled: !!props.busy,
+        run: () => emit('purge-deleted'),
+      },
+    );
+  }
+  list.push(
+    {
+      key: 'multi',
+      label: t('home.batch.multi'),
+      icon: ListChecksIcon,
+      disabled: false,
+      run: () => emit('enter-multi'),
+    },
+    {
+      key: 'refresh',
+      label: t('home.batch.refresh'),
+      icon: RefreshCwIcon,
+      disabled: false,
+      run: () => emit('refresh'),
+    },
+  );
+  return list;
+});
+
+/**
+ * 逐条错开的进出场。最近的条目先出，关闭时倒序收起。
+ *
+ * 收起态用 opacity + pointer-events 而不是 v-if：v-if 会让宽度参与容器布局，
+ * 菜单开合时悬停区跟着跳动，鼠标还没到按钮上就触发展开。
+ */
+function stagger(i: number): { transitionDelay: string } {
+  const order = open.value ? items.value.length - 1 - i : i;
+  return { transitionDelay: `${order * 26}ms` };
+}
 </script>
 
 <template>
   <div
-    class="absolute bottom-6 right-6 z-40 flex flex-col items-end gap-2"
+    class="absolute bottom-6 right-6 z-40 flex w-12 flex-col items-end gap-2"
     @mouseenter="open = true"
     @mouseleave="open = false"
   >
     <p
       v-if="progress"
-      class="rounded-full bg-background/90 px-2.5 py-1 text-xs text-muted-foreground shadow-sm"
+      class="pointer-events-none whitespace-nowrap rounded-full bg-background/90 px-2.5 py-1 text-xs text-muted-foreground shadow-sm"
     >
       {{ t('home.batch.working', progress) }}
     </p>
 
-    <div v-show="open" class="flex flex-col items-end gap-2">
-      <template v-if="multi">
-        <Button
-          variant="outline"
-          size="sm"
-          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
-          :disabled="busy || !selectedCount"
-          @click="fire(() => emit('push-selected'))"
-        >
-          <CloudUploadIcon data-icon="inline-start" />
-          {{ t('home.batch.pushSelected', { count: selectedCount ?? 0 }) }}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
-          :disabled="busy || !selectedCount"
-          @click="fire(() => emit('pull-selected'))"
-        >
-          <CloudDownloadIcon data-icon="inline-start" />
-          {{ t('home.batch.pullSelected', { count: selectedCount ?? 0 }) }}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
-          :disabled="busy || !selectedCount"
-          @click="fire(() => emit('delete-selected'))"
-        >
-          <TrashIcon data-icon="inline-start" />
-          {{ t('home.batch.deleteSelected', { count: selectedCount ?? 0 }) }}
-        </Button>
-      </template>
-      <template v-else>
-        <Button
-          v-if="syncOn"
-          variant="outline"
-          size="sm"
-          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
-          :disabled="busy"
-          @click="fire(() => emit('push-all'))"
-        >
-          <CloudUploadIcon data-icon="inline-start" />
-          {{ t('home.batch.pushAll') }}
-        </Button>
-        <Button
-          v-if="syncOn"
-          variant="outline"
-          size="sm"
-          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
-          :disabled="busy"
-          @click="fire(() => emit('pull-all'))"
-        >
-          <CloudDownloadIcon data-icon="inline-start" />
-          {{ t('home.batch.pullAll') }}
-        </Button>
-        <Button
-          v-if="syncOn"
-          variant="outline"
-          size="sm"
-          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
-          :disabled="busy"
-          @click="fire(() => emit('purge-deleted'))"
-        >
-          <Trash2Icon data-icon="inline-start" />
-          {{ t('home.batch.purgeDeleted') }}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
-          @click="fire(() => emit('enter-multi'))"
-        >
-          <ListChecksIcon data-icon="inline-start" />
-          {{ t('home.batch.multi') }}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          class="h-9 gap-2 rounded-full bg-background px-3 shadow-md"
-          @click="fire(() => emit('refresh'))"
-        >
-          <RefreshCwIcon data-icon="inline-start" />
-          {{ t('home.batch.refresh') }}
-        </Button>
-      </template>
-    </div>
+    <Button
+      v-for="(item, i) in items"
+      :key="item.key"
+      variant="outline"
+      size="sm"
+      class="h-9 gap-2 whitespace-nowrap rounded-full bg-background px-3 shadow-md transition-[opacity,transform,visibility] duration-150 ease-out"
+      :class="open ? 'visible translate-y-0 opacity-100' : 'invisible pointer-events-none translate-y-3 opacity-0'"
+      :style="stagger(i)"
+      :disabled="item.disabled"
+      @click="fire(item.run)"
+    >
+      <component :is="item.icon" data-icon="inline-start" />
+      {{ item.label }}
+    </Button>
 
     <Button
       size="icon"
       class="size-12 rounded-full shadow-lg"
+      :class="open ? 'shadow-xl' : ''"
       :title="t('home.batch.title')"
       @click="open = !open"
     >

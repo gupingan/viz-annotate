@@ -19,14 +19,22 @@ const roots = [
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) {
-      if (name !== '__tests__') walk(p, out);
-    } else if (/\.(vue|css)$/.test(name)) out.push(p);
+    if (statSync(p).isDirectory()) walk(p, out);
+    else if (/\.(vue|css)$/.test(name)) out.push(p);
   }
   return out;
 }
 
 const files = roots.flatMap(r => walk(r));
+
+function walkTs(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) walkTs(p, out);
+    else if (name.endsWith('.ts')) out.push(p);
+  }
+  return out;
+}
 const sources = new Map(files.map(f => [f, readFileSync(f, 'utf8')]));
 
 /** .vue 只看 style 块，.css 看全文 */
@@ -111,19 +119,18 @@ describe('交互样式约定', () => {
   });
 
   /**
-   * `ease-[cubic-bezier(...)]` 被判 ambiguous，一个类都不生成，只有一条 warning。
-   * 弹簧曲线走配置里的 `ease-spring`。
+   * 内联写法被判 ambiguous，一个类都不生成，只留一行 warning；而 Tailwind 的 content
+   * 会把 .ts 源码（含本文件）一起扫，所以这里连字面量都不能写出来。
+   * 弹簧曲线走配置里的命名档。
    */
-  it('源码里没有 ease-[cubic-bezier(...)] 内联写法', () => {
-    const offenders: string[] = [];
-    for (const [file, src] of sources) {
-      src.split(/\r?\n/).forEach((line, i) => {
-        if (line.includes('ease-[cubic-bezier')) {
-          offenders.push(`${file}:${i + 1}`);
-        }
-      });
-    }
-    expect(offenders).toEqual([]);
+  it('源码里没有内联的 cubic-bezier 缓动类名', () => {
+    const needle = ['ease-', '[cubic', '-bezier'].join('');
+    const scanned: [string, string][] = [...sources.entries()];
+    for (const r of roots) for (const f of walkTs(r)) scanned.push([f, readFileSync(f, 'utf8')]);
+    const offenders = scanned.flatMap(([file, src]) =>
+      src.split(/\r?\n/).map((line, i) => (line.includes(needle) ? `${file}:${i + 1}` : null)),
+    );
+    expect(offenders.filter((x): x is string => x !== null)).toEqual([]);
   });
 
   it('tap 不与自带 transform 的 utility 同用', () => {
