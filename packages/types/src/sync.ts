@@ -143,7 +143,8 @@ export interface CloudImageList {
 /** 传输进度。约每 200ms 一条 */
 export interface TransferProgress {
   jobId: string;
-  project: string;
+  /** 项目 id，与 Rust 侧 project_id 的 camelCase 对齐 */
+  projectId: string;
   direction: TransferDirection;
   files: number;
   filesTotal: number;
@@ -167,7 +168,8 @@ export interface TransferItemEvent {
 /** 整个任务跑完了 */
 export interface TransferDone {
   jobId: string;
-  project: string;
+  /** 项目 id，与 Rust 侧 project_id 的 camelCase 对齐 */
+  projectId: string;
   direction: TransferDirection;
   done: number;
   skipped: number;
@@ -179,7 +181,8 @@ export interface TransferDone {
 /** 任务概况 */
 export interface TransferJobSummary {
   id: string;
-  project: string;
+  /** 项目 id，与 Rust 侧 project_id 的 camelCase 对齐 */
+  projectId: string;
   direction: TransferDirection;
   files: number;
   filesTotal: number;

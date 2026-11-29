@@ -108,7 +108,7 @@ watch(
 watch(
   () => transfer.finished.at(-1),
   done => {
-    if (!done || done.project !== project.value) return;
+    if (!done || done.projectId !== project.value) return;
     void reload();
   },
 );

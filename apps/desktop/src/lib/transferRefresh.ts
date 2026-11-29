@@ -10,7 +10,7 @@ export function arrivedLocalImages(done: TransferDone | undefined, projectId: st
   return (
     !!done &&
     !!projectId &&
-    done.project === projectId &&
+    done.projectId === projectId &&
     done.direction === 'download' &&
     done.done > 0
   );

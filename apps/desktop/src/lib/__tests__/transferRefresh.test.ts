@@ -4,7 +4,7 @@ import { arrivedLocalImages } from '../transferRefresh';
 
 const done = (over: Partial<TransferDone> = {}): TransferDone => ({
   jobId: 'j',
-  project: 'p1',
+  projectId: 'p1',
   direction: 'download',
   done: 3,
   skipped: 0,
@@ -19,7 +19,7 @@ describe('arrivedLocalImages', () => {
   });
 
   it('别的项目、上传、零成功、取消、无任务都不刷新', () => {
-    expect(arrivedLocalImages(done({ project: 'p2' }), 'p1')).toBe(false);
+    expect(arrivedLocalImages(done({ projectId: 'p2' }), 'p1')).toBe(false);
     expect(arrivedLocalImages(done({ direction: 'upload' }), 'p1')).toBe(false);
     expect(arrivedLocalImages(done({ done: 0 }), 'p1')).toBe(false);
     expect(arrivedLocalImages(done({ cancelled: true, done: 0 }), 'p1')).toBe(false);
