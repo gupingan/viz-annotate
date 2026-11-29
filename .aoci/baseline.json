@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-11-29T13:46:54Z",
+  "updated_at": "2026-11-29T15:20:07Z",
   "files": {
     ".changeset/config.json": {
       "sha256": "ea7faf0a08a3d5a96bceadc511459dbe891a8b5fa5c6288f87d8765c444d73c2",
@@ -95,9 +95,9 @@
       "normalized_sha256": "ba59b4974372de42baa9dd8343125307c2faf0b23d55c12b0c49af10e3dbd9a9"
     },
     "README.md": {
-      "sha256": "d8889d584eee958c51837f7ecbd1aaf01668acf57853c2a054ad8ef0a25e9cd4",
-      "size": 13167,
-      "normalized_sha256": "d8889d584eee958c51837f7ecbd1aaf01668acf57853c2a054ad8ef0a25e9cd4"
+      "sha256": "797f1a89500c3673c5434b9cff65fc2d5c7a738ae2c47930510e2e0dfb393f14",
+      "size": 13528,
+      "normalized_sha256": "797f1a89500c3673c5434b9cff65fc2d5c7a738ae2c47930510e2e0dfb393f14"
     },
     "aoci.code.txt": {
       "sha256": "ce7049c694e7fdd4d1fa37758499eafe0ea9f85b84b011dae971bb987280bb14",
@@ -920,11 +920,11 @@
       "size": 1228,
       "normalized_sha256": "219ba2e93679b4bf1e764aa7ca64ef419363ea0a8574b7c2a5e28c5b9211851e"
     },
-    "apps/desktop/src/lib/__tests__/transferWire.test.ts": {
+    "apps/desktop/src/lib/__tests__/wireNames.test.ts": {
       "role": "observe",
-      "sha256": "6715c0236bdd09922d1841cd3e167c6f37772553b26e3c6e2ffa9c03701b259b",
-      "size": 1679,
-      "normalized_sha256": "6715c0236bdd09922d1841cd3e167c6f37772553b26e3c6e2ffa9c03701b259b"
+      "sha256": "d0611301fa6cce535d32473982b4ccf3c313fe5a977535d69dd3e6d427e067f4",
+      "size": 9132,
+      "normalized_sha256": "d0611301fa6cce535d32473982b4ccf3c313fe5a977535d69dd3e6d427e067f4"
     },
     "apps/desktop/src/lib/agentTools.ts": {
       "sha256": "70f7ddbe4306da531aa7a1d1aefa97f22dfbac20c7ffdc2221c99c374c778720",

@@ -168,10 +168,10 @@ cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml   # 后端
 | `packages/composables`   |     159 |
 | `packages/ui`            |      35 |
 | `packages/utils`         |      33 |
-| `apps/desktop`           |      54 |
+| `apps/desktop`           |     109 |
 | `packages/canvas-vue`    |      17 |
 | `packages/i18n`          |       4 |
-| **前端合计**             | **638** |
+| **前端合计**             | **693** |
 
 `apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs` 里的 6 条端到端用例需要本地模型与样图，位于未随仓库分发的 `test_models/`；目录不存在时这些用例自动跳过，其余 221 条照常运行。
 
@@ -252,6 +252,7 @@ git push -u origin public
 - `packages/ui` 基于 reka-ui
 - 格式化使用 Prettier 3 + `prettier-plugin-tailwindcss`
 - 换行符统一为 LF，`.gitattributes` 已配置
+- 跨语言的字段命名由 Rust 的 `#[serde(rename_all)]` 决定：`models/settings.rs`、`models/agent.rs`、`sync/transfer.rs` 等是 camelCase，`models/project.rs`（cfg 与记录）和 `models/predict.rs` 保持 snake_case。TS 侧必须逐字对齐，`wireNames.test.ts` 会解析 Rust 结构体与 TS 接口做比对，命令参数名也一并校验
 
 ## 许可证
 
