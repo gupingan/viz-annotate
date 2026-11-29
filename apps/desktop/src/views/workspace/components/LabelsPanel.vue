@@ -6,6 +6,7 @@ import { useConfirm, useToast } from '@viz-annotate/composables';
 import { Button, Badge, ColorPicker } from '@viz-annotate/ui';
 import { useProjectStore } from '@/stores/project';
 import BasePanel from '@/components/shared/BasePanel.vue';
+import { MOTION_FADE, MOTION_LIST } from '@/lib/motion';
 
 const { t } = useI18n();
 
@@ -171,7 +172,8 @@ function addNewLabel() {
     </template>
 
     <div class="min-h-0 flex-1 overflow-y-auto py-1" ref="labelListRef">
-      <div
+      <TransitionGroup v-bind="MOTION_LIST" class="relative">
+        <div
         v-for="(label, index) in store.labels"
         :key="label.id"
         class="group relative flex cursor-pointer select-none items-center gap-2 px-3 py-1.5 transition-all"
@@ -239,9 +241,12 @@ function addNewLabel() {
           </div>
         </template>
       </div>
-      <div v-if="!store.labels.length" class="p-4 text-center text-xs text-muted-foreground">
-        {{ t('workspace.labels.noLabels') }}
-      </div>
+      </TransitionGroup>
+      <Transition v-bind="MOTION_FADE">
+        <div v-if="!store.labels.length" class="p-4 text-center text-xs text-muted-foreground">
+          {{ t('workspace.labels.noLabels') }}
+        </div>
+      </Transition>
     </div>
   </BasePanel>
 </template>

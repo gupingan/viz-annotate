@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n';
 import type { KeypointDef } from '@viz-annotate/types';
 import { withSlotPositions } from '@/lib/keypointLayout';
+import { easeOutCubic } from '@/lib/cameraTween';
 
 const { t } = useI18n();
 let isDark = document.documentElement.classList.contains('dark');
@@ -122,6 +123,7 @@ function hitConn(wx: number, wy: number): number {
 // ---- 鼠标事件 ----
 
 function onMouseDown(e: MouseEvent) {
+  cancelViewTween();
   const rect = cvs.value!.getBoundingClientRect();
   const sx = e.clientX - rect.left;
   const sy = e.clientY - rect.top;
@@ -296,6 +298,7 @@ function onContextMenu(e: MouseEvent) {
 }
 
 function onWheel(e: WheelEvent) {
+  cancelViewTween();
   if (props.ctrlZoom && !e.ctrlKey) return;
   e.preventDefault();
   const rect = cvs.value!.getBoundingClientRect();
@@ -312,6 +315,40 @@ function onWheel(e: WheelEvent) {
 }
 
 // ---- 工具栏 ----
+
+/**
+ * 镜头缓动。只给两个工具栏按钮用，滚轮与中键平移都会立刻取消它 ——
+ * 手势期间插值会跟用户抢同一个 `panX/panY`。
+ */
+const VIEW_DURATION = 200;
+let viewFrame = 0;
+
+function cancelViewTween() {
+  if (viewFrame) cancelAnimationFrame(viewFrame);
+  viewFrame = 0;
+}
+
+function animateView(to: { z: number; x: number; y: number }) {
+  cancelViewTween();
+  const from = { z: zoom.value, x: panX, y: panY };
+  if (
+    Math.abs(to.z - from.z) < 1e-6 &&
+    Math.abs(to.x - from.x) < 0.5 &&
+    Math.abs(to.y - from.y) < 0.5
+  ) {
+    scheduleRender();
+    return;
+  }
+  const start = performance.now();
+  viewFrame = requestAnimationFrame(function step() {
+    const e = easeOutCubic(Math.min(1, (performance.now() - start) / VIEW_DURATION));
+    zoom.value = from.z + (to.z - from.z) * e;
+    panX = from.x + (to.x - from.x) * e;
+    panY = from.y + (to.y - from.y) * e;
+    scheduleRender();
+    viewFrame = e < 1 ? requestAnimationFrame(step) : 0;
+  });
+}
 
 function fitContent() {
   const defs = props.modelValue;
@@ -336,18 +373,17 @@ function fitContent() {
   const ry = Math.max(y1 - y0 + pad * 2, 0.1);
   const W = props.width;
   const H = props.height;
-  zoom.value = Math.max(0.5, Math.min(6, Math.min(1 / rx, 1 / ry)));
+  const z = Math.max(0.5, Math.min(6, Math.min(1 / rx, 1 / ry)));
   // 将内容中心映射到画布中心
-  panX = W / 2 - ((x0 + x1) / 2) * W * zoom.value;
-  panY = H / 2 - ((y0 + y1) / 2) * H * zoom.value;
-  scheduleRender();
+  animateView({
+    z,
+    x: W / 2 - ((x0 + x1) / 2) * W * z,
+    y: H / 2 - ((y0 + y1) / 2) * H * z,
+  });
 }
 
 function resetView() {
-  zoom.value = 1;
-  panX = 0;
-  panY = 0;
-  scheduleRender();
+  animateView({ z: 1, x: 0, y: 0 });
 }
 
 // ---- 渲染 ----
@@ -503,6 +539,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   cancelAnimationFrame(rafId);
+  cancelViewTween();
   themeObserver?.disconnect();
 });
 

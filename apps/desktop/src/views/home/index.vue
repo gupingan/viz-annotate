@@ -36,6 +36,7 @@ import { useProjectStore } from '@/stores/project';
 import TitleBar from '@/layouts/TitleBar.vue';
 import ProjectCard from './components/ProjectCard.vue';
 import ProjectFab from './components/ProjectFab.vue';
+import { MOTION_LIST } from '@/lib/motion';
 import MultiSelectBar from '@/components/shared/MultiSelectBar.vue';
 import CreateProjectModal from './components/CreateProjectModal.vue';
 import ProjectSettingsModal from './components/ProjectSettingsModal.vue';
@@ -741,7 +742,10 @@ async function handleSettingsSaved(config: ProjectConfig) {
           </div>
         </section>
 
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
+        <TransitionGroup
+          v-bind="MOTION_LIST"
+          class="relative grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4"
+        >
           <ProjectCard
             v-for="project in filteredProjects"
             :key="project.id"
@@ -794,7 +798,7 @@ async function handleSettingsSaved(config: ProjectConfig) {
               <span class="text-sm font-medium">{{ t('home.newProject') }}</span>
             </CardContent>
           </Card>
-        </div>
+        </TransitionGroup>
       </template>
     </main>
 

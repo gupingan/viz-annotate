@@ -168,10 +168,10 @@ cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml   # 后端
 | `packages/composables`   |     159 |
 | `packages/ui`            |      35 |
 | `packages/utils`         |      33 |
-| `apps/desktop`           |      36 |
+| `apps/desktop`           |      44 |
 | `packages/canvas-vue`    |      17 |
 | `packages/i18n`          |       4 |
-| **前端合计**             | **620** |
+| **前端合计**             | **628** |
 
 `apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs` 里的 6 条端到端用例需要本地模型与样图，位于未随仓库分发的 `test_models/`；目录不存在时这些用例自动跳过，其余 221 条照常运行。
 
@@ -245,6 +245,7 @@ git push -u origin public
 - **主色上的字按模式分档**：亮色档主色深用白字，暗色档主色亮用深字，写在 `--primary-fg-light` / `--primary-fg-dark`
 - **别名层两块都走 `var()` 链**（`--card: var(--surface)`），改层级才都跟着走
 - 设置里的主题色色块显示**当前主题下会得到的那个颜色**，不是品牌本色
+- 界面动效的时长、曲线、分级与禁则在 [docs/motion-spec.md](docs/motion-spec.md)，参数唯一出处是 [apps/desktop/src/lib/motion.ts](apps/desktop/src/lib/motion.ts)
 
 ## 注意事项
 

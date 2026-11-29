@@ -34,6 +34,7 @@ import {
 } from '@viz-annotate/ui';
 import BasePanel from '@/components/shared/BasePanel.vue';
 import MultiSelectBar from '@/components/shared/MultiSelectBar.vue';
+import { MOTION_FADE } from '@/lib/motion';
 import { tauri } from '@/api';
 import { THUMBNAIL_READY, type ThumbnailReadyEvent } from '@/api/image';
 import { useProjectStore } from '@/stores/project';
@@ -555,7 +556,7 @@ async function handleDeleteSelected() {
           <img
             v-if="thumbs.has(filename)"
             :src="thumbs.get(filename)"
-            class="h-full w-full object-cover"
+            class="h-full w-full animate-in fade-in-0 duration-100 object-cover"
           />
           <span v-else class="h-full w-full bg-muted" />
           <!-- 有冲突副本就蒙一脚，只为区分，不抢视线 -->
@@ -610,9 +611,11 @@ async function handleDeleteSelected() {
         </div>
       </div>
       <div :style="{ height: `${padBottom}px` }" aria-hidden="true" />
-      <div v-if="store.images.length === 0" class="p-4 text-center text-xs text-muted-foreground">
-        {{ t('workspace.imageList.noImages') }}
-      </div>
+      <Transition v-bind="MOTION_FADE">
+        <div v-if="store.images.length === 0" class="p-4 text-center text-xs text-muted-foreground">
+          {{ t('workspace.imageList.noImages') }}
+        </div>
+      </Transition>
     </div>
 
     <!-- 定位到当前图片：浮在列表右下角。放标题栏里会挤掉 IMAGES 标题 -->

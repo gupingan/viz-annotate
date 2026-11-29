@@ -149,4 +149,44 @@ describe('交互样式约定', () => {
     // tap 的 :active 写的是整条 transform，会把居中偏移与旋转一起顶掉
     expect(offenders).toEqual([]);
   });
+
+  it('动效预设只动合成属性', () => {
+    const motion = readFileSync(resolve(here, '../../lib/motion.ts'), 'utf8');
+    const layoutProps = ['width', 'height', 'top', 'left', 'right', 'bottom', 'margin', 'padding'];
+    const offenders: string[] = [];
+    for (const m of motion.matchAll(/transition-\[([^\]]+)\]/g)) {
+      const changed = m[1].split(',');
+      for (const p of changed) {
+        if (layoutProps.includes(p.trim())) offenders.push(m[0]);
+      }
+    }
+    // 布局属性每帧触发 re-layout，动画期间就是掉帧
+    expect(offenders).toEqual([]);
+  });
+
+  it('命名时长与曲线真的编译得出来', async () => {
+    const motion = readFileSync(resolve(here, '../../lib/motion.ts'), 'utf8');
+    const result = await postcss([
+      tailwindcss({
+        ...projectConfig,
+        content: [{ raw: motion, extension: 'html' }],
+        corePlugins: { preflight: false },
+      }),
+    ]).process('@tailwind utilities;', { from: 'interactionPolish.test.css' });
+
+    expect(result.css).toMatch(/\.duration-base\s*\{[^}]*transition-duration:\s*150ms/);
+    expect(result.css).toMatch(/\.duration-slow\s*\{[^}]*transition-duration:\s*200ms/);
+    expect(result.css).toMatch(/\.ease-standard\s*\{[^}]*cubic-bezier\(0\.2,\s*0,\s*0,\s*1\)/);
+    expect(result.css).toMatch(/\.ease-exit\s*\{[^}]*cubic-bezier\(0\.4,\s*0,\s*1,\s*1\)/);
+  });
+
+  it('系统减弱动态效果时全站停下', () => {
+    const css = readFileSync(resolve(here, '../tailwind.css'), 'utf8');
+    const at = css.indexOf('@media (prefers-reduced-motion: reduce)');
+    expect(at).toBeGreaterThan(0);
+    const block = css.slice(at, css.indexOf('}', css.indexOf('scroll-behavior', at)) + 1);
+    // 0.01ms 而不是 0：0 会让 transitionend 不触发，靠它收尾的组件会卡在离场态
+    expect(block).toContain('transition-duration: 0.01ms !important');
+    expect(block).toContain('animation-duration: 0.01ms !important');
+  });
 });

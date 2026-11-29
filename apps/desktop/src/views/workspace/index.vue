@@ -96,6 +96,8 @@ import { useProjectStore } from '@/stores/project';
 import { useAgentStore } from '@/stores/agent';
 import { useAppStore } from '@/stores/app';
 import { matchShortcut } from '@/lib/shortcuts';
+import { MOTION_ZONE } from '@/lib/motion';
+import { tweenViewport, cancelViewportTween } from '@/lib/cameraTween';
 import { mergeChanges } from '@/lib/agentTools';
 import type { IconName } from '@/components/icons';
 import TitleBar from '@/layouts/TitleBar.vue';
@@ -2832,17 +2834,14 @@ function handleZoomSet(scale: number) {
   if (!s) return;
   const vp = s.viewport;
   const factor = scale / vp.scale;
-  vp.zoom(factor, s.width(), s.height());
-  s.draw();
+  // 按钮触发才缓动；滚轮那份保持即时，跟手优先
+  tweenViewport(s, () => vp.zoom(factor, s.width(), s.height()));
 }
 
 /** 缩放适配画布（Fit） */
 function handleZoomFit() {
   const s = engine.stage.value;
-  if (s) {
-    s.fitBackground();
-    s.draw();
-  }
+  if (s) tweenViewport(s, () => s.fitBackground());
 }
 
 /** 选择标签 */
@@ -3264,6 +3263,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   stopAutoReport();
+  cancelViewportTween();
   uninstallDebugConsole?.();
   uninstallDebugConsole = null;
 });
@@ -3326,11 +3326,12 @@ onUnmounted(() => {
     <!-- Main content -->
     <div class="relative flex min-h-0 flex-1 overflow-hidden">
       <!-- Left sidebar -->
-      <div
-        v-show="leftPanelVisible"
-        class="flex min-h-0 shrink-0 flex-col"
-        :style="{ width: leftWidth + 'px', maxWidth: leftWidth + 'px' }"
-      >
+      <Transition v-bind="MOTION_ZONE">
+        <div
+          v-show="leftPanelVisible"
+          class="flex min-h-0 shrink-0 origin-left flex-col"
+          :style="{ width: leftWidth + 'px', maxWidth: leftWidth + 'px' }"
+        >
         <template v-for="(pk, idx) in leftPanels" :key="pk">
           <PanelRenderer
             v-model:collapsed="collapsedPanels[pk]"
@@ -3380,6 +3381,7 @@ onUnmounted(() => {
           />
         </template>
       </div>
+      </Transition>
 
       <!-- Left resize bar -->
       <div
@@ -3416,11 +3418,12 @@ onUnmounted(() => {
       />
 
       <!-- Right sidebar -->
-      <div
-        v-show="rightPanelVisible"
-        class="flex min-h-0 shrink-0 flex-col"
-        :style="{ width: rightWidth + 'px', maxWidth: rightWidth + 'px' }"
-      >
+      <Transition v-bind="MOTION_ZONE">
+        <div
+          v-show="rightPanelVisible"
+          class="flex min-h-0 shrink-0 origin-right flex-col"
+          :style="{ width: rightWidth + 'px', maxWidth: rightWidth + 'px' }"
+        >
         <template v-for="(pk, idx) in rightPanels" :key="pk">
           <PanelRenderer
             v-model:collapsed="collapsedPanels[pk]"
@@ -3470,6 +3473,7 @@ onUnmounted(() => {
           />
         </template>
       </div>
+      </Transition>
 
       <!-- Agent 面板：盖在右侧区上，不参与布局 -->
       <AgentPanel v-if="agentStore.panelVisible" @open-image="selectImage" />

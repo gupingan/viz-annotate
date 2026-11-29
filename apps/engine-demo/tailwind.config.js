@@ -47,6 +47,13 @@ export default {
       },
       transitionTimingFunction: {
         spring: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+        standard: 'cubic-bezier(0.2, 0, 0, 1)',
+        exit: 'cubic-bezier(0.4, 0, 1, 1)',
+      },
+      transitionDuration: {
+        fast: '100ms',
+        base: '150ms',
+        slow: '200ms',
       },
       fontFamily: {
         sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],

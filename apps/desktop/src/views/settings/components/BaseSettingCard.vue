@@ -2,6 +2,7 @@
 import { computed, provide } from 'vue';
 import { useSettingsSections } from '@viz-annotate/composables';
 import { Card, CardContent, CardHeader, CardTitle } from '@viz-annotate/ui';
+import { MOTION_FADE } from '@/lib/motion';
 
 const props = defineProps<{
   title?: string;
@@ -19,29 +20,31 @@ const titleParts = computed(() => highlight(props.title ?? ''));
 
 <template>
   <!-- 用 v-show 不用 v-if：被搜掉的卡片留在 DOM 里，设置项的文字才一直在索引里 -->
-  <div
-    v-show="visible"
-    :data-card-id="cardId"
-    :ref="
-      (el: any) => {
-        if (cardId && el) register(cardId, el as HTMLElement);
-      }
-    "
-  >
-    <CardHeader v-if="title" class="px-0 py-2.5">
-      <CardTitle class="text-sm font-medium text-foreground-muted">
-        <template v-for="(seg, i) in titleParts" :key="i">
-          <mark v-if="seg.hit" class="rounded-sm bg-primary/20 text-inherit">
-            {{ seg.text }}
-          </mark>
-          <template v-else>{{ seg.text }}</template>
-        </template>
-      </CardTitle>
-    </CardHeader>
-    <Card class="mb-4 overflow-hidden py-0">
-      <CardContent class="p-0">
-        <slot />
-      </CardContent>
-    </Card>
-  </div>
+  <Transition v-bind="MOTION_FADE">
+    <div
+      v-show="visible"
+      :data-card-id="cardId"
+      :ref="
+        (el: any) => {
+          if (cardId && el) register(cardId, el as HTMLElement);
+        }
+      "
+    >
+      <CardHeader v-if="title" class="px-0 py-2.5">
+        <CardTitle class="text-sm font-medium text-foreground-muted">
+          <template v-for="(seg, i) in titleParts" :key="i">
+            <mark v-if="seg.hit" class="rounded-sm bg-primary/20 text-inherit">
+              {{ seg.text }}
+            </mark>
+            <template v-else>{{ seg.text }}</template>
+          </template>
+        </CardTitle>
+      </CardHeader>
+      <Card class="mb-4 overflow-hidden py-0">
+        <CardContent class="p-0">
+          <slot />
+        </CardContent>
+      </Card>
+    </div>
+  </Transition>
 </template>

@@ -98,8 +98,8 @@ function formatBytes(n: number): string {
     <!-- 标题栏 h-10，这里贴着它下沿走 -->
     <div class="fixed inset-x-0 top-10 z-[45] h-0.5 bg-muted">
       <div
-        class="h-full bg-primary transition-[width] duration-200"
-        :style="{ width: `${percent}%` }"
+        class="h-full w-full origin-left bg-primary transition-transform duration-slow ease-standard"
+        :style="{ transform: `scaleX(${percent / 100})` }"
       />
     </div>
     <button
@@ -141,9 +141,9 @@ function formatBytes(n: number): string {
           </span>
           <span class="h-1 overflow-hidden rounded-full bg-muted">
             <span
-              class="block h-full rounded-full bg-primary transition-[width] duration-200"
+              class="block h-full w-full origin-left rounded-full bg-primary transition-transform duration-slow ease-standard"
               :style="{
-                width: `${jobPercent(j.progress?.bytes ?? 0, j.progress?.bytesTotal ?? 0)}%`,
+                transform: `scaleX(${jobPercent(j.progress?.bytes ?? 0, j.progress?.bytesTotal ?? 0) / 100})`,
               }"
             />
           </span>

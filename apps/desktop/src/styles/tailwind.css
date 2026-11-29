@@ -280,6 +280,20 @@
   transform: scale(0.96);
 }
 
+/* 无障碍：系统开了「减弱动态效果」就全停。动画只是解释空间关系，
+   少了它功能必须完好；!important 与 0.01ms 是标准写法（0 会让 transitionend 不触发，
+   依赖它的组件就卡在离场态）。 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 [data-tauri-drag-region] button,
 [data-tauri-drag-region] input,
 [data-tauri-drag-region] select {

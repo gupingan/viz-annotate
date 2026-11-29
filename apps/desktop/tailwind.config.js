@@ -67,6 +67,13 @@ export default {
       /* ease-[cubic-bezier(...)] 会被判成 ambiguous 而一个类都不生成，命名档才编译得出来 */
       transitionTimingFunction: {
         spring: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+        standard: 'cubic-bezier(0.2, 0, 0, 1)',
+        exit: 'cubic-bezier(0.4, 0, 1, 1)',
+      },
+      transitionDuration: {
+        fast: '100ms',
+        base: '150ms',
+        slow: '200ms',
       },
       /* Tailwind 默认的 aria 变体表里没有 invalid，不补则 aria-invalid:* 一律不生成 */
       aria: {
