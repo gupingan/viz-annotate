@@ -163,7 +163,7 @@ cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml   # 后端
 
 | 范围                     |  用例数 |
 | ------------------------ | ------: |
-| Rust（`src-tauri`）      |     227 |
+| Rust（`src-tauri`）      |     231 |
 | `packages/canvas-engine` |     336 |
 | `packages/composables`   |     159 |
 | `packages/ui`            |      35 |
@@ -173,7 +173,7 @@ cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml   # 后端
 | `packages/i18n`          |       4 |
 | **前端合计**             | **693** |
 
-`apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs` 里的 6 条端到端用例需要本地模型与样图，位于未随仓库分发的 `test_models/`；目录不存在时这些用例自动跳过，其余 221 条照常运行。
+`apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs` 里的 6 条端到端用例需要本地模型与样图，位于未随仓库分发的 `test_models/`；目录不存在时这些用例自动跳过，其余 225 条照常运行。
 
 CI（[.github/workflows/ci.yml](.github/workflows/ci.yml)）跑同样的两组检查：Node 20 / 22 矩阵做类型检查、构建与前端测试，Rust job 单独跑后端测试。
 
@@ -204,7 +204,7 @@ submit([{"label_name": "person", "bbox": [100, 50, 300, 400]}])
 
 同步时的字段边界：
 
-- **不上传**：本机路径（`image_dir`、模型路径、Python 解释器）、`data_dir`、WebDAV 连接凭据、`last_used_at` 等工作状态
+- **不上传**：本机路径（`imageDir`、模型路径、Python 解释器）、`dataDir`、WebDAV 连接凭据、`lastUsedAt` 等工作状态
 - **上传**：标注记录、项目配置、删除清单、标签，以及按需的 API Key（可撤销）
 
 WebDAV 密码明文保存在本机 `settings.json`，不加密。这是有意的取舍，代价是拿到这台机器的文件就能读到凭据；请不要把 `settings.json` 提交进任何仓库或发给别人。
@@ -252,7 +252,9 @@ git push -u origin public
 - `packages/ui` 基于 reka-ui
 - 格式化使用 Prettier 3 + `prettier-plugin-tailwindcss`
 - 换行符统一为 LF，`.gitattributes` 已配置
-- 跨语言的字段命名由 Rust 的 `#[serde(rename_all)]` 决定：`models/settings.rs`、`models/agent.rs`、`sync/transfer.rs` 等是 camelCase，`models/project.rs`（cfg 与记录）和 `models/predict.rs` 保持 snake_case。TS 侧必须逐字对齐，`wireNames.test.ts` 会解析 Rust 结构体与 TS 接口做比对，命令参数名也一并校验
+- 跨语言的字段命名统一 camelCase：所有过 IPC / 落盘 / 上云的结构体都带 `#[serde(rename_all = "camelCase")]`，TS 侧逐字对齐，`wireNames.test.ts` 会解析 Rust 结构体与 TS 接口做比对，命令参数名也一并校验
+- **例外只有两个对外协议**：Python SDK（`viz_sdk.submit()` 的 `label_name`）与 Agent 工具 schema（`llm/tools.rs` 里的 `annotation_type`、`label_id` 等）仍是 snake_case，由 serde alias 与 `agentTools.ts` 的 `PATCHABLE` 映射在边界上转换
+- 老的 snake_case 磁盘文件（`cfg.json`、`records/*.json`、`predict.json`）靠字段上的 `#[serde(alias)]` 照常读入，**下次保存时自动写成 camelCase**；没有批量改写，所以没被改过的文件会一直保持老拼写
 
 ## 许可证
 

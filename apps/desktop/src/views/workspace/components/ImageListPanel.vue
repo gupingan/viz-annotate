@@ -136,7 +136,7 @@ function scheduleThumbFlush() {
   if (flushTimer || pending.length === 0) return;
   flushTimer = setTimeout(() => {
     flushTimer = null;
-    const dir = store.config?.image_dir;
+    const dir = store.config?.imageDir;
     const batch = pending;
     pending = [];
     if (!dir || batch.length === 0) return;
@@ -263,7 +263,7 @@ async function handleReload() {
   } catch (e: any) {
     const msg = String(e);
     if (msg.includes('Directory does not exist')) {
-      toast.error(t('workspace.imageDirMissing', { dir: store.config?.image_dir || '' }));
+      toast.error(t('workspace.imageDirMissing', { dir: store.config?.imageDir || '' }));
     } else {
       toast.error(msg);
     }
@@ -300,7 +300,7 @@ async function handleImport() {
       });
       policy = confirmed ? 'overwrite' : 'skip';
     }
-    const result = await tauri.importImages(sources, store.config.image_dir, policy);
+    const result = await tauri.importImages(sources, store.config.imageDir, policy);
     await store.reloadImages();
     toast.success(
       t('workspace.imageList.imported', {
@@ -312,7 +312,7 @@ async function handleImport() {
   } catch (e: any) {
     const msg = String(e);
     if (msg.includes('Directory does not exist')) {
-      toast.error(t('workspace.imageDirMissing', { dir: store.config?.image_dir || '' }));
+      toast.error(t('workspace.imageDirMissing', { dir: store.config?.imageDir || '' }));
     } else {
       toast.error(msg);
     }
@@ -352,7 +352,7 @@ async function handleDeleteImage(index: number) {
 
 async function handleOpenInExplorer(filename: string) {
   if (!store.config) return;
-  const imageDir = store.config.image_dir.replace(/[\\/]+$/, '');
+  const imageDir = store.config.imageDir.replace(/[\\/]+$/, '');
   try {
     await tauri.openInExplorer(`${imageDir}\\${filename}`.replace(/\//g, '\\'));
   } catch (e) {
@@ -640,11 +640,11 @@ async function handleDeleteSelected() {
 
     <template #footer>
       <span
-        v-if="store.currentRecord?.image_width && store.currentRecord?.image_height"
+        v-if="store.currentRecord?.imageWidth && store.currentRecord?.imageHeight"
         class="font-mono text-[11px] text-muted-foreground"
       >
-        W/H: {{ store.currentRecord.image_width }} ×
-        {{ store.currentRecord.image_height }}
+        W/H: {{ store.currentRecord.imageWidth }} ×
+        {{ store.currentRecord.imageHeight }}
       </span>
       <div class="ml-auto">
         <Select v-model="store.imageFilter">

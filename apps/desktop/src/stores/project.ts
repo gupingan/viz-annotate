@@ -122,7 +122,7 @@ export const useProjectStore = defineStore('project', () => {
   const currentRecord = computed(() => {
     const filename = images.value[currentImageIndex.value];
     if (!filename) return null;
-    return records.value.find(r => r.image_filename === filename) || null;
+    return records.value.find(r => r.imageFilename === filename) || null;
   });
 
   /** 当前图片的所有标注列表 */
@@ -153,23 +153,23 @@ export const useProjectStore = defineStore('project', () => {
   const selectedPoseAnnotation = computed(() => {
     if (task.value !== 'pose') return null;
     const ann = selectedAnnotation.value;
-    return ann && ann.annotation_type === 'pose' ? ann : null;
+    return ann && ann.annotationType === 'pose' ? ann : null;
   });
 
   /**
    * 选中 pose 的关键点定义。
    *
-   * 取自该标注所属标签的 `keypoint_defs`；没有选中 pose 时为空数组。
+   * 取自该标注所属标签的 `keypointDefs`；没有选中 pose 时为空数组。
    */
   const selectedPoseKeypoints = computed(() => {
     const ann = selectedPoseAnnotation.value;
     if (!ann) return [];
-    return config.value?.labels.find(l => l.id === ann.label_id)?.keypoint_defs ?? [];
+    return config.value?.labels.find(l => l.id === ann.labelId)?.keypointDefs ?? [];
   });
 
   /** 已标注的文件名集合 */
   const annotatedFilenames = computed(
-    () => new Set(records.value.filter(r => r.annotations.length > 0).map(r => r.image_filename)),
+    () => new Set(records.value.filter(r => r.annotations.length > 0).map(r => r.imageFilename)),
   );
 
   /** 筛选后的图片原始索引列表 */
@@ -249,10 +249,10 @@ export const useProjectStore = defineStore('project', () => {
     records.value = await tauri.getProjectRecords(projectId);
     await reloadConflicts();
     if (config.value) {
-      images.value = await tauri.listImagesInDir(config.value.image_dir);
+      images.value = await tauri.listImagesInDir(config.value.imageDir);
       if (config.value.labels.length > 0) {
         // Use last active label if exists and is valid, otherwise use first label
-        const lastActiveId = config.value.last_active_label_id;
+        const lastActiveId = config.value.lastActiveLabelId;
         if (lastActiveId && config.value.labels.some(l => l.id === lastActiveId)) {
           activeLabelId.value = lastActiveId;
         } else {
@@ -261,15 +261,15 @@ export const useProjectStore = defineStore('project', () => {
       }
 
       // Restore last active draw tool if exists
-      if (config.value.last_active_draw_tool) {
-        activeDrawTool.value = config.value.last_active_draw_tool;
+      if (config.value.lastActiveDrawTool) {
+        activeDrawTool.value = config.value.lastActiveDrawTool;
       }
 
       // 恢复上次浏览的图片 —— **先按文件名找**。
       // 索引只在图片列表一成不变时才对得上：外部删掉前面任何一张，它就错位到
       // 另一张图上，而且因为还在范围内，连「越界回退」都不会触发。
-      const lastImage = config.value.last_active_image;
-      const lastIndex = config.value.last_active_image_index;
+      const lastImage = config.value.lastActiveImage;
+      const lastIndex = config.value.lastActiveImageIndex;
       const byName = lastImage ? images.value.indexOf(lastImage) : -1;
       if (byName !== -1) {
         currentImageIndex.value = byName;
@@ -333,7 +333,7 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   function scheduleSave(record: AnnotationRecord) {
-    pendingSaves.set(record.image_filename, withoutEphemeral(record));
+    pendingSaves.set(record.imageFilename, withoutEphemeral(record));
     if (saveTimer !== null) return;
     saveTimer = setTimeout(() => {
       saveTimer = null;
@@ -365,7 +365,7 @@ export const useProjectStore = defineStore('project', () => {
     if (!config.value) return;
     const filename = images.value[currentImageIndex.value];
     if (!filename) return;
-    const record = records.value.find(r => r.image_filename === filename);
+    const record = records.value.find(r => r.imageFilename === filename);
     if (!record) return;
     scheduleSave(record);
   }
@@ -405,7 +405,7 @@ export const useProjectStore = defineStore('project', () => {
     if (!id) return;
     const s = useAppStore().settings;
     if (!s.autoPushProject || s.syncProvider === 'none') return;
-    if (!config.value?.cloud_sync) return;
+    if (!config.value?.cloudSync) return;
     // 限流暂停中不发请求，改动攒着等恢复
     const paused = await tauri.syncRateLimitState().catch(() => null);
     if (paused) {
@@ -470,12 +470,12 @@ export const useProjectStore = defineStore('project', () => {
    */
   function updateLabelPoseDefs(
     labelId: string,
-    keypointDefs: LabelDef['keypoint_defs'],
+    keypointDefs: LabelDef['keypointDefs'],
     skeleton: LabelDef['skeleton'],
   ) {
     const label = config.value?.labels.find(l => l.id === labelId);
     if (!label) return;
-    label.keypoint_defs = keypointDefs;
+    label.keypointDefs = keypointDefs;
     label.skeleton = skeleton;
     saveConfig();
   }
@@ -494,13 +494,13 @@ export const useProjectStore = defineStore('project', () => {
     config.value = result.config;
     if (deleteAnnotations) {
       for (const record of records.value) {
-        record.annotations = record.annotations.filter(a => a.label_id !== labelId);
+        record.annotations = record.annotations.filter(a => a.labelId !== labelId);
       }
     }
     if (activeLabelId.value && !config.value.labels.some(l => l.id === activeLabelId.value)) {
       activeLabelId.value = config.value.labels[0]?.id ?? '';
     }
-    return result.affected_annotations;
+    return result.affectedAnnotations;
   }
 
   /** 根据标签 ID 获取标签名称 */
@@ -528,7 +528,7 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
-  /** 通用标签属性更新（keypoint_defs, skeleton 等） */
+  /** 通用标签属性更新（keypointDefs, skeleton 等） */
   function updateLabelDef(labelId: string, updates: Partial<LabelDef>) {
     if (!config.value) return;
     const idx = config.value.labels.findIndex(l => l.id === labelId);
@@ -542,15 +542,15 @@ export const useProjectStore = defineStore('project', () => {
   function saveRecordsFor(filenames: Iterable<string>) {
     if (!config.value) return;
     for (const filename of filenames) {
-      const record = records.value.find(r => r.image_filename === filename);
+      const record = records.value.find(r => r.imageFilename === filename);
       if (record) scheduleSave(record);
     }
   }
 
   /**
-   * 整体替换某个 label 的 keypoint_defs / skeleton，并按 origins 把标注里的 keypoints 重排。
+   * 整体替换某个 label 的 keypointDefs / skeleton，并按 origins 把标注里的 keypoints 重排。
    *
-   * `keypoints[i]` 对齐 `keypoint_defs[i]`（见 types/annotation.ts）：删一个、换个顺序，
+   * `keypoints[i]` 对齐 `keypointDefs[i]`（见 types/annotation.ts）：删一个、换个顺序，
    * 标注不同步的话坐标就整体错位到别的关节上 —— 删定义丢数据就是这么来的。
    * 重排产出与新 defs 等长，没对应的槽位是 `null` 空洞，**不压缩**。
    *
@@ -559,13 +559,13 @@ export const useProjectStore = defineStore('project', () => {
    */
   function updateKeypointDefs(
     labelId: string,
-    keypoint_defs: KeypointDef[],
+    keypointDefs: KeypointDef[],
     skeleton: [number, number][],
     origins: number[] = [],
   ) {
-    const oldDefs = config.value?.labels.find(l => l.id === labelId)?.keypoint_defs ?? [];
+    const oldDefs = config.value?.labels.find(l => l.id === labelId)?.keypointDefs ?? [];
     if (origins.length === 0) {
-      updateLabelDef(labelId, { keypoint_defs, skeleton });
+      updateLabelDef(labelId, { keypointDefs, skeleton });
       return;
     }
 
@@ -573,14 +573,14 @@ export const useProjectStore = defineStore('project', () => {
     // 对不上就**整笔作废**（定义也不改）—— 宁可这个操作没生效，也不能按错的映射把
     // keypoints 改成只剩一条、位置还挂在别的关节上。
     const sane =
-      origins.length === keypoint_defs.length &&
+      origins.length === keypointDefs.length &&
       origins.every(o => o === -1 || (o >= 0 && o < oldDefs.length));
     if (!sane) {
       console.error('[project] 关键点定义变更被拒绝：origins 与定义对不上', {
         labelId,
         origins,
         oldDefCount: oldDefs.length,
-        newDefCount: keypoint_defs.length,
+        newDefCount: keypointDefs.length,
       });
       return;
     }
@@ -590,7 +590,7 @@ export const useProjectStore = defineStore('project', () => {
     const touched = new Set<string>();
     for (const record of records.value) {
       for (const ann of record.annotations) {
-        if (ann.annotation_type !== 'pose' || ann.label_id !== labelId) continue;
+        if (ann.annotationType !== 'pose' || ann.labelId !== labelId) continue;
         const kps = ann.keypoints;
         if (!kps || kps.length === 0) continue;
         const next = remapKeypoints(kps, origins);
@@ -601,26 +601,26 @@ export const useProjectStore = defineStore('project', () => {
           after: next.filter(Boolean).length,
           origins,
           oldDefCount: oldDefs.length,
-          newDefCount: keypoint_defs.length,
+          newDefCount: keypointDefs.length,
         });
         if (next.length === kps.length && next.every((k, i) => k === kps[i])) continue;
         ann.keypoints = next;
-        touched.add(record.image_filename);
+        touched.add(record.imageFilename);
       }
     }
     void saveRecordsFor(touched);
-    updateLabelDef(labelId, { keypoint_defs, skeleton });
+    updateLabelDef(labelId, { keypointDefs, skeleton });
   }
 
   /** 按文件名取标注记录，不存在则建空记录。文件名为空时返回 null */
   function recordAtOrCreate(filename: string): AnnotationRecord | null {
     if (!filename) return null;
-    let record = records.value.find(r => r.image_filename === filename);
+    let record = records.value.find(r => r.imageFilename === filename);
     if (!record) {
       record = {
-        image_filename: filename,
-        image_width: 0,
-        image_height: 0,
+        imageFilename: filename,
+        imageWidth: 0,
+        imageHeight: 0,
         annotations: [],
       };
       records.value.push(record);
@@ -647,20 +647,20 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   /**
-   * 解析预测结果的 `label_id`（预测里放的是类别名，如 "person"）并确保标签存在。
+   * 解析预测结果的 `labelId`（预测里放的是类别名，如 "person"）并确保标签存在。
    *
    * **不改入参，返回副本**。预测结果会进撤销栈当快照，解析若就地改写，
    * redo 时拿到的就是已经解析过的 uuid，会被当成类别名再建一个以 uuid 命名的标签
    * （现象：重做之后标签名变成一长串 id）。
    *
-   * @param predictions 原始预测标注（label_id 为类别名）
-   * @returns label_id 已解析为标签 id 的新数组
+   * @param predictions 原始预测标注（labelId 为类别名）
+   * @returns labelId 已解析为标签 id 的新数组
    */
   function resolvePredictionLabels(predictions: Annotation[]): Annotation[] {
     if (!config.value) return predictions.map(p => ({ ...p }));
     let created = false;
     const resolved = predictions.map(pred => {
-      const className = pred.label_id;
+      const className = pred.labelId;
       const existing = config.value!.labels.find(l => l.name === className || l.id === className);
       const label =
         existing ??
@@ -670,7 +670,7 @@ export const useProjectStore = defineStore('project', () => {
           created = true;
           return made;
         })();
-      return { ...pred, label_id: label.id };
+      return { ...pred, labelId: label.id };
     });
     if (created) saveConfig();
     return resolved;
@@ -687,9 +687,9 @@ export const useProjectStore = defineStore('project', () => {
    * @param annotations 新的完整标注列表（调用方已深拷贝，这里直接接管）
    */
   function setRecordAnnotations(targetFilename: string, annotations: Annotation[]) {
-    let record = records.value.find(r => r.image_filename === targetFilename);
+    let record = records.value.find(r => r.imageFilename === targetFilename);
     if (!record) {
-      record = { image_filename: targetFilename, image_width: 0, image_height: 0, annotations: [] };
+      record = { imageFilename: targetFilename, imageWidth: 0, imageHeight: 0, annotations: [] };
       records.value.push(record);
     }
     record.annotations = annotations;
@@ -698,7 +698,7 @@ export const useProjectStore = defineStore('project', () => {
 
   /** 改指定图片上一条标注的部分字段并自动保存 */
   function updateAnnotationAt(filename: string, id: string, updates: Partial<Annotation>) {
-    const record = records.value.find(r => r.image_filename === filename);
+    const record = records.value.find(r => r.imageFilename === filename);
     const idx = record?.annotations.findIndex(a => a.id === id) ?? -1;
     if (!record || idx < 0) return;
     record.annotations[idx] = {
@@ -751,7 +751,7 @@ export const useProjectStore = defineStore('project', () => {
    * @returns 是否真的删掉了；锁定的标注不可删，返回 false
    */
   function deleteAnnotationAt(filename: string, id: string): boolean {
-    const record = records.value.find(r => r.image_filename === filename);
+    const record = records.value.find(r => r.imageFilename === filename);
     if (!record) return false;
     const ann = record.annotations.find(a => a.id === id);
     if (ann?.locked) return false;
@@ -843,7 +843,7 @@ export const useProjectStore = defineStore('project', () => {
       const ann = currentAnnotations.value.find(a => a.id === id);
       // 再点同一条**已单独选中的组内标注** = 上浮到整个组（最外层，与画布点选同粒度）。
       // 没有组可上浮的散标注才走取消选中，与一般列表的点击习惯一致。
-      if (cur.size === 1 && cur.has(id) && ann?.group_id) {
+      if (cur.size === 1 && cur.has(id) && ann?.groupId) {
         selectedAnnotationIds.value = new Set(
           outermostGroupMemberIds(currentAnnotations.value, id),
         );
@@ -998,7 +998,7 @@ export const useProjectStore = defineStore('project', () => {
     await flushPendingSaves();
     const currentFilename = images.value[currentImageIndex.value];
 
-    const newImages = await tauri.listImagesInDir(config.value.image_dir);
+    const newImages = await tauri.listImagesInDir(config.value.imageDir);
     images.value = newImages;
     pruneImageSelection();
     // Reload latest annotation records from disk to sync with external changes
@@ -1107,12 +1107,12 @@ export const useProjectStore = defineStore('project', () => {
     if (!config.value || index < 0 || index >= images.value.length) return;
     const filename = images.value[index];
     if (!filename) return;
-    const filePath = `${config.value.image_dir}/${filename}`;
+    const filePath = `${config.value.imageDir}/${filename}`;
     await tauri.deleteFile(filePath);
     // 记录跟着图走，留在盘上会变成孤儿一路同步到云
     await tauri.deleteProjectRecord(config.value.id, filename);
     images.value.splice(index, 1);
-    records.value = records.value.filter(r => r.image_filename !== filename);
+    records.value = records.value.filter(r => r.imageFilename !== filename);
     pruneImageSelection();
     saveRecords();
     if (currentImageIndex.value === index) {
@@ -1158,7 +1158,7 @@ export const useProjectStore = defineStore('project', () => {
     if (saveLabelTimeout) clearTimeout(saveLabelTimeout);
     saveLabelTimeout = window.setTimeout(async () => {
       if (!config.value) return;
-      config.value.last_active_label_id = newId;
+      config.value.lastActiveLabelId = newId;
       await saveConfig();
     }, 300);
   });
@@ -1176,9 +1176,9 @@ export const useProjectStore = defineStore('project', () => {
     if (saveImageTimeout) clearTimeout(saveImageTimeout);
     saveImageTimeout = window.setTimeout(async () => {
       if (!config.value) return;
-      config.value.last_active_image_index = newIndex;
+      config.value.lastActiveImageIndex = newIndex;
       // 一起记下文件名：索引在外部增删图片后会错位，恢复时以它为准
-      config.value.last_active_image = images.value[newIndex];
+      config.value.lastActiveImage = images.value[newIndex];
       await saveConfig();
     }, 300);
   });
@@ -1192,7 +1192,7 @@ export const useProjectStore = defineStore('project', () => {
     if (saveDrawToolTimeout) clearTimeout(saveDrawToolTimeout);
     saveDrawToolTimeout = window.setTimeout(async () => {
       if (!config.value) return;
-      config.value.last_active_draw_tool = newTool;
+      config.value.lastActiveDrawTool = newTool;
       await saveConfig();
     }, 300);
   });

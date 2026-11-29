@@ -13,8 +13,8 @@ import {
 function ann(extra: Partial<Annotation> = {}): Annotation {
   return {
     id: 'a1',
-    annotation_type: 'rectangle',
-    label_id: 'l1',
+    annotationType: 'rectangle',
+    labelId: 'l1',
     points: [
       { x: 0, y: 0 },
       { x: 10, y: 10 },

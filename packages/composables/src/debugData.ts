@@ -41,13 +41,13 @@ export const DEBUG_ANNOTATION_TYPES = [
   'circle',
   'ellipse',
   'pose',
-] as const satisfies readonly Annotation['annotation_type'][];
+] as const satisfies readonly Annotation['annotationType'][];
 
 export interface DebugAnnotationOptions {
   /** 生成条数 */
   count: number;
   /** 限定类型，缺省八种轮转 */
-  types?: readonly Annotation['annotation_type'][];
+  types?: readonly Annotation['annotationType'][];
   /** 使用的标签，缺省自造一个 */
   labels?: readonly LabelDef[];
   /** 随机种子，同 seed 产出同一批 */
@@ -87,10 +87,10 @@ export function makeDebugAnnotations(options: DebugAnnotationOptions): Annotatio
     const h = 30 + rand() * 120;
     const ann: Annotation = {
       id,
-      label_id: label.id,
+      labelId: label.id,
       locked: rand() < 0.15,
       hidden: rand() < 0.1,
-      from_predict: rand() < 0.2,
+      fromPredict: rand() < 0.2,
       ...shape(types[i % types.length]!, rand, x, y, w, h),
     };
     out.push(ann);
@@ -100,20 +100,20 @@ export function makeDebugAnnotations(options: DebugAnnotationOptions): Annotatio
 
 /** 每种类型各给一份几何，覆盖列表渲染的各个分支 */
 function shape(
-  type: Annotation['annotation_type'],
+  type: Annotation['annotationType'],
   rand: () => number,
   x: number,
   y: number,
   w: number,
   h: number,
-): Pick<Annotation, 'annotation_type' | 'points' | 'keypoints'> {
+): Pick<Annotation, 'annotationType' | 'points' | 'keypoints'> {
   const pt = (px: number, py: number) => ({ x: px, y: py });
   switch (type) {
     case 'rectangle':
-      return { annotation_type: type, points: [pt(x, y), pt(x + w, y + h)] };
+      return { annotationType: type, points: [pt(x, y), pt(x + w, y + h)] };
     case 'polygon':
       return {
-        annotation_type: type,
+        annotationType: type,
         points: [pt(x, y), pt(x + w, y + h / 2), pt(x + w / 2, y + h)],
       };
     // 工具变体与 obb 共用四角点几何，两个点建不出 OBB
@@ -121,21 +121,21 @@ function shape(
     case 'fixed_obb':
     case 'line_obb':
       return {
-        annotation_type: type,
+        annotationType: type,
         points: [pt(x, y), pt(x + w, y), pt(x + w, y + h), pt(x, y + h)],
       };
     case 'point':
-      return { annotation_type: type, points: [pt(x + w / 2, y + h / 2)] };
+      return { annotationType: type, points: [pt(x + w / 2, y + h / 2)] };
     case 'line':
-      return { annotation_type: type, points: [pt(x, y), pt(x + w, y + h)] };
+      return { annotationType: type, points: [pt(x, y), pt(x + w, y + h)] };
     case 'circle':
       return {
-        annotation_type: type,
+        annotationType: type,
         points: [pt(x + w / 2, y + h / 2), pt(x + w, y + h / 2)],
       };
     case 'ellipse':
       return {
-        annotation_type: type,
+        annotationType: type,
         points: [pt(x + w / 2, y + h / 2), pt(x + w, y + h / 2), pt(x + w / 2, y + h)],
       };
     default: {
@@ -147,7 +147,7 @@ function shape(
         );
       }
       return {
-        annotation_type: 'pose',
+        annotationType: 'pose',
         points: [pt(x, y), pt(x + w, y + h)],
         keypoints,
       };
@@ -183,7 +183,7 @@ export interface DebugRecordOptions {
   width?: number;
   height?: number;
   /** 限定标注类型 */
-  types?: readonly Annotation['annotation_type'][];
+  types?: readonly Annotation['annotationType'][];
 }
 
 /**
@@ -208,11 +208,11 @@ export function makeDebugRecords(options: DebugRecordOptions): AnnotationRecord[
   const out: AnnotationRecord[] = [];
   for (let i = 0; i < count; i++) {
     const n = from + i;
-    const image_filename = `${DEBUG_IMAGE_PREFIX}${String(n).padStart(4, '0')}.jpg`;
+    const imageFilename = `${DEBUG_IMAGE_PREFIX}${String(n).padStart(4, '0')}.jpg`;
     out.push({
-      image_filename,
-      image_width: width,
-      image_height: height,
+      imageFilename,
+      imageWidth: width,
+      imageHeight: height,
       annotations: makeDebugAnnotations({
         count: annotationsPerRecord,
         types,
@@ -222,7 +222,7 @@ export function makeDebugRecords(options: DebugRecordOptions): AnnotationRecord[
         width,
         height,
         // id 挂上图片名以保证项目内唯一，且不能带 __dbg-
-        idPrefix: `${image_filename}#`,
+        idPrefix: `${imageFilename}#`,
       }),
     });
   }

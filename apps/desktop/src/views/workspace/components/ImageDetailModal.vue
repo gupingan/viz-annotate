@@ -62,7 +62,7 @@ watch(
 
 const labelStats = computed(() => {
   const counts: Record<string, number> = {};
-  for (const ann of props.annotations) counts[ann.label_id] = (counts[ann.label_id] || 0) + 1;
+  for (const ann of props.annotations) counts[ann.labelId] = (counts[ann.labelId] || 0) + 1;
   return props.labels
     .map(l => ({
       id: l.id,
@@ -77,7 +77,7 @@ const labelStats = computed(() => {
 const typeStats = computed(() => {
   const counts: Record<string, number> = {};
   for (const ann of props.annotations)
-    counts[ann.annotation_type] = (counts[ann.annotation_type] || 0) + 1;
+    counts[ann.annotationType] = (counts[ann.annotationType] || 0) + 1;
   const iconMap: Record<string, IconName> = {
     rectangle: 'rectangle',
     polygon: 'polygon',

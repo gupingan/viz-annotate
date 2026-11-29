@@ -138,7 +138,7 @@ const geom = ref<GeomState | null>(null);
 /** 把一条标注读成参数。**只在外部点位真的变了**时调用 */
 function geomFromAnnotation(ann: Annotation): GeomState | null {
   const pts = ann.points;
-  switch (ann.annotation_type) {
+  switch (ann.annotationType) {
     case 'point':
       return pts[0] ? { kind: 'point', p: { x: pts[0].x, y: pts[0].y } } : null;
     case 'circle':
@@ -241,7 +241,7 @@ function rebuild(): void {
   }
   geom.value = geomFromAnnotation(ann);
   editPoints.value =
-    ann.annotation_type === 'polygon'
+    ann.annotationType === 'polygon'
       ? ann.points.map((p, i) => ({ label: `#${i + 1}`, x: p.x, y: p.y }))
       : [];
   lastWrittenSig = signature(ann.points);
@@ -420,7 +420,7 @@ const stats = computed(() => {
   const ann = single.value;
   if (!ann) return null;
   const pts = ann.points;
-  switch (ann.annotation_type) {
+  switch (ann.annotationType) {
     case 'circle': {
       const { r } = circleFromPoints(pts);
       return [
@@ -462,9 +462,9 @@ const rawPoints = computed<{ label: string; x: number; y: number }[]>(() => {
   const ann = single.value;
   if (!ann) return [];
   if (
-    ann.annotation_type === 'obb' ||
-    ann.annotation_type === 'fixed_obb' ||
-    ann.annotation_type === 'line_obb'
+    ann.annotationType === 'obb' ||
+    ann.annotationType === 'fixed_obb' ||
+    ann.annotationType === 'line_obb'
   ) {
     return ann.points.slice(0, 4).map((p, i) => ({
       label: `${t('workspace.detail.corner')}${i + 1}`,
@@ -472,7 +472,7 @@ const rawPoints = computed<{ label: string; x: number; y: number }[]>(() => {
       y: p.y,
     }));
   }
-  if (ann.annotation_type === 'rectangle' || ann.annotation_type === 'pose') {
+  if (ann.annotationType === 'rectangle' || ann.annotationType === 'pose') {
     return ann.points.slice(0, 2).map((p, i) => ({
       label: t(`workspace.detail.pointLabels.${i === 0 ? 'topLeft' : 'bottomRight'}`),
       x: p.x,
@@ -491,8 +491,8 @@ const multiStats = computed(() => {
   let locked = 0;
   let hidden = 0;
   for (const a of store.selectedAnnotations) {
-    byType.set(a.annotation_type, (byType.get(a.annotation_type) ?? 0) + 1);
-    byLabel.set(a.label_id, (byLabel.get(a.label_id) ?? 0) + 1);
+    byType.set(a.annotationType, (byType.get(a.annotationType) ?? 0) + 1);
+    byLabel.set(a.labelId, (byLabel.get(a.labelId) ?? 0) + 1);
     if (a.locked) locked++;
     if (a.hidden) hidden++;
   }
@@ -507,8 +507,8 @@ const multiStats = computed(() => {
 
 /** 三种锁定/隐藏状态并存时的批量按钮文案（toggle 语义，直接写「切换」） */
 const mixedLabelId = computed(() => {
-  const first = store.selectedAnnotations[0]?.label_id;
-  return store.selectedAnnotations.every(a => a.label_id === first) ? (first ?? '') : '';
+  const first = store.selectedAnnotations[0]?.labelId;
+  return store.selectedAnnotations.every(a => a.labelId === first) ? (first ?? '') : '';
 });
 
 // ── 展示 ───────────────────────────────────────────────────────────
@@ -533,10 +533,10 @@ const typeIcon = computed<IconName>(() => {
     ellipse: 'circle-dot',
     pose: 'rectangle',
   };
-  return map[ann.annotation_type] || 'circle-dot';
+  return map[ann.annotationType] || 'circle-dot';
 });
 
-const typeName = computed(() => single.value?.annotation_type ?? '');
+const typeName = computed(() => single.value?.annotationType ?? '');
 
 /** 悬浮只读控制点也要高亮画布（OBB 角点、矩形对角点） */
 function hoverRaw(idx: number): void {
@@ -633,7 +633,7 @@ function hoverRaw(idx: number): void {
           {{ t('workspace.detail.label') }}
         </div>
         <Select
-          :model-value="single.label_id"
+          :model-value="single.labelId"
           @update:model-value="(v: any) => handleLabelChange(v)"
         >
           <SelectTrigger class="h-8 w-full text-xs">
@@ -641,10 +641,10 @@ function hoverRaw(idx: number): void {
               <div class="flex items-center gap-2">
                 <span
                   class="size-2.5 shrink-0 rounded-full"
-                  :style="{ background: store.getLabelColor(single.label_id) }"
+                  :style="{ background: store.getLabelColor(single.labelId) }"
                 />
                 <span>{{
-                  store.getLabelName(single.label_id) || t('workspace.detail.noLabel')
+                  store.getLabelName(single.labelId) || t('workspace.detail.noLabel')
                 }}</span>
               </div>
             </SelectValue>
@@ -902,7 +902,7 @@ function hoverRaw(idx: number): void {
       </div>
 
       <!-- pose：关键点明细在「关键点」面板，这里只指路 -->
-      <div v-if="single.annotation_type === 'pose'" class="mb-2">
+      <div v-if="single.annotationType === 'pose'" class="mb-2">
         <div
           class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
         >

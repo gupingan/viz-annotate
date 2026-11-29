@@ -29,8 +29,8 @@ function fakeStage(): { stage: Stage; swapped: UndoRedoManager[] } {
 function ann(extra: Partial<Annotation> = {}): Annotation {
   return {
     id: 'a1',
-    annotation_type: 'rectangle',
-    label_id: 'l1',
+    annotationType: 'rectangle',
+    labelId: 'l1',
     points: [
       { x: 0, y: 0 },
       { x: 10, y: 10 },
@@ -42,17 +42,17 @@ function ann(extra: Partial<Annotation> = {}): Annotation {
 
 describe('pickBefore：挑出补丁涉及的字段', () => {
   it('只取 patch 列出的字段，且值是改动前的', () => {
-    const source = ann({ label_id: 'l1', hidden: true });
-    expect(pickBefore(source, { label_id: 'l2', hidden: false })).toEqual({
-      label_id: 'l1',
+    const source = ann({ labelId: 'l1', hidden: true });
+    expect(pickBefore(source, { labelId: 'l2', hidden: false })).toEqual({
+      labelId: 'l1',
       hidden: true,
     });
   });
 
   it('patch 没碰的字段不进 before（否则 undo 会顺手改掉它们）', () => {
-    const source = ann({ label_id: 'l1', locked: true });
-    expect(pickBefore(source, { label_id: 'l2' })).toEqual({ label_id: 'l1' });
-    expect('locked' in pickBefore(source, { label_id: 'l2' })).toBe(false);
+    const source = ann({ labelId: 'l1', locked: true });
+    expect(pickBefore(source, { labelId: 'l2' })).toEqual({ labelId: 'l1' });
+    expect('locked' in pickBefore(source, { labelId: 'l2' })).toBe(false);
   });
 
   it('标注不存在时字段取 undefined，undo 仍然能还原成「没有值」', () => {
@@ -67,8 +67,8 @@ describe('AnnotationPatchCommand', () => {
     const cmd = new AnnotationPatchCommand(
       'relabel',
       'a1',
-      { label_id: 'l1' },
-      { label_id: 'l2' },
+      { labelId: 'l1' },
+      { labelId: 'l2' },
       apply,
     );
 
@@ -76,8 +76,8 @@ describe('AnnotationPatchCommand', () => {
     cmd.undo();
 
     expect(seen).toEqual([
-      ['a1', { label_id: 'l2' }],
-      ['a1', { label_id: 'l1' }],
+      ['a1', { labelId: 'l2' }],
+      ['a1', { labelId: 'l1' }],
     ]);
     expect(cmd.annotationId).toBe('a1');
     expect(cmd.name).toBe('relabel');
@@ -272,13 +272,13 @@ describe('命令持有深拷贝（否则撤销回不到原样）', () => {
   });
 
   it('redo 重放的是命令自己那份快照，写入方污染不到它', () => {
-    // 复刻「边写边把 label_id 从类别名解析成 id」的写入方：
+    // 复刻「边写边把 labelId 从类别名解析成 id」的写入方：
     // 快照若与入参共享引用，redo 就会拿 uuid 当类别名，再建一个 uuid 命名的标签
-    const source = ann({ label_id: 'person' });
+    const source = ann({ labelId: 'person' });
     const calls: string[][] = [];
     const write = (_k: string, list: Annotation[]) => {
-      calls.push(list.map(a => a.label_id));
-      for (const a of list) a.label_id = `uuid-${a.label_id}`;
+      calls.push(list.map(a => a.labelId));
+      for (const a of list) a.labelId = `uuid-${a.labelId}`;
     };
 
     const mgr = new UndoRedoManager();
@@ -287,7 +287,7 @@ describe('命令持有深拷贝（否则撤销回不到原样）', () => {
     mgr.redo();
 
     expect(calls).toEqual([['person'], [], ['person']]);
-    expect(source.label_id).toBe('person');
+    expect(source.labelId).toBe('person');
   });
 
   it('AnnotationPatchCommand 的 before/after 也是拷贝，captureAfter 之后仍可重放', () => {

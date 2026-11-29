@@ -90,8 +90,8 @@ export function estimateAnnotationBytes(ann: Annotation): number {
   let bytes =
     BYTES_OBJECT +
     bytesOfString(ann.id) +
-    bytesOfString(ann.annotation_type) +
-    bytesOfString(ann.label_id) +
+    bytesOfString(ann.annotationType) +
+    bytesOfString(ann.labelId) +
     BYTES_ARRAY +
     ann.points.length * BYTES_POINT;
 

@@ -11,26 +11,26 @@ export function resultsToAnnotations(results: PredictResult[], task: string) {
     if (task === 'detect') {
       annotations.push({
         id: crypto.randomUUID(),
-        annotation_type: 'rectangle',
-        label_id: r.label_name,
+        annotationType: 'rectangle',
+        labelId: r.labelName,
         points: [
           { x: r.bbox[0], y: r.bbox[1] },
           { x: r.bbox[2], y: r.bbox[3] },
         ],
         locked: false,
         hidden: false,
-        from_predict: true,
+        fromPredict: true,
       });
     } else if (task === 'segment') {
       if (r.polygon && r.polygon.length >= 3) {
         annotations.push({
           id: crypto.randomUUID(),
-          annotation_type: 'polygon',
-          label_id: r.label_name,
+          annotationType: 'polygon',
+          labelId: r.labelName,
           points: r.polygon.map(([x, y]) => ({ x, y })),
           locked: false,
           hidden: false,
-          from_predict: true,
+          fromPredict: true,
         });
       } else {
         skipped++;
@@ -40,8 +40,8 @@ export function resultsToAnnotations(results: PredictResult[], task: string) {
         const o = r.obb;
         annotations.push({
           id: crypto.randomUUID(),
-          annotation_type: 'obb',
-          label_id: r.label_name,
+          annotationType: 'obb',
+          labelId: r.labelName,
           points: [
             { x: o[0]!, y: o[1]! },
             { x: o[2]!, y: o[3]! },
@@ -50,7 +50,7 @@ export function resultsToAnnotations(results: PredictResult[], task: string) {
           ],
           locked: false,
           hidden: false,
-          from_predict: true,
+          fromPredict: true,
         });
       } else {
         skipped++;
@@ -59,8 +59,8 @@ export function resultsToAnnotations(results: PredictResult[], task: string) {
       if (r.bbox && r.keypoints && r.keypoints.length > 0) {
         annotations.push({
           id: crypto.randomUUID(),
-          annotation_type: 'pose',
-          label_id: r.label_name,
+          annotationType: 'pose',
+          labelId: r.labelName,
           points: [
             { x: r.bbox[0], y: r.bbox[1] },
             { x: r.bbox[2], y: r.bbox[3] },
@@ -72,7 +72,7 @@ export function resultsToAnnotations(results: PredictResult[], task: string) {
           })),
           locked: false,
           hidden: false,
-          from_predict: true,
+          fromPredict: true,
         });
       } else {
         skipped++;

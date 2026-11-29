@@ -124,24 +124,25 @@ function noSuchImage(store: ProjectStore, name: string): string {
 }
 
 function annotationsOf(store: ProjectStore, filename: string): Annotation[] {
-  return store.records.find(r => r.image_filename === filename)?.annotations ?? [];
+  return store.records.find(r => r.imageFilename === filename)?.annotations ?? [];
 }
 
 
 function read(store: ProjectStore, input: unknown): ToolResult {
   const filename = targetImage(store, asObject(input, '入参'));
-  const record = store.records.find(r => r.image_filename === filename);
+  const record = store.records.find(r => r.imageFilename === filename);
   // 选中只活在当前图：切图就把上一张的选中清掉了，画布也不留它的高亮。
   // 所以只报当前图的，不跨图找 —— 跨图找只会把上一张的残留报成「还选着」
   const currentImage = store.images[store.currentImageIndex] ?? '';
   // 还没建过记录就是「一张标注都没有」，不是错误
   return {
     ok: true,
+    // 这份 JSON 是给模型看的，键名跟着工具 schema 走 snake_case，不跟 Annotation 的驼峰
     output: JSON.stringify({
       image: filename,
       // 0 表示这张图还没在工作区打开过，尺寸没量出来
-      image_width: record?.image_width ?? 0,
-      image_height: record?.image_height ?? 0,
+      image_width: record?.imageWidth ?? 0,
+      image_height: record?.imageHeight ?? 0,
       annotations: record?.annotations ?? [],
       current_image: currentImage,
       // 只在 current_image 与 image 是同一张时才有意义。
@@ -195,14 +196,15 @@ function add(store: ProjectStore, input: unknown): ToolResult {
 
 function parseAddItem(raw: unknown, knownLabels: Set<string>): Annotation {
   const item = asObject(raw, 'annotations[]');
+  // 入参键名是工具 schema 定的 snake_case，落进 Annotation 才是驼峰
   const labelId = String(item.label_id ?? '');
   if (!knownLabels.has(labelId)) {
     throw new Error(`label_id 不认识：${labelId}。先读一次拿标签表`);
   }
   const annotation: Annotation = {
     id: crypto.randomUUID(),
-    annotation_type: String(item.annotation_type ?? 'point') as Annotation['annotation_type'],
-    label_id: labelId,
+    annotationType: String(item.annotation_type ?? 'point') as Annotation['annotationType'],
+    labelId,
     points: parsePoints(item.points, 'points'),
     locked: false,
   };
@@ -213,16 +215,21 @@ function parseAddItem(raw: unknown, knownLabels: Set<string>): Annotation {
 
 
 
-/** `set` 里允许改的字段，其余一概不认 */
-const PATCHABLE = [
-  'annotation_type',
-  'label_id',
-  'points',
-  'keypoints',
-  'locked',
-  'hidden',
-  'group_id',
-] as const;
+/**
+ * `set` 里允许改的字段，其余一概不认。
+ *
+ * 键是模型看到的 snake_case（schema 在 llm/tools.rs），值是 `Annotation` 上的驼峰字段 ——
+ * 两边不同名，所以这里必须是一张映射表，不能拿键名直接当字段名写。
+ */
+const PATCHABLE: Record<string, keyof Annotation> = {
+  annotation_type: 'annotationType',
+  label_id: 'labelId',
+  points: 'points',
+  keypoints: 'keypoints',
+  locked: 'locked',
+  hidden: 'hidden',
+  group_id: 'groupId',
+};
 
 function patch(store: ProjectStore, input: unknown): ToolResult {
   const body = asObject(input, '入参');
@@ -239,17 +246,17 @@ function patch(store: ProjectStore, input: unknown): ToolResult {
   }
   const set = asObject(body.set, 'set');
   const updates: Partial<Annotation> = {};
-  for (const key of PATCHABLE) {
-    if (!(key in set)) continue;
-    if (key === 'points') updates.points = parsePoints(set.points, 'points');
+  for (const [wire, field] of Object.entries(PATCHABLE)) {
+    if (!(wire in set)) continue;
+    if (field === 'points') updates.points = parsePoints(set.points, 'points');
     // keypoints 的槽位要按下标对齐，先过一遍解析，别把裸数组直接落进去
-    else if (key === 'keypoints') updates.keypoints = parseKeypoints(set.keypoints);
-    else if (key === 'group_id') updates.group_id = set.group_id ? String(set.group_id) : undefined;
-    else (updates as Record<string, unknown>)[key] = set[key];
+    else if (field === 'keypoints') updates.keypoints = parseKeypoints(set.keypoints);
+    else if (field === 'groupId') updates.groupId = set[wire] ? String(set[wire]) : undefined;
+    else (updates as Record<string, unknown>)[field] = set[wire];
   }
-  if ('label_id' in updates) {
+  if ('labelId' in updates) {
     const known = new Set(store.labels.map(l => l.id));
-    if (!known.has(updates.label_id!)) throw new Error(`label_id 不认识：${updates.label_id}`);
+    if (!known.has(updates.labelId!)) throw new Error(`label_id 不认识：${updates.labelId}`);
   }
   store.updateAnnotationAt(filename, id, updates);
   return {
@@ -326,7 +333,7 @@ function labelAdd(store: ProjectStore, input: unknown): ToolResult {
     id: crypto.randomUUID(),
     name,
     color: typeof body.color === 'string' && body.color ? body.color : '#ef4444',
-    keypoint_defs: defs,
+    keypointDefs: defs,
     skeleton: parseSkeleton(body.skeleton, defs),
   };
   if (!store.addLabel(label)) throw new Error('加标签没成功，多半是名字或颜色不合法');
@@ -404,7 +411,7 @@ function imageList(store: ProjectStore, input: unknown): ToolResult {
             return {
               name,
               annotations: anns.length,
-              labels: [...new Set(anns.map(a => a.label_id))],
+              labels: [...new Set(anns.map(a => a.labelId))],
             };
           })
         : shown,
@@ -508,11 +515,11 @@ async function exportData(store: ProjectStore, input: unknown): Promise<ToolResu
 function predictRoute(config: Awaited<ReturnType<typeof tauri.loadPredictConfig>>): string {
   switch (config.provider) {
     case 'yolo-onnx':
-      return `yolo-onnx，模型 ${config.yolo_onnx.model_path || '（还没配）'}`;
+      return `yolo-onnx，模型 ${config.yoloOnnx.modelPath || '（还没配）'}`;
     case 'ultralytics-api':
-      return `ultralytics-api，模型 ${config.ultralytics_api.model_id || '（还没配）'}`;
+      return `ultralytics-api，模型 ${config.ultralyticsApi.modelId || '（还没配）'}`;
     case 'python-script':
-      return `python-script，脚本 ${config.python_script.script_path || '（还没配）'}`;
+      return `python-script，脚本 ${config.pythonScript.scriptPath || '（还没配）'}`;
     default:
       return String(config.provider);
   }
@@ -521,14 +528,14 @@ function predictRoute(config: Awaited<ReturnType<typeof tauri.loadPredictConfig>
 /**
  * 跑一遍辅助标注的推理，结果追加到图上。
  *
- * 只追加不覆盖：已有的人工标注原样留着。预测标出来的 `label_id` 是类别名，
+ * 只追加不覆盖：已有的人工标注原样留着。预测标出来的 `labelId` 是类别名，
  * 落盘前先解析成标签 id —— 边写边解析会让 redo 拿 uuid 当类别名再建一个。
  */
 async function predictRun(store: ProjectStore, input: unknown): Promise<ToolResult> {
   const body = asObject(input, '入参');
   const projectId = store.config?.id ?? '';
   if (!projectId) throw new Error('还没有打开项目');
-  const imageDir = store.config!.image_dir;
+  const imageDir = store.config!.imageDir;
   const task = store.config!.task || 'detect';
   const named = Array.isArray(body.images)
     ? body.images.map(n => String(n ?? '').trim())

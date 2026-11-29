@@ -5,7 +5,7 @@ import type { Annotation } from '@viz-annotate/types';
  * 深拷贝一条标注。
  *
  * 命令持有的快照必须与 store **断开引用**：撤销栈要能重放，
- * 而 store 里那些原地改字段的写法（加锁、隐藏、解析 label_id…）会把历史一起改掉，
+ * 而 store 里那些原地改字段的写法（加锁、隐藏、解析 labelId…）会把历史一起改掉，
  * 表现是「撤销一次就回不到原样」甚至「redo 出一个被污染过的状态」。
  */
 function cloneAnnotation(ann: Annotation): Annotation {
@@ -43,7 +43,7 @@ function clonePatch(patch: Partial<Annotation>): Partial<Annotation> {
  * ```ts
  * const cmd = new AnnotationPatchCommand(
  *   'relabel', 'a1',
- *   { label_id: 'l1' }, { label_id: 'l2' },
+ *   { labelId: 'l1' }, { labelId: 'l2' },
  *   (id, patch) => { store.updateAnnotation(id, patch); sync(id); },
  * );
  * stage.undoManager.execute(cmd);

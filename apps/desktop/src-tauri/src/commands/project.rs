@@ -198,6 +198,7 @@ pub fn delete_project_record(project_id: String, image_filename: String) -> Resu
 
 /// 标签变更操作的返回结果
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LabelMutationResult {
     /// 更新后的项目配置
     pub config: ProjectConfig,

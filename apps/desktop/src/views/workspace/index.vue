@@ -330,7 +330,7 @@ function removeAnnotations(name: string, anns: Annotation[]) {
  * `managerAt` 取那张图的栈，不切当前栈、不接管 stage。
  *
  * 写入语义是**整份替换**（不是追加）：redo 就是再跑一次 execute，
- * 追加会把列表越写越长。label_id 必须在入参里就解析好 —— 命令存的是快照，
+ * 追加会把列表越写越长。labelId 必须在入参里就解析好 —— 命令存的是快照，
  * 让写入函数边写边解析的话，redo 会拿 uuid 当类别名，再造一个 uuid 命名的标签。
  */
 function writeRecordAnnotations(
@@ -404,7 +404,7 @@ function revertLastPredictBatch() {
   if (!batch) return null;
   const kept: string[] = [];
   for (const { filename, before, after } of batch.images) {
-    const now = store.records.find(r => r.image_filename === filename)?.annotations ?? [];
+    const now = store.records.find(r => r.imageFilename === filename)?.annotations ?? [];
     if (JSON.stringify(now) !== JSON.stringify(after)) {
       kept.push(filename);
       continue;
@@ -429,7 +429,7 @@ async function handlePredictRun(config: PredictConfig, images: string[]) {
   predicting.value = true;
 
   const task = store.config.task || 'detect';
-  const imageDir = store.config.image_dir;
+  const imageDir = store.config.imageDir;
   const touched: { filename: string; before: Annotation[]; after: Annotation[] }[] = [];
   let ok = 0;
   let added = 0;
@@ -452,8 +452,8 @@ async function handlePredictRun(config: PredictConfig, images: string[]) {
 
           // 写入预测时的那张图，而非当前图（跑批期间用户可能已切走）；
           // 撤销栈同样归那张图，见 writeRecordAnnotations
-          const before = store.records.find(r => r.image_filename === filename)?.annotations ?? [];
-          // label_id 先解析成标签 id：命令存的是整表快照，边写边解析会让 redo 拿 uuid 当类别名
+          const before = store.records.find(r => r.imageFilename === filename)?.annotations ?? [];
+          // labelId 先解析成标签 id：命令存的是整表快照，边写边解析会让 redo 拿 uuid 当类别名
           const predicted = store.resolvePredictionLabels(made.annotations);
           const merged = [...before, ...predicted];
           writeRecordAnnotations('predict', filename, before, merged);
@@ -508,7 +508,7 @@ async function handlePredictRun(config: PredictConfig, images: string[]) {
  */
 const preload = useImagePreload(
   computed(() => store.currentImageIndex),
-  computed(() => store.config?.image_dir ?? ''),
+  computed(() => store.config?.imageDir ?? ''),
   computed(() => store.images),
   convertFileSrc,
 );
@@ -620,7 +620,7 @@ function pushFixedToolConfig() {
 
 /** 图片详情弹窗中展示的标注记录（根据弹窗打开时的 index 查找） */
 const detailImageRecord = computed(() => {
-  return store.records.find(r => r.image_filename === store.images[detailImageIndex.value]);
+  return store.records.find(r => r.imageFilename === store.images[detailImageIndex.value]);
 });
 
 // ===================== Canvas 引擎初始化 =====================
@@ -634,7 +634,7 @@ function getLabel(labelId: string) {
 
 /** label → 关键点定义与骨架（名称对），pose 工具与骨架线共用这一套换算 */
 function _poseConfigOfLabel(label: LabelDef | undefined) {
-  const defs = label?.keypoint_defs ?? [];
+  const defs = label?.keypointDefs ?? [];
   return {
     defs,
     skeleton: (label?.skeleton ?? [])
@@ -652,7 +652,7 @@ function _poseToolConfig() {
   const editing = poseTool?.editGroup;
   const annId = editing?.getAttr?.('annotationId') as string | undefined;
   const ann = annId ? store.currentAnnotations.find(a => a.id === annId) : null;
-  return _poseConfigOfLabel(ann ? getLabel(ann.label_id) : getLabel(store.activeLabelId));
+  return _poseConfigOfLabel(ann ? getLabel(ann.labelId) : getLabel(store.activeLabelId));
 }
 
 /**
@@ -664,7 +664,7 @@ function _poseToolConfig() {
 function _poseConfigOf(group: any) {
   const annId = group?.getAttr?.('annotationId') as string | undefined;
   const ann = annId ? store.currentAnnotations.find(a => a.id === annId) : null;
-  return _poseConfigOfLabel(ann ? getLabel(ann.label_id) : undefined);
+  return _poseConfigOfLabel(ann ? getLabel(ann.labelId) : undefined);
 }
 
 /** 画布上所有 pose 组（走整棵树：嵌套在用户组里的 pose 也要画骨架） */
@@ -728,7 +728,7 @@ function _refreshLabelDrivenShapes() {
     pendingLabelIds.clear();
 
     // pose 组的名字、颜色、骨架都来自标签定义，任何标签改动都整组重推
-    if (!ids.size && !store.currentAnnotations.some(a => a.annotation_type === 'pose')) return;
+    if (!ids.size && !store.currentAnnotations.some(a => a.annotationType === 'pose')) return;
 
     const index = _buildLabelSyncIndex();
     _rebuildPoseShapes(index);
@@ -737,8 +737,8 @@ function _refreshLabelDrivenShapes() {
     parkedShapes.clear();
     for (const ann of store.currentAnnotations) {
       // pose 由上面整组重推，这里只管普通形状；一条标注一批只碰一次
-      if (ann.annotation_type === 'pose') continue;
-      if (ids.has(ann.label_id)) _syncAnnotationToEngine(ann.id, index);
+      if (ann.annotationType === 'pose') continue;
+      if (ids.has(ann.labelId)) _syncAnnotationToEngine(ann.id, index);
     }
     engine.stage.value?.batchDraw();
   });
@@ -1105,7 +1105,7 @@ function handleContainerReady(el: HTMLDivElement) {
         break;
       }
       case 'shapeChange': {
-        // 只回写引擎权威的几何与类型；label_id/locked/hidden/from_predict 是 store 权威
+        // 只回写引擎权威的几何与类型；labelId/locked/hidden/fromPredict 是 store 权威
         // （转换器一律输出 locked:false，整条覆盖会让「面板加锁 → 画布一动」就解锁）。
         const shapeIds: string[] = eventData.detail.shapeIds ?? [];
         for (const sid of shapeIds) {
@@ -1118,7 +1118,7 @@ function handleContainerReady(el: HTMLDivElement) {
             const ann = _shapeToAnnotation(target.shape);
             if (!ann) continue;
             const updates: Partial<Annotation> = {
-              annotation_type: ann.annotation_type,
+              annotationType: ann.annotationType,
               points: ann.points,
             };
             if (ann.keypoints) updates.keypoints = ann.keypoints;
@@ -1141,7 +1141,7 @@ function handleContainerReady(el: HTMLDivElement) {
         if (ann) {
           store.updateAnnotation(target.annId, {
             points: ann.points,
-            annotation_type: ann.annotation_type,
+            annotationType: ann.annotationType,
             // pose 的关键点也走这两个事件（PoseRectTool 放点时发 vertexAdd），
             // 漏掉就只落 bbox，重进项目关键点全没了
             ...(ann.keypoints ? { keypoints: ann.keypoints } : {}),
@@ -1156,9 +1156,9 @@ function handleContainerReady(el: HTMLDivElement) {
         break;
       }
       case 'group': {
-        // 组合关系要落盘。先给引擎的 Group 盖 groupId，再按场景图重算各标注的 group_id ——
+        // 组合关系要落盘。先给引擎的 Group 盖 groupId，再按场景图重算各标注的 groupId ——
         // GroupCommand / UngroupCommand 都复用同一个 Group 对象，这个 attr 因此能穿过
-        // undo/redo，重做回组合时 group_id 会原样回来，不会每次换一个新 ID。
+        // undo/redo，重做回组合时 groupId 会原样回来，不会每次换一个新 ID。
         const detail = eventData.detail as { groupId?: string } | undefined;
         const node = detail?.groupId ? _findShapeById(detail.groupId) : null;
         if (node) node.setAttr('groupId', crypto.randomUUID());
@@ -1166,7 +1166,7 @@ function handleContainerReady(el: HTMLDivElement) {
         break;
       }
       case 'ungroup': {
-        // 子形状回到父容器，groupPathOf 找不到对应的用户组 → 各标注的 group_id 被清空/缩短
+        // 子形状回到父容器，groupPathOf 找不到对应的用户组 → 各标注的 groupId 被清空/缩短
         _writeSceneToStore();
         break;
       }
@@ -1218,8 +1218,8 @@ function _annotationIdsInScene(): Set<string> {
  * 场景里每条标注的当前值，按 id 索引。
  *
  * 业务字段取节点上的 payload（见 `setAnnotationMeta`），几何从节点现读 ——
- * 所以「删掉再撤销回来」的标注连 locked / hidden / from_predict 一起原样回来。
- * `group_id` 由场景结构现算（`groupPathOf`）：组合 / 解组 / 它们的撤销重做都靠它。
+ * 所以「删掉再撤销回来」的标注连 locked / hidden / fromPredict 一起原样回来。
+ * `groupId` 由场景结构现算（`groupPathOf`）：组合 / 解组 / 它们的撤销重做都靠它。
  */
 function _annotationsInScene(): Map<string, Annotation> {
   const live = new Map<string, Annotation>();
@@ -1227,7 +1227,7 @@ function _annotationsInScene(): Map<string, Annotation> {
     const annId = node.getAttr?.('annotationId') as string | undefined;
     if (!annId || live.has(annId)) return;
     const ann = _shapeToAnnotation(node);
-    if (ann) live.set(annId, { ...ann, group_id: groupPathOf(node) });
+    if (ann) live.set(annId, { ...ann, groupId: groupPathOf(node) });
   });
   return live;
 }
@@ -1235,7 +1235,7 @@ function _annotationsInScene(): Map<string, Annotation> {
 /** 取当前图片的标注记录 */
 function _currentRecord() {
   const filename = store.images[store.currentImageIndex];
-  return filename ? (store.records.find(r => r.image_filename === filename) ?? null) : null;
+  return filename ? (store.records.find(r => r.imageFilename === filename) ?? null) : null;
 }
 
 /**
@@ -1530,7 +1530,7 @@ function _syncAnnotationToEngine(annId: string, index?: LabelSyncIndex) {
     if (
       ann &&
       existing &&
-      groupPathOf(existing) === ann.group_id &&
+      groupPathOf(existing) === ann.groupId &&
       applyAnnotationToShape(existing, ann, labels)
     ) {
       engine.stage.value?.batchDraw();
@@ -1546,7 +1546,7 @@ function _syncAnnotationToEngine(annId: string, index?: LabelSyncIndex) {
         console.warn(
           '[workspace] 标注无法转成形状（将不可见）:',
           ann.id,
-          ann.annotation_type,
+          ann.annotationType,
           ann.points.length,
         );
     }
@@ -1688,14 +1688,14 @@ function _loadImageToEngine(img: HTMLImageElement, filename: string) {
  * 修复历史数据：迁移期被误存为 polygon 的 OBB。
  *
  * 背景：旧桥接用 `instanceof Polygon` 分派，而 OBB 继承 Polygon，导致 OBB 在**创建那一刻**
- * 就被写成 annotation_type:'polygon'，重进项目按 polygon 还原成普通多边形、失去旋转 handle。
+ * 就被写成 annotationType:'polygon'，重进项目按 polygon 还原成普通多边形、失去旋转 handle。
  *
  * 只在 task === 'obb' 时提升 —— 该任务的工具槽位只有 ['obb']（见 TASK_TOOLS），
  * 没有多边形工具，因此 4 点 polygon 必然是退化的 OBB，判定无歧义。
  * segment 任务以 polygon 为主工具、other 任务两种工具并存，都存在真四边形，一律不动。
  *
  * 导出不受影响：Rust 的 YOLO/COCO 把 "polygon" 与 "obb" 放在同一个 match 臂，
- * 几何字节完全相同；仅 CSV/JSON 的 annotation_type 标签由 polygon 变回 obb（即修复本身）。
+ * 几何字节完全相同；仅 CSV/JSON 的 annotationType 标签由 polygon 变回 obb（即修复本身）。
  *
  * @returns 是否有记录被改写（调用方据此决定是否落盘一次）
  */
@@ -1708,8 +1708,8 @@ function _promoteLegacyObb(): boolean {
   // saveRecords() 只落当前图片，所以目录里残留的旧文件由下次打开该项目时逐个补写。
   for (const record of store.records) {
     for (const ann of record.annotations) {
-      if (ann.annotation_type === 'polygon' && ann.points.length === 4) {
-        ann.annotation_type = 'obb';
+      if (ann.annotationType === 'polygon' && ann.points.length === 4) {
+        ann.annotationType = 'obb';
         changed = true;
       }
     }
@@ -1721,7 +1721,7 @@ function _promoteLegacyObb(): boolean {
  * 从 store.currentAnnotations 同步标注形状到引擎场景图。
  * 每次切换图片后调用。
  *
- * 缺失的形状统一交给 attachShapes 挂载，由它按 group_id 里的路径把形状挂回原来的用户组（含嵌套）。
+ * 缺失的形状统一交给 attachShapes 挂载，由它按 groupId 里的路径把形状挂回原来的用户组（含嵌套）。
  */
 /**
  * 画布侧的关键点 hover：在 Stage 上挂一个 mousemove，按距离算最近的关键点。
@@ -1868,7 +1868,7 @@ function _syncAnnotationsToEngine() {
         console.warn(
           '[workspace] 标注无法转成引擎形状:',
           ann.id,
-          ann.annotation_type,
+          ann.annotationType,
           ann.points.length,
         );
       }
@@ -1948,7 +1948,7 @@ async function loadProject() {
     const msg = String(e);
     console.error('Failed to load project:', msg);
     if (msg.includes('Directory does not exist')) {
-      toast.error(t('workspace.imageDirMissing', { dir: store.config?.image_dir || '' }));
+      toast.error(t('workspace.imageDirMissing', { dir: store.config?.imageDir || '' }));
     } else {
       toast.error(t('workspace.loadProjectError', { error: msg }));
     }
@@ -1999,7 +1999,7 @@ async function _loadImage(index: number) {
   if (!filename) return;
   store.goToImage(index);
 
-  const fullPath = store.config.image_dir + '/' + filename;
+  const fullPath = store.config.imageDir + '/' + filename;
   const thisLoad = ++loadId;
   try {
     // 优先让浏览器直接从磁盘取（asset 协议）：**没有 IPC 搬字节那一段**。
@@ -2033,8 +2033,8 @@ async function _loadImage(index: number) {
       // 写入图片尺寸到标注记录
       const record = store.getCurrentRecordOrCreate();
       if (record) {
-        record.image_width = img.naturalWidth;
-        record.image_height = img.naturalHeight;
+        record.imageWidth = img.naturalWidth;
+        record.imageHeight = img.naturalHeight;
       }
     });
 
@@ -2260,8 +2260,8 @@ const exportTaskMismatchWarning = computed(() => {
   const allAnnotations = store.records.flatMap(r => r.annotations);
   const mismatchedTypes = new Set<string>();
   for (const ann of allAnnotations) {
-    if (!allowed.includes(ann.annotation_type)) {
-      mismatchedTypes.add(ann.annotation_type);
+    if (!allowed.includes(ann.annotationType)) {
+      mismatchedTypes.add(ann.annotationType);
     }
   }
   const warnings: string[] = [];
@@ -2404,7 +2404,7 @@ function _findGroupByKey(key: string): any {
 function _rebuildPoseShapes(index?: LabelSyncIndex) {
   if (!engineShapeLayer) return;
   for (const ann of store.currentAnnotations) {
-    if (ann.annotation_type !== 'pose') continue;
+    if (ann.annotationType !== 'pose') continue;
     _syncAnnotationToEngine(ann.id, index);
   }
   engine.stage.value?.batchDraw();
@@ -2455,7 +2455,7 @@ function updateKeypointsCoords(keypoints: (KeypointInstance | null)[]) {
  * 删除指定关键点及其后续所有关键点。
  *
  * 面板的语义是「从这里删」，不是「只删这一个」。槽位留成 `null` 而不是把数组截短：
- * 下标要继续对齐 keypoint_defs，截短会让后面读到的下标整体错位。
+ * 下标要继续对齐 keypointDefs，截短会让后面读到的下标整体错位。
  */
 function handleDeleteKeypoint(kpIndex: number) {
   const ann = store.selectedPoseAnnotation;
@@ -2773,7 +2773,7 @@ function rebuildAnnotationsOnCanvas() {
  */
 async function handleOpenImageInExplorer() {
   if (!store.config || !currentImageName.value) return;
-  const imageDir = store.config.image_dir.replace(/[\\/]+$/, '');
+  const imageDir = store.config.imageDir.replace(/[\\/]+$/, '');
   const fullPath = `${imageDir}\\${currentImageName.value}`.replace(/\//g, '\\');
   try {
     await tauri.openInExplorer(fullPath);
@@ -2919,7 +2919,7 @@ function handleEndEdit() {
 /** 更新标签 */
 function handleUpdateLabel(id: string, labelId: string) {
   // 颜色和类名角标都从 label 派生，落地函数会顺手把形状重建一遍
-  patchAnnotation('relabel', id, { label_id: labelId });
+  patchAnnotation('relabel', id, { labelId: labelId });
 }
 
 /** 删除多边形单个顶点 */
@@ -2929,7 +2929,7 @@ function handleDeletePoint(id: string, pointIndex: number) {
   // OBB 定义上恒为 4 点：删一个就不再是 OBB，而 annotationToShape 对点数 != 4 的 obb
   // 返回 null → 该标注在画布上直接消失、且不可再选中修复。
   // 引擎侧 VertexEditor 同样拒绝对 className 'OBB' 删顶点，这里保持一致。
-  if (ann.annotation_type === 'obb') return;
+  if (ann.annotationType === 'obb') return;
   if (ann.points.length <= 3) return;
   const newPts = ann.points.filter((_: any, i: number) => i !== pointIndex);
   patchAnnotation('delete-point', id, { points: newPts });
@@ -3010,20 +3010,20 @@ function handleRelabelSelected(labelId: string) {
   patchAnnotations(
     'relabel',
     [...store.selectedAnnotationIds].map(
-      id => [id, { label_id: labelId }] as [string, Partial<Annotation>],
+      id => [id, { labelId: labelId }] as [string, Partial<Annotation>],
     ),
   );
 }
 
-/** 将选中标注的 from_predict 标记为已信任（消除辅助标注警告） */
+/** 将选中标注的 fromPredict 标记为已信任（消除辅助标注警告） */
 function trustSelected() {
   const targets = [...store.selectedAnnotationIds]
     .map(id => store.currentAnnotations.find(a => a.id === id))
-    .filter((a): a is Annotation => !!a?.from_predict);
+    .filter((a): a is Annotation => !!a?.fromPredict);
   if (targets.length === 0) return;
   patchAnnotations(
     'trust',
-    targets.map(a => [a.id, { from_predict: false }] as [string, Partial<Annotation>]),
+    targets.map(a => [a.id, { fromPredict: false }] as [string, Partial<Annotation>]),
   );
 }
 
@@ -3209,7 +3209,7 @@ async function seedDebugRecords(count = 200, options: SeedRecordsOptions = {}): 
       await tauri.saveCurrentRecord(name, record);
       written++;
     } catch (e) {
-      console.error(`[viz-debug] 写 ${record.image_filename} 失败:`, e);
+      console.error(`[viz-debug] 写 ${record.imageFilename} 失败:`, e);
     }
   }
   debugRecordsWritten = from + written;
@@ -3534,7 +3534,7 @@ onUnmounted(() => {
     <PredictConfigModal
       v-model:visible="showPredictModal"
       :project-id="store.config?.id ?? ''"
-      :image-dir="store.config?.image_dir ?? ''"
+      :image-dir="store.config?.imageDir ?? ''"
       :images="store.images"
       :current-image="store.images[store.currentImageIndex] ?? ''"
       :task="store.task"
@@ -3563,8 +3563,8 @@ onUnmounted(() => {
       :visible="showDetailModal"
       :filename="store.images[detailImageIndex] ?? ''"
       :annotations="detailImageRecord?.annotations ?? []"
-      :image-width="detailImageRecord?.image_width ?? 0"
-      :image-height="detailImageRecord?.image_height ?? 0"
+      :image-width="detailImageRecord?.imageWidth ?? 0"
+      :image-height="detailImageRecord?.imageHeight ?? 0"
       :labels="store.labels"
       :conflicts="detailConflicts"
       @close="showDetailModal = false"

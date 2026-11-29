@@ -51,8 +51,8 @@ function rectCorners(cx: number, cy: number, w: number, h: number, angleDeg: num
   return obbToPoints({ cx, cy, w, h, angle: (angleDeg * Math.PI) / 180 });
 }
 
-function ann(type: Annotation['annotation_type'], points: Point[]): Annotation {
-  return { id: 'a1', annotation_type: type, label_id: 'l1', points, locked: false };
+function ann(type: Annotation['annotationType'], points: Point[]): Annotation {
+  return { id: 'a1', annotationType: type, labelId: 'l1', points, locked: false };
 }
 
 describe('engine-bridge OBB 往返', () => {
@@ -68,7 +68,7 @@ describe('engine-bridge OBB 往返', () => {
     expect(shape.className).toBe('OBB');
 
     const back = shapeToAnnotation(shape, LABELS)!;
-    expect(back.annotation_type).toBe('obb');
+    expect(back.annotationType).toBe('obb');
     expect(back.points).toHaveLength(4);
     back.points.forEach((p, i) => {
       expect(p.x).toBeCloseTo(points[i]!.x, 9);
@@ -87,7 +87,7 @@ describe('engine-bridge OBB 往返', () => {
       LABELS,
     )!;
     expect(once.className).toBe('OBB');
-    expect(shapeToAnnotation(once, LABELS)!.annotation_type).toBe('obb');
+    expect(shapeToAnnotation(once, LABELS)!.annotationType).toBe('obb');
   });
 
   it('fixed_obb / line_obb 存量记录同样还原成 OBB（三个工具几何完全相同）', () => {
@@ -95,7 +95,7 @@ describe('engine-bridge OBB 往返', () => {
     for (const type of ['fixed_obb', 'line_obb'] as const) {
       const shape = annotationToShape(ann(type, points), LABELS);
       expect(shape).toBeInstanceOf(OBB);
-      expect(shapeToAnnotation(shape!, LABELS)!.annotation_type).toBe('obb');
+      expect(shapeToAnnotation(shape!, LABELS)!.annotationType).toBe('obb');
     }
   });
 
@@ -110,7 +110,7 @@ describe('engine-bridge OBB 往返', () => {
     const shape = annotationToShape(ann('polygon', points), LABELS);
     expect(shape).toBeInstanceOf(Polygon);
     expect(shape!.className).toBe('Polygon');
-    expect(shapeToAnnotation(shape!, LABELS)!.annotation_type).toBe('polygon');
+    expect(shapeToAnnotation(shape!, LABELS)!.annotationType).toBe('polygon');
   });
 
   it('点数不是 4 的 obb 不会生成 OBB，也不会写出一个撒谎的 obb 类型', () => {
@@ -129,7 +129,7 @@ describe('engine-bridge OBB 往返', () => {
       ],
       closed: true,
     }).setAttr('annotationId', 'a1');
-    expect(shapeToAnnotation(o, LABELS)!.annotation_type).toBe('polygon');
+    expect(shapeToAnnotation(o, LABELS)!.annotationType).toBe('polygon');
   });
 });
 
@@ -188,13 +188,13 @@ describe('engine-bridge 父链平移补偿（Group 内形状）', () => {
   });
 });
 
-describe('engine-bridge 用户组合（group_id）', () => {
-  const tri = (id: string, x: number, group_id?: string): Annotation => ({
+describe('engine-bridge 用户组合（groupId）', () => {
+  const tri = (id: string, x: number, groupId?: string): Annotation => ({
     id,
-    annotation_type: 'polygon',
-    label_id: 'l1',
+    annotationType: 'polygon',
+    labelId: 'l1',
     locked: false,
-    group_id,
+    groupId,
     points: [
       { x, y: 0 },
       { x: x + 20, y: 0 },
@@ -202,14 +202,14 @@ describe('engine-bridge 用户组合（group_id）', () => {
     ],
   });
 
-  /** 场景里唯一的用户组（没有就说明 attachShapes 没按 group_id 归组） */
+  /** 场景里唯一的用户组（没有就说明 attachShapes 没按 groupId 归组） */
   function theUserGroup(layer: Layer): Group {
     const found = layer.getChildren().find(c => isUserGroup(c)) as Group | undefined;
     if (!found) throw new Error('场景里没有用户组');
     return found;
   }
 
-  it('annotationToShape 把 group_id 盖成 groupPath，attachShapes 据此归组，散的留在顶层', () => {
+  it('annotationToShape 把 groupId 盖成 groupPath，attachShapes 据此归组，散的留在顶层', () => {
     const layer = new Layer();
     const a = annotationToShape(tri('a', 0, 'g1'), LABELS)!;
     const b = annotationToShape(tri('b', 40, 'g1'), LABELS)!;
@@ -249,7 +249,7 @@ describe('engine-bridge 用户组合（group_id）', () => {
   });
 
   it('shapeToAnnotation 对用户组返回 null —— 容器本身不是一条标注', () => {
-    // 少了这个判定，用户组会被当成 pose 组写出一条 annotation_type:'pose' 的假标注
+    // 少了这个判定，用户组会被当成 pose 组写出一条 annotationType:'pose' 的假标注
     const layer = new Layer();
     attachShapes(layer, [
       annotationToShape(tri('a', 0, 'g1'), LABELS)!,
@@ -262,8 +262,8 @@ describe('engine-bridge 用户组合（group_id）', () => {
   it('pose 组自身带 annotationId，不算用户组，也不会被 attachShapes 复用', () => {
     const poseAnn: Annotation = {
       id: 'p1',
-      annotation_type: 'pose',
-      label_id: 'l1',
+      annotationType: 'pose',
+      labelId: 'l1',
       locked: false,
       points: [
         { x: 0, y: 0 },
@@ -275,7 +275,7 @@ describe('engine-bridge 用户组合（group_id）', () => {
 
     expect(isUserGroup(pose)).toBe(false);
     expect(userGroupOf(pose)).toBeNull();
-    expect(shapeToAnnotation(pose, LABELS)!.annotation_type).toBe('pose');
+    expect(shapeToAnnotation(pose, LABELS)!.annotationType).toBe('pose');
 
     const layer = new Layer();
     attachShapes(layer, [pose, annotationToShape(tri('a', 0, 'g1'), LABELS)!]);
@@ -284,7 +284,7 @@ describe('engine-bridge 用户组合（group_id）', () => {
     expect(theUserGroup(layer).getChildren()).toHaveLength(1);
   });
 
-  it('组被拖动后，成员的世界坐标与 group_id 都还在', () => {
+  it('组被拖动后，成员的世界坐标与 groupId 都还在', () => {
     const layer = new Layer();
     const a = annotationToShape(tri('a', 0, 'g1'), LABELS)!;
     const b = annotationToShape(tri('b', 40, 'g1'), LABELS)!;
@@ -315,13 +315,13 @@ describe('engine-bridge 用户组合（group_id）', () => {
   });
 });
 
-describe('engine-bridge 嵌套用户组合（group_id 是路径）', () => {
-  const at = (id: string, x: number, group_id?: string): Annotation => ({
+describe('engine-bridge 嵌套用户组合（groupId 是路径）', () => {
+  const at = (id: string, x: number, groupId?: string): Annotation => ({
     id,
-    annotation_type: 'polygon',
-    label_id: 'l1',
+    annotationType: 'polygon',
+    labelId: 'l1',
     locked: false,
-    group_id,
+    groupId,
     points: [
       { x, y: 0 },
       { x: x + 20, y: 0 },
@@ -329,8 +329,8 @@ describe('engine-bridge 嵌套用户组合（group_id 是路径）', () => {
     ],
   });
 
-  const shape = (id: string, x: number, group_id?: string) =>
-    annotationToShape(at(id, x, group_id), LABELS)!;
+  const shape = (id: string, x: number, groupId?: string) =>
+    annotationToShape(at(id, x, groupId), LABELS)!;
 
   /** 按 groupId 属性找用户组（嵌套时外层组和内层组都在场景里，必须按 id 认） */
   function groupById(layer: Layer, gid: string): Group {
@@ -440,12 +440,12 @@ describe('engine-bridge 嵌套用户组合（group_id 是路径）', () => {
 });
 
 describe('engine-bridge 选中单位（列表 ↔ 画布的共同口径）', () => {
-  const at = (id: string, x: number, group_id?: string): Annotation => ({
+  const at = (id: string, x: number, groupId?: string): Annotation => ({
     id,
-    annotation_type: 'polygon',
-    label_id: 'l1',
+    annotationType: 'polygon',
+    labelId: 'l1',
     locked: false,
-    group_id,
+    groupId,
     points: [
       { x, y: 0 },
       { x: x + 20, y: 0 },
@@ -529,12 +529,12 @@ describe('engine-bridge 选中单位（列表 ↔ 画布的共同口径）', () 
 });
 
 describe('engine-bridge 画布选中覆盖了哪些标注（不改写意图）', () => {
-  const at = (id: string, x: number, group_id?: string): Annotation => ({
+  const at = (id: string, x: number, groupId?: string): Annotation => ({
     id,
-    annotation_type: 'polygon',
-    label_id: 'l1',
+    annotationType: 'polygon',
+    labelId: 'l1',
     locked: false,
-    group_id,
+    groupId,
     points: [
       { x, y: 0 },
       { x: x + 20, y: 0 },
@@ -585,7 +585,7 @@ describe('engine-bridge 画布选中覆盖了哪些标注（不改写意图）',
 });
 
 describe('engine-bridge 列表上浮到整个组（outermostGroupMemberIds）', () => {
-  const A = (id: string, group_id?: string) => ({ id, group_id });
+  const A = (id: string, groupId?: string) => ({ id, groupId });
 
   it('平面组：一次上浮就是整组', () => {
     const anns = [A('a1', 'G'), A('a2', 'G'), A('c')];
@@ -659,18 +659,18 @@ describe('engine-bridge remapKeypoints（定义删/换序时 keypoints 跟着走
   });
 });
 
-describe('engine-bridge pose keypoints 持久化（不依赖 keypoint_defs）', () => {
+describe('engine-bridge pose keypoints 持久化（不依赖 keypointDefs）', () => {
   const DEFS = [
     { name: 'head', color: '#f38ba8' },
     { name: 'hand', color: '#a6e3a1' },
     { name: 'foot', color: '#89b4fa' },
   ];
-  const LABELS: LabelDef[] = [{ id: 'l1', name: 'person', color: '#ff0000', keypoint_defs: DEFS }];
+  const LABELS: LabelDef[] = [{ id: 'l1', name: 'person', color: '#ff0000', keypointDefs: DEFS }];
 
   const poseAnn = (): Annotation => ({
     id: 'p1',
-    annotation_type: 'pose',
-    label_id: 'l1',
+    annotationType: 'pose',
+    labelId: 'l1',
     locked: false,
     points: [
       { x: 0, y: 0 },
@@ -696,7 +696,7 @@ describe('engine-bridge pose keypoints 持久化（不依赖 keypoint_defs）', 
     const group = annotationToShape(poseAnn(), LABELS)! as Group;
     // 定义被删到只剩 1 个，节点却还有 3 个
     const short: LabelDef[] = [
-      { id: 'l1', name: 'person', color: '#f00', keypoint_defs: DEFS.slice(0, 1) },
+      { id: 'l1', name: 'person', color: '#f00', keypointDefs: DEFS.slice(0, 1) },
     ];
     expect(shapeToAnnotation(group, short)!.keypoints).toHaveLength(3);
   });
@@ -721,7 +721,7 @@ describe('engine-bridge pose keypoints 持久化（不依赖 keypoint_defs）', 
 
   it('类名角标：普通形状挂自己，pose 组挂 bbox，关键点不挂', () => {
     const rect = annotationToShape(
-      { ...poseAnn(), annotation_type: 'rectangle', keypoints: undefined },
+      { ...poseAnn(), annotationType: 'rectangle', keypoints: undefined },
       LABELS,
     )!;
     expect(rect.name()).toBe('person');
@@ -768,14 +768,14 @@ describe('engine-bridge 事件目标解析（pose 子节点归宿主）', () => 
     { name: 'hand', color: '#a6e3a1' },
     { name: 'foot', color: '#89b4fa' },
   ];
-  const LABELS: LabelDef[] = [{ id: 'l1', name: 'person', color: '#ff0000', keypoint_defs: DEFS }];
+  const LABELS: LabelDef[] = [{ id: 'l1', name: 'person', color: '#ff0000', keypointDefs: DEFS }];
 
   const poseGroup = (): Group =>
     annotationToShape(
       {
         id: 'p1',
-        annotation_type: 'pose',
-        label_id: 'l1',
+        annotationType: 'pose',
+        labelId: 'l1',
         locked: false,
         points: [
           { x: 0, y: 0 },
@@ -814,8 +814,8 @@ describe('engine-bridge 事件目标解析（pose 子节点归宿主）', () => 
     const rect = annotationToShape(
       {
         id: 'a1',
-        annotation_type: 'rectangle',
-        label_id: 'l1',
+        annotationType: 'rectangle',
+        labelId: 'l1',
         locked: false,
         points: [
           { x: 0, y: 0 },
@@ -845,14 +845,14 @@ describe('engine-bridge 删除计划（删零件 vs 删整条）', () => {
     { name: 'hand', color: '#a6e3a1' },
     { name: 'foot', color: '#89b4fa' },
   ];
-  const LABELS: LabelDef[] = [{ id: 'l1', name: 'person', color: '#ff0000', keypoint_defs: DEFS }];
+  const LABELS: LabelDef[] = [{ id: 'l1', name: 'person', color: '#ff0000', keypointDefs: DEFS }];
 
   const poseGroup = (): Group =>
     annotationToShape(
       {
         id: 'p1',
-        annotation_type: 'pose',
-        label_id: 'l1',
+        annotationType: 'pose',
+        labelId: 'l1',
         locked: false,
         points: [
           { x: 0, y: 0 },
@@ -867,12 +867,12 @@ describe('engine-bridge 删除计划（删零件 vs 删整条）', () => {
       LABELS,
     )! as Group;
 
-  const rectAnn = (id: string, x = 0, group_id?: string): Annotation => ({
+  const rectAnn = (id: string, x = 0, groupId?: string): Annotation => ({
     id,
-    annotation_type: 'rectangle',
-    label_id: 'l1',
+    annotationType: 'rectangle',
+    labelId: 'l1',
     locked: false,
-    group_id,
+    groupId,
     points: [
       { x, y: 0 },
       { x: x + 20, y: 20 },
@@ -914,8 +914,8 @@ describe('engine-bridge 删除计划（删零件 vs 删整条）', () => {
 describe('engine-bridge 标注展示/保护标记投影（hidden / locked）', () => {
   const rectAnn = (extra: Partial<Annotation> = {}): Annotation => ({
     id: 'a1',
-    annotation_type: 'rectangle',
-    label_id: 'l1',
+    annotationType: 'rectangle',
+    labelId: 'l1',
     points: [
       { x: 10, y: 20 },
       { x: 110, y: 80 },
@@ -926,8 +926,8 @@ describe('engine-bridge 标注展示/保护标记投影（hidden / locked）', (
 
   const poseAnn = (extra: Partial<Annotation> = {}): Annotation => ({
     id: 'p1',
-    annotation_type: 'pose',
-    label_id: 'l1',
+    annotationType: 'pose',
+    labelId: 'l1',
     points: [
       { x: 10, y: 20 },
       { x: 110, y: 80 },
@@ -980,27 +980,27 @@ describe('engine-bridge 标注展示/保护标记投影（hidden / locked）', (
     expect(shape.listening()).toBe(true);
   });
 
-  it('hidden / locked / from_predict 随 payload 往返无损', () => {
+  it('hidden / locked / fromPredict 随 payload 往返无损', () => {
     // 旧实现是「只去不回」：shapeToAnnotation 故意吐 locked:false，一次往返就把面板加的锁清掉。
     // payload 上了节点之后，这几个字段跟着节点走，往返必须原样回来。
     const shape = annotationToShape(
-      rectAnn({ hidden: true, locked: true, from_predict: true }),
+      rectAnn({ hidden: true, locked: true, fromPredict: true }),
       LABELS,
     )!;
     const round = shapeToAnnotation(shape, LABELS)!;
     expect(round.locked).toBe(true);
     expect(round.hidden).toBe(true);
-    expect(round.from_predict).toBe(true);
-    expect(round.label_id).toBe('l1');
-    expect(round.annotation_type).toBe('rectangle');
+    expect(round.fromPredict).toBe(true);
+    expect(round.labelId).toBe('l1');
+    expect(round.annotationType).toBe('rectangle');
   });
 });
 
 describe('engine-bridge 就地更新（applyAnnotationToShape 不换节点）', () => {
   const rectAnn = (points: Point[], extra: Partial<Annotation> = {}): Annotation => ({
     id: 'a1',
-    annotation_type: 'rectangle',
-    label_id: 'l1',
+    annotationType: 'rectangle',
+    labelId: 'l1',
     points,
     locked: false,
     ...extra,
@@ -1031,7 +1031,7 @@ describe('engine-bridge 就地更新（applyAnnotationToShape 不换节点）', 
           { x: 40, y: 30 },
           { x: 90, y: 70 },
         ],
-        { label_id: 'l2' },
+        { labelId: 'l2' },
       ),
       [...LABELS, { id: 'l2', name: 'bus', color: '#00ff00' }],
     );
@@ -1120,12 +1120,12 @@ describe('engine-bridge 就地更新（applyAnnotationToShape 不换节点）', 
       { name: 'foot', color: '#89b4fa' },
     ];
     const poseLabels: LabelDef[] = [
-      { id: 'l1', name: 'person', color: '#ff0000', keypoint_defs: DEFS },
+      { id: 'l1', name: 'person', color: '#ff0000', keypointDefs: DEFS },
     ];
     const poseAnn = (points: Point[], keypoints: (KeypointInstance | null)[]): Annotation => ({
       id: 'p1',
-      annotation_type: 'pose',
-      label_id: 'l1',
+      annotationType: 'pose',
+      labelId: 'l1',
       locked: false,
       points,
       keypoints,
@@ -1191,12 +1191,12 @@ describe('engine-bridge 就地更新（applyAnnotationToShape 不换节点）', 
       { name: 'hand', color: '#a6e3a1' },
     ];
     const poseLabels: LabelDef[] = [
-      { id: 'l1', name: 'person', color: '#ff0000', keypoint_defs: DEFS },
+      { id: 'l1', name: 'person', color: '#ff0000', keypointDefs: DEFS },
     ];
     const mk = (keypoints: (KeypointInstance | null)[]): Annotation => ({
       id: 'p1',
-      annotation_type: 'pose',
-      label_id: 'l1',
+      annotationType: 'pose',
+      labelId: 'l1',
       locked: false,
       points: [
         { x: 0, y: 0 },
@@ -1230,8 +1230,8 @@ describe('engine-bridge 就地更新（applyAnnotationToShape 不换节点）', 
 describe('engine-bridge 业务字段随节点走（payload）', () => {
   const rectAnn = (points: Point[], extra: Partial<Annotation> = {}): Annotation => ({
     id: 'a1',
-    annotation_type: 'rectangle',
-    label_id: 'l1',
+    annotationType: 'rectangle',
+    labelId: 'l1',
     points,
     locked: false,
     ...extra,
@@ -1244,13 +1244,13 @@ describe('engine-bridge 业务字段随节点走（payload）', () => {
       'annotationId',
       'a1',
     );
-    expect(shapeToAnnotation(obb, LABELS)!.annotation_type).toBe('obb');
+    expect(shapeToAnnotation(obb, LABELS)!.annotationType).toBe('obb');
 
     const quad = new Polygon({
       points: rectCorners(60, 60, 30, 20, 15),
       closed: true,
     }).setAttr('annotationId', 'a2');
-    expect(shapeToAnnotation(quad, LABELS)!.annotation_type).toBe('polygon');
+    expect(shapeToAnnotation(quad, LABELS)!.annotationType).toBe('polygon');
   });
 
   it('payload 是快照：改入参不会串进节点', () => {
@@ -1264,10 +1264,10 @@ describe('engine-bridge 业务字段随节点走（payload）', () => {
     const shape = annotationToShape(source, LABELS)!;
 
     source.hidden = false; // store 侧原地改
-    source.label_id = 'l9';
+    source.labelId = 'l9';
 
     expect(getAnnotationMeta(shape)!.hidden).toBe(true);
-    expect(getAnnotationMeta(shape)!.label_id).toBe('l1');
+    expect(getAnnotationMeta(shape)!.labelId).toBe('l1');
     expect(shapeToAnnotation(shape, LABELS)!.hidden).toBe(true);
     expect(getAnnotationMeta(shape)).not.toBe(source);
   });
@@ -1306,8 +1306,8 @@ describe('engine-bridge 业务字段随节点走（payload）', () => {
     const pts = rectCorners(20, 20, 10, 10, 0);
     for (const type of ['fixed_obb', 'line_obb'] as const) {
       const shape = annotationToShape(ann(type, pts), LABELS)!;
-      expect(getAnnotationMeta(shape)!.annotation_type).toBe('obb');
-      expect(shapeToAnnotation(shape, LABELS)!.annotation_type).toBe('obb');
+      expect(getAnnotationMeta(shape)!.annotationType).toBe('obb');
+      expect(shapeToAnnotation(shape, LABELS)!.annotationType).toBe('obb');
     }
   });
 
@@ -1316,7 +1316,7 @@ describe('engine-bridge 业务字段随节点走（payload）', () => {
     // 那条标注下次加载就在画布上凭空消失，且再也选不中去修
     const shape = annotationToShape(ann('obb', rectCorners(50, 50, 30, 20, 0)), LABELS)!;
     (shape as unknown as { points: () => unknown[] }).points().pop();
-    expect(shapeToAnnotation(shape, LABELS)!.annotation_type).toBe('polygon');
+    expect(shapeToAnnotation(shape, LABELS)!.annotationType).toBe('polygon');
   });
 });
 

@@ -44,7 +44,7 @@ export function annotationToShape(ann: Annotation, labels: LabelDef[]): Shape | 
   const shape = _annotationToShape(ann, labels);
   if (!shape) return null;
   // groupPath 挂在形状上，attachShapes 靠它把形状挂回原来的位置（含嵌套组合）
-  if (ann.group_id) shape.setAttr('groupPath', ann.group_id);
+  if (ann.groupId) shape.setAttr('groupPath', ann.groupId);
   applyAnnotationMeta(shape, ann);
   return shape;
 }
@@ -76,13 +76,13 @@ const ANNOTATION_META = 'annotationMeta';
  * 形状身上携带的业务字段 —— **几何与分组除外**。
  *
  * - `points` / `keypoints` 永远从节点**现读**，这里不放副本，免得有人读到过期数据；
- * - `group_id` 由场景结构现算（见 `groupPathOf`），组合/解组就会变，不能缓存。
+ * - `groupId` 由场景结构现算（见 `groupPathOf`），组合/解组就会变，不能缓存。
  *
  * 其余字段随节点走。反向同步因此不必再从渲染形态**猜**业务语义 ——
  * 「OBB 被 instanceof Polygon 降级成 polygon」「往返一次把面板加的锁冲掉」这两类事故，
  * 根源都是在猜。往 {@link Annotation} 新增业务字段即可自动带上，不用改转换器。
  */
-export type AnnotationMeta = Omit<Annotation, 'points' | 'keypoints' | 'group_id'>;
+export type AnnotationMeta = Omit<Annotation, 'points' | 'keypoints' | 'groupId'>;
 
 /**
  * 把业务字段挂到节点上（存副本，调用方后续改动不会串进来）。
@@ -96,12 +96,12 @@ export type AnnotationMeta = Omit<Annotation, 'points' | 'keypoints' | 'group_id
 export function setAnnotationMeta(node: Shape | Group, ann: Annotation): void {
   const meta: AnnotationMeta = {
     id: ann.id,
-    annotation_type: _persistType(ann.annotation_type),
-    label_id: ann.label_id,
+    annotationType: _persistType(ann.annotationType),
+    labelId: ann.labelId,
     locked: ann.locked,
   };
   if (ann.hidden !== undefined) meta.hidden = ann.hidden;
-  if (ann.from_predict !== undefined) meta.from_predict = ann.from_predict;
+  if (ann.fromPredict !== undefined) meta.fromPredict = ann.fromPredict;
   node.setAttr(ANNOTATION_META, meta);
 }
 
@@ -113,7 +113,7 @@ export function setAnnotationMeta(node: Shape | Group, ann: Annotation): void {
  * （`fixed_rect` 是纯工具类型，压根进不了 `Annotation`。）
  * 归一在写 payload 时做一次，之后读写两边看到的永远是同一个类型。
  */
-function _persistType(type: Annotation['annotation_type']): Annotation['annotation_type'] {
+function _persistType(type: Annotation['annotationType']): Annotation['annotationType'] {
   switch (type) {
     case 'fixed_obb':
     case 'line_obb':
@@ -163,14 +163,14 @@ export function applyAnnotationMeta(shape: Shape | Group, ann: Annotation): void
  * @param target 已在场景里的形状（普通形状或 pose 组）
  * @param ann 对应的业务标注
  * @param labels 项目标签（供颜色与类名角标）
- * @returns 节点类型对不上（annotation_type 变了）时返回 false，调用方再退回重建
+ * @returns 节点类型对不上（annotationType 变了）时返回 false，调用方再退回重建
  */
 export function applyAnnotationToShape(
   target: Shape | Group,
   ann: Annotation,
   labels: LabelDef[],
 ): boolean {
-  const label = labels.find(l => l.id === ann.label_id);
+  const label = labels.find(l => l.id === ann.labelId);
   const next = _annotationToShapeInner(ann, label, label?.color ?? '#89b4fa');
   if (!next) return false;
 
@@ -193,7 +193,7 @@ export function applyAnnotationToShape(
 }
 
 function _annotationToShape(ann: Annotation, labels: LabelDef[]): Shape | Group | null {
-  const label = labels.find(l => l.id === ann.label_id);
+  const label = labels.find(l => l.id === ann.labelId);
   const color = label?.color ?? '#89b4fa';
   const shape = _annotationToShapeInner(ann, label, color);
   if (shape) applyNameLabel(shape, label?.name);
@@ -225,7 +225,7 @@ function _annotationToShapeInner(
   label: LabelDef | undefined,
   color: string,
 ): Shape | Group | null {
-  switch (ann.annotation_type) {
+  switch (ann.annotationType) {
     case 'rectangle':
       return _annotationToRect(ann, color);
     case 'point':
@@ -245,7 +245,7 @@ function _annotationToShapeInner(
     case 'pose':
       return _annotationToPoseGroup(ann, label);
     default:
-      console.warn(`[engine-bridge] 尚不支持的标注类型: ${ann.annotation_type}`);
+      console.warn(`[engine-bridge] 尚不支持的标注类型: ${ann.annotationType}`);
       return null;
   }
 }
@@ -266,11 +266,11 @@ function _annotationToShapeInner(
 export function shapeToAnnotation(shape: Shape | Group, labels: LabelDef[]): Annotation | null {
   const geometry = _readGeometry(shape, labels);
   if (!geometry) return null;
-  const meta = getAnnotationMeta(shape) ?? _bootstrapMeta(shape, geometry.annotation_type);
+  const meta = getAnnotationMeta(shape) ?? _bootstrapMeta(shape, geometry.annotationType);
   return {
     ...meta,
     // 类型必须与几何自洽：obb 定义上恒为 4 点，宁可降级成 polygon 也不写一个撒谎的类型
-    annotation_type: _constrainType(meta.annotation_type, geometry.points),
+    annotationType: _constrainType(meta.annotationType, geometry.points),
     points: geometry.points,
     ...(geometry.keypoints ? { keypoints: geometry.keypoints } : {}),
   };
@@ -282,7 +282,7 @@ interface ShapeGeometry {
    * 由引擎类名**正向查表**得到的标注类型。
    * 只在节点没有 payload 时用；有 payload 一律以 payload 为准。
    */
-  annotation_type: Annotation['annotation_type'];
+  annotationType: Annotation['annotationType'];
   points: Annotation['points'];
   keypoints?: Annotation['keypoints'];
 }
@@ -297,7 +297,7 @@ interface ShapeGeometry {
  * `fixed_rect` / `fixed_obb` / `line_obb` 是工具变体，落盘统一归到 rectangle / obb ——
  * Rust 导出只匹配字面量 "polygon" | "obb"，写工具名会被 YOLO/COCO 静默丢弃。
  */
-const ANNOTATION_TYPE_BY_CLASS: Record<string, Annotation['annotation_type']> = {
+const ANNOTATION_TYPE_BY_CLASS: Record<string, Annotation['annotationType']> = {
   Rect: 'rectangle',
   Circle: 'circle',
   Ellipse: 'ellipse',
@@ -322,7 +322,7 @@ function _readGeometry(shape: Shape | Group, labels: LabelDef[]): ShapeGeometry 
     case 'Rect': {
       const rect = s as Rect;
       return {
-        annotation_type: 'rectangle',
+        annotationType: 'rectangle',
         points: [
           { x: rect.x() + o.dx, y: rect.y() + o.dy },
           { x: rect.x() + o.dx + rect.width(), y: rect.y() + o.dy + rect.height() },
@@ -331,7 +331,7 @@ function _readGeometry(shape: Shape | Group, labels: LabelDef[]): ShapeGeometry 
     }
     case 'Point': {
       const p = s as Point;
-      return { annotation_type: 'point', points: [{ x: p.x() + o.dx, y: p.y() + o.dy }] };
+      return { annotationType: 'point', points: [{ x: p.x() + o.dx, y: p.y() + o.dy }] };
     }
     case 'Circle': {
       const c = s as Circle;
@@ -339,7 +339,7 @@ function _readGeometry(shape: Shape | Group, labels: LabelDef[]): ShapeGeometry 
       const cy = c.y() + o.dy;
       const r = c.radius();
       return {
-        annotation_type: 'circle',
+        annotationType: 'circle',
         points: [
           { x: cx, y: cy },
           { x: cx + r, y: cy },
@@ -351,7 +351,7 @@ function _readGeometry(shape: Shape | Group, labels: LabelDef[]): ShapeGeometry 
       const cx = e.x() + o.dx;
       const cy = e.y() + o.dy;
       return {
-        annotation_type: 'ellipse',
+        annotationType: 'ellipse',
         points: [
           { x: cx, y: cy },
           { x: cx + e.radiusX(), y: cy },
@@ -360,11 +360,11 @@ function _readGeometry(shape: Shape | Group, labels: LabelDef[]): ShapeGeometry 
       };
     }
     case 'OBB':
-      return { annotation_type: 'obb', points: _offsetPoints(s.points(), o) };
+      return { annotationType: 'obb', points: _offsetPoints(s.points(), o) };
     case 'Polygon':
-      return { annotation_type: 'polygon', points: _offsetPoints(s.points(), o) };
+      return { annotationType: 'polygon', points: _offsetPoints(s.points(), o) };
     case 'Line':
-      return { annotation_type: 'line', points: _offsetPoints(s.points(), o) };
+      return { annotationType: 'line', points: _offsetPoints(s.points(), o) };
     default:
       return null;
   }
@@ -384,7 +384,7 @@ function _readPoseGeometry(group: Group, labels: LabelDef[]): ShapeGeometry {
       ]
     : [];
 
-  // 按 keypointIndex 归位，**留洞**，不看 keypoint_defs：
+  // 按 keypointIndex 归位，**留洞**，不看 keypointDefs：
   // 定义可能正在被改（删/换序），defs 变短或暂时对不上就会把 keypoints 截断甚至清空，
   // 再写回 store 就是静默丢数据。下标是创建点时盖的，本身就是顺序的真相。
   const placed = children.filter((c: any) => c instanceof Point) as unknown as Point[];
@@ -399,14 +399,14 @@ function _readPoseGeometry(group: Group, labels: LabelDef[]): ShapeGeometry {
   // 长度取「defs 长度」与「最大下标 + 1」的较大者：既对齐 defs 让导出拿到完整一行，
   // 又保证任何已放置的点都不会因为 defs 暂时变短而被截掉。
   const labelId = group.getAttr<string>('labelId') ?? '';
-  const len = Math.max(labels.find(l => l.id === labelId)?.keypoint_defs?.length ?? 0, maxIdx + 1);
+  const len = Math.max(labels.find(l => l.id === labelId)?.keypointDefs?.length ?? 0, maxIdx + 1);
   const keypoints: NonNullable<Annotation['keypoints']> = [];
   for (let i = 0; i < len; i++) {
     const p = byIndex.get(i);
     keypoints.push(p ? { x: p.x() + o.dx, y: p.y() + o.dy, visibility: p.visibility() } : null);
   }
 
-  return { annotation_type: 'pose', points, keypoints };
+  return { annotationType: 'pose', points, keypoints };
 }
 
 /**
@@ -419,12 +419,12 @@ function _readPoseGeometry(group: Group, labels: LabelDef[]): ShapeGeometry {
  */
 function _bootstrapMeta(
   shape: Shape | Group,
-  annotationType: Annotation['annotation_type'],
+  annotationType: Annotation['annotationType'],
 ): AnnotationMeta {
   return {
     id: shape.getAttr<string>('annotationId') ?? shape.id() ?? `ann_${Date.now()}`,
-    annotation_type: annotationType,
-    label_id: shape.getAttr<string>('labelId') ?? '',
+    annotationType: annotationType,
+    labelId: shape.getAttr<string>('labelId') ?? '',
     locked: false,
   };
 }
@@ -436,9 +436,9 @@ function _bootstrapMeta(
  * 那条标注下次加载就在画布上凭空消失，且再也选不中去修。
  */
 function _constrainType(
-  type: Annotation['annotation_type'],
+  type: Annotation['annotationType'],
   points: Annotation['points'],
-): Annotation['annotation_type'] {
+): Annotation['annotationType'] {
   return type === 'obb' && points.length !== 4 ? 'polygon' : type;
 }
 
@@ -483,7 +483,7 @@ export function userGroupOf(node: { parent?: unknown } | null | undefined): Grou
  *
  * 路径 = 从最外层组到最内层组的 id 链：`ggg/aaa` 表示「组 aaa 装在组 ggg 里」。
  * id 由 crypto.randomUUID() 产生，不含 `/`，分隔不会与 id 撞车。
- * 只有一层组合时路径就是那个 id 本身 —— 早期落盘的 group_id 原样有效，无需迁移。
+ * 只有一层组合时路径就是那个 id 本身 —— 早期落盘的 groupId 原样有效，无需迁移。
  */
 export const GROUP_PATH_SEP = '/';
 
@@ -670,22 +670,22 @@ export function coveredAnnotationIds(
  * 平面组只有一层，所以只升一层的写法在那儿碰巧是对的。
  */
 export function outermostGroupMemberIds(
-  annotations: { id: string; group_id?: string }[],
+  annotations: { id: string; groupId?: string }[],
   id: string,
 ): string[] {
-  const gid = annotations.find(a => a.id === id)?.group_id;
+  const gid = annotations.find(a => a.id === id)?.groupId;
   if (!gid) return [];
   const root = gid.split(GROUP_PATH_SEP)[0]!;
   const prefix = root + GROUP_PATH_SEP;
   return annotations
-    .filter(a => a.group_id === root || a.group_id?.startsWith(prefix))
+    .filter(a => a.groupId === root || a.groupId?.startsWith(prefix))
     .map(a => a.id);
 }
 
 /**
  * 按 origins 把一条标注的 keypoints 重排：**新第 i 项 ← 旧第 origins[i] 个**（-1 = 新建）。
  *
- * `keypoints[i]` 对齐 `keypoint_defs[i]`，所以定义删了或换了顺序，keypoints 必须
+ * `keypoints[i]` 对齐 `keypointDefs[i]`，所以定义删了或换了顺序，keypoints 必须
  * 跟着换，否则坐标整体错位到别的关节上（删定义丢数据就是这么来的）。
  *
  * 产出**与 origins 等长**，没对应的槽位是 `null` 空洞，绝不压缩：
@@ -945,7 +945,7 @@ function _annotationToRect(ann: Annotation, color: string): Rect | null {
     id: ann.id,
   })
     .setAttr('annotationId', ann.id)
-    .setAttr('labelId', ann.label_id);
+    .setAttr('labelId', ann.labelId);
 }
 
 function _annotationToPoint(ann: Annotation, color: string): Point | null {
@@ -962,7 +962,7 @@ function _annotationToPoint(ann: Annotation, color: string): Point | null {
     id: ann.id,
   })
     .setAttr('annotationId', ann.id)
-    .setAttr('labelId', ann.label_id);
+    .setAttr('labelId', ann.labelId);
 }
 
 function _annotationToLine(ann: Annotation, color: string): Line | null {
@@ -976,7 +976,7 @@ function _annotationToLine(ann: Annotation, color: string): Line | null {
     id: ann.id,
   })
     .setAttr('annotationId', ann.id)
-    .setAttr('labelId', ann.label_id);
+    .setAttr('labelId', ann.labelId);
 }
 
 function _annotationToPolygon(ann: Annotation, color: string): Polygon | null {
@@ -992,7 +992,7 @@ function _annotationToPolygon(ann: Annotation, color: string): Polygon | null {
     id: ann.id,
   })
     .setAttr('annotationId', ann.id)
-    .setAttr('labelId', ann.label_id);
+    .setAttr('labelId', ann.labelId);
 }
 
 function _annotationToPoseGroup(ann: Annotation, label?: LabelDef): Group | null {
@@ -1007,7 +1007,7 @@ function _annotationToPoseGroup(ann: Annotation, label?: LabelDef): Group | null
     locked: true,
   })
     .setAttr('annotationId', ann.id)
-    .setAttr('labelId', ann.label_id);
+    .setAttr('labelId', ann.labelId);
 
   // bbox → Rect
   const x = Math.min(p1.x, p2.x);
@@ -1030,10 +1030,10 @@ function _annotationToPoseGroup(ann: Annotation, label?: LabelDef): Group | null
   );
 
   // keypoints → Points
-  if (ann.keypoints && label?.keypoint_defs) {
+  if (ann.keypoints && label?.keypointDefs) {
     for (let i = 0; i < ann.keypoints.length; i++) {
       const kp = ann.keypoints[i];
-      const def = label.keypoint_defs[i];
+      const def = label.keypointDefs[i];
       if (!kp || !def) continue;
 
       group.add(
@@ -1077,13 +1077,13 @@ function _annotationToObb(ann: Annotation, color: string): OBB | null {
     id: ann.id,
   })
     .setAttr('annotationId', ann.id)
-    .setAttr('labelId', ann.label_id);
+    .setAttr('labelId', ann.labelId);
 }
 
 /**
  * OBB → Annotation。
  *
- * 始终写死 `annotation_type: 'obb'`：不回写 'fixed_obb'/'line_obb'，因为 Rust 导出的
+ * 始终写死 `annotationType: 'obb'`：不回写 'fixed_obb'/'line_obb'，因为 Rust 导出的
  * YOLO/COCO 只匹配字面量 "polygon" | "obb"（yolo.rs:134 / coco.rs:185），
  * 其余字面量落入 `_ => {}` 被静默丢弃，会改变导出结果。
  *
@@ -1112,7 +1112,7 @@ function _annotationToCircle(ann: Annotation, color: string): Circle | null {
     id: ann.id,
   })
     .setAttr('annotationId', ann.id)
-    .setAttr('labelId', ann.label_id);
+    .setAttr('labelId', ann.labelId);
 }
 
 /** Circle → Annotation */
@@ -1138,7 +1138,7 @@ function _annotationToEllipse(ann: Annotation, color: string): Ellipse | null {
     id: ann.id,
   })
     .setAttr('annotationId', ann.id)
-    .setAttr('labelId', ann.label_id);
+    .setAttr('labelId', ann.labelId);
 }
 
 /** Ellipse → Annotation */

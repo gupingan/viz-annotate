@@ -1,6 +1,12 @@
 /** 推理结果（所有 provider 统一输出格式） */
 export interface PredictResult {
-  label_name: string;
+  /**
+   * 检测到的类别名。
+   *
+   * 用户脚本经 `viz_sdk.submit()` 发上来时写的仍是 `label_name`（SDK 对外契约，
+   * 由 Rust 侧的 serde alias 接住），到前端这里已经是 camelCase。
+   */
+  labelName: string;
   confidence: number;
   /** 边界框 `[x1, y1, x2, y2]`（像素坐标），所有 provider 均会填充 */
   bbox: [number, number, number, number];
@@ -15,23 +21,23 @@ export interface PredictResult {
 /** 三种推理接口共用的参数 */
 export interface PredictCommon {
   /** 置信度阈值 */
-  conf_threshold: number;
+  confThreshold: number;
   /** NMS IoU 阈值 */
-  iou_threshold: number;
+  iouThreshold: number;
   /** 分割多边形简化精度 0.01~1.0（仅 segment 任务生效） */
-  seg_simplify: number;
+  segSimplify: number;
   /** 模型类别名（class_id → class_name），从模型元数据加载后持久化 */
-  class_names: Record<string, string>;
+  classNames: Record<string, string>;
   /** 模型类别名 → 项目标签名映射 */
-  label_mapping: Record<string, string>;
+  labelMapping: Record<string, string>;
 }
 
 /** 本地 ONNX 推理参数 */
 export interface YoloOnnxConfig {
   /** 模型文件路径（.onnx） */
-  model_path: string;
+  modelPath: string;
   /** 模型输入尺寸 */
-  input_size: number;
+  inputSize: number;
 }
 
 /** Ultralytics Cloud REST API 参数 */
@@ -39,23 +45,23 @@ export interface UltralyticsApiConfig {
   /** platform=平台 REST API，dedicated=自部署专用端点 */
   mode: 'platform' | 'dedicated';
   /** API Key（ul_ 开头） */
-  api_key: string;
+  apiKey: string;
   /** 模型标识 owner/project/model（自部署模式下是完整 URL） */
-  model_id: string;
+  modelId: string;
   /** 自部署专用端点 URL（dedicated 模式使用） */
-  endpoint_url: string;
+  endpointUrl: string;
 }
 
 /** 用户自定义 Python 脚本参数 */
 export interface PythonScriptConfig {
   /** Python 可执行文件路径（venv 或系统 python） */
-  python_executable: string;
+  pythonExecutable: string;
   /** 脚本来源模式：true=内联编辑，false=文件路径 */
   inline: boolean;
   /** 内联脚本代码（inline=true 时使用） */
   code: string;
   /** 脚本文件路径（inline=false 时使用） */
-  script_path: string;
+  scriptPath: string;
 }
 
 /**
@@ -71,9 +77,9 @@ export interface PredictConfig {
   /** 三种接口共用的阈值与类别表 */
   common: PredictCommon;
   /** 本地 ONNX 参数 */
-  yolo_onnx: YoloOnnxConfig;
+  yoloOnnx: YoloOnnxConfig;
   /** Ultralytics Cloud 参数 */
-  ultralytics_api: UltralyticsApiConfig;
+  ultralyticsApi: UltralyticsApiConfig;
   /** 自定义 Python 脚本参数 */
-  python_script: PythonScriptConfig;
+  pythonScript: PythonScriptConfig;
 }

@@ -21,32 +21,32 @@ describe('debugData 临时数据生成', () => {
 
   it('八种类型的分支都会走到，pose 的关键点留洞', () => {
     const anns = makeDebugAnnotations({ count: 32, seed: 3 });
-    const types = new Set(anns.map(a => a.annotation_type));
+    const types = new Set(anns.map(a => a.annotationType));
     expect(types.size).toBe(8);
 
-    const poses = anns.filter(a => a.annotation_type === 'pose');
+    const poses = anns.filter(a => a.annotationType === 'pose');
     expect(poses.length).toBeGreaterThan(0);
     for (const p of poses) expect(p.keypoints).toBeDefined();
     // 稀疏：整批里至少有一个槽位是空的（空槽位的渲染分支要被走到）
     expect(poses.some(p => p.keypoints!.some(k => k === null))).toBe(true);
   });
 
-  it('locked / hidden / from_predict 都有分布，好让各条渲染分支被走到', () => {
+  it('locked / hidden / fromPredict 都有分布，好让各条渲染分支被走到', () => {
     const anns = makeDebugAnnotations({ count: 400, seed: 11 });
     expect(anns.some(a => a.locked)).toBe(true);
     expect(anns.some(a => !a.locked)).toBe(true);
     expect(anns.some(a => a.hidden)).toBe(true);
-    expect(anns.some(a => a.from_predict)).toBe(true);
+    expect(anns.some(a => a.fromPredict)).toBe(true);
   });
 
   it('types 只造指定的类型，且轮着来', () => {
     const anns = makeDebugAnnotations({ count: 20, types: ['rectangle', 'pose'], seed: 5 });
-    const types = new Set(anns.map(a => a.annotation_type));
+    const types = new Set(anns.map(a => a.annotationType));
     expect([...types].sort()).toEqual(['pose', 'rectangle']);
 
     // 只要一种，就一条别的都不该有
     const only = makeDebugAnnotations({ count: 10, types: ['obb'], seed: 5 });
-    expect(new Set(only.map(a => a.annotation_type))).toEqual(new Set(['obb']));
+    expect(new Set(only.map(a => a.annotationType))).toEqual(new Set(['obb']));
     for (const a of only) expect(a.points).toHaveLength(4);
 
     // 空列表 = 什么都不造，而不是退化成默认八种
@@ -56,7 +56,7 @@ describe('debugData 临时数据生成', () => {
     for (const t of ['obb', 'fixed_obb', 'line_obb'] as const) {
       const rows = makeDebugAnnotations({ count: 2, types: [t], seed: 1 });
       for (const r of rows) {
-        expect(r.annotation_type).toBe(t);
+        expect(r.annotationType).toBe(t);
         expect(r.points).toHaveLength(4);
       }
     }
@@ -68,7 +68,7 @@ describe('debugData 临时数据生成', () => {
       { id: 'l2', name: 'bus', color: '#0f0' },
     ];
     const anns = makeDebugAnnotations({ count: 50, labels, seed: 2 });
-    for (const a of anns) expect(['l1', 'l2']).toContain(a.label_id);
+    for (const a of anns) expect(['l1', 'l2']).toContain(a.labelId);
   });
 
   it('虚拟图片名带前缀、互不重名，续造时编号接得上', () => {

@@ -192,10 +192,11 @@ describe('Rust 线上字段 ↔ TS 接口', () => {
   it('解析器读得到结构体、rename_all 与属性归属', () => {
     expect(RS.size).toBeGreaterThan(80);
     expect(RS.get('DoneEvent')?.renameAll).toBe('camelCase');
-    expect(RS.get('Annotation')?.renameAll).toBeNull();
+    expect(RS.get('Annotation')?.renameAll).toBe('camelCase');
+    expect(RS.get('ProjectConfig')?.renameAll).toBe('camelCase');
     expect(wireNames(RS.get('Annotation')!)).toEqual([
-      'id', 'annotation_type', 'label_id', 'points', 'locked', 'hidden', 'from_predict',
-      'keypoints', 'group_id',
+      'id', 'annotationType', 'labelId', 'points', 'locked', 'hidden', 'fromPredict',
+      'keypoints', 'groupId',
     ]);
   });
 

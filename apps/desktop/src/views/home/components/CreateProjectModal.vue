@@ -81,12 +81,12 @@ function emptyProject(): ProjectConfig {
     name: '',
     task: 'detect',
     labels: [{ id: crypto.randomUUID(), name: 'object', color: '#ef4444' }],
-    image_dir: '',
-    created_at: '',
-    last_active_image_index: 0,
+    imageDir: '',
+    createdAt: '',
+    lastActiveImageIndex: 0,
     // 默认不上云
-    cloud_sync: false,
-    sync_predict: false,
+    cloudSync: false,
+    syncPredict: false,
   };
 }
 
@@ -96,7 +96,7 @@ function handleCreate() {
     nameError.value = t('home.projectSettings.nameRequired');
     return;
   }
-  if (!project.value.image_dir) {
+  if (!project.value.imageDir) {
     folderError.value = t('home.projectSettings.folderRequired');
     return;
   }
@@ -106,7 +106,7 @@ function handleCreate() {
     return;
   }
 
-  project.value.created_at = new Date().toISOString();
+  project.value.createdAt = new Date().toISOString();
   emit('create', { ...project.value, labels: [...project.value.labels] });
 }
 </script>
@@ -166,13 +166,13 @@ function handleCreate() {
             <Label>{{ t('home.create.imageDir') }}</Label>
             <div class="flex gap-2">
               <Input
-                v-model="project.image_dir"
+                v-model="project.imageDir"
                 :placeholder="t('home.create.selectFolder')"
                 readonly
                 class="h-8 min-w-0 flex-1 text-xs"
                 :aria-invalid="!!nameError"
               />
-              <FileButton directory @change="v => (project.image_dir = v as string)" />
+              <FileButton directory @change="v => (project.imageDir = v as string)" />
             </div>
             <span v-if="folderError" class="text-[11px] text-destructive">{{ folderError }}</span>
           </div>
@@ -183,7 +183,7 @@ function handleCreate() {
                 {{ t('home.projectSettings.cloudSyncHint') }}
               </span>
             </div>
-            <Switch v-model="project.cloud_sync" class="shrink-0" />
+            <Switch v-model="project.cloudSync" class="shrink-0" />
           </div>
           <div class="flex items-center justify-between gap-3">
             <div class="flex flex-col gap-0.5">
@@ -192,7 +192,7 @@ function handleCreate() {
                 {{ t('home.projectSettings.syncPredictHint') }}
               </span>
             </div>
-            <Switch v-model="project.sync_predict" class="shrink-0" />
+            <Switch v-model="project.syncPredict" class="shrink-0" />
           </div>
           <div class="flex flex-col gap-1.5">
             <Label>{{ t('common.labels') }}</Label>
@@ -219,7 +219,7 @@ function handleCreate() {
     :label-id="project.labels[kptEditIndex]!.id"
     :label-name="project.labels[kptEditIndex]!.name || `#${kptEditIndex}`"
     :label-color="project.labels[kptEditIndex]!.color"
-    :keypoint-defs="project.labels[kptEditIndex]!.keypoint_defs ?? []"
+    :keypoint-defs="project.labels[kptEditIndex]!.keypointDefs ?? []"
     :skeleton="project.labels[kptEditIndex]!.skeleton ?? []"
   />
 </template>

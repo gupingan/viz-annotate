@@ -19,23 +19,23 @@ use crate::models::{
 /// 增删字段时两边一起改，测试会比对字段集合。
 #[cfg(test)]
 pub const LOCAL_ONLY_CFG_FIELDS: &[&str] = &[
-    "image_dir",
-    "last_active_label_id",
-    "last_active_image_index",
-    "last_active_image",
-    "last_active_draw_tool",
-    "last_used_at",
-    "cloud_sync",
-    "sync_predict",
+    "imageDir",
+    "lastActiveLabelId",
+    "lastActiveImageIndex",
+    "lastActiveImage",
+    "lastActiveDrawTool",
+    "lastUsedAt",
+    "cloudSync",
+    "syncPredict",
 ];
 
 /// `PredictConfig` 中不上云的字段名（都是路径，不是密钥）。
 /// 约束同 `LOCAL_ONLY_CFG_FIELDS`。
 #[cfg(test)]
 pub const LOCAL_ONLY_PREDICT_FIELDS: &[&str] = &[
-    "yolo_onnx.model_path",
-    "python_script.python_executable",
-    "python_script.script_path",
+    "yoloOnnx.modelPath",
+    "pythonScript.pythonExecutable",
+    "pythonScript.scriptPath",
 ];
 
 /// `AgentConfig` 中不上云的字段名。
@@ -63,6 +63,7 @@ pub const LOCAL_ONLY_SETTINGS_FIELDS: &[&str] = &[
 ///
 /// `id` 与 `name` 都要上云：云端目录名是 ID，而换台机器还得认得出它叫什么。
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
 pub struct ProjectConfigRemote {
     #[serde(default)]
     pub version: u32,
@@ -72,6 +73,7 @@ pub struct ProjectConfigRemote {
     pub name: String,
     pub task: Task,
     pub labels: Vec<LabelDef>,
+    #[serde(alias = "created_at")]
     pub created_at: String,
 }
 
@@ -135,27 +137,39 @@ impl ProjectConfigRemote {
 /// 每个分组都是独立类型，本地加字段不会自动跟着上云。
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
+#[serde(rename_all = "camelCase")]
 pub struct PredictCommonRemote {
+    #[serde(alias = "conf_threshold")]
     pub conf_threshold: f32,
+    #[serde(alias = "iou_threshold")]
     pub iou_threshold: f32,
+    #[serde(alias = "seg_simplify")]
     pub seg_simplify: f32,
+    #[serde(alias = "label_mapping")]
     pub label_mapping: HashMap<String, String>,
+    #[serde(alias = "class_names")]
     pub class_names: HashMap<String, String>,
 }
 
 /// 只有输入尺寸上云，模型路径是本机的。
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
+#[serde(rename_all = "camelCase")]
 pub struct YoloOnnxRemote {
+    #[serde(alias = "input_size")]
     pub input_size: u32,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
+#[serde(rename_all = "camelCase")]
 pub struct UltralyticsApiRemote {
     pub mode: String,
+    #[serde(alias = "api_key")]
     pub api_key: String,
+    #[serde(alias = "model_id")]
     pub model_id: String,
+    #[serde(alias = "endpoint_url")]
     pub endpoint_url: String,
 }
 
@@ -169,12 +183,16 @@ pub struct PythonScriptRemote {
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
+#[serde(rename_all = "camelCase")]
 pub struct PredictConfigRemote {
     pub version: u32,
     pub provider: String,
     pub common: PredictCommonRemote,
+    #[serde(alias = "yolo_onnx")]
     pub yolo_onnx: YoloOnnxRemote,
+    #[serde(alias = "ultralytics_api")]
     pub ultralytics_api: UltralyticsApiRemote,
+    #[serde(alias = "python_script")]
     pub python_script: PythonScriptRemote,
 }
 
@@ -575,10 +593,10 @@ mod tests {
         p.python_script.python_executable = r"D:\py\python.exe".into();
         p.python_script.script_path = "detect.py".into();
         let r = serde_json::to_value(&PredictConfigRemote::from(&p)).unwrap();
-        assert_eq!(r["ultralytics_api"]["api_key"], "ul-secret");
-        assert!(r["yolo_onnx"].get("model_path").is_none());
-        assert!(r["python_script"].get("python_executable").is_none());
-        assert!(r["python_script"].get("script_path").is_none());
+        assert_eq!(r["ultralyticsApi"]["apiKey"], "ul-secret");
+        assert!(r["yoloOnnx"].get("modelPath").is_none());
+        assert!(r["pythonScript"].get("pythonExecutable").is_none());
+        assert!(r["pythonScript"].get("scriptPath").is_none());
     }
 
     #[test]

@@ -19,8 +19,8 @@ export interface LabelDef {
   /** 十六进制颜色值 */
   color: string;
   /** 关键点定义列表（仅 pose 任务使用），顺序即标注顺序 */
-  keypoint_defs?: KeypointDef[];
-  /** 骨架连接（仅 pose 任务使用），每对为 keypoint_defs 的索引 */
+  keypointDefs?: KeypointDef[];
+  /** 骨架连接（仅 pose 任务使用），每对为 keypointDefs 的索引 */
   skeleton?: [number, number][];
 }
 
@@ -34,28 +34,28 @@ export interface ProjectConfig {
   task: Task;
   labels: LabelDef[];
   /** 图片源目录路径 */
-  image_dir: string;
-  created_at: string;
-  last_used_at?: string;
+  imageDir: string;
+  createdAt: string;
+  lastUsedAt?: string;
   /** 上次激活的标签 ID（用于恢复工作状态） */
-  last_active_label_id?: string;
+  lastActiveLabelId?: string;
   /** 上次浏览的图片索引（用于恢复工作状态） */
-  last_active_image_index?: number;
+  lastActiveImageIndex?: number;
   /**
    * 上次浏览的图片文件名。
    *
    * 恢复时**以它为准**：索引只在图片列表一成不变时才对得上，外部增删任何一张
    * 都会让它错位到别的图上。文件名没了（被删/改名）才退回索引。
    */
-  last_active_image?: string;
+  lastActiveImage?: string;
   /** 上次使用的绘图工具（用于恢复工作状态） */
-  last_active_draw_tool?: string;
+  lastActiveDrawTool?: string;
   /**
    * 本机是否参与云同步。默认关闭。
    *
    * 只在本机生效，不随配置上云：关闭状态无法通过同步传播。
    */
-  cloud_sync: boolean;
-  /** predict.json 参不参与云同步。默认关闭，且以 cloud_sync 为前提 */
-  sync_predict: boolean;
+  cloudSync: boolean;
+  /** predict.json 参不参与云同步。默认关闭，且以 cloudSync 为前提 */
+  syncPredict: boolean;
 }

@@ -69,17 +69,17 @@ const filteredProjects = computed(() => {
   }
   return [...list].sort((a, b) => {
     if (sortBy.value === 'name') return a.name.localeCompare(b.name);
-    if (sortBy.value === 'created') return (b.created_at ?? '').localeCompare(a.created_at ?? '');
-    const da = a.last_used_at || a.created_at || '';
-    const db = b.last_used_at || b.created_at || '';
+    if (sortBy.value === 'created') return (b.createdAt ?? '').localeCompare(a.createdAt ?? '');
+    const da = a.lastUsedAt || a.createdAt || '';
+    const db = b.lastUsedAt || b.createdAt || '';
     return db.localeCompare(da);
   });
 });
 
 const recentProjects = computed(() =>
   [...projects.value]
-    .filter(p => p.last_used_at)
-    .sort((a, b) => b.last_used_at!.localeCompare(a.last_used_at!))
+    .filter(p => p.lastUsedAt)
+    .sort((a, b) => b.lastUsedAt!.localeCompare(a.lastUsedAt!))
     .slice(0, 5),
 );
 
@@ -299,7 +299,7 @@ async function cleanupDeleted(event: MouseEvent, id: string) {
  * 清单先逐个读本地台账，没有就不弹空确认框；没开云同步的项目会报错，跳过。
  */
 async function purgeDeletedAll() {
-  const ids = projects.value.filter(p => p.cloud_sync).map(p => p.id);
+  const ids = projects.value.filter(p => p.cloudSync).map(p => p.id);
   let total = 0;
   for (const id of ids) {
     try {
@@ -433,7 +433,7 @@ const batch = ref<{ done: number; total: number } | null>(null);
 /** 批量同步的项目。一键拉取只动云端已有的，云端独有的项目仍由卡片导入 */
 function batchTargets(kind: 'push' | 'pull', only?: Set<string>) {
   return projects.value
-    .filter(p => p.cloud_sync && !syncing.value.has(p.id))
+    .filter(p => p.cloudSync && !syncing.value.has(p.id))
     .filter(p => !only || only.has(p.id))
     .filter(p => kind === 'push' || remoteNames.value.has(p.id))
     .map(p => p.id);
@@ -555,7 +555,7 @@ async function refreshList() {
 function remoteHas(id: string) {
   return (
     appStore.settings.syncProvider !== 'none' &&
-    projects.value.find(p => p.id === id)?.cloud_sync === true &&
+    projects.value.find(p => p.id === id)?.cloudSync === true &&
     remoteNames.value.has(id)
   );
 }
@@ -736,7 +736,7 @@ async function handleSettingsSaved(config: ProjectConfig) {
               <FolderIcon data-icon="inline-start" />
               <span class="truncate text-[13px]">{{ project.name }}</span>
               <span class="ml-auto whitespace-nowrap text-[11px] text-muted-foreground">
-                {{ formatRelativeTime(project.last_used_at) }}
+                {{ formatRelativeTime(project.lastUsedAt) }}
               </span>
             </Button>
           </div>
@@ -753,7 +753,7 @@ async function handleSettingsSaved(config: ProjectConfig) {
             :sync-on="appStore.settings.syncProvider !== 'none'"
             :busy="syncing.has(project.id)"
             :conflict-count="conflictCounts.get(project.id)"
-            :remote-available="project.cloud_sync && remoteNames.has(project.id)"
+            :remote-available="project.cloudSync && remoteNames.has(project.id)"
             :selectable="multiSelect"
             :selected="selectedIds.has(project.id)"
             @open="openProject"

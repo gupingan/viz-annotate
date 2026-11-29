@@ -90,10 +90,10 @@ watch(
     if (v && props.project) {
       editName.value = props.project.name;
       editTask.value = props.project.task || 'detect';
-      editImageDir.value = props.project.image_dir;
+      editImageDir.value = props.project.imageDir;
       editLabels.value = JSON.parse(JSON.stringify(props.project.labels));
-      editCloudSync.value = props.project.cloud_sync ?? false;
-      editSyncPredict.value = props.project.sync_predict ?? false;
+      editCloudSync.value = props.project.cloudSync ?? false;
+      editSyncPredict.value = props.project.syncPredict ?? false;
       nameError.value = '';
       void refreshRemotePredict();
     }
@@ -108,9 +108,9 @@ const hasChanges = computed(() => {
   return (
     editName.value !== props.project.name ||
     editTask.value !== (props.project.task || 'detect') ||
-    editImageDir.value !== props.project.image_dir ||
-    editCloudSync.value !== (props.project.cloud_sync ?? false) ||
-    editSyncPredict.value !== (props.project.sync_predict ?? false) ||
+    editImageDir.value !== props.project.imageDir ||
+    editCloudSync.value !== (props.project.cloudSync ?? false) ||
+    editSyncPredict.value !== (props.project.syncPredict ?? false) ||
     JSON.stringify(editLabels.value) !== JSON.stringify(props.project.labels)
   );
 });
@@ -122,7 +122,7 @@ const canManageCloudImages = computed(
   () =>
     appStore.settings.syncProvider !== 'none' &&
     editCloudSync.value &&
-    (props.project?.cloud_sync ?? false),
+    (props.project?.cloudSync ?? false),
 );
 
 function openCloudImages() {
@@ -143,7 +143,7 @@ async function refreshRemotePredict() {
   remotePredict.value = false;
   const id = props.project?.id;
   if (!id || appStore.settings.syncProvider === 'none') return;
-  if (!editCloudSync.value || !(props.project?.sync_predict ?? false)) return;
+  if (!editCloudSync.value || !(props.project?.syncPredict ?? false)) return;
   try {
     remotePredict.value = await tauri.syncRemoteHasPredict(id);
   } catch {
@@ -202,11 +202,11 @@ async function handleSave() {
       ...props.project,
       name: trimmedName,
       task: editTask.value,
-      image_dir: editImageDir.value,
+      imageDir: editImageDir.value,
       // 深拷一份：弹窗不关，共用一份数组就再也比不出标签改动
       labels: JSON.parse(JSON.stringify(editLabels.value)),
-      cloud_sync: editCloudSync.value,
-      sync_predict: editSyncPredict.value,
+      cloudSync: editCloudSync.value,
+      syncPredict: editSyncPredict.value,
     };
     await tauri.saveProjectConfig(props.project.id, updated);
     // 名字收过尾，回填一次，否则弹窗不关就一直显示还有改动
@@ -349,12 +349,12 @@ async function handleSave() {
         >
           <span
             >{{ t('home.projectSettings.createdAt') }}：{{
-              project.created_at ? new Date(project.created_at).toLocaleString() : '—'
+              project.createdAt ? new Date(project.createdAt).toLocaleString() : '—'
             }}</span
           >
           <span
             >{{ t('home.projectSettings.lastUsedAt') }}：{{
-              project.last_used_at ? new Date(project.last_used_at).toLocaleString() : '—'
+              project.lastUsedAt ? new Date(project.lastUsedAt).toLocaleString() : '—'
             }}</span
           >
         </div>
@@ -376,7 +376,7 @@ async function handleSave() {
     :label-id="editLabels[kptEditIndex]!.id"
     :label-name="editLabels[kptEditIndex]!.name || `#${kptEditIndex}`"
     :label-color="editLabels[kptEditIndex]!.color"
-    :keypoint-defs="editLabels[kptEditIndex]!.keypoint_defs ?? []"
+    :keypoint-defs="editLabels[kptEditIndex]!.keypointDefs ?? []"
     :skeleton="editLabels[kptEditIndex]!.skeleton ?? []"
   />
 </template>

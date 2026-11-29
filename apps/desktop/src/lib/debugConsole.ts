@@ -17,7 +17,7 @@ import {
 /** 注入标注的可选项 */
 export interface SeedAnnotationsOptions {
   /** 限定类型，缺省八种轮转 */
-  types?: readonly Annotation['annotation_type'][];
+  types?: readonly Annotation['annotationType'][];
   /** 是否同时建画布形状，默认 true；只测列表时传 false */
   onCanvas?: boolean;
   /** 随机种子，同 seed 产出同一批 */
@@ -40,7 +40,7 @@ export interface SeedRecordsOptions {
   /** 随机种子 */
   seed?: number;
   /** 限定标注类型 */
-  types?: readonly Annotation['annotation_type'][];
+  types?: readonly Annotation['annotationType'][];
 }
 
 /** 宿主提供的干活函数（workspace 里实现） */

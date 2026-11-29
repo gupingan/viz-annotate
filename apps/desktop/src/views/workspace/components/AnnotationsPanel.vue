@@ -70,14 +70,14 @@ const showRelabel = ref(false);
 const hasUntrustedSelected = computed(() => {
   for (const id of store.selectedAnnotationIds) {
     const ann = store.currentAnnotations.find(a => a.id === id);
-    if (ann?.from_predict) return true;
+    if (ann?.fromPredict) return true;
   }
   return false;
 });
 
 const firstSelectedLabelId = computed(() => {
   const first = store.currentAnnotations.find(a => store.selectedAnnotationIds.has(a.id));
-  return first?.label_id ?? '';
+  return first?.labelId ?? '';
 });
 
 function polygonArea(points: { x: number; y: number }[]): number {
@@ -92,14 +92,14 @@ function getAnnotationWarnings(ann: Annotation): string[] {
   const warnings: string[] = [];
   if (ann.points.length === 0) return warnings;
   const record = store.currentRecord;
-  if (record && record.image_width > 0 && record.image_height > 0) {
+  if (record && record.imageWidth > 0 && record.imageHeight > 0) {
     const oob = ann.points.some(p => {
-      return p.x < 0 || p.y < 0 || p.x > record.image_width || p.y > record.image_height;
+      return p.x < 0 || p.y < 0 || p.x > record.imageWidth || p.y > record.imageHeight;
     });
 
     if (oob) warnings.push(t('workspace.annotations.warnings.outOfBounds'));
   }
-  switch (ann.annotation_type) {
+  switch (ann.annotationType) {
     case 'rectangle': {
       const [p1, p2] = ann.points;
       if (Math.abs((p2!.x - p1!.x) * (p2!.y - p1!.y)) < 20)
@@ -119,7 +119,7 @@ function getAnnotationWarnings(ann: Annotation): string[] {
       break;
     }
   }
-  if (ann.from_predict) {
+  if (ann.fromPredict) {
     warnings.push(t('workspace.annotations.warnings.fromPredict'));
   }
   return warnings;
@@ -177,7 +177,7 @@ function getAnnotationWarnings(ann: Annotation): string[] {
             <TooltipTrigger>
               <TriangleAlertIcon
                 class="size-3.5 shrink-0"
-                :style="{ color: store.getLabelColor(ann.label_id) }"
+                :style="{ color: store.getLabelColor(ann.labelId) }"
               />
             </TooltipTrigger>
             <TooltipContent side="left" class="max-w-[200px] flex-col items-start">
@@ -189,14 +189,14 @@ function getAnnotationWarnings(ann: Annotation): string[] {
         </TooltipProvider>
         <span
           class="mx-1 flex-1 truncate text-foreground"
-          :title="store.getLabelName(ann.label_id)"
-          :style="{ color: store.getLabelColor(ann.label_id) }"
-          >{{ store.getLabelName(ann.label_id) }}</span
+          :title="store.getLabelName(ann.labelId)"
+          :style="{ color: store.getLabelColor(ann.labelId) }"
+          >{{ store.getLabelName(ann.labelId) }}</span
         >
         <span
           class="max-w-[30%] truncate font-mono text-[10px] text-muted-foreground"
-          :title="ann.annotation_type"
-          >{{ ann.annotation_type }}</span
+          :title="ann.annotationType"
+          >{{ ann.annotationType }}</span
         >
         <Button
           variant="ghost"

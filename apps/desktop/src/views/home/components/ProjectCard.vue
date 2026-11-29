@@ -95,7 +95,7 @@ function formatDate(iso: string): string {
             class="mt-1 shrink-0"
             @click.stop="emit('toggleSelect', project.id)"
           />
-          <TooltipProvider v-if="project.cloud_sync">
+          <TooltipProvider v-if="project.cloudSync">
             <Tooltip>
               <TooltipTrigger>
                 <CloudIcon class="mt-1 size-3.5 shrink-0 text-primary/70" />
@@ -123,27 +123,27 @@ function formatDate(iso: string): string {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" class="w-44">
               <DropdownMenuItem
-                v-if="syncOn && project.cloud_sync"
+                v-if="syncOn && project.cloudSync"
                 :disabled="busy"
                 @click="emit('push', $event, project.id)"
               >
                 {{ t('home.card.push') }}
               </DropdownMenuItem>
               <DropdownMenuItem
-                v-if="syncOn && project.cloud_sync && remoteAvailable"
+                v-if="syncOn && project.cloudSync && remoteAvailable"
                 :disabled="busy"
                 @click="emit('pull', $event, project.id)"
               >
                 {{ t('home.card.pull') }}
               </DropdownMenuItem>
               <DropdownMenuItem
-                v-if="syncOn && project.cloud_sync"
+                v-if="syncOn && project.cloudSync"
                 :disabled="busy"
                 @click="emit('cleanupDeleted', $event, project.id)"
               >
                 {{ t('home.cleanupDeleted.label') }}
               </DropdownMenuItem>
-              <DropdownMenuSeparator v-if="syncOn && project.cloud_sync" />
+              <DropdownMenuSeparator v-if="syncOn && project.cloudSync" />
               <DropdownMenuItem @click="emit('settings', $event, project)">
                 {{ t('home.card.settings') }}
               </DropdownMenuItem>
@@ -162,10 +162,10 @@ function formatDate(iso: string): string {
     <CardContent class="flex flex-col gap-3.5">
       <div
         class="flex items-center gap-1.5 overflow-hidden font-mono text-xs text-muted-foreground"
-        :title="project.image_dir"
+        :title="project.imageDir"
       >
         <FolderIcon class="size-3.5 shrink-0" />
-        <span class="truncate">{{ project.image_dir }}</span>
+        <span class="truncate">{{ project.imageDir }}</span>
       </div>
 
       <div class="flex items-center justify-between gap-2">
@@ -195,16 +195,16 @@ function formatDate(iso: string): string {
           <span
             class="text-xs text-muted-foreground"
             :title="
-              project.last_used_at
+              project.lastUsedAt
                 ? t('home.card.lastUsed', {
-                    date: formatDate(project.last_used_at),
+                    date: formatDate(project.lastUsedAt),
                   })
                 : t('home.card.created', {
-                    date: formatDate(project.created_at),
+                    date: formatDate(project.createdAt),
                   })
             "
           >
-            {{ formatDate(project.last_used_at || project.created_at) }}
+            {{ formatDate(project.lastUsedAt || project.createdAt) }}
           </span>
           <Badge
             v-if="project.task && project.task !== 'other'"

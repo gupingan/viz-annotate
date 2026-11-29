@@ -111,7 +111,7 @@ async function handleDelete(label: { id: string; name: string }) {
   let count = 0;
   for (const record of store.records)
     for (const ann of record.annotations) {
-      if (ann.label_id === label.id) count++;
+      if (ann.labelId === label.id) count++;
     }
   const message =
     count > 0

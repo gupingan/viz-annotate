@@ -701,10 +701,10 @@ mod tests {
         let copy = find_conflict_copy(&dir, "demo", "a.jpg.json").expect("覆盖前该留副本");
         let saved: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&copy).unwrap()).unwrap();
-        assert_eq!(saved["image_width"], 2, "副本该是本机那份");
+        assert_eq!(saved["image_width"], 2, "副本该是本机那份（老拼写原样留着）");
         let now: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&record).unwrap()).unwrap();
-        assert_eq!(now["image_width"], 9, "正主换成云端那份");
+        assert_eq!(now["imageWidth"], 9, "正主换成云端那份");
     }
 
     /// 本地没动过：直接覆盖，不留副本

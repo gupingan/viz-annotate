@@ -46,7 +46,7 @@ const isCollapsed = computed({
 });
 
 const activeLabel = computed(() => store.labels.find(l => l.id === store.activeLabelId));
-const kptDefs = computed(() => activeLabel.value?.keypoint_defs ?? []);
+const kptDefs = computed(() => activeLabel.value?.keypointDefs ?? []);
 const skeleton = computed(() => activeLabel.value?.skeleton ?? []);
 
 const defaultColors = [
@@ -67,7 +67,7 @@ const defaultColors = [
   '#7c3aed',
 ];
 
-function updateKpts(updates: { keypoint_defs?: KeypointDef[]; skeleton?: [number, number][] }) {
+function updateKpts(updates: { keypointDefs?: KeypointDef[]; skeleton?: [number, number][] }) {
   if (!activeLabel.value) return;
   store.updateLabelDef(activeLabel.value.id, updates);
 }
@@ -88,7 +88,7 @@ function addKeypoint() {
     x: slot.x,
     y: slot.y,
   });
-  updateKpts({ keypoint_defs: defs });
+  updateKpts({ keypointDefs: defs });
 }
 
 async function pasteKeypoints() {
@@ -117,7 +117,7 @@ async function pasteKeypoints() {
       added++;
     }
     if (added > 0) {
-      updateKpts({ keypoint_defs: defs });
+      updateKpts({ keypointDefs: defs });
       toast.success(t('pose.annoKpt.pasteSuccess', { count: added }));
     } else {
       toast.info(t('pose.annoKpt.pasteDuplicate'));
@@ -128,8 +128,8 @@ async function pasteKeypoints() {
 }
 
 /**
- * 拖拽行：`idx` 是它在松手前 keypoint_defs 里的下标。
- * 顺序就是 keypoints 的下标（keypoints[i] 对齐 keypoint_defs[i]），换了必须连标注一起换。
+ * 拖拽行：`idx` 是它在松手前 keypointDefs 里的下标。
+ * 顺序就是 keypoints 的下标（keypoints[i] 对齐 keypointDefs[i]），换了必须连标注一起换。
  */
 type KptRow = { key: string; idx: number; def: KeypointDef };
 
@@ -179,11 +179,11 @@ async function removeKeypoint(idx: number) {
 }
 
 function updateKeypointName(idx: number, name: string) {
-  updateKpts({ keypoint_defs: kptDefs.value.map((k, i) => (i === idx ? { ...k, name } : k)) });
+  updateKpts({ keypointDefs: kptDefs.value.map((k, i) => (i === idx ? { ...k, name } : k)) });
 }
 
 function updateKeypointColor(idx: number, color: string) {
-  updateKpts({ keypoint_defs: kptDefs.value.map((k, i) => (i === idx ? { ...k, color } : k)) });
+  updateKpts({ keypointDefs: kptDefs.value.map((k, i) => (i === idx ? { ...k, color } : k)) });
 }
 
 // ---- 弹窗 ----
@@ -287,7 +287,7 @@ const showExpandDialog = ref(false);
           :width="200"
           :height="180"
           :ctrl-zoom="true"
-          @update:model-value="updateKpts({ keypoint_defs: $event })"
+          @update:model-value="updateKpts({ keypointDefs: $event })"
           @update:skeleton="updateKpts({ skeleton: $event })"
         />
       </div>
@@ -308,7 +308,7 @@ const showExpandDialog = ref(false);
           :width="620"
           :height="420"
           :show-connections="true"
-          @update:model-value="updateKpts({ keypoint_defs: $event })"
+          @update:model-value="updateKpts({ keypointDefs: $event })"
           @update:skeleton="updateKpts({ skeleton: $event })"
         />
       </div>
