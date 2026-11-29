@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-11-29T07:45:34Z",
+  "updated_at": "2026-11-29T08:19:07Z",
   "files": {
     ".changeset/config.json": {
       "sha256": "ea7faf0a08a3d5a96bceadc511459dbe891a8b5fa5c6288f87d8765c444d73c2",
@@ -95,14 +95,14 @@
       "normalized_sha256": "ba59b4974372de42baa9dd8343125307c2faf0b23d55c12b0c49af10e3dbd9a9"
     },
     "README.md": {
-      "sha256": "eb169f03288c8711ed75a0ebd1b8045d5546c8a8ef8ab3e61cd4bf605cce1e6a",
+      "sha256": "e11a51eb5a78f1570c57c8645eeb59bf8168cda8d36718a16d3be529afa6c709",
       "size": 13167,
-      "normalized_sha256": "eb169f03288c8711ed75a0ebd1b8045d5546c8a8ef8ab3e61cd4bf605cce1e6a"
+      "normalized_sha256": "e11a51eb5a78f1570c57c8645eeb59bf8168cda8d36718a16d3be529afa6c709"
     },
     "aoci.code.txt": {
-      "sha256": "efbeaed2a4ac065adce24de638c60892f506562b2d6709b6a54c2f660194be23",
-      "size": 293724,
-      "normalized_sha256": "efbeaed2a4ac065adce24de638c60892f506562b2d6709b6a54c2f660194be23"
+      "sha256": "bca5fb0ad6e51e5325a1f0791ea76c8fb2ba277b9bc09bcd5bde59e8efb389b9",
+      "size": 294206,
+      "normalized_sha256": "bca5fb0ad6e51e5325a1f0791ea76c8fb2ba277b9bc09bcd5bde59e8efb389b9"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -908,6 +908,18 @@
       "size": 2532,
       "normalized_sha256": "fc98df1b44515ebbd08ee5e8a4b50129b1454ba8be09d691082606fa9521a32b"
     },
+    "apps/desktop/src/lib/__tests__/motionList.test.ts": {
+      "role": "observe",
+      "sha256": "9d7f8b1ae5b49e4d4d5bb4a5164850ac16daed83f813735b97f2d242b9fa0345",
+      "size": 1733,
+      "normalized_sha256": "9d7f8b1ae5b49e4d4d5bb4a5164850ac16daed83f813735b97f2d242b9fa0345"
+    },
+    "apps/desktop/src/lib/__tests__/transferRefresh.test.ts": {
+      "role": "observe",
+      "sha256": "2410e43f1fd669c19e00f50b7fd778a97b9121391c24a88028e31c729b17905b",
+      "size": 1224,
+      "normalized_sha256": "2410e43f1fd669c19e00f50b7fd778a97b9121391c24a88028e31c729b17905b"
+    },
     "apps/desktop/src/lib/agentTools.ts": {
       "sha256": "70f7ddbe4306da531aa7a1d1aefa97f22dfbac20c7ffdc2221c99c374c778720",
       "size": 23223,
@@ -944,9 +956,9 @@
       "normalized_sha256": "3d6a819b55d039c3f0791afc5bba8b9c58434427f96c202fd2b47f9bded44300"
     },
     "apps/desktop/src/lib/motion.ts": {
-      "sha256": "409c765049491e892563e7dd6bddf89afaa7842b0b212a144e72a4e1c6ca9e66",
-      "size": 3148,
-      "normalized_sha256": "409c765049491e892563e7dd6bddf89afaa7842b0b212a144e72a4e1c6ca9e66"
+      "sha256": "524972527077b37f6e9340197166e85c976cbc76af0aecaa1ab5118f2b082bdf",
+      "size": 3649,
+      "normalized_sha256": "524972527077b37f6e9340197166e85c976cbc76af0aecaa1ab5118f2b082bdf"
     },
     "apps/desktop/src/lib/predictAnnotations.ts": {
       "sha256": "c3e90a798d58587e8fb339043b8f7235fdbab4c97fd267663ecae24556d708ef",
@@ -968,6 +980,11 @@
       "sha256": "35994f1adf5cc16d2cc716d0abff6e90791cc669e16cd712a5b1b527faaf144b",
       "size": 2280,
       "normalized_sha256": "35994f1adf5cc16d2cc716d0abff6e90791cc669e16cd712a5b1b527faaf144b"
+    },
+    "apps/desktop/src/lib/transferRefresh.ts": {
+      "sha256": "c49ced73695f041156527f372a5aa7d966188360fffc2d597e826d737970bea7",
+      "size": 591,
+      "normalized_sha256": "c49ced73695f041156527f372a5aa7d966188360fffc2d597e826d737970bea7"
     },
     "apps/desktop/src/main.ts": {
       "role": "index",
@@ -1014,9 +1031,9 @@
     },
     "apps/desktop/src/styles/__tests__/interactionPolish.test.ts": {
       "role": "observe",
-      "sha256": "8af24562acace40e3531640b1e7141399316533ad9efcc88826f7a5c3841aba8",
-      "size": 9477,
-      "normalized_sha256": "8af24562acace40e3531640b1e7141399316533ad9efcc88826f7a5c3841aba8"
+      "sha256": "b400143179644f1b96a9a3377ae1590a31013fce582ec35225c328576af54282",
+      "size": 10198,
+      "normalized_sha256": "b400143179644f1b96a9a3377ae1590a31013fce582ec35225c328576af54282"
     },
     "apps/desktop/src/styles/tailwind.css": {
       "sha256": "d9ddaa5ebe1c936254d615ee9f6292074fee7e5ef39b27584ce2f5481c48d808",
@@ -1215,9 +1232,9 @@
       "normalized_sha256": "e357da97cf40c9eb5b1098c31e42ce37a63e35710cc5a2b2d37719ab4d2e14cd"
     },
     "apps/desktop/src/views/workspace/components/ImageListPanel.vue": {
-      "sha256": "f5dea923babc1864c0692fc900722ad9f3d46ea327c4b994813110c53844852f",
-      "size": 22425,
-      "normalized_sha256": "f5dea923babc1864c0692fc900722ad9f3d46ea327c4b994813110c53844852f"
+      "sha256": "82c6bf4969a9b7439ae5b06ffd1de64dcccf086ec872d04d04078d14ed0832ad",
+      "size": 22407,
+      "normalized_sha256": "82c6bf4969a9b7439ae5b06ffd1de64dcccf086ec872d04d04078d14ed0832ad"
     },
     "apps/desktop/src/views/workspace/components/KeypointEditDialog.vue": {
       "sha256": "a9f2b8d116ed017feb4911e7c5c357f96ff7ddc5c1bdd0d26b20491e6da2f67d",
@@ -1287,9 +1304,9 @@
       "normalized_sha256": "22cea1e335c43bec569eed299b9bfc724b8c8bd85ce7d1b837bd56a4591b1536"
     },
     "apps/desktop/src/views/workspace/index.vue": {
-      "sha256": "ab5e8cac24a4599dd5ad54ad6b09305335ef545e38440efe3487d24fc98e8f00",
-      "size": 134228,
-      "normalized_sha256": "ab5e8cac24a4599dd5ad54ad6b09305335ef545e38440efe3487d24fc98e8f00"
+      "sha256": "917082f5cf75ee994c7dbb4914003f1ef24ccdc89a9ee96a672ea7231c529b62",
+      "size": 134704,
+      "normalized_sha256": "917082f5cf75ee994c7dbb4914003f1ef24ccdc89a9ee96a672ea7231c529b62"
     },
     "apps/desktop/src/vue-attrs.d.ts": {
       "sha256": "01f326456dbc38c027b87d49989489f5f4f3e8e56b19b25afb8221746711c649",
@@ -1297,9 +1314,9 @@
       "normalized_sha256": "39dd6a3d088794a749e3954eb2da200c5e29fcbfc2c73aceed84ddac9b806d8a"
     },
     "apps/desktop/tailwind.config.js": {
-      "sha256": "c5cacaf114e96a4207217c61af64f1064182de1ade27c12e571e84ac2ff74bc9",
-      "size": 3679,
-      "normalized_sha256": "c5cacaf114e96a4207217c61af64f1064182de1ade27c12e571e84ac2ff74bc9"
+      "sha256": "4a618557b8bbf9b80a13d2d99d333342f10e778c195536e95562eb023ab98942",
+      "size": 4032,
+      "normalized_sha256": "4a618557b8bbf9b80a13d2d99d333342f10e778c195536e95562eb023ab98942"
     },
     "apps/desktop/tsconfig.app.json": {
       "role": "index",
@@ -1446,9 +1463,9 @@
       "normalized_sha256": "938e0ddfa809e23f9755f5db24afcb0f040c3ddf5926fab3a2320b404b6c4005"
     },
     "apps/engine-demo/tailwind.config.js": {
-      "sha256": "940684863764c0b0e3eee624ae590e194aa3d388c1966d015e4cc26d28d79cc1",
-      "size": 2715,
-      "normalized_sha256": "940684863764c0b0e3eee624ae590e194aa3d388c1966d015e4cc26d28d79cc1"
+      "sha256": "caf0f709e1015f2fcae2d7093ff38034bd6d8436d56f44a739988a1217d22ab9",
+      "size": 2908,
+      "normalized_sha256": "caf0f709e1015f2fcae2d7093ff38034bd6d8436d56f44a739988a1217d22ab9"
     },
     "apps/engine-demo/tsconfig.app.json": {
       "role": "index",
@@ -1588,9 +1605,9 @@
       "normalized_sha256": "f0ad4abfde97a8f05e0c898fdf37df96f8f864701fa5df90102ce3a6df3a1a2f"
     },
     "docs/motion-spec.md": {
-      "sha256": "e3aac0ec03396bb5e124263bc451bfc2a2ccf1618db56f83d0f388fad66deb86",
-      "size": 3801,
-      "normalized_sha256": "e3aac0ec03396bb5e124263bc451bfc2a2ccf1618db56f83d0f388fad66deb86"
+      "sha256": "c910a7c25d2ec901e311859f5486833ded93b11845064641e56cb934b4a6571c",
+      "size": 4246,
+      "normalized_sha256": "c910a7c25d2ec901e311859f5486833ded93b11845064641e56cb934b4a6571c"
     },
     "package.json": {
       "sha256": "5d54a8987dbcc8292a562deac3ed1d2fdbab08031d7806d87dca6d4e2fa26e9c",
@@ -3510,9 +3527,9 @@
       "normalized_sha256": "e79c331e2d95ccb33382edb77f1fa5436fdb24463fcd9bcef40950e3eb9c7dd7"
     },
     "packages/ui/src/tabs/TabsContent.vue": {
-      "sha256": "aeac75c930251c09390b6e646864bd474b4fba4f3b80bd0b3ee735bb247c07ac",
-      "size": 714,
-      "normalized_sha256": "aeac75c930251c09390b6e646864bd474b4fba4f3b80bd0b3ee735bb247c07ac"
+      "sha256": "6dc9ff368fcb9dfa5928a3fc5c5a3e2cf5535dbbd54b7b9f88e2447498f17405",
+      "size": 656,
+      "normalized_sha256": "6dc9ff368fcb9dfa5928a3fc5c5a3e2cf5535dbbd54b7b9f88e2447498f17405"
     },
     "packages/ui/src/tabs/TabsList.vue": {
       "role": "index",

@@ -41,7 +41,11 @@
   与 `pointerdown` 时立刻让路。
 - **虚拟列表不做条目进出场。** 图片列表与标注列表的条目在滚动里反复进出，动画会跟着
   滚动抖，且 `TransitionGroup` 换位要读全部子元素偏移。
-- **`TransitionGroup` 的离场条目转 `absolute`**，所以分组容器必须 `relative`。
+- **`TransitionGroup` 的离场条目靠 `onBeforeLeave` 把当前位置钉成内联样式再脱离文档流**，
+  不用 `absolute` 类：网格里一 absolute 就丢掉格子跳到容器左上角，block 列表里行自带的
+  `relative` 又会压过 `absolute` 类。分组容器仍须 `relative` 做偏移基准。
+- **纯淡入用 `animate-fade-in`（只动 opacity 的 keyframes），不用 `animate-in fade-in-0`**：
+  后者的 keyframes 带 transform，动画结束回到 `none` 那一帧会重新栅格化，文字抖一下。
 - **`TransitionGroup` 的直接子节点全部要带 key，静态那一个也算**（「新建项目」之类的
   固定卡片漏 key，开发环境就会告警）。
 - **同屏动画控制在几十个以内**；首屏不做全量 stagger。

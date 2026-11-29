@@ -556,7 +556,7 @@ async function handleDeleteSelected() {
           <img
             v-if="thumbs.has(filename)"
             :src="thumbs.get(filename)"
-            class="h-full w-full animate-in fade-in-0 duration-100 object-cover"
+            class="h-full w-full animate-fade-in object-cover"
           />
           <span v-else class="h-full w-full bg-muted" />
           <!-- 有冲突副本就蒙一脚，只为区分，不抢视线 -->

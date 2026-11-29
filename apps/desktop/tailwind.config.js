@@ -75,6 +75,14 @@ export default {
         base: '150ms',
         slow: '200ms',
       },
+      /* animate-in 的 keyframes 带 transform，结束那一帧回到 none 会重新栅格化、抖一下；
+         纯淡入用这条只动 opacity 的 */
+      keyframes: {
+        'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },
+      },
+      animation: {
+        'fade-in': 'fade-in 150ms cubic-bezier(0.2, 0, 0, 1) both',
+      },
       /* Tailwind 默认的 aria 变体表里没有 invalid，不补则 aria-invalid:* 一律不生成 */
       aria: {
         invalid: 'invalid="true"',

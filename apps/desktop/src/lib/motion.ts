@@ -56,16 +56,26 @@ export const MOTION_ZONE = {
  *
  * - 虚拟列表（图片列表、标注列表）不用它 —— 条目在滚动里反复进出，
  *   动画会跟着滚动抖，而且 TransitionGroup 换位要读全部子元素偏移。
- * - 离场条目转 `absolute`，所以分组容器必须 `relative`；否则兄弟条目会等它淡完才跳。
- * - 只在 `tag` 是真实容器时挂，class 交给调用方。
+ * - 离场条目要脱离文档流兄弟才会滑拢，靠 `onBeforeLeave` 把当前位置钉成内联样式，
+ *   不用 `absolute` 类：网格里一 absolute 就丢掉格子跳到容器左上角；block 列表里
+ *   行自带的 `relative` 又会压过 `absolute` 类。分组容器仍须 `relative` 做偏移基准。
+ * - 全部直接子节点都要带 key，静态那一个也算。
  */
 export const MOTION_LIST = {
   tag: 'div',
   enterActiveClass: 'transition-[opacity,transform] duration-base ease-standard',
   enterFromClass: 'translate-y-1 opacity-0',
   enterToClass: 'translate-y-0 opacity-100',
-  leaveActiveClass: 'absolute transition-opacity duration-fast ease-exit',
+  leaveActiveClass: 'transition-opacity duration-fast ease-exit',
   leaveFromClass: 'opacity-100',
   leaveToClass: 'opacity-0',
   moveClass: 'transition-transform duration-base ease-standard',
+  onBeforeLeave(el: Element) {
+    const node = el as HTMLElement;
+    node.style.left = `${node.offsetLeft}px`;
+    node.style.top = `${node.offsetTop}px`;
+    node.style.width = `${node.offsetWidth}px`;
+    node.style.height = `${node.offsetHeight}px`;
+    node.style.position = 'absolute';
+  },
 } as const;

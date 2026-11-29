@@ -55,6 +55,12 @@ export default {
         base: '150ms',
         slow: '200ms',
       },
+      keyframes: {
+        'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },
+      },
+      animation: {
+        'fade-in': 'fade-in 150ms cubic-bezier(0.2, 0, 0, 1) both',
+      },
       fontFamily: {
         sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
         mono: ['var(--font-mono)', 'monospace'],

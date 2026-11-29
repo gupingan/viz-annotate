@@ -95,6 +95,8 @@ import { changedLabelIds, labelFingerprint } from '@viz-annotate/utils';
 import { useProjectStore } from '@/stores/project';
 import { useAgentStore } from '@/stores/agent';
 import { useAppStore } from '@/stores/app';
+import { useTransferStore } from '@/stores/transfer';
+import { arrivedLocalImages } from '@/lib/transferRefresh';
 import { matchShortcut } from '@/lib/shortcuts';
 import { MOTION_ZONE } from '@/lib/motion';
 import { tweenViewport, cancelViewportTween } from '@/lib/cameraTween';
@@ -791,6 +793,17 @@ const undo = useUndoStack(
   computed(() => store.currentImageIndex),
   100,
   engine.stage,
+);
+
+// 云图管理下载到当前项目后重读目录：下载走后台任务，没人通知列表，
+// 不接这一下就得用户手动刷新才看得到新图
+const transferStore = useTransferStore();
+watch(
+  () => transferStore.finished.at(-1),
+  done => {
+    if (!arrivedLocalImages(done, store.config?.id)) return;
+    void store.reloadImages();
+  },
 );
 
 // 引擎侧动作的键位要跟着设置走，否则用户改完键、画布上还是老键

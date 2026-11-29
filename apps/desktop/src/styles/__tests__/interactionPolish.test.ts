@@ -190,6 +190,22 @@ describe('交互样式约定', () => {
     expect(block).toContain('animation-duration: 0.01ms !important');
   });
 
+  it('纯淡入的 keyframes 不带 transform', async () => {
+    const result = await postcss([
+      tailwindcss({
+        ...projectConfig,
+        content: [{ raw: 'animate-fade-in', extension: 'html' }],
+        corePlugins: { preflight: false },
+      }),
+    ]).process('@tailwind utilities;', { from: 'interactionPolish.test.css' });
+    const kf = result.css.match(/@keyframes fade-in\s*\{[\s\S]*?\}\s*\}/)?.[0];
+    expect(kf).toBeTruthy();
+    expect(kf).toContain('opacity');
+    // 带 transform 的话，动画结束回到 none 那一帧会重新栅格化，文字抖一下
+    expect(kf).not.toContain('transform');
+    expect(result.css).toMatch(/\.animate-fade-in\s*\{[^}]*animation:\s*fade-in/);
+  });
+
   /**
    * `TransitionGroup` 要求全部直接子节点带 key，缺一个就在开发控制台告警。
    * 最容易漏的是 v-for 之外那张静态卡片（新建项目、添加按钮之类）。
