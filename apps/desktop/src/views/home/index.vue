@@ -790,6 +790,7 @@ async function handleSettingsSaved(config: ProjectConfig) {
             </CardContent>
           </Card>
           <Card
+            key="create-project"
             class="flex cursor-pointer items-center justify-center border border-dashed border-border ring-0 transition-all hover:border-primary hover:bg-primary/10"
             @click="showModal = true"
           >

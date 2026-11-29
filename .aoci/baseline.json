@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-11-29T06:30:31Z",
+  "updated_at": "2026-11-29T07:45:34Z",
   "files": {
     ".changeset/config.json": {
       "sha256": "ea7faf0a08a3d5a96bceadc511459dbe891a8b5fa5c6288f87d8765c444d73c2",
@@ -95,9 +95,9 @@
       "normalized_sha256": "ba59b4974372de42baa9dd8343125307c2faf0b23d55c12b0c49af10e3dbd9a9"
     },
     "README.md": {
-      "sha256": "eb2cc99bdf50a46d4a985a50e6f297081158f6db6e52ec2fedd721aec4abac2d",
+      "sha256": "eb169f03288c8711ed75a0ebd1b8045d5546c8a8ef8ab3e61cd4bf605cce1e6a",
       "size": 13167,
-      "normalized_sha256": "eb2cc99bdf50a46d4a985a50e6f297081158f6db6e52ec2fedd721aec4abac2d"
+      "normalized_sha256": "eb169f03288c8711ed75a0ebd1b8045d5546c8a8ef8ab3e61cd4bf605cce1e6a"
     },
     "aoci.code.txt": {
       "sha256": "efbeaed2a4ac065adce24de638c60892f506562b2d6709b6a54c2f660194be23",
@@ -1014,9 +1014,9 @@
     },
     "apps/desktop/src/styles/__tests__/interactionPolish.test.ts": {
       "role": "observe",
-      "sha256": "ac1328da15f5c5478bf4745cf8a8b4e14c4ea6e5b0a4798950a7c1d574481aed",
-      "size": 8182,
-      "normalized_sha256": "ac1328da15f5c5478bf4745cf8a8b4e14c4ea6e5b0a4798950a7c1d574481aed"
+      "sha256": "8af24562acace40e3531640b1e7141399316533ad9efcc88826f7a5c3841aba8",
+      "size": 9477,
+      "normalized_sha256": "8af24562acace40e3531640b1e7141399316533ad9efcc88826f7a5c3841aba8"
     },
     "apps/desktop/src/styles/tailwind.css": {
       "sha256": "d9ddaa5ebe1c936254d615ee9f6292074fee7e5ef39b27584ce2f5481c48d808",
@@ -1064,9 +1064,9 @@
       "normalized_sha256": "fd70c9fe4f89663e1bb73bf2103e458e11007ef788b0951849d2e125faf3c96f"
     },
     "apps/desktop/src/views/home/index.vue": {
-      "sha256": "cc459ce0f628034dec65c06feb1d72ea3a49c74caf274ce2d4844955e1b9277e",
-      "size": 28470,
-      "normalized_sha256": "cc459ce0f628034dec65c06feb1d72ea3a49c74caf274ce2d4844955e1b9277e"
+      "sha256": "9967bd1a999179ffa0f4f737cbaf4bf53789681eb8ab536fb2415abdde31c119",
+      "size": 28503,
+      "normalized_sha256": "9967bd1a999179ffa0f4f737cbaf4bf53789681eb8ab536fb2415abdde31c119"
     },
     "apps/desktop/src/views/settings/components/AdvancedSection.vue": {
       "role": "index",
@@ -1588,9 +1588,9 @@
       "normalized_sha256": "f0ad4abfde97a8f05e0c898fdf37df96f8f864701fa5df90102ce3a6df3a1a2f"
     },
     "docs/motion-spec.md": {
-      "sha256": "9633699daab59e3a4df11e5024a183aca3ed55e561ed4c4c0ce9c0bedad94b07",
-      "size": 3633,
-      "normalized_sha256": "9633699daab59e3a4df11e5024a183aca3ed55e561ed4c4c0ce9c0bedad94b07"
+      "sha256": "e3aac0ec03396bb5e124263bc451bfc2a2ccf1618db56f83d0f388fad66deb86",
+      "size": 3801,
+      "normalized_sha256": "e3aac0ec03396bb5e124263bc451bfc2a2ccf1618db56f83d0f388fad66deb86"
     },
     "package.json": {
       "sha256": "5d54a8987dbcc8292a562deac3ed1d2fdbab08031d7806d87dca6d4e2fa26e9c",

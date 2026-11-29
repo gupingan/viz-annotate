@@ -189,4 +189,40 @@ describe('交互样式约定', () => {
     expect(block).toContain('transition-duration: 0.01ms !important');
     expect(block).toContain('animation-duration: 0.01ms !important');
   });
+
+  /**
+   * `TransitionGroup` 要求全部直接子节点带 key，缺一个就在开发控制台告警。
+   * 最容易漏的是 v-for 之外那张静态卡片（新建项目、添加按钮之类）。
+   */
+  it('TransitionGroup 的直接子节点都带 key', () => {
+    const offenders: string[] = [];
+    for (const [file, src] of sources) {
+      for (const m of src.matchAll(/<TransitionGroup\b[^>]*>([\s\S]*?)<\/TransitionGroup>/g)) {
+        for (const child of directChildren(m[1])) {
+          if (!/\s:?key=/.test(child)) offenders.push(`${file} ${child.slice(0, 70)}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
 });
+
+/**
+ * 片段里「算作子节点」的开始标签：祖先全是 template 才算透传，
+ * 也就是 `<template v-for>` 里的行仍按直接子节点检查。
+ */
+function directChildren(fragment: string): string[] {
+  const out: string[] = [];
+  const stack: string[] = [];
+  const re = /<(\/?)([A-Za-z][\w.-]*)((?:"[^"]*"|'[^']*'|[^'">])*?)\s*(\/?)>/g;
+  for (const m of fragment.matchAll(re)) {
+    if (m[1] === '/') {
+      stack.pop();
+      continue;
+    }
+    const tag = m[2];
+    if (tag !== 'template' && stack.every(a => a === 'template')) out.push(`<${tag}${m[3]}>`);
+    if (m[4] !== '/') stack.push(tag);
+  }
+  return out;
+}

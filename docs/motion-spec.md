@@ -42,6 +42,8 @@
 - **虚拟列表不做条目进出场。** 图片列表与标注列表的条目在滚动里反复进出，动画会跟着
   滚动抖，且 `TransitionGroup` 换位要读全部子元素偏移。
 - **`TransitionGroup` 的离场条目转 `absolute`**，所以分组容器必须 `relative`。
+- **`TransitionGroup` 的直接子节点全部要带 key，静态那一个也算**（「新建项目」之类的
+  固定卡片漏 key，开发环境就会告警）。
 - **同屏动画控制在几十个以内**；首屏不做全量 stagger。
 - **系统开了减弱动态效果就全停**（`prefers-reduced-motion`，用 `0.01ms` 而不是 `0`，
   否则 `transitionend` 不触发，靠它收尾的组件会卡在离场态）。
