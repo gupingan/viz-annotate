@@ -170,6 +170,7 @@ impl Default for AgentConfig {
 
 impl VersionedConfig for AgentConfig {
     const CURRENT: u32 = CURRENT_AGENT_CONFIG_VERSION;
+    const LABEL: &str = crate::persist::AGENT_CONFIG_FILE;
     fn set_version(&mut self, v: u32) {
         self.version = v;
     }
@@ -365,6 +366,7 @@ impl Default for AgentSession {
 
 impl VersionedConfig for AgentSession {
     const CURRENT: u32 = CURRENT_SESSION_VERSION;
+    const LABEL: &str = crate::persist::SESSION_META_FILE;
     fn set_version(&mut self, v: u32) {
         self.version = v;
     }

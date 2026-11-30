@@ -600,7 +600,7 @@ async function deleteProject(event: MouseEvent, id: string) {
   }
 }
 
-/** 待导入卡片上的删除：云端项目还没导入，删的就是云端那份 */
+/** 只删云端那份：待导入卡片与本地卡片的「删除云端项目」共用，本地文件不动 */
 async function removeRemoteProject(event: MouseEvent, id: string) {
   event.stopPropagation();
   const ok = await confirm({
@@ -763,6 +763,7 @@ async function handleSettingsSaved(config: ProjectConfig) {
             @push="pushProject"
             @pull="pullProject"
             @cleanup-deleted="cleanupDeleted"
+            @delete-remote="removeRemoteProject"
             @toggle-select="toggleSelect"
           />
           <Card

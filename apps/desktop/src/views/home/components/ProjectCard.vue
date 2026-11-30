@@ -48,6 +48,7 @@ const emit = defineEmits<{
   push: [event: MouseEvent, name: string];
   pull: [event: MouseEvent, name: string];
   cleanupDeleted: [event: MouseEvent, name: string];
+  deleteRemote: [event: MouseEvent, name: string];
   toggleSelect: [name: string];
 }>();
 
@@ -149,6 +150,14 @@ function formatDate(iso: string): string {
               </DropdownMenuItem>
               <DropdownMenuItem v-if="conflictCount" @click="emit('conflicts', $event, project.id)">
                 {{ t('home.card.conflicts', { count: conflictCount }) }}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                v-if="syncOn && project.cloudSync && remoteAvailable"
+                :disabled="busy"
+                variant="destructive"
+                @click="emit('deleteRemote', $event, project.id)"
+              >
+                {{ t('home.deleteRemote.action') }}
               </DropdownMenuItem>
               <DropdownMenuItem variant="destructive" @click="emit('delete', $event, project.id)">
                 {{ t('home.card.delete') }}

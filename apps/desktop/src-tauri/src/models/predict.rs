@@ -159,6 +159,7 @@ impl Default for PredictConfig {
 
 impl VersionedConfig for PredictConfig {
     const CURRENT: u32 = CURRENT_PREDICT_CONFIG_VERSION;
+    const LABEL: &str = crate::persist::PREDICT_CONFIG_FILE;
     fn set_version(&mut self, v: u32) {
         self.version = v;
     }

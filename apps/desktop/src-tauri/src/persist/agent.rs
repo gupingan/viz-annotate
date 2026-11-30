@@ -74,7 +74,7 @@ fn legacy_session_path(root: &Path, project_id: &str, session_id: &str) -> Resul
 }
 
 /// 元信息与消息
-const META_FILE: &str = "session.json";
+pub const SESSION_META_FILE: &str = "session.json";
 /// 回滚点
 const SNAPSHOTS_FILE: &str = "snapshots.json";
 /// 审计日志，一行一条
@@ -236,7 +236,7 @@ pub fn list_sessions(root: &Path, project_id: &str) -> Result<Vec<AgentSessionSu
 
 /// 新布局：读元信息与回滚点两份凑出摘要。
 fn summary_of_dir(dir: &Path) -> Result<AgentSessionSummary, AppError> {
-    let meta: SessionFile = read_json(&dir.join(META_FILE))?;
+    let meta: SessionFile = read_json(&dir.join(SESSION_META_FILE))?;
     let snaps: SnapshotsFile = read_json(&dir.join(SNAPSHOTS_FILE))?;
     Ok(AgentSessionSummary {
         id: meta.id,
@@ -281,7 +281,7 @@ pub fn load_session(
 
 /// 从一个会话目录拼出完整的会话。
 fn read_session_dir(dir: &Path) -> Result<AgentSession, AppError> {
-    let meta: SessionFile = read_json(&dir.join(META_FILE))?;
+    let meta: SessionFile = read_json(&dir.join(SESSION_META_FILE))?;
     let snaps: SnapshotsFile = read_json(&dir.join(SNAPSHOTS_FILE))?;
     Ok(AgentSession {
         version: CURRENT_SESSION_VERSION,
@@ -326,7 +326,7 @@ pub fn save_session(
         version: CURRENT_SESSION_VERSION,
         snapshots: session.snapshots.clone(),
     };
-    write_atomic(&dir.join(META_FILE), &to_json(&meta)?)?;
+    write_atomic(&dir.join(SESSION_META_FILE), &to_json(&meta)?)?;
     write_atomic(&dir.join(SNAPSHOTS_FILE), &to_json(&snaps)?)
 }
 
@@ -688,7 +688,7 @@ mod tests {
         append_audit(&root, "p1", &s.id, &audit_at("t1")).unwrap();
 
         let dir = root.join("p1").join(&s.id);
-        for name in [META_FILE, SNAPSHOTS_FILE, AUDIT_FILE] {
+        for name in [SESSION_META_FILE, SNAPSHOTS_FILE, AUDIT_FILE] {
             assert!(dir.join(name).is_file(), "{name} 要落盘");
         }
 

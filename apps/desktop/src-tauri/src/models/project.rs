@@ -64,6 +64,7 @@ fn is_later(a: &str, b: &str) -> bool {
 
 impl VersionedConfig for DeletedManifest {
     const CURRENT: u32 = CURRENT_DELETED_VERSION;
+    const LABEL: &str = crate::persist::DELETED_FILE;
     fn set_version(&mut self, v: u32) {
         self.version = v;
     }
@@ -153,6 +154,7 @@ fn default_cloud_sync() -> bool {
 
 impl VersionedConfig for ProjectConfig {
     const CURRENT: u32 = CURRENT_PROJECT_CONFIG_VERSION;
+    const LABEL: &str = crate::persist::CFG_FILE;
     fn set_version(&mut self, v: u32) {
         self.version = v;
     }
@@ -223,6 +225,7 @@ pub struct AnnotationRecord {
 
 impl VersionedConfig for AnnotationRecord {
     const CURRENT: u32 = CURRENT_RECORD_VERSION;
+    const LABEL: &str = crate::persist::RECORD_FILE_LABEL;
     fn set_version(&mut self, v: u32) {
         self.version = v;
     }

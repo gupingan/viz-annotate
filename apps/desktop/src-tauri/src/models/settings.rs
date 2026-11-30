@@ -530,6 +530,7 @@ impl AppSettings {
 
 impl VersionedConfig for AppSettings {
     const CURRENT: u32 = CURRENT_SETTINGS_VERSION;
+    const LABEL: &str = crate::persist::SETTINGS_FILE;
     fn set_version(&mut self, v: u32) {
         self.version = v;
     }

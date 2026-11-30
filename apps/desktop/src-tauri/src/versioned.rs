@@ -23,6 +23,9 @@ pub trait VersionedConfig: Serialize + DeserializeOwned {
     /// 本客户端认识的最新 schema 版本
     const CURRENT: u32;
 
+    /// 解析失败时报出去的文件名。每种配置各自报各自的，别都写「config」
+    const LABEL: &str;
+
     /// 从原始 JSON 读取版本号。缺省 0，不是 CURRENT
     fn read_version(raw: &serde_json::Value) -> u32 {
         raw.get("version").and_then(|v| v.as_u64()).unwrap_or(0) as u32
@@ -57,7 +60,7 @@ pub fn adopt<T: VersionedConfig>(mut raw: serde_json::Value) -> Result<T, AppErr
         serde_json::from_value(raw).map_err(|e| {
             AppError::with(
                 "file.parseFailed",
-                serde_json::json!({ "file": "config", "detail": e.to_string() }),
+                serde_json::json!({ "file": T::LABEL, "detail": e.to_string() }),
             )
         })?;
     out.set_version(T::CURRENT);
@@ -118,6 +121,7 @@ mod tests {
 
     impl VersionedConfig for Fake {
         const CURRENT: u32 = 2;
+        const LABEL: &str = "fake.json";
 
         fn set_version(&mut self, v: u32) {
             self.version = v;
@@ -203,6 +207,7 @@ mod tests {
         struct Poison;
         impl VersionedConfig for Poison {
             const CURRENT: u32 = 2;
+            const LABEL: &str = "poison.json";
             fn set_version(&mut self, _v: u32) {}
             fn fill_defaults(raw: &mut serde_json::Value) {
                 if let Some(obj) = raw.as_object_mut() {
@@ -237,6 +242,11 @@ mod tests {
         assert!(out.is_err(), "类型不匹配必须报错，Err 里要带 serde 的信息");
         let err = out.unwrap_err();
         assert_eq!(err.code, "file.parseFailed", "{err}");
+        assert_eq!(
+            err.params["file"].as_str(),
+            Some(<Fake as VersionedConfig>::LABEL),
+            "报出去的文件名得是本类型自己的，不能一律写 config: {err}"
+        );
         let detail = err.params["detail"].as_str().unwrap_or_default();
         assert!(!detail.is_empty(), "细节里要带 serde 的信息: {err}");
     }

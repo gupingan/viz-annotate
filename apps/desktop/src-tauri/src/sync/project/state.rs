@@ -85,6 +85,7 @@ pub fn mark_deleted(
 
 impl VersionedConfig for SyncState {
     const CURRENT: u32 = CURRENT_SYNC_STATE_VERSION;
+    const LABEL: &str = SYNC_STATE_FILE;
     fn set_version(&mut self, v: u32) {
         self.version = v;
     }

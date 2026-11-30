@@ -21,6 +21,8 @@ use super::write_atomic;
 
 pub const CFG_FILE: &str = "cfg.json";
 pub const RECORDS_DIR: &str = "records";
+/// 单条记录没有固定文件名，报错时用它指代整类
+pub const RECORD_FILE_LABEL: &str = "records/*.json";
 /// 删除墓碑清单，与 cfg.json 平级。
 pub const DELETED_FILE: &str = "deleted.json";
 
@@ -218,7 +220,7 @@ pub fn parse_record(content: &str) -> Result<AnnotationRecord, AppError> {
         .map_err(|e| {
             AppError::with(
                 "file.parseFailed",
-                serde_json::json!({ "file": "records/*.json", "detail": e.to_string() }),
+                serde_json::json!({ "file": RECORD_FILE_LABEL, "detail": e.to_string() }),
             )
         })?;
     adopt::<AnnotationRecord>(raw)
