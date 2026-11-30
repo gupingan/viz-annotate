@@ -73,7 +73,6 @@ pub struct ProjectConfigRemote {
     pub name: String,
     pub task: Task,
     pub labels: Vec<LabelDef>,
-    #[serde(alias = "created_at")]
     pub created_at: String,
 }
 
@@ -139,15 +138,10 @@ impl ProjectConfigRemote {
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
 pub struct PredictCommonRemote {
-    #[serde(alias = "conf_threshold")]
     pub conf_threshold: f32,
-    #[serde(alias = "iou_threshold")]
     pub iou_threshold: f32,
-    #[serde(alias = "seg_simplify")]
     pub seg_simplify: f32,
-    #[serde(alias = "label_mapping")]
     pub label_mapping: HashMap<String, String>,
-    #[serde(alias = "class_names")]
     pub class_names: HashMap<String, String>,
 }
 
@@ -156,7 +150,6 @@ pub struct PredictCommonRemote {
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
 pub struct YoloOnnxRemote {
-    #[serde(alias = "input_size")]
     pub input_size: u32,
 }
 
@@ -165,11 +158,8 @@ pub struct YoloOnnxRemote {
 #[serde(rename_all = "camelCase")]
 pub struct UltralyticsApiRemote {
     pub mode: String,
-    #[serde(alias = "api_key")]
     pub api_key: String,
-    #[serde(alias = "model_id")]
     pub model_id: String,
-    #[serde(alias = "endpoint_url")]
     pub endpoint_url: String,
 }
 
@@ -188,11 +178,8 @@ pub struct PredictConfigRemote {
     pub version: u32,
     pub provider: String,
     pub common: PredictCommonRemote,
-    #[serde(alias = "yolo_onnx")]
     pub yolo_onnx: YoloOnnxRemote,
-    #[serde(alias = "ultralytics_api")]
     pub ultralytics_api: UltralyticsApiRemote,
-    #[serde(alias = "python_script")]
     pub python_script: PythonScriptRemote,
 }
 
@@ -617,7 +604,7 @@ mod tests {
         local.cloud_sync = false;
 
         let remote = serde_json::to_value(&ProjectConfigRemote::from(&local)).unwrap();
-        assert!(remote.get("cloud_sync").is_none());
+        assert!(remote.get("cloudSync").is_none());
 
         let mut off = ProjectConfigRemote::from(&local).into_local(Some(&local));
         assert!(!off.cloud_sync);
@@ -664,7 +651,7 @@ mod tests {
         let local = sample_local_cfg();
         let mut raw = serde_json::to_value(&local).unwrap();
         // 远端路径不得覆盖本机的
-        raw["image_dir"] = serde_json::json!(r"D:\other-machine\pics");
+        raw["imageDir"] = serde_json::json!(r"D:\other-machine\pics");
 
         // 本地形态多出来的 name 等字段被忽略
         let remote: ProjectConfigRemote = serde_json::from_value(raw).unwrap();

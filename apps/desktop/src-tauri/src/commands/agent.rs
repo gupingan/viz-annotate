@@ -96,11 +96,12 @@ pub fn revert_agent_snapshot(
 fn system_prompt(project: &ProjectConfig, tools: &[crate::llm::ToolSpec]) -> String {
     let mut prompt = format!(
         "你是图片标注助手，在标注工作区里帮人增删改标注。\n\
-         项目：{}。任务：{}。\n\
+         项目：{}（id：{}）。任务：{}。\n\
          坐标一律用原图像素，左上角是原点，x 向右、y 向下。\n\
          改动要克制：只动用户要求的地方，不要顺手重排别的标注。\n\n\
          {}",
         project.name,
+        project.id,
         task_name(&project.task),
         label_table(&project.labels),
     );

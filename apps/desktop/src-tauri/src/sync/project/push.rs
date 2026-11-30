@@ -667,8 +667,8 @@ mod tests {
         assert!(report.overwritten.is_empty());
         let body = store.body("projects/demo/cfg.json").unwrap();
         assert!(body.contains("\"labels\""));
-        assert!(!body.contains("image_dir"), "{body}");
-        assert!(!body.contains("cloud_sync"), "{body}");
+        assert!(!body.contains("imageDir"), "{body}");
+        assert!(!body.contains("cloudSync"), "{body}");
     }
 
     /// 推送就是覆盖，但远端旧版要留底
@@ -720,7 +720,7 @@ mod tests {
         fs::create_dir_all(&records).unwrap();
         let rec = |img: &str| {
             format!(
-                r#"{{"image_filename":"{img}","image_width":10,"image_height":10,"annotations":[]}}"#
+                r#"{{"imageFilename":"{img}","imageWidth":10,"imageHeight":10,"annotations":[]}}"#
             )
         };
         fs::write(records.join("a.jpg.json"), rec("a.jpg")).unwrap();

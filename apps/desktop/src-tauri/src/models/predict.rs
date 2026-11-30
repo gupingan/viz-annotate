@@ -13,26 +13,20 @@ pub const CURRENT_PREDICT_CONFIG_VERSION: u32 = 2;
 
 /// 三种推理接口共用的参数。
 ///
-/// 线上与落盘一律 camelCase，与 settings.json / cfg.json 同口径；每个多词字段带 `alias`，
-/// 老的 predict.json 是 snake_case，靠 alias 读进来、下次保存写成 camelCase。
+/// 线上与落盘一律 camelCase，与 settings.json / cfg.json 同口径。
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
 pub struct PredictCommon {
     /// 置信度阈值（默认 0.25）
-    #[serde(alias = "conf_threshold")]
     pub conf_threshold: f32,
     /// NMS IoU 阈值（默认 0.45）
-    #[serde(alias = "iou_threshold")]
     pub iou_threshold: f32,
     /// 分割多边形简化精度（0.01~1.0，默认 0.5）。1.0=完整轮廓，0.01=最简略。仅 segment 任务生效。
-    #[serde(alias = "seg_simplify")]
     pub seg_simplify: f32,
     /// class_id → class_name 映射，如 `{"0": "person", "1": "bicycle", ...}`
-    #[serde(alias = "class_names")]
     pub class_names: std::collections::HashMap<String, String>,
     /// 模型类别名 → 项目标签名的映射（为空时使用当前激活标签）
-    #[serde(alias = "label_mapping")]
     pub label_mapping: std::collections::HashMap<String, String>,
 }
 
@@ -56,10 +50,8 @@ impl Default for PredictCommon {
 #[serde(rename_all = "camelCase")]
 pub struct YoloOnnxConfig {
     /// 模型文件路径（.onnx）
-    #[serde(alias = "model_path")]
     pub model_path: String,
     /// 模型输入尺寸（默认 640）
-    #[serde(alias = "input_size")]
     pub input_size: u32,
 }
 
@@ -80,13 +72,10 @@ pub struct UltralyticsApiConfig {
     /// `"platform"` = 平台 REST API，`"dedicated"` = 自部署专用端点
     pub mode: String,
     /// API Key（`ul_` 开头，从平台 Settings → API Keys 获取）
-    #[serde(alias = "api_key")]
     pub api_key: String,
     /// 模型标识 `owner/project/model`（平台模式下从项目/模型选择）
-    #[serde(alias = "model_id")]
     pub model_id: String,
     /// 自部署专用端点 URL（dedicated 模式使用）
-    #[serde(alias = "endpoint_url")]
     pub endpoint_url: String,
 }
 
@@ -107,14 +96,12 @@ impl Default for UltralyticsApiConfig {
 #[serde(rename_all = "camelCase")]
 pub struct PythonScriptConfig {
     /// Python 可执行文件路径（venv 或系统 python）
-    #[serde(alias = "python_executable")]
     pub python_executable: String,
     /// 脚本来源模式：`true` = 内联编辑，`false` = 文件路径
     pub inline: bool,
     /// 内联脚本代码（`inline = true` 时使用）
     pub code: String,
     /// 脚本文件路径（`inline = false` 时使用）
-    #[serde(alias = "script_path")]
     pub script_path: String,
 }
 
@@ -150,13 +137,10 @@ pub struct PredictConfig {
     /// 三种接口共用的阈值与类别表
     pub common: PredictCommon,
     /// 本地 ONNX 参数
-    #[serde(alias = "yolo_onnx")]
     pub yolo_onnx: YoloOnnxConfig,
     /// Ultralytics Cloud 参数
-    #[serde(alias = "ultralytics_api")]
     pub ultralytics_api: UltralyticsApiConfig,
     /// 自定义 Python 脚本参数
-    #[serde(alias = "python_script")]
     pub python_script: PythonScriptConfig,
 }
 
@@ -315,45 +299,6 @@ mod tests {
         ] {
             assert!(json.get(gone).is_none(), "{gone} 不该出现在顶层");
         }
-    }
-
-    /// 改 camelCase 之前落盘的 predict.json 必须还能读回来。
-    ///
-    /// 这里存的是模型路径、API Key、类别映射：读丢了不是显示问题，是下次推理直接换参数。
-    #[test]
-    fn legacy_snake_case_predict_reads_intact() {
-        let json = r#"{
-            "version": 2,
-            "provider": "ultralytics-api",
-            "common": {
-                "conf_threshold": 0.4, "iou_threshold": 0.6, "seg_simplify": 0.3,
-                "class_names": {"0": "person"}, "label_mapping": {"person": "p1"}
-            },
-            "yolo_onnx": {"model_path": "D:/m.onnx", "input_size": 1280},
-            "ultralytics_api": {"mode": "platform", "api_key": "ul-x", "model_id": "a/b/c",
-                                "endpoint_url": "https://e"},
-            "python_script": {"python_executable": "D:/py.exe", "inline": true,
-                              "code": "print(1)", "script_path": "d.py"}
-        }"#;
-        let cfg: PredictConfig = serde_json::from_str(json).unwrap();
-
-        assert_eq!(cfg.provider, "ultralytics-api");
-        assert_eq!(cfg.common.conf_threshold, 0.4);
-        assert_eq!(cfg.common.iou_threshold, 0.6);
-        assert_eq!(cfg.common.seg_simplify, 0.3);
-        assert_eq!(cfg.common.class_names.get("0").map(String::as_str), Some("person"));
-        assert_eq!(cfg.common.label_mapping.get("person").map(String::as_str), Some("p1"));
-        assert_eq!(cfg.yolo_onnx.model_path, "D:/m.onnx");
-        assert_eq!(cfg.yolo_onnx.input_size, 1280);
-        assert_eq!(cfg.ultralytics_api.api_key, "ul-x");
-        assert_eq!(cfg.ultralytics_api.model_id, "a/b/c");
-        assert_eq!(cfg.ultralytics_api.endpoint_url, "https://e");
-        assert_eq!(cfg.python_script.python_executable, "D:/py.exe");
-        assert_eq!(cfg.python_script.script_path, "d.py");
-
-        let out = serde_json::to_string(&cfg).unwrap();
-        assert!(out.contains("\"confThreshold\"") && out.contains("\"yoloOnnx\""));
-        assert!(!out.contains("conf_threshold") && !out.contains("yolo_onnx"), "{out}");
     }
 
     /// Python 脚本经 viz_sdk 回传的结果一直是 `label_name`，这个对外契约不能改。

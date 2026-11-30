@@ -306,8 +306,8 @@ mod tests {
     fn sample_annotation(i: usize) -> Annotation {
         serde_json::from_value(serde_json::json!({
             "id": format!("a{i}"),
-            "annotation_type": "point",
-            "label_id": "l1",
+            "annotationType": "point",
+            "labelId": "l1",
             "points": [],
             "locked": false,
         }))
@@ -394,7 +394,7 @@ mod tests {
     fn migrate_moves_the_legacy_directory_to_its_id() {
         let dir = scratch("migrate");
         fs::create_dir_all(dir.join("demo")).unwrap();
-        let legacy = r#"{"name":"demo","task":"detect","labels":[],"image_dir":"D:/imgs","created_at":"2026-01-01T00:00:00","last_used_at":null,"last_active_label_id":null,"last_active_image_index":null}"#;
+        let legacy = r#"{"name":"demo","task":"detect","labels":[],"imageDir":"D:/imgs","createdAt":"2026-01-01T00:00:00","lastUsedAt":null,"lastActiveLabelId":null,"lastActiveImageIndex":null}"#;
         fs::write(dir.join("demo").join(CFG_FILE), legacy).unwrap();
 
         assert_eq!(migrate_projects_to_ids(&dir).unwrap(), 1);
@@ -419,7 +419,7 @@ mod tests {
             let old = dir.join(format!("demo-{suffix}"));
             fs::create_dir_all(&old).unwrap();
             let legacy = format!(
-                r#"{{"name":"demo","task":"detect","labels":[],"image_dir":"","created_at":"2026-01-01T00:00:00","last_used_at":null,"last_active_label_id":null,"last_active_image_index":null,"{suffix}":"x"}}"#
+                r#"{{"name":"demo","task":"detect","labels":[],"imageDir":"","createdAt":"2026-01-01T00:00:00","lastUsedAt":null,"lastActiveLabelId":null,"lastActiveImageIndex":null,"{suffix}":"x"}}"#
             );
             fs::write(old.join(CFG_FILE), legacy).unwrap();
         }
@@ -454,7 +454,7 @@ mod tests {
         fs::create_dir_all(&intruder).unwrap();
         fs::write(
             intruder.join(CFG_FILE),
-            r#"{"id":"aaa","name":"demo-test","task":"detect","labels":[],"image_dir":"","created_at":"2026-01-01T00:00:00","last_used_at":null,"last_active_label_id":null,"last_active_image_index":null}"#,
+            r#"{"id":"aaa","name":"demo-test","task":"detect","labels":[],"imageDir":"","createdAt":"2026-01-01T00:00:00","lastUsedAt":null,"lastActiveLabelId":null,"lastActiveImageIndex":null}"#,
         )
         .unwrap();
 

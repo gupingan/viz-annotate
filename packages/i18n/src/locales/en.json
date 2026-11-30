@@ -491,6 +491,9 @@
   "workspace": {
     "untitled": "Untitled",
     "backToProjects": "Back to projects",
+    "copyProjectDir": "Copy the project data folder",
+    "projectDirCopied": "Project folder copied: {dir}",
+    "projectDirCopyFailed": "Failed to copy the project folder: {error}",
     "export_": "Export",
     "exporting": "Exporting...",
     "exportComplete": "Export complete",

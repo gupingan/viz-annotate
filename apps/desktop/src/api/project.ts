@@ -12,6 +12,9 @@ const api = {
   deleteProject: (projectId: string) => invoke('delete_project', { projectId }),
   getProjectConfig: (projectId: string) =>
     invoke<ProjectConfig>('get_project_config', { projectId }),
+  /** 项目数据目录（cfg.json 与 records/ 所在的那一层），不是图片目录 */
+  getProjectDataDir: (projectId: string) =>
+    invoke<string>('get_project_data_dir', { projectId }),
   saveProjectConfig: (projectId: string, config: ProjectConfig) =>
     invoke('save_project_config', { projectId, config }),
   getProjectRecords: (projectId: string) =>

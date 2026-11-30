@@ -100,9 +100,7 @@ impl Default for Task {
 
 /// 项目配置（持久化到 `project_dir/cfg.json`）。
 ///
-/// 线上与落盘一律 camelCase，与 settings.json / agent.json 同口径。每个多词字段都带一条
-/// `alias`：老文件是 snake_case，靠 alias 读进来、下次保存时写成 camelCase。
-/// 少了 alias，升级后老项目会整份读成默认值（字段一个都对不上）。
+/// 线上与落盘一律 camelCase，与 settings.json / agent.json 同口径。
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectConfig {
@@ -122,35 +120,30 @@ pub struct ProjectConfig {
     /// 标签列表
     pub labels: Vec<LabelDef>,
     /// 图片源目录路径
-    #[serde(alias = "image_dir")]
     pub image_dir: String,
     /// 创建时间（ISO 8601）
-    #[serde(alias = "created_at")]
     pub created_at: String,
     /// 最后使用时间（ISO 8601）
-    #[serde(alias = "last_used_at")]
     pub last_used_at: Option<String>,
     /// 上次激活的标签 ID（用于恢复工作状态）
-    #[serde(alias = "last_active_label_id")]
     pub last_active_label_id: Option<String>,
     /// 上次浏览的图片索引（用于恢复工作状态）
-    #[serde(alias = "last_active_image_index")]
     pub last_active_image_index: Option<u32>,
     /// 上次浏览的图片文件名。外部增删图片会让索引错位，恢复以文件名为准
-    #[serde(default, alias = "last_active_image")]
+    #[serde(default)]
     pub last_active_image: Option<String>,
     /// 上次使用的绘图工具（用于恢复工作状态）
-    #[serde(default, alias = "last_active_draw_tool")]
+    #[serde(default)]
     pub last_active_draw_tool: Option<String>,
     /// 本机是否参与云同步。默认关闭。
     ///
     /// 只在本机生效，不随配置上云：关闭状态无法通过同步传播。
-    #[serde(default = "default_cloud_sync", alias = "cloud_sync")]
+    #[serde(default = "default_cloud_sync")]
     pub cloud_sync: bool,
     /// predict.json 参不参与云同步。默认关闭，且以 `cloud_sync` 为前提。
     ///
     /// 同样只在本机生效。
-    #[serde(default, alias = "sync_predict")]
+    #[serde(default)]
     pub sync_predict: bool,
 }
 
@@ -186,7 +179,7 @@ pub struct LabelDef {
     /// 十六进制颜色值（如 `"#ff0000"`）
     pub color: String,
     /// 关键点定义列表（仅 pose 任务使用），顺序即标注顺序
-    #[serde(default, alias = "keypoint_defs")]
+    #[serde(default)]
     pub keypoint_defs: Option<Vec<KeypointDef>>,
     /// 骨架连接（仅 pose 任务使用），每对为 keypoint_defs 的索引
     #[serde(default)]
@@ -219,13 +212,10 @@ pub struct AnnotationRecord {
     #[serde(default)]
     pub version: u32,
     /// 图片文件名（不含路径）
-    #[serde(alias = "image_filename")]
     pub image_filename: String,
     /// 图片宽度（像素）
-    #[serde(alias = "image_width")]
     pub image_width: u32,
     /// 图片高度（像素）
-    #[serde(alias = "image_height")]
     pub image_height: u32,
     /// 该图片上的所有标注
     pub annotations: Vec<Annotation>,
@@ -248,10 +238,8 @@ pub struct Annotation {
     /// 标注唯一 ID
     pub id: String,
     /// 标注类型：`"rectangle"` | `"polygon"` | `"point"` | `"line"` | `"obb"` | `"pose"`
-    #[serde(alias = "annotation_type")]
     pub annotation_type: String,
     /// 关联的标签 ID
-    #[serde(alias = "label_id")]
     pub label_id: String,
     /// 控制点数组。
     /// - rectangle/pose：对角两点 `[左上, 右下]`
@@ -265,7 +253,7 @@ pub struct Annotation {
     #[serde(default)]
     pub hidden: bool,
     /// 是否来自模型预测（用于区分人工标注和 AI 辅助标注）
-    #[serde(default, alias = "from_predict")]
+    #[serde(default)]
     pub from_predict: bool,
     /// 姿态关键点列表（仅 pose 类型），**按下标与 keypoint_defs 对齐**：
     /// `keypoints[i]` 就是第 i 个定义的点，还没放的槽位是 `None`（JSON 里是 `null`），
@@ -278,7 +266,7 @@ pub struct Annotation {
     ///
     /// 只用于还原组合关系——标注仍然扁平存储，导出结构（JsonExportAnnotation 等）不带这个字段，
     /// 所以 YOLO/COCO/VOC/CSV/JSON 的输出不变。缺省即「未分组」。
-    #[serde(default, skip_serializing_if = "Option::is_none", alias = "group_id")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group_id: Option<String>,
 }
 
@@ -317,7 +305,7 @@ mod tests {
     #[test]
     fn group_id_survives_serde_round_trip() {
         let json = format!(
-            r#"{{"id":"a1","annotation_type":"polygon","label_id":"l1","locked":false,"points":{TRIANGLE},"group_id":"g1"}}"#
+            r#"{{"id":"a1","annotationType":"polygon","labelId":"l1","locked":false,"points":{TRIANGLE},"groupId":"g1"}}"#
         );
 
         let ann: Annotation = serde_json::from_str(&json).unwrap();
@@ -333,7 +321,7 @@ mod tests {
     #[test]
     fn nested_group_path_survives_serde_round_trip() {
         let json = format!(
-            r#"{{"id":"a1","annotation_type":"polygon","label_id":"l1","locked":false,"points":{TRIANGLE},"group_id":"g2/g1"}}"#
+            r#"{{"id":"a1","annotationType":"polygon","labelId":"l1","locked":false,"points":{TRIANGLE},"groupId":"g2/g1"}}"#
         );
 
         let ann: Annotation = serde_json::from_str(&json).unwrap();
@@ -350,7 +338,7 @@ mod tests {
     #[test]
     fn missing_group_id_parses_and_stays_omitted() {
         let json = format!(
-            r#"{{"id":"a1","annotation_type":"polygon","label_id":"l1","locked":false,"points":{TRIANGLE}}}"#
+            r#"{{"id":"a1","annotationType":"polygon","labelId":"l1","locked":false,"points":{TRIANGLE}}}"#
         );
 
         let ann: Annotation = serde_json::from_str(&json).unwrap();
@@ -358,8 +346,8 @@ mod tests {
 
         let out = serde_json::to_string(&ann).unwrap();
         assert!(
-            !out.contains("group_id"),
-            "未分组时不应写出 group_id: {out}"
+            !out.contains("groupId"),
+            "未分组时不应写出 groupId: {out}"
         );
     }
 
@@ -371,11 +359,11 @@ mod tests {
             "name": "demo",
             "task": "detect",
             "labels": [],
-            "image_dir": "D:/imgs",
-            "created_at": "2026-01-01T00:00:00",
-            "last_used_at": null,
-            "last_active_label_id": null,
-            "last_active_image_index": 3
+            "imageDir": "D:/imgs",
+            "createdAt": "2026-01-01T00:00:00",
+            "lastUsedAt": null,
+            "lastActiveLabelId": null,
+            "lastActiveImageIndex": 3
         }"#;
 
         let cfg: ProjectConfig = serde_json::from_str(json).unwrap();
@@ -395,100 +383,27 @@ mod tests {
             "name": "demo",
             "task": "detect",
             "labels": [],
-            "image_dir": "D:/imgs",
-            "created_at": "2026-01-01T00:00:00",
-            "last_used_at": "2026-01-02T00:00:00",
-            "last_active_label_id": "l1",
-            "last_active_image_index": 7,
-            "last_active_image": "b.jpg",
-            "last_active_draw_tool": "rectangle"
+            "imageDir": "D:/imgs",
+            "createdAt": "2026-01-01T00:00:00",
+            "lastUsedAt": "2026-01-02T00:00:00",
+            "lastActiveLabelId": "l1",
+            "lastActiveImageIndex": 7,
+            "lastActiveImage": "b.jpg",
+            "lastActiveDrawTool": "rectangle"
         }"#;
 
         let cfg: ProjectConfig = serde_json::from_str(json).unwrap();
-        assert_eq!(cfg.image_dir, "D:/imgs", "老的 snake_case 文件要能读进来");
+        assert_eq!(cfg.image_dir, "D:/imgs");
         let out = serde_json::to_string(&cfg).unwrap();
         assert!(out.contains("lastActiveImage"), "文件名没写出去: {out}");
         assert!(
             out.contains("lastActiveDrawTool"),
             "绘图工具没写出去: {out}"
         );
-        assert!(!out.contains("last_active_image"), "不该再写老拼写: {out}");
 
         let back: ProjectConfig = serde_json::from_str(&out).unwrap();
         assert_eq!(back.last_active_image.as_deref(), Some("b.jpg"));
         assert_eq!(back.last_active_draw_tool.as_deref(), Some("rectangle"));
-    }
-
-    /// 改 camelCase 之前落盘的 cfg.json 必须还能原样读回来。
-    ///
-    /// 这类文件没有版本号可迁移的余地 —— 用户升级后第一次打开老项目就读它，
-    /// alias 少一个，那一格就静默变默认值（图片目录空了、标签定义没了）。
-    #[test]
-    fn legacy_snake_case_cfg_reads_intact() {
-        // `r##"..."##`：颜色值里的 `"#` 会提前结束 `r#"..."#`
-        let json = r##"{
-            "version": 4,
-            "id": "demo",
-            "name": "老项目",
-            "task": "pose",
-            "labels": [{
-                "id": "l1", "name": "person", "color": "#f00",
-                "keypoint_defs": [{"name": "nose", "color": "#0f0", "x": 0.5, "y": 0.1}],
-                "skeleton": [[0, 1]]
-            }],
-            "image_dir": "D:/imgs",
-            "created_at": "2026-01-01T00:00:00",
-            "last_used_at": "2026-01-02T00:00:00",
-            "last_active_label_id": "l1",
-            "last_active_image_index": 3,
-            "last_active_image": "c.jpg",
-            "last_active_draw_tool": "rectangle",
-            "cloud_sync": true,
-            "sync_predict": true
-        }"##;
-        let cfg: ProjectConfig = serde_json::from_str(json).unwrap();
-
-        assert_eq!(cfg.image_dir, "D:/imgs");
-        assert_eq!(cfg.last_active_image.as_deref(), Some("c.jpg"));
-        assert!(cfg.cloud_sync && cfg.sync_predict);
-        let label = &cfg.labels[0];
-        let defs = label.keypoint_defs.as_ref().expect("关键点定义不能丢");
-        assert_eq!(defs[0].name, "nose");
-        assert_eq!(label.skeleton, Some(vec![[0, 1]]));
-
-        // 再写出去就是 camelCase，且不再混老拼写
-        let out = serde_json::to_string(&cfg).unwrap();
-        assert!(out.contains("\"imageDir\"") && out.contains("\"keypointDefs\""));
-        assert!(!out.contains("image_dir") && !out.contains("keypoint_defs"), "{out}");
-    }
-
-    /// 老的 records/*.json 同理：标注字段一个都不能读丢。
-    #[test]
-    fn legacy_snake_case_record_reads_intact() {
-        let json = format!(
-            r#"{{"version":1,"image_filename":"a.jpg","image_width":640,"image_height":480,
-                "annotations":[{{"id":"x1","annotation_type":"pose","label_id":"l1",
-                "points":{TRIANGLE},"locked":false,"hidden":true,"from_predict":true,
-                "keypoints":[{{"x":1.0,"y":2.0,"visibility":2}},null],
-                "group_id":"g2/g1"}}]}}"#
-        );
-        let rec: AnnotationRecord = serde_json::from_str(&json).unwrap();
-
-        assert_eq!(rec.image_filename, "a.jpg");
-        assert_eq!((rec.image_width, rec.image_height), (640, 480));
-        let ann = &rec.annotations[0];
-        assert_eq!(ann.annotation_type, "pose");
-        assert_eq!(ann.label_id, "l1");
-        assert!(ann.from_predict && ann.hidden);
-        assert_eq!(ann.group_id.as_deref(), Some("g2/g1"));
-        let kps = ann.keypoints.as_ref().expect("关键点不能丢");
-        assert_eq!(kps.len(), 2, "空洞槽位要留住，否则后面的点整体前移");
-        assert_eq!(kps[0].as_ref().unwrap().visibility, 2);
-        assert!(kps[1].is_none());
-
-        let out = serde_json::to_string(&rec).unwrap();
-        assert!(out.contains("\"imageFilename\"") && out.contains("\"annotationType\""));
-        assert!(!out.contains("image_filename") && !out.contains("annotation_type"), "{out}");
     }
 }
 

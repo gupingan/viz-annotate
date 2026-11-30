@@ -541,8 +541,8 @@ mod tests {
     fn anno(i: usize) -> crate::models::Annotation {
         serde_json::from_value(serde_json::json!({
             "id": format!("a{i}"),
-            "annotation_type": "point",
-            "label_id": "l1",
+            "annotationType": "point",
+            "labelId": "l1",
             "points": [],
             "locked": false,
         }))

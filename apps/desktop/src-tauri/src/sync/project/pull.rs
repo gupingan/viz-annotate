@@ -522,12 +522,12 @@ mod tests {
         let mut files = HashMap::new();
         files.insert(
             "projects/demo/cfg.json".to_string(),
-            r#"{"name":"demo","task":"detect","labels":[],"created_at":"2026-01-01T00:00:00"}"#
+            r#"{"name":"demo","task":"detect","labels":[],"createdAt":"2026-01-01T00:00:00"}"#
                 .to_string(),
         );
         files.insert(
             "projects/demo/records/a.jpg.json".to_string(),
-            r#"{"image_filename":"a.jpg","image_width":1,"image_height":1,"annotations":[]}"#
+            r#"{"imageFilename":"a.jpg","imageWidth":1,"imageHeight":1,"annotations":[]}"#
                 .to_string(),
         );
         files.insert(
@@ -591,7 +591,7 @@ mod tests {
         files.insert(
             "projects/demo/records/a.jpg.json".to_string(),
             format!(
-                r#"{{"image_filename":"a.jpg","image_width":{width},"image_height":1,"annotations":[]}}"#
+                r#"{{"imageFilename":"a.jpg","imageWidth":{width},"imageHeight":1,"annotations":[]}}"#
             ),
         );
     }
@@ -686,7 +686,7 @@ mod tests {
         let record = project_records_dir(&dir, "demo").join("a.jpg.json");
         std::fs::write(
             &record,
-            r#"{"image_filename":"a.jpg","image_width":2,"image_height":1,"annotations":[]}"#,
+            r#"{"imageFilename":"a.jpg","imageWidth":2,"imageHeight":1,"annotations":[]}"#,
         )
         .unwrap();
         // 别的设备又推了新版
@@ -701,7 +701,7 @@ mod tests {
         let copy = find_conflict_copy(&dir, "demo", "a.jpg.json").expect("覆盖前该留副本");
         let saved: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&copy).unwrap()).unwrap();
-        assert_eq!(saved["image_width"], 2, "副本该是本机那份（老拼写原样留着）");
+        assert_eq!(saved["imageWidth"], 2, "副本该是本机那份（字节原样留着）");
         let now: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&record).unwrap()).unwrap();
         assert_eq!(now["imageWidth"], 9, "正主换成云端那份");

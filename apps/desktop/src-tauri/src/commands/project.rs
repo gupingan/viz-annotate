@@ -109,6 +109,15 @@ pub fn get_project_config(project_id: String) -> Result<ProjectConfig, AppError>
     read_project_config(&cfg_path)
 }
 
+/// 项目数据目录，即放 cfg.json 与 records/ 的那一层。图片目录是另一回事，看 `imageDir`。
+#[tauri::command]
+pub fn get_project_data_dir(project_id: String) -> Result<String, AppError> {
+    validate_project_id(&project_id)?;
+    Ok(project_dir(&get_projects_dir(), &project_id)
+        .to_string_lossy()
+        .into_owned())
+}
+
 /// 保存项目配置到 cfg.json。改名只改这一份，目录与云端都不动。
 #[tauri::command]
 pub fn save_project_config(project_id: String, mut config: ProjectConfig) -> Result<(), AppError> {

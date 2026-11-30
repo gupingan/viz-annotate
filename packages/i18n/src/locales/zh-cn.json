@@ -491,6 +491,9 @@
   "workspace": {
     "untitled": "未命名",
     "backToProjects": "返回项目列表",
+    "copyProjectDir": "点击复制项目数据目录",
+    "projectDirCopied": "已复制项目目录：{dir}",
+    "projectDirCopyFailed": "复制项目目录失败：{error}",
     "export_": "导出",
     "exporting": "导出中...",
     "exportComplete": "导出完成",

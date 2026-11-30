@@ -289,7 +289,7 @@ mod tests {
         write_copy(
             &project_id,
             "cfg.json.conflict-20",
-            r#"{"name":"demo","task":"detect","labels":[],"created_at":"2026-01-01"}"#,
+            r#"{"name":"demo","task":"detect","labels":[],"createdAt":"2026-01-01"}"#,
         );
 
         restore(&project_id, "cfg.json.conflict-20").unwrap();

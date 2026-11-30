@@ -65,6 +65,7 @@ pub fn run() {
             commands::project::create_project,
             commands::project::delete_project,
             commands::project::get_project_config,
+            commands::project::get_project_data_dir,
             commands::project::save_project_config,
             commands::project::get_project_records,
             commands::project::save_current_record,

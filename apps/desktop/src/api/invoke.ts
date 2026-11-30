@@ -55,14 +55,13 @@ export function reportLine(item: unknown): string {
 }
 
 function translate(code: string, params: Record<string, unknown>): string | null {
-  const t = i18n.global.t;
+  const { t, te } = i18n.global;
   // 同步报告里的成功文案走 messages.*，与错误共用一个解码入口，
   // 免得调用点拿错函数就只剩一个码
   for (const group of ['errors', 'messages']) {
     const key = `${group}.${code}`;
-    const msg = t(key, params);
-    // vue-i18n 缺 key 时原样返回 key，用它判断到底翻没翻到
-    if (msg !== key) return msg;
+    // 先 te 再 t：两组都要试一遍，直接 t 会让没命中的那组打出 intlify 缺键警告
+    if (te(key) || te(key, 'en')) return t(key, params);
   }
   return null;
 }

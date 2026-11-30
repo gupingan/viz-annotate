@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { ArrowLeftIcon, Wand2Icon, DownloadIcon } from '@lucide/vue';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
+import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { tauri } from '@/api';
 import { resultsToAnnotations } from '@/lib/predictAnnotations';
 import {
@@ -2782,6 +2783,19 @@ async function handleOpenImageInExplorer() {
   }
 }
 
+/** 复制项目数据目录（cfg.json 与 records/ 所在那层），不是图片目录 */
+async function copyProjectDir() {
+  const projectId = store.config?.id;
+  if (!projectId) return;
+  try {
+    const dir = await tauri.getProjectDataDir(projectId);
+    await writeText(dir);
+    toast.success(t('workspace.projectDirCopied', { dir }));
+  } catch (e) {
+    toast.error(t('workspace.projectDirCopyFailed', { error: String(e) }));
+  }
+}
+
 // ===================== 标注操作桥接 =====================
 // 这些函数是模板事件和 store 之间的薄桥接层。
 // 涉及数据变更的走 patchAnnotation / addAnnotation / removeAnnotation，自动进撤销栈。
@@ -3296,9 +3310,12 @@ onUnmounted(() => {
         >
           <ArrowLeftIcon />
         </Button>
-        <span
-          class="max-w-[160px] overflow-hidden text-ellipsis whitespace-nowrap text-sm font-semibold text-[color:var(--foreground-color)]"
-          >{{ store.config?.name ?? t('workspace.untitled') }}</span
+        <button
+          type="button"
+          class="tap -mx-1 max-w-[160px] cursor-pointer overflow-hidden rounded px-1 text-ellipsis whitespace-nowrap text-sm font-semibold text-[color:var(--foreground-color)] hover:bg-accent hover:text-primary"
+          :title="t('workspace.copyProjectDir')"
+          @click="copyProjectDir"
+          >{{ store.config?.name ?? t('workspace.untitled') }}</button
         >
       </template>
       <template #center>
