@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Annotation } from '@viz-annotate/types';
 import {
+  annotationToWire,
   asCoord,
+  firstMismatch,
   matches,
   mergeChanges,
   parseKeypoints,
@@ -9,8 +11,8 @@ import {
   visibilityOf,
 } from '../annotationInput';
 
-function ann(id: string, label_id = 'l1'): Annotation {
-  return { id, annotation_type: 'point', label_id, points: [{ x: 1, y: 2 }], locked: false };
+function ann(id: string, labelId = 'l1'): Annotation {
+  return { id, annotationType: 'point', labelId, points: [{ x: 1, y: 2 }], locked: false };
 }
 
 describe('asCoord', () => {
@@ -102,7 +104,7 @@ describe('matches', () => {
   it('数字按半像素容差比', () => {
     const rect: Annotation = {
       ...ann('a'),
-      annotation_type: 'rectangle',
+      annotationType: 'rectangle',
       points: [
         { x: 100.25, y: 50 },
         { x: 200, y: 150.4 },
@@ -125,6 +127,40 @@ describe('matches', () => {
   it('结构对不上就是对不上', () => {
     expect(matches(current, { points: [] })).toBe(false);
     expect(matches(current, { points: [{ x: 1, y: 2 }, { x: 3, y: 4 }] })).toBe(false);
+  });
+
+  it('expect 用工具键名比驼峰字段，键名对值不对要拒', () => {
+    expect(matches(current, { label_id: 'l1', annotation_type: 'point' })).toBe(true);
+    // 驼峰键不在表里，落到字段原名上也能命中
+    expect(matches(current, { labelId: 'l1' })).toBe(true);
+    expect(matches(current, { label_id: 'l2', annotation_type: 'rectangle' })).toBe(false);
+  });
+
+  it('read 的出参原样当 expect 写回来必须全命中', () => {
+    const wire = annotationToWire(ann('a'));
+    expect(matches(ann('a'), wire)).toBe(true);
+  });
+
+  it('firstMismatch 点名第一条对不上的字段', () => {
+    expect(firstMismatch(current, { label_id: 'l1' })).toBeNull();
+    expect(firstMismatch(current, { label_id: 'l2', points: [] })).toBe('label_id');
+    expect(firstMismatch(current, { points: [] })).toBe('points');
+  });
+});
+
+describe('annotationToWire', () => {
+  it('驼峰字段换成工具键名，read 出参与 patch 入参同一套', () => {
+    const wire = annotationToWire({
+      ...ann('a'),
+      fromPredict: true,
+      groupId: 'g1',
+    });
+    expect(wire.annotation_type).toBe('point');
+    expect(wire.label_id).toBe('l1');
+    expect(wire.from_predict).toBe(true);
+    expect(wire.group_id).toBe('g1');
+    expect(wire).not.toHaveProperty('annotationType');
+    expect(wire).not.toHaveProperty('labelId');
   });
 });
 

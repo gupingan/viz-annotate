@@ -101,6 +101,67 @@ export function visibilityOf(value: unknown): 0 | 1 | 2 {
 }
 
 /**
+ * 工具 schema 的 snake 键 ↔ `Annotation` 的驼峰字段。
+ *
+ * read 的出参、patch 的入参、expect 的比对全过这张表。两头各说一套键名的话，
+ * 模型照着 read 返回的 `labelId` 写回 `set`，就会被当成「什么都没改」。
+ */
+export const WIRE_FIELDS = {
+  id: 'id',
+  annotation_type: 'annotationType',
+  label_id: 'labelId',
+  points: 'points',
+  keypoints: 'keypoints',
+  locked: 'locked',
+  hidden: 'hidden',
+  from_predict: 'fromPredict',
+  group_id: 'groupId',
+} as const satisfies Record<string, keyof Annotation>;
+
+/** `annotation_patch` 的 `set` 里允许出现的键。id 是身份，from_predict 是来源，都不给人改 */
+export const PATCHABLE_FIELDS = [
+  'annotation_type',
+  'label_id',
+  'points',
+  'keypoints',
+  'locked',
+  'hidden',
+  'group_id',
+] as const;
+
+const FIELD_TO_WIRE: Record<string, string> = Object.fromEntries(
+  Object.entries(WIRE_FIELDS).map(([wire, field]) => [field, wire]),
+);
+
+/** 换成工具出参的键名。表外的键原样留着，免得日后加字段就把数据丢了 */
+export function annotationToWire(ann: Annotation): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(ann)) out[FIELD_TO_WIRE[key] ?? key] = value;
+  return out;
+}
+
+/** 工具键名换回 `Annotation` 的字段名，认不出就原样返回 */
+function fieldOf(key: string): string {
+  return WIRE_FIELDS[key as keyof typeof WIRE_FIELDS] ?? key;
+}
+
+/**
+ * expect 里第一条对不上的字段名，全对上才是 null。
+ *
+ * 点名到字段才修得快：只说「对不上」，模型会把整份重读一遍再猜是哪条变了。
+ */
+export function firstMismatch(
+  current: Annotation,
+  expect: Record<string, unknown>,
+): string | null {
+  const now = current as unknown as Record<string, unknown>;
+  for (const [key, want] of Object.entries(expect)) {
+    if (!valueMatches(now[fieldOf(key)], want)) return key;
+  }
+  return null;
+}
+
+/**
  * expect 里出现的字段都要与当前值相等，少一条都不放行。
  *
  * 数字按容差比：坐标要穿一次模型的文本输出，小数点后十几位原样回来几乎不可能，
@@ -108,8 +169,7 @@ export function visibilityOf(value: unknown): 0 | 1 | 2 {
  * 真人动一下框至少是一个像素。
  */
 export function matches(current: Annotation, expect: Record<string, unknown>): boolean {
-  const now = current as unknown as Record<string, unknown>;
-  return Object.entries(expect).every(([key, want]) => valueMatches(now[key], want));
+  return firstMismatch(current, expect) === null;
 }
 
 export function valueMatches(now: unknown, want: unknown): boolean {

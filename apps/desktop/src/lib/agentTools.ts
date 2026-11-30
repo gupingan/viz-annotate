@@ -6,13 +6,16 @@ import type { useProjectStore } from '@/stores/project';
 import { resultsToAnnotations } from '@/lib/predictAnnotations';
 import { withSlotPositions } from '@/lib/keypointLayout';
 import {
+  annotationToWire,
   asArray,
   asCoord,
   asObject,
-  matches,
+  firstMismatch,
   mergeChanges,
   parseKeypoints,
+  PATCHABLE_FIELDS,
   parsePoints,
+  WIRE_FIELDS,
   type ToolChange,
 } from '@/lib/annotationInput';
 
@@ -143,11 +146,11 @@ function read(store: ProjectStore, input: unknown): ToolResult {
       // 0 表示这张图还没在工作区打开过，尺寸没量出来
       image_width: record?.imageWidth ?? 0,
       image_height: record?.imageHeight ?? 0,
-      annotations: record?.annotations ?? [],
+      annotations: (record?.annotations ?? []).map(annotationToWire),
       current_image: currentImage,
       // 只在 current_image 与 image 是同一张时才有意义。
       // 用户说「选中的这条」「我框的这个」指的就是它们
-      selected: clonePlain(store.selectedAnnotations),
+      selected: clonePlain(store.selectedAnnotations).map(annotationToWire),
       labels: store.labels.map(l => ({ id: l.id, name: l.name })),
     }),
   };
@@ -215,22 +218,6 @@ function parseAddItem(raw: unknown, knownLabels: Set<string>): Annotation {
 
 
 
-/**
- * `set` 里允许改的字段，其余一概不认。
- *
- * 键是模型看到的 snake_case（schema 在 llm/tools.rs），值是 `Annotation` 上的驼峰字段 ——
- * 两边不同名，所以这里必须是一张映射表，不能拿键名直接当字段名写。
- */
-const PATCHABLE: Record<string, keyof Annotation> = {
-  annotation_type: 'annotationType',
-  label_id: 'labelId',
-  points: 'points',
-  keypoints: 'keypoints',
-  locked: 'locked',
-  hidden: 'hidden',
-  group_id: 'groupId',
-};
-
 function patch(store: ProjectStore, input: unknown): ToolResult {
   const body = asObject(input, '入参');
   const filename = targetImage(store, body);
@@ -238,20 +225,35 @@ function patch(store: ProjectStore, input: unknown): ToolResult {
   const before = clonePlain(annotationsOf(store, filename));
   const current = before.find(a => a.id === id);
   if (!current) throw new Error(`在 ${filename} 上找不到标注：${id}。先读一次`);
-  if (!matches(current, asObject(body.expect, 'expect'))) {
+
+  const set = asObject(body.set, 'set');
+  const setKeys = Object.keys(set);
+  // 认不出的键当场拒。放过去的话一条改动都落不下来，却照样报「改好了」
+  const bad = setKeys.filter(k => !(PATCHABLE_FIELDS as readonly string[]).includes(k));
+  if (bad.length) {
     return {
       ok: false,
-      output: `expect 对不上，这条已经不是你读到的样子了。当前值：${JSON.stringify(current)}`,
+      output: `set 里的字段名不认：${bad.join('、')}。能改的是 ${PATCHABLE_FIELDS.join('、')}，键名照 annotation_read 返回的那份写`,
     };
   }
-  const set = asObject(body.set, 'set');
+  if (!setKeys.length) return { ok: false, output: 'set 是空的，没有任何要改的字段' };
+
+  const mismatch = firstMismatch(current, asObject(body.expect, 'expect'));
+  if (mismatch !== null) {
+    return {
+      ok: false,
+      output: `expect 对不上：${mismatch} 已经不是那个值了（键名照 annotation_read 返回的那份写）。当前值：${JSON.stringify(annotationToWire(current))}`,
+    };
+  }
+
   const updates: Partial<Annotation> = {};
-  for (const [wire, field] of Object.entries(PATCHABLE)) {
-    if (!(wire in set)) continue;
-    if (field === 'points') updates.points = parsePoints(set.points, 'points');
+  for (const wire of setKeys) {
+    const field = WIRE_FIELDS[wire as keyof typeof WIRE_FIELDS];
+    if (wire === 'points') updates.points = parsePoints(set.points, 'points');
     // keypoints 的槽位要按下标对齐，先过一遍解析，别把裸数组直接落进去
-    else if (field === 'keypoints') updates.keypoints = parseKeypoints(set.keypoints);
-    else if (field === 'groupId') updates.groupId = set[wire] ? String(set[wire]) : undefined;
+    else if (wire === 'keypoints') updates.keypoints = parseKeypoints(set.keypoints);
+    else if (wire === 'group_id')
+      updates.groupId = set.group_id ? String(set.group_id) : undefined;
     else (updates as Record<string, unknown>)[field] = set[wire];
   }
   if ('labelId' in updates) {
@@ -261,7 +263,7 @@ function patch(store: ProjectStore, input: unknown): ToolResult {
   store.updateAnnotationAt(filename, id, updates);
   return {
     ok: true,
-    output: `改好了 ${filename} 上的 ${id}：${JSON.stringify(updates)}`,
+    output: `改好了 ${filename} 上的 ${id}：${JSON.stringify(set)}`,
     changes: [changeOf(store, filename, before)],
   };
 }

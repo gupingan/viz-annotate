@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-11-30T15:47:57Z",
+  "updated_at": "2026-11-30T18:07:01Z",
   "files": {
     ".changeset/config.json": {
       "sha256": "ea7faf0a08a3d5a96bceadc511459dbe891a8b5fa5c6288f87d8765c444d73c2",
@@ -95,14 +95,14 @@
       "normalized_sha256": "ba59b4974372de42baa9dd8343125307c2faf0b23d55c12b0c49af10e3dbd9a9"
     },
     "README.md": {
-      "sha256": "2af2f0f67277aa099754349e4506d45c27febf2b7860fac7a44935e263da5a54",
+      "sha256": "ce40842d731743acaf38dc10bb6d10080c158045b41354cf84ea504bf76e25f9",
       "size": 13949,
-      "normalized_sha256": "2af2f0f67277aa099754349e4506d45c27febf2b7860fac7a44935e263da5a54"
+      "normalized_sha256": "ce40842d731743acaf38dc10bb6d10080c158045b41354cf84ea504bf76e25f9"
     },
     "aoci.code.txt": {
-      "sha256": "dc0a08fe67ea908217f554b37fe6aa4cfdbcf62b3dda6fcf12ff155bc30dc1e5",
-      "size": 294514,
-      "normalized_sha256": "dc0a08fe67ea908217f554b37fe6aa4cfdbcf62b3dda6fcf12ff155bc30dc1e5"
+      "sha256": "6c1c152b3377ea2ed3fa5392035ead1ae8a51836c73df79d1b49d5d519ec33ea",
+      "size": 294587,
+      "normalized_sha256": "6c1c152b3377ea2ed3fa5392035ead1ae8a51836c73df79d1b49d5d519ec33ea"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -352,9 +352,9 @@
       "normalized_sha256": "d5e284bf9365fa3e44bd3b429cddc38ff84a3bfd24783054b46affcf85c571cf"
     },
     "apps/desktop/src-tauri/src/llm/tools.rs": {
-      "sha256": "72460b284282aec7f0d2ad8b25b010a6088c9d7b1128451ba58b0b62b700b02c",
-      "size": 20494,
-      "normalized_sha256": "72460b284282aec7f0d2ad8b25b010a6088c9d7b1128451ba58b0b62b700b02c"
+      "sha256": "57c16cb02b809eead63ece339cac86753acd2ed5000ab7623f92b4273130a5e7",
+      "size": 20710,
+      "normalized_sha256": "57c16cb02b809eead63ece339cac86753acd2ed5000ab7623f92b4273130a5e7"
     },
     "apps/desktop/src-tauri/src/llm/transcript.rs": {
       "sha256": "821d1073a72a944459dcae166eba504993088585141d8eee6ff34618e8bf619a",
@@ -898,9 +898,9 @@
     },
     "apps/desktop/src/lib/__tests__/annotationInput.test.ts": {
       "role": "observe",
-      "sha256": "881b2a3acb1326b36a2a0e3a97087ddd8941ed25ad262836b8ee724e8468a750",
-      "size": 5280,
-      "normalized_sha256": "881b2a3acb1326b36a2a0e3a97087ddd8941ed25ad262836b8ee724e8468a750"
+      "sha256": "1531c8854fd47d84133b1a6b1dd1d00981d556dbe8344961c9e3b93277fe7957",
+      "size": 6679,
+      "normalized_sha256": "1531c8854fd47d84133b1a6b1dd1d00981d556dbe8344961c9e3b93277fe7957"
     },
     "apps/desktop/src/lib/__tests__/cameraTween.test.ts": {
       "role": "observe",
@@ -933,14 +933,14 @@
       "normalized_sha256": "a3a1c57b683f649877a47dc32ee5c843f7bcacc7044cad4bbc496bb54e506ba3"
     },
     "apps/desktop/src/lib/agentTools.ts": {
-      "sha256": "c1e56cafb7acc41ff23940999f30c5eb10e8ae6974811eb40b6ff031f8a607c3",
-      "size": 23735,
-      "normalized_sha256": "c1e56cafb7acc41ff23940999f30c5eb10e8ae6974811eb40b6ff031f8a607c3"
+      "sha256": "53d841ffb7dcff2dabc954fc6ae799dd046ad1e728250b51d917d3ade8a02224",
+      "size": 24006,
+      "normalized_sha256": "53d841ffb7dcff2dabc954fc6ae799dd046ad1e728250b51d917d3ade8a02224"
     },
     "apps/desktop/src/lib/annotationInput.ts": {
-      "sha256": "1b073c64eb9c85aeb157c7ed5b73a3da7632d8311750e52d71e2774b27f2cec9",
-      "size": 4912,
-      "normalized_sha256": "1b073c64eb9c85aeb157c7ed5b73a3da7632d8311750e52d71e2774b27f2cec9"
+      "sha256": "ebe5742fd477f3fd23f04fafaeb3b1d94cf9127e82b725affe1fb302b012de51",
+      "size": 6807,
+      "normalized_sha256": "ebe5742fd477f3fd23f04fafaeb3b1d94cf9127e82b725affe1fb302b012de51"
     },
     "apps/desktop/src/lib/cameraTween.ts": {
       "sha256": "aa9af43f1df12c51d9ee84b4b45126f55fe29bee0e307dab58fe4ebe4cf7a74c",
@@ -3730,9 +3730,9 @@
       "normalized_sha256": "188e9a80cc0ffe22704ec7101d5efed5011efbd4ea5efcfd365af33f7da3fb06"
     },
     "pnpm-lock.yaml": {
-      "sha256": "dadfa9dd76dbadf1ab356ca15f6afc89bcfa6e7a132d73530eadb54039a0a99b",
+      "sha256": "6c80f8ec6bef99c9cabb9df7ad6b294416038072cd05036ad099abc6b268f1e0",
       "size": 200633,
-      "normalized_sha256": "dadfa9dd76dbadf1ab356ca15f6afc89bcfa6e7a132d73530eadb54039a0a99b"
+      "normalized_sha256": "6c80f8ec6bef99c9cabb9df7ad6b294416038072cd05036ad099abc6b268f1e0"
     },
     "pnpm-workspace.yaml": {
       "role": "index",

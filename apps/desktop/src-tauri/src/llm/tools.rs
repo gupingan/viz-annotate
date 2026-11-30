@@ -201,12 +201,13 @@ pub fn specs() -> Vec<ToolSpec> {
                     "id": {"type": "string"},
                     "expect": {
                         "type": "object",
-                        "description": "你读到的这条的原值，逐字段比对。只放你在意的字段就够，例如只放 {\"label_id\": \"x\"}。数字按容差比，坐标不必逐位抄",
+                        "description": "你读到的这条的原值，逐字段比对。键名照 annotation_read 返回的那份原样抄（label_id、annotation_type 这种 snake_case）。只放你在意的字段就够，例如只放 {\"label_id\": \"x\"}。数字按容差比，坐标不必逐位抄",
                     },
                     "set": {
                         "type": "object",
                         "description": "要改成什么，只写要动的字段。可改 annotation_type、label_id、\
-                                        points、keypoints、locked、hidden、group_id",
+                                        points、keypoints、locked、hidden、group_id，\
+                                        键名与 annotation_read 返回的一致，别的写法一概不认",
                     },
                 },
                 "required": ["id", "expect", "set"],
