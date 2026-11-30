@@ -796,6 +796,7 @@
       "deleteConfirm": "Session records live only on this machine; deleting them is final.",
       "revert": "Undo",
       "revertHint": "Undoes this step and the ones after it",
+      "busySwitch": "A turn is still running. Wait for it or press stop.",
       "revertTitle": "Undo this step",
       "revertConfirm": "Restores the images this step touched, and drops the rollback points after it.",
       "revertDone": "Undone",

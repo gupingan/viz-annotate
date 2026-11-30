@@ -203,6 +203,9 @@ impl Default for AgentRuntime {
 /// 流式推给前端的那条事件。文字一段一条
 pub const AGENT_DELTA_EVENT: &str = "agent:delta";
 
+/// 打断那轮里没跑的工具，回填给模型的这句。与前端工具的结果同一种形态：纯文本
+const INTERRUPTED_TOOL_OUTPUT: &str = "这一步被打断了，没有执行。";
+
 /// 打断正在跑的那次调用。没人在跑时什么都不做。
 #[tauri::command]
 pub fn agent_interrupt(runtime: tauri::State<'_, AgentRuntime>) {
@@ -324,10 +327,19 @@ async fn run_turn(
     // 被打断时到手的那部分照样留着，只是别为一片空白记一条
     if !reply.text.is_empty() || !reply.tool_calls.is_empty() {
         crate::llm::transcript::push_reply(session, &reply, started.elapsed().as_secs_f32());
+        // 打断那轮的工具入参可能是半截 JSON，交回前端只会白跑一趟。
+        // 就地判失败：两条方言都要求 tool_use 后面紧跟 tool_result，留空会让下一轮拼不出合法请求
+        if reply.cancelled {
+            crate::llm::transcript::fail_unrun_tools(session, INTERRUPTED_TOOL_OUTPUT);
+        }
         persist::save_session(&sessions_root(), session, revert_steps)?;
     }
     Ok(AgentTurn {
-        tool_calls: pending_calls(session, permissions),
+        tool_calls: if reply.cancelled {
+            Vec::new()
+        } else {
+            pending_calls(session, permissions)
+        },
         session: session.clone(),
     })
 }
@@ -387,7 +399,10 @@ pub async fn agent_send_message(
 ///
 /// 起不了就返回空串，不该因为命名失败影响对话。
 #[tauri::command]
-pub async fn agent_suggest_title(text: String) -> Result<String, AppError> {
+pub async fn agent_suggest_title(
+    runtime: tauri::State<'_, AgentRuntime>,
+    text: String,
+) -> Result<String, AppError> {
     let config = persist::load_agent();
     let model = config
         .models
@@ -417,7 +432,9 @@ pub async fn agent_suggest_title(text: String) -> Result<String, AppError> {
         }],
         tools: Vec::new(),
     };
-    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    // 与对话共用一个中断位：停止键按下去，起名那次也一起收摊。
+    // 不在这里复位，复位由下一轮对话开头做，否则会把刚按下的停止冲掉
+    let cancel = std::sync::Arc::clone(&runtime.cancel);
     match crate::llm::send(&model.provider, &request, 30, &cancel, |_| {}).await {
         Ok(reply) => Ok(reply
             .text

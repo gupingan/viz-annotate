@@ -545,7 +545,13 @@ onMounted(() => void reload());
               </Button>
             </template>
             <template v-else>
-              <button type="button" class="min-w-0 flex-1 text-left" @click="choose(s.id)">
+              <button
+                type="button"
+                class="min-w-0 flex-1 text-left disabled:cursor-not-allowed disabled:opacity-50"
+                :disabled="agent.busy"
+                :title="agent.busy ? t('agent.session.busySwitch') : undefined"
+                @click="choose(s.id)"
+              >
                 <p class="m-0 truncate text-xs">
                   {{ s.title || t('agent.session.untitled') }}
                 </p>
@@ -558,6 +564,7 @@ onMounted(() => void reload());
                 size="sm"
                 variant="ghost"
                 class="h-6 w-6 shrink-0 p-0 text-muted-foreground opacity-0 group-hover/item:opacity-100"
+                :disabled="agent.busy"
                 :title="t('agent.session.rename')"
                 @click="startRename(s.id, s.title)"
               >
@@ -567,6 +574,7 @@ onMounted(() => void reload());
                 size="sm"
                 variant="ghost"
                 class="h-6 w-6 shrink-0 p-0 text-muted-foreground opacity-0 group-hover/item:opacity-100"
+                :disabled="agent.busy && s.id === agent.activeSessionId"
                 :title="t('common.delete')"
                 @click="remove(s.id)"
               >
@@ -581,7 +589,8 @@ onMounted(() => void reload());
         size="sm"
         variant="outline"
         class="h-7 w-7 border p-0"
-        :title="t('agent.session.create')"
+        :disabled="agent.busy"
+        :title="agent.busy ? t('agent.session.busySwitch') : t('agent.session.create')"
         @click="create"
       >
         <Icon name="plus" :size="13" />
@@ -746,8 +755,9 @@ onMounted(() => void reload());
             <button
               v-if="m.role === 'user' && snapshotAt(m.at)"
               type="button"
-              class="tap flex items-center gap-1 text-[10px] text-muted-foreground opacity-0 hover:text-destructive group-hover/msg:opacity-100"
-              :title="t('agent.session.revertHint')"
+              class="tap flex items-center gap-1 text-[10px] text-muted-foreground opacity-0 hover:text-destructive group-hover/msg:opacity-100 disabled:cursor-not-allowed disabled:hover:text-muted-foreground"
+              :disabled="agent.busy"
+              :title="agent.busy ? t('agent.session.busySwitch') : t('agent.session.revertHint')"
               @click="revert(m.at)"
             >
               <Icon name="undo" :size="11" />
@@ -990,7 +1000,9 @@ onMounted(() => void reload());
 /* 工具结果默认单行截断，点开才看全 */
 /* 工具输出：三行截断，底下渐隐 */
 /* 停止按钮：一圈脉冲光环，提示它随时能打断 */
-/* 流式新长出来的一块从淡到实落下来。同一块继续长大时元素没换，动画不重放 */
+/* 流式新长出来的一块从淡到实落下来。同一块继续长大时元素没换，动画不重放。
+   只动 opacity 与 transform：给文字加 blur 会让它按动画中间态光栅化，
+   字形出现横向波纹，要滚动强制重绘才恢复 */
 .stream-ink {
   animation: stream-ink 320ms ease-out both;
 }
@@ -998,13 +1010,11 @@ onMounted(() => void reload());
 @keyframes stream-ink {
   from {
     opacity: 0;
-    filter: blur(1.5px);
     transform: translateY(2px);
   }
 
   to {
     opacity: 1;
-    filter: blur(0);
     transform: none;
   }
 }

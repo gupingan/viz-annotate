@@ -161,13 +161,21 @@ export const useAgentStore = defineStore('agent', () => {
     return sessions.value;
   }
 
+  /**
+   * 换一个会话。一轮正在跑时不换：那条链的工具结果还要写回发起它的会话，
+   * 中途换人会让对话停在「工具没跑完」的样子。
+   */
   async function selectSession(projectId: string, id: string | null) {
+    if (busy.value && id !== activeSessionId.value) {
+      throw new Error('[agent] 这一轮还在跑，先等它结束或点停止');
+    }
     activeSessionId.value = id;
     activeSession.value = id ? await tauri.loadAgentSession(projectId, id) : null;
     return activeSession.value;
   }
 
   async function createSession(projectId: string, title: string) {
+    if (busy.value) throw new Error('[agent] 这一轮还在跑，先等它结束或点停止');
     // 空会话只留一个：已经有了就复用，别攒一堆空壳
     const empty = sessions.value.find(s => s.messageCount === 0);
     if (empty) {
@@ -186,6 +194,10 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   async function removeSession(projectId: string, id: string) {
+    // 正在跑的那个删不得：这一轮还要往它里写工具结果
+    if (busy.value && id === activeSessionId.value) {
+      throw new Error('[agent] 这个会话正在跑，先等它结束或点停止');
+    }
     await tauri.deleteAgentSession(projectId, id);
     if (activeSessionId.value === id) await selectSession(projectId, null);
     await loadSessions(projectId);
@@ -203,6 +215,11 @@ export const useAgentStore = defineStore('agent', () => {
       queue.value.push({ text, images });
       return activeSession.value;
     }
+    // 整轮认这一个 id。人中途切会话时，工具结果仍要回到发起这轮的那个会话，
+    // 跟着 activeSessionId 走会把结果填进别人的对话里
+    const sessionId = activeSessionId.value;
+    /** 只有还停在发起这轮的会话上，才把结果摆到界面 */
+    const stillHere = () => activeSessionId.value === sessionId;
     busy.value = true;
     streamingText.value = '';
     // 自己那句先挂上去，别让人对着空屏等一轮网络往返
@@ -229,29 +246,26 @@ export const useAgentStore = defineStore('agent', () => {
 
     let session: AgentSession;
     try {
-      let turn = await tauri.sendMessage(projectId, activeSessionId.value, text, images);
+      let turn = await tauri.sendMessage(projectId, sessionId, text, images);
       // 正式消息一落地就丢掉流式草稿，留着就变成两份一样的输出
       streamingText.value = '';
-      activeSession.value = turn.session;
-      turn = await drive(projectId, turn, touched);
+      if (stillHere()) activeSession.value = turn.session;
+      turn = await drive(projectId, sessionId, turn, touched, stillHere);
       session = turn.session;
       // 回滚点要对上落盘那条的 at —— 它是 Rust 盖的，跟前端那一下不是同一个
       const sent = [...session.messages].reverse().find(m => m.role === 'user' && m.text === text);
       // 标题没起过就让模型起一个。这是单独一次请求，不进会话也不给用户看，
       // 起不出来就留空，由界面兜底显示「未命名会话」
-      const untitled = !session.title.trim();
-      console.info('[agent] 起标题候选', { untitled, title: session.title });
-      if (untitled && text.trim()) {
+      if (!session.title.trim() && text.trim()) {
         void tauri
           .suggestTitle(text)
           .then(async title => {
-            console.info('[agent] 起标题返回', JSON.stringify(title));
-            if (!title || !activeSessionId.value) return;
-            const s = await tauri.loadAgentSession(projectId, activeSessionId.value);
+            if (!title) return;
+            const s = await tauri.loadAgentSession(projectId, sessionId);
             if (s.title.trim()) return;
             await tauri.saveAgentSession({ ...s, title });
             await loadSessions(projectId);
-            if (activeSession.value?.id === s.id) {
+            if (stillHere() && activeSession.value?.id === s.id) {
               activeSession.value = { ...activeSession.value, title };
             }
           })
@@ -268,7 +282,7 @@ export const useAgentStore = defineStore('agent', () => {
           images: imageChanges,
           labels: labelMoved ? { before: beforeLabels, after: afterLabels } : null,
         });
-        activeSession.value = session;
+        if (stillHere()) activeSession.value = session;
         await tauri.saveAgentSession(session);
       }
     } finally {
@@ -290,8 +304,10 @@ export const useAgentStore = defineStore('agent', () => {
    */
   async function drive(
     projectId: string,
+    sessionId: string,
     first: AgentTurn,
     touched?: ToolChange[],
+    stillHere: () => boolean = () => activeSessionId.value === sessionId,
   ): Promise<AgentTurn> {
     const projectStore = useProjectStore();
     const t = i18n.global.t;
@@ -321,11 +337,13 @@ export const useAgentStore = defineStore('agent', () => {
         if (result.changes?.length) changes.push(...result.changes);
       }
       // 结果先落到界面上，别让人盯着「还没跑」等下一轮回来
-      for (const outcome of outcomes) {
-        const hit = activeSession.value?.messages.find(m => m.tool?.id === outcome.toolUseId);
-        if (hit?.tool) {
-          hit.tool.ok = outcome.ok;
-          hit.tool.output = outcome.output;
+      if (stillHere()) {
+        for (const outcome of outcomes) {
+          const hit = activeSession.value?.messages.find(m => m.tool?.id === outcome.toolUseId);
+          if (hit?.tool) {
+            hit.tool.ok = outcome.ok;
+            hit.tool.output = outcome.output;
+          }
         }
       }
 
@@ -335,9 +353,9 @@ export const useAgentStore = defineStore('agent', () => {
         touched?.push(...changes);
       }
 
-      turn = await tauri.applyAgentTools(projectId, activeSessionId.value!, outcomes);
+      turn = await tauri.applyAgentTools(projectId, sessionId, outcomes);
       streamingText.value = '';
-      activeSession.value = turn.session;
+      if (stillHere()) activeSession.value = turn.session;
 
       // 问过人的记一笔，谁在什么时候放行过要说得清
       if (asked.length) {
@@ -357,13 +375,20 @@ export const useAgentStore = defineStore('agent', () => {
     return turn;
   }
 
-  /** 打断正在跑的那次调用。到手的那部分文字照样留下 */
+  /**
+   * 打断正在跑的那次调用。到手的那部分文字照样留下。
+   *
+   * 停在权限确认上时没有请求可打断，那一下按「拒绝」算 ——
+   * 否则停止键亮着却什么都不发生，人只能去点允许或拒绝。
+   */
   function interrupt() {
+    answerConfirm(false);
     return tauri.interruptAgent();
   }
 
   /** 撤销一个回滚点。返回的是给人看的那句，`at` 不给就撤最新的那个 */
   async function revertSnapshot(projectId: string, at?: string) {
+    if (busy.value) throw new Error('[agent] 这一轮还在跑，先等它结束或点停止');
     busy.value = true;
     try {
       return await revertSnapshotCore(projectId, at);
@@ -396,9 +421,10 @@ export const useAgentStore = defineStore('agent', () => {
     await loadSessions(projectId);
     const summary = hit.summary.length > 40 ? `${hit.summary.slice(0, 40)}…` : hit.summary;
     const files = hit.images.map(c => c.filename);
+    // 剩几个照后端截完的那份数：撤的是链上第 N 个时，N 及它之后的一起没了
     return `回滚好了：「${summary}」，${files.length} 张图的标注回到动手前${
       files.length ? `（${files.join('、')}）` : ''
-    }。可回滚点还剩 ${Math.max(0, snaps.length - 1)} 个`;
+    }。可回滚点还剩 ${next.snapshots.length} 个`;
   }
 
   /**

@@ -46,6 +46,9 @@
   `relative` 又会压过 `absolute` 类。分组容器仍须 `relative` 做偏移基准。
 - **纯淡入用 `animate-fade-in`（只动 opacity 的 keyframes），不用 `animate-in fade-in-0`**：
   后者的 keyframes 带 transform，动画结束回到 `none` 那一帧会重新栅格化，文字抖一下。
+- **keyframes 里不写 `filter`。** 给正在动画的内容加 blur，Chromium 按动画中间态光栅化整块，
+  字形出现横向波纹，要滚动强制重绘才恢复；流式输出每来一段新建一块时尤其明显。
+  淡入用 opacity 与 transform 就够，这两个走合成器。
 - **`TransitionGroup` 的直接子节点全部要带 key，静态那一个也算**（「新建项目」之类的
   固定卡片漏 key，开发环境就会告警）。
 - **同屏动画控制在几十个以内**；首屏不做全量 stagger。
@@ -62,6 +65,6 @@
 
 ## 自检
 
-`pnpm --filter @viz-annotate/desktop test` 里的 `interactionPolish` 与 `cameraTween` 钉住：
+`pnpm --filter @viz-annotate/desktop test` 里的 `interactionPolish`、`keyframesNoBlur` 与 `cameraTween` 钉住：
 预设只含合成属性、命名时长与曲线真的编译得出 CSS、reduced-motion 块存在、
-`tap` 不与自带 transform 的元素同用、镜头换算精确且可逆。
+keyframes 里不出现 `filter`、`tap` 不与自带 transform 的元素同用、镜头换算精确且可逆。

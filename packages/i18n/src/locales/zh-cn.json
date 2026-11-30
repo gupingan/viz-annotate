@@ -796,6 +796,7 @@
       "deleteConfirm": "会话记录只在本机，删掉就没了。",
       "revert": "撤销",
       "revertHint": "撤销这一步，之后的几步一并撤掉",
+      "busySwitch": "这一轮还在跑，先等它结束或点停止",
       "revertTitle": "撤销这一步",
       "revertConfirm": "会把这一步动过的图改回去，之后的几个回滚点一并丢掉。",
       "revertDone": "已撤销",

@@ -158,6 +158,21 @@ pub fn record_tool_result(
     false
 }
 
+/// 打断那一轮：还没跑的工具就地判失败。
+///
+/// 入参可能是半截 JSON，交回前端只会白跑一趟；而留空更糟 ——
+/// 两条方言都要求 tool_use 后面紧跟 tool_result，下一轮会拼不出合法请求。
+pub fn fail_unrun_tools(session: &mut AgentSession, output: &str) {
+    for message in session.messages.iter_mut() {
+        if let Some(tool) = message.tool.as_mut() {
+            if tool.output.is_empty() {
+                tool.ok = false;
+                tool.output = output.to_string();
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,6 +282,47 @@ mod tests {
         assert_eq!(tool.id, "t1");
         assert!(tool.output.is_empty());
     }
+    /// 打断那轮：没跑的工具补上失败结果，跑过的原样不动
+    #[test]
+    fn interrupting_fails_only_the_unrun_tools() {
+        let mut session = AgentSession::default();
+        push_reply(
+            &mut session,
+            &ChatReply {
+                text: String::new(),
+                tool_calls: vec![
+                    crate::llm::wire::ToolCall {
+                        id: "done".into(),
+                        name: "annotation_read".into(),
+                        input: serde_json::json!({}),
+                    },
+                    crate::llm::wire::ToolCall {
+                        id: "half".into(),
+                        name: "annotation_add".into(),
+                        // 打断时入参拼不全，落下来就是 Null
+                        input: serde_json::Value::Null,
+                    },
+                ],
+                cancelled: true,
+                thinking: String::new(),
+            },
+            0.0,
+        );
+        record_tool_result(&mut session, "done", true, "读到了".into());
+
+        fail_unrun_tools(&mut session, "被打断了");
+
+        let turns = to_turns(&session, &HashMap::new());
+        // 两条调用各自均有一条结果，下一轮才拼得出合法请求
+        assert_eq!(turns.len(), 4);
+        let done = session.messages[0].tool.as_ref().unwrap();
+        assert!(done.ok);
+        assert_eq!(done.output, "读到了");
+        let half = session.messages[1].tool.as_ref().unwrap();
+        assert!(!half.ok);
+        assert_eq!(half.output, "被打断了");
+    }
+
     /// 结果要按 id 写回那条调用，找不到时报错
     #[test]
     fn record_tool_result_fills_the_matching_call() {
