@@ -8,6 +8,7 @@ use crate::models::{
     AgentSessionSummary,
     AppError,
     ProjectConfig,
+    SessionAuditEntry,
     SessionMessage,
 };
 use crate::persist;
@@ -65,6 +66,24 @@ pub fn save_agent_session(mut session: AgentSession) -> Result<(), AppError> {
 #[tauri::command]
 pub fn delete_agent_session(project_id: String, session_id: String) -> Result<(), AppError> {
     persist::delete_session(&sessions_root(), &project_id, &session_id)
+}
+
+/// 追加审计记录。
+///
+/// 前端自己记的那些（权限判定）只能走这儿：[`persist::save_session`] 写的是元信息、
+/// 消息与回滚点三份里的两份，审计是只增不减的流水，从整份保存里带不出去。
+#[tauri::command]
+pub fn agent_append_audit(
+    project_id: String,
+    session_id: String,
+    entries: Vec<SessionAuditEntry>,
+) -> Result<(), AppError> {
+    validate_project_id(&project_id)?;
+    let root = sessions_root();
+    for entry in &entries {
+        persist::append_audit(&root, &project_id, &session_id, entry)?;
+    }
+    Ok(())
 }
 
 /// 撤销一个回滚点，把那一步动过的图写回 `before`。

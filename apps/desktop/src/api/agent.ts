@@ -4,6 +4,7 @@ import type {
   AgentSession,
   AgentSessionSummary,
   AgentTurn,
+  SessionAuditEntry,
   ToolOutcome,
 } from '@viz-annotate/types';
 
@@ -37,6 +38,14 @@ const api = {
   loadAgentSession: (projectId: string, sessionId: string) =>
     invoke<AgentSession>('load_agent_session', { projectId, sessionId }),
   saveAgentSession: (session: AgentSession) => invoke('save_agent_session', { session }),
+  /**
+   * 追加审计记录。
+   *
+   * `save_agent_session` 带不出审计：那份是只增不减的流水，单独一份文件。
+   * 前端自己记的权限判定必须走这儿，否则重开会话就看不见。
+   */
+  appendAgentAudit: (projectId: string, sessionId: string, entries: SessionAuditEntry[]) =>
+    invoke('agent_append_audit', { projectId, sessionId, entries }),
   deleteAgentSession: (projectId: string, sessionId: string) =>
     invoke('delete_agent_session', { projectId, sessionId }),
   /** 撤销一个回滚点，返回撤销后的会话 */

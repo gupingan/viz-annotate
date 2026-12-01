@@ -52,6 +52,7 @@ pub fn run() {
             commands::agent::create_agent_session,
             commands::agent::load_agent_session,
             commands::agent::save_agent_session,
+            commands::agent::agent_append_audit,
             commands::agent::delete_agent_session,
             commands::agent::revert_agent_snapshot,
             commands::agent::agent_send_message,

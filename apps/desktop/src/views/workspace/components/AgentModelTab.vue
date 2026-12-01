@@ -4,7 +4,7 @@
  *
  * 改动先落在草稿里，点保存才写 agent.json：API 密钥这类字段边敲边存会连着写盘。
  */
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   Badge,
@@ -61,27 +61,38 @@ function pick(id: string) {
   const found = agent.config?.models.find(m => m.id === id);
   if (!found) return;
   editingId.value = id;
-  Object.assign(draft, copy(found));
+  fill(found);
 }
 
 function startNew() {
   editingId.value = null;
-  Object.assign(draft, blank());
+  fill(blank());
 }
 
-/** 表单改了以后保存按钮才亮 */
-const dirty = ref(false);
-watch(
-  () => ({ ...draft }),
-  () => {
-    dirty.value = true;
-  },
-  { deep: true },
-);
+/** 表单真的动过没有。用 watch 会被程序性赋值带脏：切到任意条目就变成「没改也能保存」 */
+const fields = (m: AgentModel) =>
+  JSON.stringify([
+    m.name,
+    m.provider,
+    m.model,
+    m.baseUrl,
+    m.apiKey,
+    m.supportsImages,
+    m.thinking,
+    m.maxTokens,
+  ]);
+const baseline = ref(fields(blank()));
+const dirty = computed(() => fields(draft) !== baseline.value);
 
-/** 新建时只要求有名字，改已有条目才要求真的动过 */
+/** 载入一份到草稿里，同时把基线挪过去 */
+function fill(model: AgentModel) {
+  Object.assign(draft, copy(model));
+  baseline.value = fields(model);
+}
+
+/** 模型 ID 空的条目每次请求都会被接口拒，存下去只是多一条点得动却必报错的配置 */
 const canSave = computed(
-  () => draft.name.trim().length > 0 && (editingId.value === null || dirty.value),
+  () => draft.name.trim().length > 0 && draft.model.trim().length > 0 && (editingId.value === null || dirty.value),
 );
 
 /** 解析不出来的输入 reka 会发 undefined，这种不认，停在原值 */
@@ -95,6 +106,10 @@ async function save() {
     toast.error(t('agent.model.nameRequired'));
     return;
   }
+  if (!draft.model.trim()) {
+    toast.error(t('agent.model.modelRequired'));
+    return;
+  }
   const model: AgentModel = {
     ...copy(draft),
     id: editingId.value ?? crypto.randomUUID(),
@@ -103,8 +118,7 @@ async function save() {
   try {
     await agent.upsertModel(model);
     editingId.value = model.id;
-    Object.assign(draft, copy(model));
-    dirty.value = false;
+    fill(model);
     toast.success(t('agent.model.saved'));
   } catch (e) {
     toast.error(String(e));
@@ -116,7 +130,6 @@ async function remove() {
   try {
     await agent.removeModel(editingId.value);
     startNew();
-    dirty.value = false;
     toast.success(t('agent.model.removed'));
   } catch (e) {
     toast.error(String(e));

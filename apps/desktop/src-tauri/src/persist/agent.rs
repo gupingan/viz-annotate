@@ -469,7 +469,7 @@ fn load_session_json(content: &str) -> Result<AgentSession, AppError> {
 mod tests {
     use super::*;
 
-    /// 每条测试独立目录，测试并行跑会互相删文件
+    /// 每条测试独立目录，测试并行跑会互相删文件。tag 每条唯一：同一个 tag 就是同一个目录
     fn scratch(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("viz-agent-{}-{tag}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -510,6 +510,34 @@ mod tests {
 
         assert_eq!(got.len(), 2);
         assert!(ids.contains(&a.id.as_str()) && ids.contains(&b.id.as_str()));
+    }
+
+    /// 审计只由 `append_audit` 落盘：`save_session` 写的是 meta 与 snapshots 两份，
+    /// 整份保存带不出 `session.audit`。谁想靠保存把审计存下去，记录就只剩内存里那份。
+    #[test]
+    fn audit_needs_append_to_survive() {
+        let root = scratch("audit-append");
+        let mut s = create_session(&root, "p1", "标题", 20).unwrap();
+        let entry = SessionAuditEntry {
+            at: "2026-12-01T00:00:00Z".into(),
+            kind: "permission".into(),
+            target: "editAnnotations".into(),
+            detail: "放行过一次".into(),
+            ok: true,
+        };
+
+        // 只改内存再整份保存：审计留不下来
+        s.audit.push(entry.clone());
+        save_session(&root, &mut s, 20).unwrap();
+        assert!(load_session(&root, "p1", &s.id).unwrap().audit.is_empty());
+
+        append_audit(&root, "p1", &s.id, &entry).unwrap();
+        let back = load_session(&root, "p1", &s.id).unwrap();
+        assert_eq!(back.audit.len(), 1, "追加过才看得见");
+        assert_eq!(back.audit[0].kind, "permission");
+        assert_eq!(back.audit[0].target, "editAnnotations");
+
+        let _ = fs::remove_dir_all(&root);
     }
 
     /// 删掉就是删掉，列表里不再有

@@ -15,6 +15,7 @@ const loadAgentSession = vi.fn();
 const listAgentSessions = vi.fn(async () => []);
 const suggestTitle = vi.fn(async () => '');
 const deleteAgentSession = vi.fn(async () => {});
+const appendAgentAudit = vi.fn(async () => {});
 
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }));
 
@@ -25,6 +26,7 @@ vi.mock('@/api', () => ({
     revertAgentSnapshot: (...a: unknown[]) => revertAgentSnapshot(...a),
     interruptAgent: () => interruptAgent(),
     saveAgentSession: (...a: unknown[]) => saveAgentSession(...a),
+    appendAgentAudit: (...a: unknown[]) => appendAgentAudit(...a),
     loadAgentSession: (...a: unknown[]) => loadAgentSession(...a),
     listAgentSessions: (...a: unknown[]) => listAgentSessions(...a),
     suggestTitle: (...a: unknown[]) => suggestTitle(...a),
@@ -153,6 +155,40 @@ describe('agent store：一轮对话的归属', () => {
     expect(interruptAgent).toHaveBeenCalled();
     const outcomes = applyAgentTools.mock.calls[0][2] as { ok: boolean }[];
     expect(outcomes[0].ok).toBe(false);
+    // 问过人的那条必须落盘：saveAgentSession 写的是 meta 与 snapshots，带不出审计
+    expect(appendAgentAudit).toHaveBeenCalledWith(
+      'p',
+      'A',
+      [expect.objectContaining({ kind: 'permission', target: 'annotation_remove', ok: true })],
+    );
+    expect(saveAgentSession).not.toHaveBeenCalled();
+  });
+
+  it('这一轮抛错，排队的句子照样接着发；它自己再失败就退回队列', async () => {
+    const agent = useAgentStore();
+    const a = session('A');
+    agent.activeSessionId = 'A';
+    agent.activeSession = a;
+    listAgentSessions.mockResolvedValue([
+      { id: 'A', projectId: 'p', title: '', createdAt: '', updatedAt: '', messageCount: 1, snapshotCount: 0 },
+    ]);
+    applyAgentTools.mockResolvedValue(turn(a));
+    sendMessage
+      .mockRejectedValueOnce(new Error('网络断了'))
+      .mockRejectedValueOnce(new Error('还是断了'));
+
+    const first = agent.sendMessage('p', '第一句', []);
+    // 先把断言挂上，否则 rejection 在挂 handler 之前就到了，会被当成未处理
+    const settled = expect(first).rejects.toThrow('网络断了');
+    await agent.sendMessage('p', '第二句', []);
+    await settled;
+
+    // 抛错那轮之后队列不能烂在那儿等下一句来带：第二句要自己发出去
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2));
+    expect(sendMessage.mock.calls[0][2]).toBe('第一句');
+    expect(sendMessage.mock.calls[1][2]).toBe('第二句');
+    // 自动接着发的那条没人 await，失败要退回队列，别静默吞掉
+    await vi.waitFor(() => expect(agent.queue).toEqual([{ text: '第二句', images: [] }]));
   });
 
   it('回滚剩余数照后端截完的那份算，撤最早那个就剩 0', async () => {
@@ -167,8 +203,21 @@ describe('agent store：一轮对话的归属', () => {
     agent.activeSession = session('A', { snapshots: snaps });
     revertAgentSnapshot.mockResolvedValue(session('A', { snapshots: [] }));
 
-    const said = await agent.revertSnapshot('p', 't0');
+    const done = await agent.revertSnapshot('p', 't0');
 
-    expect(said).toContain('还剩 0 个');
+    expect(done.ok).toBe(true);
+    expect(done.message).toContain('还剩 0 个');
+  });
+
+  it('没有可回滚点时报失败，不能拿一句说明冒充做成', async () => {
+    const agent = useAgentStore();
+    agent.activeSessionId = 'A';
+    agent.activeSession = session('A');
+
+    const done = await agent.revertSnapshot('p');
+
+    expect(done.ok).toBe(false);
+    expect(done.message).toContain('还没有可回滚点');
+    expect(revertAgentSnapshot).not.toHaveBeenCalled();
   });
 });

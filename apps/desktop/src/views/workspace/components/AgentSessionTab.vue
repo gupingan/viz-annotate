@@ -462,8 +462,10 @@ async function revert(at: string) {
     if (!ok) return;
   }
   try {
-    await agent.revertSnapshot(projectId.value, at);
-    toast.success(t('agent.session.revertDone'));
+    // 用回滚自己报的那句：带着动了哪几张图、还剩几个点，比一句「已撤销」有用
+    const done = await agent.revertSnapshot(projectId.value, at);
+    if (done.ok) toast.success(done.message);
+    else toast.warning(done.message);
   } catch (e) {
     toast.error(String(e));
   }

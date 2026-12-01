@@ -288,10 +288,19 @@ export const useAgentStore = defineStore('agent', () => {
     } finally {
       busy.value = false;
       streamingText.value = '';
+      // 排水放在 finally：这一轮抛错时排着的句子也得接着发出去，
+      // 否则它会一直挂在队列里，等用户另外发一句才被顺带带上，顺序也就乱了
+      void loadSessions(projectId).catch(e => console.error('[agent] 会话列表刷新失败:', e));
+      const next = queue.value.shift();
+      if (next) {
+        void sendMessage(projectId, next.text, next.images).catch(e => {
+          // 这条是自动接着发的，没人 await 它。失败就退回队列：界面上还看得见，
+          // 也不会有静默丢一句的情况
+          queue.value.unshift(next);
+          console.error('[agent] 排队的消息没发出去:', e);
+        });
+      }
     }
-    void loadSessions(projectId).catch(e => console.error('[agent] 会话列表刷新失败:', e));
-    const next = queue.value.shift();
-    if (next) void sendMessage(projectId, next.text, next.images);
     return session;
   }
 
@@ -357,19 +366,20 @@ export const useAgentStore = defineStore('agent', () => {
       streamingText.value = '';
       if (stillHere()) activeSession.value = turn.session;
 
-      // 问过人的记一笔，谁在什么时候放行过要说得清
+      // 问过人的记一笔，谁在什么时候放行过要说得清。
+      // 走 appendAudit 而不是 saveAgentSession：后者写的是 meta 与 snapshots，
+      // 审计那份带不出去，之前这些记录只活在内存里，重开会话就没了
       if (asked.length) {
         const at = new Date().toISOString();
-        for (const name of asked) {
-          turn.session.audit.push({
-            at,
-            kind: 'permission',
-            target: name,
-            detail: t('agent.tool.askedDetail', { name }),
-            ok: true,
-          });
-        }
-        await tauri.saveAgentSession(turn.session);
+        const entries = asked.map(name => ({
+          at,
+          kind: 'permission' as const,
+          target: name,
+          detail: t('agent.tool.askedDetail', { name }),
+          ok: true,
+        }));
+        turn.session.audit.push(...entries);
+        await tauri.appendAgentAudit(projectId, sessionId, entries);
       }
     }
     return turn;
@@ -402,14 +412,21 @@ export const useAgentStore = defineStore('agent', () => {
    *
    * 不碰 busy：工具在 drive 里跑，那一轮 busy 已经开着，在这儿收尾会把整轮
    * 提前显示成空闲。UI 那条路由 [`revertSnapshot`] 走，补上它缺的那两行。
+   *
+   * 成败要分开：回滚没做成时把 `ok` 一起带出去，工具那侧不能拿一句说明文字冒充成功。
    */
-  async function revertSnapshotCore(projectId: string, at?: string): Promise<string> {
+  async function revertSnapshotCore(
+    projectId: string,
+    at?: string,
+  ): Promise<{ ok: boolean; message: string }> {
     const session = activeSession.value;
-    if (!activeSessionId.value || !session) return '还没有打开的会话';
+    if (!activeSessionId.value || !session)
+      return { ok: false, message: '还没有打开的会话' };
     const snaps = session.snapshots;
-    if (!snaps.length) return '这个会话还没有可回滚点';
+    if (!snaps.length) return { ok: false, message: '这个会话还没有可回滚点' };
     const hit = at ? snaps.find(s => s.at === at) : snaps[snaps.length - 1];
-    if (!hit) return `没有这个回滚点：${at}。要撤哪一个先说准时间`;
+    if (!hit)
+      return { ok: false, message: `没有这个回滚点：${at}。要撤哪一个先说准时间` };
     const next = await tauri.revertAgentSnapshot(projectId, activeSessionId.value, hit.at);
     activeSession.value = next;
     // 回滚写的是磁盘上的记录，store 里那份已经旧了；重读一遍再叫画布重画
@@ -422,9 +439,12 @@ export const useAgentStore = defineStore('agent', () => {
     const summary = hit.summary.length > 40 ? `${hit.summary.slice(0, 40)}…` : hit.summary;
     const files = hit.images.map(c => c.filename);
     // 剩几个照后端截完的那份数：撤的是链上第 N 个时，N 及它之后的一起没了
-    return `回滚好了：「${summary}」，${files.length} 张图的标注回到动手前${
-      files.length ? `（${files.join('、')}）` : ''
-    }。可回滚点还剩 ${next.snapshots.length} 个`;
+    return {
+      ok: true,
+      message: `回滚好了：「${summary}」，${files.length} 张图的标注回到动手前${
+        files.length ? `（${files.join('、')}）` : ''
+      }。可回滚点还剩 ${next.snapshots.length} 个`,
+    };
   }
 
   /**

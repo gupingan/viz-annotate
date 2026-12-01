@@ -43,8 +43,8 @@ export interface ToolResult {
 export interface ToolContext {
   /** 切到哪张图 */
   openImage(index: number): void;
-  /** 撤掉一个回滚点。`at` 不给就撤最新那个，返回的是给人看的那句 */
-  revertSnapshot(at?: string): Promise<string>;
+  /** 撤掉一个回滚点。`at` 不给就撤最新那个 */
+  revertSnapshot(at?: string): Promise<{ ok: boolean; message: string }>;
 }
 
 
@@ -589,5 +589,8 @@ async function predictRun(store: ProjectStore, input: unknown): Promise<ToolResu
 async function revertChanges(input: unknown, ctx: ToolContext): Promise<ToolResult> {
   const body = asObject(input, '入参');
   const at = typeof body.at === 'string' ? body.at.trim() : '';
-  return { ok: true, output: await ctx.revertSnapshot(at || undefined) };
+  // 没撤成就要报失败：回一句「这个会话还没有可回滚点」却带 ok，
+  // 模型会当它做完了
+  const done = await ctx.revertSnapshot(at || undefined);
+  return { ok: done.ok, output: done.message };
 }
