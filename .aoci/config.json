@@ -26,7 +26,11 @@
     ".nox",
     "htmlcov"
   ],
-  "exclude_files": ["*.backup.*", "*.bak", ".coverage"],
+  "exclude_files": [
+    "*.backup.*",
+    "*.bak",
+    ".coverage"
+  ],
   "exclude_exts": [],
   "curation_exclude": [
     "apps/desktop/src-tauri/icons/128x128.png",
@@ -130,10 +134,13 @@
       }
     ]
   },
-  "installed_agents": ["claude"],
+  "installed_agents": [
+    "claude"
+  ],
   "automation": {
     "mode": "auto"
   },
+  "code_cognition_batch_entries": 20,
   "ai": {
     "enabled": false,
     "provider": "openai-compatible",
