@@ -131,7 +131,7 @@ async function loadConflictCounts() {
   const entries = await Promise.all(
     projects.value.map(async p => {
       try {
-        return [p.id, (await tauri.syncListConflicts(p.id)).length] as const;
+        return [p.id, (await tauri.syncListProjectConflicts(p.id)).length] as const;
       } catch {
         return [p.id, 0] as const;
       }

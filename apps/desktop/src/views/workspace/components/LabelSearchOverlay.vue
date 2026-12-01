@@ -31,7 +31,7 @@ watch(searchQuery, () => {
   selectedIndex.value = 0;
 });
 
-function handleKeydown(e: KeyboardEvent) {
+function handleKeyDown(e: KeyboardEvent) {
   if (e.key === 'ArrowDown') {
     e.preventDefault();
     selectedIndex.value = Math.min(selectedIndex.value + 1, filteredLabels.value.length - 1);
@@ -74,7 +74,7 @@ onMounted(() => {
           v-model="searchQuery"
           class="flex-1 border-none bg-transparent font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground"
           :placeholder="t('workspace.labelSearch.searchLabels')"
-          @keydown="handleKeydown"
+          @keydown="handleKeyDown"
         />
       </div>
       <div class="max-h-[320px] overflow-y-auto p-1">

@@ -118,7 +118,7 @@ async function reload() {
   if (!project.value) return;
   loading.value = true;
   try {
-    list.value = await tauri.syncCloudImages(project.value);
+    list.value = await tauri.syncListCloudImages(project.value);
     // 后端只回名字与大小，弹窗重开时任务进度另取一份
     for (const j of await tauri.syncTransferJobs(project.value)) {
       if (!j.finished) transfer.adopt(project.value, projectName.value, j.id, j.direction);

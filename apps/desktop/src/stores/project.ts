@@ -1037,7 +1037,7 @@ export const useProjectStore = defineStore('project', () => {
     const id = config.value?.id;
     if (!id) return;
     try {
-      conflicts.value = await tauri.syncListConflicts(id);
+      conflicts.value = await tauri.syncListProjectConflicts(id);
     } catch {
       conflicts.value = [];
     }
@@ -1048,7 +1048,7 @@ export const useProjectStore = defineStore('project', () => {
     const id = config.value?.id;
     if (!id) return;
     await flushPendingSaves();
-    await tauri.syncRestoreConflict(id, item.relativePath);
+    await tauri.syncRestoreProjectConflict(id, item.relativePath);
     if (item.kind === 'record') {
       await reloadRecords();
     } else {
@@ -1062,7 +1062,7 @@ export const useProjectStore = defineStore('project', () => {
   async function deleteConflict(relativePath: string) {
     const id = config.value?.id;
     if (!id) return;
-    await tauri.syncDeleteConflict(id, relativePath);
+    await tauri.syncDeleteProjectConflict(id, relativePath);
     await reloadConflicts();
   }
 
@@ -1071,7 +1071,7 @@ export const useProjectStore = defineStore('project', () => {
     const id = config.value?.id;
     if (!id) return;
     for (const path of relativePaths) {
-      await tauri.syncDeleteConflict(id, path);
+      await tauri.syncDeleteProjectConflict(id, path);
     }
     await reloadConflicts();
   }
@@ -1080,7 +1080,7 @@ export const useProjectStore = defineStore('project', () => {
   async function clearConflicts() {
     const id = config.value?.id;
     if (!id) return;
-    await tauri.syncClearConflicts(id);
+    await tauri.syncClearProjectConflicts(id);
     await reloadConflicts();
   }
 

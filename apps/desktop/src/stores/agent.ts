@@ -285,7 +285,7 @@ export const useAgentStore = defineStore('agent', () => {
 
     let session: AgentSession;
     try {
-      let turn = await tauri.sendMessage(projectId, sessionId, text, images);
+      let turn = await tauri.sendAgentMessage(projectId, sessionId, text, images);
       // 正式消息一落地就丢掉流式草稿，留着就变成两份一样的输出
       streamingText.value = '';
       if (stillHere()) activeSession.value = turn.session;
@@ -297,7 +297,7 @@ export const useAgentStore = defineStore('agent', () => {
       // 取不到标题就留空，界面显示「未命名会话」
       if (!session.title.trim() && text.trim()) {
         void tauri
-          .suggestTitle(text)
+          .suggestSessionTitle(text)
           .then(async title => {
             if (!title) return;
             const s = await tauri.loadAgentSession(projectId, sessionId);

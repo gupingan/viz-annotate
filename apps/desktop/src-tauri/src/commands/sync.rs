@@ -162,28 +162,36 @@ pub async fn sync_delete_remote_predict(project_id: String) -> Result<(), AppErr
 
 /// 列出项目里的冲突副本，按产生时间倒序。
 #[tauri::command]
-pub async fn sync_list_conflicts(project_id: String) -> Result<Vec<ConflictItem>, AppError> {
+pub async fn sync_list_project_conflicts(
+    project_id: String,
+) -> Result<Vec<ConflictItem>, AppError> {
     validate_project_id(&project_id)?;
     conflicts::list_conflicts(&get_projects_dir().join(&project_id))
 }
 
 /// 把一个冲突副本写回原文件，成功后删除副本。
 #[tauri::command]
-pub async fn sync_restore_conflict(project_id: String, relative_path: String) -> Result<(), AppError> {
+pub async fn sync_restore_project_conflict(
+    project_id: String,
+    relative_path: String,
+) -> Result<(), AppError> {
     validate_project_id(&project_id)?;
     conflicts::restore(&get_projects_dir().join(&project_id), &relative_path)
 }
 
 /// 删掉一个冲突副本。
 #[tauri::command]
-pub async fn sync_delete_conflict(project_id: String, relative_path: String) -> Result<(), AppError> {
+pub async fn sync_delete_project_conflict(
+    project_id: String,
+    relative_path: String,
+) -> Result<(), AppError> {
     validate_project_id(&project_id)?;
     conflicts::delete(&get_projects_dir().join(&project_id), &relative_path)
 }
 
 /// 删掉项目里的全部冲突副本，返回删除条数。
 #[tauri::command]
-pub async fn sync_clear_conflicts(project_id: String) -> Result<usize, AppError> {
+pub async fn sync_clear_project_conflicts(project_id: String) -> Result<usize, AppError> {
     validate_project_id(&project_id)?;
     conflicts::clear(&get_projects_dir().join(&project_id))
 }
@@ -222,7 +230,7 @@ fn require_cloud_sync(project_id: &str) -> Result<(), AppError> {
 
 /// 云管理弹窗一次要的现状：云端图片、本地缺失、图片目录状态。
 #[tauri::command]
-pub async fn sync_cloud_images(project_id: String) -> Result<CloudImageList, AppError> {
+pub async fn sync_list_cloud_images(project_id: String) -> Result<CloudImageList, AppError> {
     validate_project_id(&project_id)?;
     require_cloud_sync(&project_id)?;
     let config = read_project_config(&project_cfg_path(&get_projects_dir(), &project_id))?;

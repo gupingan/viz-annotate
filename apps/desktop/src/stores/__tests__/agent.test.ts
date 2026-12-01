@@ -40,7 +40,7 @@ vi.mock('@/api', () => ({
     saveAgentConfig: (...a: unknown[]) => saveAgentConfig(...a),
     loadAgentConfig: () => loadAgentConfig(),
     listAgentTools: vi.fn(async () => []),
-    sendMessage: (...a: unknown[]) => sendMessage(...a),
+    sendAgentMessage: (...a: unknown[]) => sendMessage(...a),
     applyAgentTools: (...a: unknown[]) => applyAgentTools(...a),
     revertAgentSnapshot: (...a: unknown[]) => revertAgentSnapshot(...a),
     interruptAgent: () => interruptAgent(),
@@ -48,7 +48,7 @@ vi.mock('@/api', () => ({
     appendAgentAudit: (...a: unknown[]) => appendAgentAudit(...a),
     loadAgentSession: (...a: unknown[]) => loadAgentSession(...a),
     listAgentSessions: (...a: unknown[]) => listAgentSessions(...a),
-    suggestTitle: (...a: unknown[]) => suggestTitle(...a),
+    suggestSessionTitle: (...a: unknown[]) => suggestTitle(...a),
     deleteAgentSession: (...a: unknown[]) => deleteAgentSession(...a),
   },
 }));

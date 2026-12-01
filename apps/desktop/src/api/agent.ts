@@ -60,7 +60,7 @@ const api = {
    *
    * 用户那条由后端先落盘，网络挂了也不会丢。
    */
-  sendMessage: (projectId: string, sessionId: string, text: string, images: string[]) =>
+  sendAgentMessage: (projectId: string, sessionId: string, text: string, images: string[]) =>
     invoke<AgentTurn>('agent_send_message', { projectId, sessionId, text, images }),
 
   /** 把一轮里全部工具结果回填进会话，再跑下一轮 */
@@ -71,7 +71,7 @@ const api = {
   interruptAgent: () => invoke('agent_interrupt'),
 
   /** 让模型给一句话起个短标题，只用来命名。失败返回空串 */
-  suggestTitle: (text: string) => invoke<string>('agent_suggest_title', { text }),
+  suggestSessionTitle: (text: string) => invoke<string>('agent_suggest_title', { text }),
 };
 
 export default api;

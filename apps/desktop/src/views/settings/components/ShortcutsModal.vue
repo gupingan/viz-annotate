@@ -141,7 +141,7 @@ watch(
   },
 );
 
-function onKeyDown(e: KeyboardEvent) {
+function handleKeyDown(e: KeyboardEvent) {
   if (!recordingKey.value) return;
   e.preventDefault();
   e.stopPropagation();
@@ -194,7 +194,7 @@ function onKeyDown(e: KeyboardEvent) {
           />
         </InputGroup>
 
-        <ScrollArea class="h-[50vh]" @keydown="onKeyDown" tabindex="-1">
+        <ScrollArea class="h-[50vh]" @keydown="handleKeyDown" tabindex="-1">
           <div class="flex flex-col gap-0.5 pr-4">
             <!-- 工具槽位（只读） -->
             <template v-if="filteredToolSlots.length > 0">

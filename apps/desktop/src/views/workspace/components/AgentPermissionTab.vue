@@ -16,7 +16,7 @@ const agent = useAgentStore();
 const toast = useToast();
 
 /** 开关写盘失败要报错并弹回，不能停在假状态 */
-function flip(key: AgentPermissionKey, on: boolean) {
+function setPermission(key: AgentPermissionKey, on: boolean) {
   void agent.setPermission(key, on).catch(e => toast.error(String(e)));
 }
 
@@ -69,7 +69,7 @@ function setRevertSteps(v: number | undefined) {
           </div>
           <Switch
             :model-value="agent.config.permissions[row.key]"
-            @update:model-value="(v: boolean) => flip(row.key, v)"
+            @update:model-value="(v: boolean) => setPermission(row.key, v)"
           />
         </div>
         <p class="m-0 text-[10px] leading-snug text-muted-foreground">{{ hintOf(row.key) }}</p>

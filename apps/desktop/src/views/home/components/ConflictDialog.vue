@@ -60,7 +60,7 @@ function displayName(item: SyncConflictItem): string {
 async function reload() {
   loading.value = true;
   try {
-    items.value = await tauri.syncListConflicts(props.project.id);
+    items.value = await tauri.syncListProjectConflicts(props.project.id);
   } catch (e) {
     toast.error(`${t('home.conflicts.failed')}\n${String(e)}`);
   } finally {
@@ -77,7 +77,7 @@ watch(
 
 async function restore(item: SyncConflictItem) {
   try {
-    await tauri.syncRestoreConflict(props.project.id, item.relativePath);
+    await tauri.syncRestoreProjectConflict(props.project.id, item.relativePath);
     emit('changed');
     await reload();
   } catch (e) {
@@ -87,7 +87,7 @@ async function restore(item: SyncConflictItem) {
 
 async function remove(item: SyncConflictItem) {
   try {
-    await tauri.syncDeleteConflict(props.project.id, item.relativePath);
+    await tauri.syncDeleteProjectConflict(props.project.id, item.relativePath);
     emit('changed');
     await reload();
   } catch (e) {
@@ -104,7 +104,7 @@ async function clearAll() {
   });
   if (!ok) return;
   try {
-    const n = await tauri.syncClearConflicts(props.project.id);
+    const n = await tauri.syncClearProjectConflicts(props.project.id);
     toast.success(t('home.conflicts.cleared', { count: n }));
     emit('changed');
     await reload();

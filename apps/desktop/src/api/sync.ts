@@ -47,19 +47,20 @@ const api = {
     invoke<void>('sync_delete_remote_predict', { projectId }),
 
   /** 项目里的冲突副本，按产生时间倒序 */
-  syncListConflicts: (projectId: string) =>
-    invoke<SyncConflictItem[]>('sync_list_conflicts', { projectId }),
+  syncListProjectConflicts: (projectId: string) =>
+    invoke<SyncConflictItem[]>('sync_list_project_conflicts', { projectId }),
 
   /** 把副本写回原文件，成功后删除副本 */
-  syncRestoreConflict: (projectId: string, relativePath: string) =>
-    invoke<void>('sync_restore_conflict', { projectId, relativePath }),
+  syncRestoreProjectConflict: (projectId: string, relativePath: string) =>
+    invoke<void>('sync_restore_project_conflict', { projectId, relativePath }),
 
   /** 删掉一个副本 */
-  syncDeleteConflict: (projectId: string, relativePath: string) =>
-    invoke<void>('sync_delete_conflict', { projectId, relativePath }),
+  syncDeleteProjectConflict: (projectId: string, relativePath: string) =>
+    invoke<void>('sync_delete_project_conflict', { projectId, relativePath }),
 
   /** 删掉全部副本，返回删除条数 */
-  syncClearConflicts: (projectId: string) => invoke<number>('sync_clear_conflicts', { projectId }),
+  syncClearProjectConflicts: (projectId: string) =>
+    invoke<number>('sync_clear_project_conflicts', { projectId }),
 
   /** 本机删掉、云端还留着的标注备份，按名字排序 */
   syncListDeletedRecords: (projectId: string) =>
@@ -70,8 +71,8 @@ const api = {
     invoke<string[]>('sync_cleanup_deleted_records', { projectId }),
 
   /** 云管理弹窗一次要的现状：云端图片、本地缺失、图片目录状态 */
-  syncCloudImages: (projectId: string) =>
-    invoke<CloudImageList>('sync_cloud_images', { projectId }),
+  syncListCloudImages: (projectId: string) =>
+    invoke<CloudImageList>('sync_list_cloud_images', { projectId }),
 
   /** 传输前对账，本地侧：这批名字里盘上已有的各是多大 */
   syncLocalPresence: (projectId: string, names: string[]) =>

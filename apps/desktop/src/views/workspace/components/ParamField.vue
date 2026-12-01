@@ -110,7 +110,7 @@ function blurInput(): void {
   fieldRef.value?.querySelector('input')?.blur();
 }
 
-function handleKeydown(e: KeyboardEvent) {
+function handleKeyDown(e: KeyboardEvent) {
   if (e.key === 'Enter') {
     blurInput();
   } else if (e.key === 'Escape') {
@@ -128,7 +128,7 @@ function handleKeydown(e: KeyboardEvent) {
   <div
     ref="fieldRef"
     class="flex min-w-0 flex-1 items-center gap-1.5"
-    @keydown="handleKeydown"
+    @keydown="handleKeyDown"
     @focusin="focused = true"
     @focusout="handleBlur"
   >

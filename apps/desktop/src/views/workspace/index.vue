@@ -2230,7 +2230,7 @@ function handleKeyDown(e: KeyboardEvent) {
     return;
   }
   if (matchShortcut(e, shortcuts.toggleLock)) {
-    toggleLockSelected();
+    toggleSelectedLock();
     return;
   }
   if (matchShortcut(e, shortcuts.toggleVisibility)) {
@@ -2838,7 +2838,7 @@ function handlePasteAnnotations() {
  * 删除选中标签（面板按钮）—— 按**行**删标注，与 Delete 键「删画布上选中的节点」是两件事：
  * 编辑态里选中关键点时，面板高亮的是那条 pose，按钮删的就是整条 pose。
  */
-function handleDeleteAnnotations() {
+function handleDeleteSelected() {
   // 先过滤再动手（removeAnnotations 里还有一道同样的闸）
   const ids = [...store.selectedAnnotationIds].filter(id => {
     const ann = store.currentAnnotations.find(a => a.id === id);
@@ -2960,7 +2960,7 @@ function handleAnnotationClick(id: string, e: MouseEvent) {
 }
 
 /** 删除单个标注 */
-function deleteSingleAnnotation(id: string) {
+function handleDeleteAnnotation(id: string) {
   const ann = store.currentAnnotations.find(a => a.id === id);
   if (ann) removeAnnotation('delete-annotation', ann);
 }
@@ -3008,7 +3008,7 @@ function toggleSelectedVisibility() {
 }
 
 /** 批量切换选中标注的锁定状态 */
-function toggleLockSelected() {
+function toggleSelectedLock() {
   if (store.selectedAnnotationIds.size === 0) return;
   patchAnnotations(
     'toggle-lock',
@@ -3376,14 +3376,14 @@ onUnmounted(() => {
             @show-detail="handleShowDetail"
             @select-label="selectLabel"
             @select-annotation="handleAnnotationClick"
-            @delete-annotation="deleteSingleAnnotation"
+            @delete-annotation="handleDeleteAnnotation"
             @toggle-lock="toggleAnnotationLock"
             @toggle-visibility="toggleAnnotationVisibility"
-            @toggle-lock-selected="toggleLockSelected"
+            @toggle-lock-selected="toggleSelectedLock"
             @toggle-visibility-selected="toggleSelectedVisibility"
             @copy="handleCopy"
             @paste="handlePasteAnnotations"
-            @delete-selected="handleDeleteAnnotations"
+            @delete-selected="handleDeleteSelected"
             @relabel-selected="handleRelabelSelected"
             @trust-selected="trustSelected"
             @toggle-keypoint-visibility="toggleKeypointVisibility"
@@ -3468,14 +3468,14 @@ onUnmounted(() => {
             @show-detail="handleShowDetail"
             @select-label="selectLabel"
             @select-annotation="handleAnnotationClick"
-            @delete-annotation="deleteSingleAnnotation"
+            @delete-annotation="handleDeleteAnnotation"
             @toggle-lock="toggleAnnotationLock"
             @toggle-visibility="toggleAnnotationVisibility"
-            @toggle-lock-selected="toggleLockSelected"
+            @toggle-lock-selected="toggleSelectedLock"
             @toggle-visibility-selected="toggleSelectedVisibility"
             @copy="handleCopy"
             @paste="handlePasteAnnotations"
-            @delete-selected="handleDeleteAnnotations"
+            @delete-selected="handleDeleteSelected"
             @relabel-selected="handleRelabelSelected"
             @trust-selected="trustSelected"
             @toggle-keypoint-visibility="toggleKeypointVisibility"
