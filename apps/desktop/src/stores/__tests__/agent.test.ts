@@ -411,14 +411,45 @@ describe('agent store：一轮对话的归属', () => {
     expect(loadAgentConfig).toHaveBeenCalled();
   });
 
-  it('头部下拉的「新增」既切页签也发新建信号，否则模型页接着编辑上一条', () => {
+
+  it('头部就地改力度只动那一个字段，别的保持原样', async () => {
     const agent = useAgentStore();
-    agent.activeTab = 'log';
-    const before = agent.modelDraftNonce;
+    const model = {
+      id: 'm1',
+      name: '本地千问',
+      provider: 'openai',
+      model: 'qwen',
+      baseUrl: '',
+      apiKey: 'sk-keep',
+      supportsImages: true,
+      thinking: false,
+      maxTokens: 8192,
+      effort: '',
+    };
+    agent.config = {
+      version: 1,
+      models: [model],
+      activeModel: 'm1',
+      permissions: {
+        editAnnotations: false,
+        editLabels: false,
+        revertChanges: false,
+        deleteImages: false,
+        pushSync: false,
+      },
+      revertSteps: 20,
+      syncAgent: false,
+      autoPushAgent: true,
+    };
 
-    agent.requestNewModel();
+    await agent.patchModel('m1', { effort: 'high' });
 
-    expect(agent.activeTab).toBe('model');
-    expect(agent.modelDraftNonce).toBe(before + 1);
+    const saved = agent.config.models[0];
+    expect(saved.effort).toBe('high');
+    // 密钥、名字、上限都不该被这一下带走
+    expect(saved.apiKey).toBe('sk-keep');
+    expect(saved.name).toBe('本地千问');
+    expect(saved.maxTokens).toBe(8192);
+    expect(saveAgentConfig).toHaveBeenCalled();
   });
 });

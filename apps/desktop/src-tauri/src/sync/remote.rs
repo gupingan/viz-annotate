@@ -300,6 +300,7 @@ pub struct AgentModelRemote {
     pub supports_images: bool,
     pub thinking: bool,
     pub max_tokens: u32,
+    pub effort: String,
 }
 
 impl From<&AgentModel> for AgentModelRemote {
@@ -314,6 +315,7 @@ impl From<&AgentModel> for AgentModelRemote {
             supports_images: m.supports_images,
             thinking: m.thinking,
             max_tokens: m.max_tokens,
+            effort: m.effort.clone(),
         }
     }
 }
@@ -413,6 +415,7 @@ impl From<AgentModelRemote> for AgentModel {
             supports_images: m.supports_images,
             thinking: m.thinking,
             max_tokens: m.max_tokens,
+            effort: m.effort,
         }
     }
 }

@@ -337,6 +337,7 @@ async fn run_turn(
         api_key: model.api_key.clone(),
         max_tokens: model.max_tokens,
         thinking: model.thinking,
+        effort: model.effort.clone(),
         system: system_prompt(project, &tools),
         turns: crate::llm::transcript::to_turns(session, &payloads),
         tools,
@@ -441,6 +442,8 @@ pub async fn agent_suggest_title(
         // 思考型模型会先想一段，64 全被它吃掉，正文一个字都出不来
         max_tokens: 512,
         thinking: false,
+        // 起名只要一句话，不该为它多花推理 token
+        effort: String::new(),
         // 指令要和内容待在同一条消息里。只写在 system 上会被当成耳边风，
         // 模型转头就按标注助手回答起用户的问题来
         system: "你只做一件事：给一句话起标题。永远不要回答那句话里的问题。".into(),

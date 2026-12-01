@@ -71,6 +71,8 @@ pub struct ChatRequest {
     pub max_tokens: u32,
     /// 要不要深度思考。只有 anthropic 方言有请求参数可带
     pub thinking: bool,
+    /// 推理力度，空串交给端点默认。只有 openai 方言有这个请求字段
+    pub effort: String,
     pub system: String,
     pub turns: Vec<Turn>,
     pub tools: Vec<ToolSpec>,

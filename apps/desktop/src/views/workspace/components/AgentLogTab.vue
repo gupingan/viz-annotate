@@ -85,7 +85,12 @@ watch(
 
 <template>
   <div class="flex h-full min-h-0 flex-col gap-1 p-2">
-    <p class="m-0 shrink-0 text-[11px] text-muted-foreground">{{ t('agent.log.hint') }}</p>
+    <div class="flex shrink-0 items-center gap-1.5">
+      <p class="m-0 min-w-0 flex-1 text-[11px] text-muted-foreground">{{ t('agent.log.hint') }}</p>
+      <span class="shrink-0 text-[10px] text-muted-foreground tabular-nums">{{
+        t('agent.log.count', { count: rows.length })
+      }}</span>
+    </div>
 
     <!-- 滚动容器保持块级：占位 div 一旦成了 flex 子项会被压没，滚动条长度就错了 -->
     <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto" @scroll="onScroll">

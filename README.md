@@ -163,17 +163,17 @@ cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml   # 后端
 
 | 范围                     |  用例数 |
 | ------------------------ | ------: |
-| Rust（`src-tauri`）      |     231 |
+| Rust（`src-tauri`）      |     232 |
 | `packages/canvas-engine` |     336 |
 | `packages/composables`   |     159 |
 | `packages/ui`            |      35 |
 | `packages/utils`         |      33 |
-| `apps/desktop`           |     132 |
+| `apps/desktop`           |     137 |
 | `packages/canvas-vue`    |      17 |
 | `packages/i18n`          |       4 |
-| **前端合计**             | **716** |
+| **前端合计**             | **721** |
 
-`apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs` 里的 6 条端到端用例需要本地模型与样图，位于未随仓库分发的 `test_models/`；目录不存在时这些用例自动跳过，其余 225 条照常运行。
+`apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs` 里的 6 条端到端用例需要本地模型与样图，位于未随仓库分发的 `test_models/`；目录不存在时这些用例自动跳过，其余 226 条照常运行。
 
 CI（[.github/workflows/ci.yml](.github/workflows/ci.yml)）跑同样的两组检查：Node 20 / 22 矩阵做类型检查、构建与前端测试，Rust job 单独跑后端测试。
 

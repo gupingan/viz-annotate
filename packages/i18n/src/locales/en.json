@@ -848,6 +848,7 @@
       "noDetail": "(nothing)",
       "empty": "Nothing recorded in this session",
       "noSession": "Pick a session first",
+      "count": "{count} rows",
       "pick": "Select a row to read it in full",
       "copy": "Copy",
       "copied": "Copied",
@@ -859,6 +860,7 @@
       "count": "{count} tools",
       "openPermissions": "See which switch gates this level on the Permissions tab"
     },
+    "effort": {"label": "Reasoning effort", "hint": "More thinking is steadier but slower and costlier. Auto uses the endpoint default.", "off": "Off", "on": "On", "auto": "Auto", "low": "Low", "medium": "Medium", "high": "High"},
     "tool": {
       "confirmMessage": "It is about to run {name}. This change is not auto-approved. Allow it?",
       "confirmMany": "It is about to run {count} calls: {names}. Allow them together?",

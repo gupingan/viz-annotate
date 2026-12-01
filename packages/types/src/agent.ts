@@ -30,7 +30,27 @@ export interface AgentModel {
   thinking: boolean;
   /** 单次回复的输出 token 上限 */
   maxTokens: number;
+  /**
+   * 推理力度。空串表示不表态，交给端点自己的默认值。
+   *
+   * 只有 openai 方言有 `reasoning_effort` 这个请求字段；Anthropic 侧这些模型
+   * 只认 thinking，所以那种方言用它下面的 thinking 开关，不给档位。
+   */
+  effort: string;
 }
+
+/** 接口方言：Anthropic Messages。只有它有 thinking 开关，没有力度档位 */
+export const PROVIDER_ANTHROPIC = 'anthropic';
+/** 接口方言：OpenAI Chat Completions，自部署端点也走它，有 reasoning_effort */
+export const PROVIDER_OPENAI = 'openai';
+
+/** 可选的推理力度，顺序即界面上的档序 */
+export const AGENT_EFFORTS = [
+  { value: '', labelKey: 'agent.effort.auto' },
+  { value: 'low', labelKey: 'agent.effort.low' },
+  { value: 'medium', labelKey: 'agent.effort.medium' },
+  { value: 'high', labelKey: 'agent.effort.high' },
+] as const;
 
 /**
  * 权限开关。L0 只读类永远放行，不在此列。

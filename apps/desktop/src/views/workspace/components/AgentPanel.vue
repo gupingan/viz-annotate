@@ -23,6 +23,7 @@ import {
 } from '@viz-annotate/ui';
 import { startTrackedDrag, useToast } from '@viz-annotate/composables';
 import { Icon } from '@/components/icons';
+import AgentReasoningControl from './AgentReasoningControl.vue';
 import { useAgentStore, type AgentTab } from '@/stores/agent';
 import { useAppStore } from '@/stores/app';
 import AgentSessionTab from './AgentSessionTab.vue';
@@ -45,12 +46,14 @@ function switchModel(id: string) {
   });
 }
 
-/**
- * 头部下拉里的「新增」不是只切页签：模型页常驻不卸载，
- * 光切过去表单里还是上一条的 id，保存会盖掉那条。要连草稿一起清掉。
- */
-function requestNewModel() {
-  agent.requestNewModel();
+/** 头部就地改力度：只动这一个字段，立即写盘 */
+function patchActive(patch: { effort?: string; thinking?: boolean }) {
+  const id = agent.config?.activeModel;
+  if (!id) return;
+  void agent.patchModel(id, patch).catch(e => {
+    console.error('[agent] 改力度失败:', e);
+    toast.error(String(e));
+  });
 }
 
 /** 会话里的图片要能点开，交回工作区走它的 selectImage */
@@ -127,7 +130,7 @@ const tabs = computed(() => [
             <Button
               variant="ghost"
               size="sm"
-              class="h-6 min-w-0 shrink justify-start gap-1 border border-transparent px-1 text-[11px] font-normal text-muted-foreground hover:border-border hover:bg-hover hover:text-foreground"
+              class="h-6 min-w-0 shrink justify-start gap-1 border border-transparent px-1 text-[10px] font-normal text-muted-foreground hover:border-border hover:bg-hover hover:text-foreground"
               :title="agent.activeModel?.name ?? t('agent.noModel')"
               :aria-label="t('agent.switchModel')"
             >
@@ -153,10 +156,20 @@ const tabs = computed(() => [
               <span class="min-w-0 flex-1 truncate" :title="m.name">{{ m.name }}</span>
               <span class="shrink-0 text-[10px] text-muted-foreground">{{ m.provider }}</span>
             </DropdownMenuItem>
-            <DropdownMenuSeparator v-if="agent.config?.models.length" />
-            <DropdownMenuItem class="text-[11px]" @click="requestNewModel">
-              {{ t('agent.model.add') }}
-            </DropdownMenuItem>
+            <!-- 换完模型顺手改「想多久」，不必绕到模型页再保存一次 -->
+            <template v-if="agent.activeModel">
+              <DropdownMenuSeparator />
+              <div class="px-2 py-1.5" @click.stop>
+                <AgentReasoningControl
+                  compact
+                  :provider="agent.activeModel.provider"
+                  :effort="agent.activeModel.effort"
+                  :thinking="agent.activeModel.thinking"
+                  @update:effort="v => patchActive({ effort: v })"
+                  @update:thinking="v => patchActive({ thinking: v })"
+                />
+              </div>
+            </template>
           </DropdownMenuContent>
         </DropdownMenu>
         <div class="flex-1"></div>

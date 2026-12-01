@@ -5,7 +5,7 @@
  * 列表收进弹层，页签里只留一份配置表单 —— 与会话页同一个排法。
  * 改动先落在草稿里，点保存才写 agent.json：API 密钥这类字段边敲边存会连着写盘。
  */
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   Badge,
@@ -31,6 +31,7 @@ import {
 import { clonePlain, useConfirm, useToast } from '@viz-annotate/composables';
 import type { AgentModel } from '@viz-annotate/types';
 import { Icon } from '@/components/icons';
+import AgentReasoningControl from './AgentReasoningControl.vue';
 import { useAgentStore } from '@/stores/agent';
 
 const { t } = useI18n();
@@ -59,6 +60,7 @@ function blank(): AgentModel {
     supportsImages: false,
     thinking: false,
     maxTokens: 8192,
+    effort: '',
   };
 }
 
@@ -77,6 +79,7 @@ const fields = (m: AgentModel) =>
     m.apiKey,
     m.supportsImages,
     m.thinking,
+    m.effort,
     m.maxTokens,
   ]);
 const baseline = ref(fields(blank()));
@@ -106,11 +109,6 @@ function startNew() {
   fill(blank());
 }
 
-// 别的入口（头部下拉的「新增」）要求开新条目：本页不卸载，没人清就是接着编辑上一条
-watch(
-  () => agent.modelDraftNonce,
-  () => startNew(),
-);
 
 /** 弹层标题与头部那行都显示正在编辑的这条，没选就是新建 */
 const heading = computed(() => draft.name || t('agent.model.unnamed'));
@@ -306,14 +304,15 @@ async function remove() {
         <Switch v-model="draft.supportsImages" />
       </div>
 
-      <div class="flex items-center justify-between gap-2 py-0.5">
-        <div class="flex min-w-0 flex-col">
-          <Label class="text-[11px]">{{ t('agent.model.thinking') }}</Label>
-          <p class="m-0 text-[10px] leading-snug text-muted-foreground">
-            {{ t('agent.model.thinkingHint') }}
-          </p>
-        </div>
-        <Switch v-model="draft.thinking" />
+      <!-- 力度按方言给：anthropic 只有开关，openai 兼容端点才有档位 -->
+      <div class="py-0.5">
+        <AgentReasoningControl
+          :provider="draft.provider"
+          :effort="draft.effort"
+          :thinking="draft.thinking"
+          @update:effort="v => (draft.effort = v)"
+          @update:thinking="v => (draft.thinking = v)"
+        />
       </div>
 
       <div class="flex flex-col gap-1">

@@ -54,6 +54,11 @@ pub struct AgentModel {
     pub thinking: bool,
     /// 单次回复的输出 token 上限。不是上下文长度，填得比模型自己的上限大会被接口拒
     pub max_tokens: u32,
+    /// 推理力度。空串表示交给端点自己的默认值。
+    ///
+    /// 只有 `openai` 方言有这个请求字段（`reasoning_effort`）；Anthropic 侧
+    /// 这些模型只认 `thinking`，没有更细的档位可下发，所以那种方言不显示它。
+    pub effort: String,
 }
 
 impl Default for AgentModel {
@@ -69,6 +74,7 @@ impl Default for AgentModel {
             supports_images: false,
             thinking: false,
             max_tokens: 8192,
+            effort: String::new(),
         }
     }
 }
@@ -450,6 +456,7 @@ mod tests {
         assert_eq!(cfg.models.len(), 1);
         assert_eq!(cfg.models[0].provider, PROVIDER_ANTHROPIC);
         assert_eq!(cfg.models[0].max_tokens, 8192);
+        assert_eq!(cfg.models[0].effort, "", "缺字段读成空，交给端点默认");
     }
 
     /// 会话同样走 adopt，缺字段补默认值

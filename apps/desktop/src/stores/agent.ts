@@ -104,6 +104,16 @@ export const useAgentStore = defineStore('agent', () => {
     return saveConfig(next);
   }
 
+  /**
+   * 就地改一档「想多久」，立即写盘。只动那一个字段，别整条覆盖：
+   * 头部下拉里点一下档位，不该顺手把模型页没保存的草稿也写进去。
+   */
+  function patchModel(id: string, patch: Partial<AgentModel>) {
+    const found = config.value?.models.find(m => m.id === id);
+    if (!found) return Promise.resolve();
+    return upsertModel({ ...clonePlain(found), ...patch });
+  }
+
   function setActiveModel(id: string) {
     const next = draft();
     next.activeModel = id;
@@ -133,18 +143,6 @@ export const useAgentStore = defineStore('agent', () => {
   async function loadTools() {
     tools.value = await tauri.listAgentTools();
     return tools.value;
-  }
-
-  /**
-   * 「新建模型」的请求计数。模型页签常驻不卸载（切页签要留住草稿），
-   * 别的入口想让它清空草稿就只能发信号，不能替它改内部状态。
-   */
-  const modelDraftNonce = ref(0);
-
-  /** 从头部下拉点「新增」：切页签并要求模型页开一份空草稿 */
-  function requestNewModel() {
-    modelDraftNonce.value++;
-    activeTab.value = 'model';
   }
 
   /**
@@ -547,8 +545,6 @@ export const useAgentStore = defineStore('agent', () => {
   return {
     panelVisible,
     activeTab,
-    modelDraftNonce,
-    requestNewModel,
     config,
     loadConfig,
     tools,
@@ -558,6 +554,7 @@ export const useAgentStore = defineStore('agent', () => {
     upsertModel,
     removeModel,
     setActiveModel,
+    patchModel,
     setPermission,
     setRevertSteps,
     lastEdit,

@@ -74,13 +74,8 @@ pub fn build(provider: &str, req: &ChatRequest) -> Result<Wire, AppError> {
                 body
             },
         }),
-        PROVIDER_OPENAI => Ok(Wire {
-            url: format!("{base}/chat/completions"),
-            headers: vec![
-                ("authorization".into(), format!("Bearer {}", req.api_key)),
-                ("content-type".into(), "application/json".into()),
-            ],
-            body: json!({
+        PROVIDER_OPENAI => {
+            let mut body = json!({
                 "model": req.model,
                 "max_tokens": req.max_tokens,
                 "messages": std::iter::once(json!({"role":"system","content":req.system}))
@@ -94,8 +89,20 @@ pub fn build(provider: &str, req: &ChatRequest) -> Result<Wire, AppError> {
                         "parameters": t.input_schema,
                     },
                 })).collect::<Vec<_>>(),
-            }),
-        }),
+            });
+            // 空串是不表态：让端点用它自己的默认，别把一个字段塞成无效值
+            if !req.effort.is_empty() {
+                body["reasoning_effort"] = Value::String(req.effort.clone());
+            }
+            Ok(Wire {
+                url: format!("{base}/chat/completions"),
+                headers: vec![
+                    ("authorization".into(), format!("Bearer {}", req.api_key)),
+                    ("content-type".into(), "application/json".into()),
+                ],
+                body,
+            })
+        }
         other => Err(AppError::with(
             "agent.unknownDialect",
             serde_json::json!({ "name": other }),
@@ -313,6 +320,7 @@ mod tests {
             api_key: "k".into(),
             max_tokens: 512,
             thinking: false,
+            effort: String::new(),
             system: "你是标注助手".into(),
             turns,
             tools: vec![ToolSpec {
@@ -414,6 +422,32 @@ mod tests {
         assert_eq!(msgs[3]["tool_call_id"], "t1");
         assert_eq!(msgs[3]["content"], "error: 没权限");
         assert_eq!(wire.body["tools"][0]["function"]["name"], "annotation_add");
+    }
+
+    /// 推理力度只有 openai 有字段：给了才发，空着就别占位
+    #[test]
+    fn only_openai_carries_the_reasoning_effort() {
+        let mut req = request(vec![Turn {
+            role: Role::User,
+            blocks: vec![Block::Text("看".into())],
+        }]);
+        req.effort = "high".into();
+
+        let wire = build(PROVIDER_OPENAI, &req).unwrap();
+        assert_eq!(wire.body["reasoning_effort"], "high");
+
+        let anthropic = build(PROVIDER_ANTHROPIC, &req).unwrap();
+        assert!(
+            anthropic.body.get("reasoning_effort").is_none(),
+            "anthropic 没这个参数，带上只会被拒"
+        );
+
+        req.effort = String::new();
+        let quiet = build(PROVIDER_OPENAI, &req).unwrap();
+        assert!(
+            quiet.body.get("reasoning_effort").is_none(),
+            "空值表示不表态，交给端点默认"
+        );
     }
 
     /// 两条方言都要能把自己那份响应解回同一个形状

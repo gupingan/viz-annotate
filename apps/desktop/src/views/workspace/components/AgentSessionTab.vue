@@ -32,6 +32,7 @@ import { useAgentStore } from '@/stores/agent';
 import { useProjectStore } from '@/stores/project';
 import Markdown from '@/components/shared/Markdown.vue';
 import MessageImageChips from './MessageImageChips.vue';
+import { topmostMineIndex } from '@/lib/threadTop';
 
 const emit = defineEmits<{
   /** 打开一张图。下标由调用方拿去走 selectImage，不在这儿自己挑图 */
@@ -220,18 +221,16 @@ function onThreadScroll() {
   const el = threadRef.value;
   if (!el) return;
   atBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-  // 只看自己的发言，工具行和对方的话不算。
-  // 同屏出现两条时取**下面那条**：它是更新的那句；整条都翻过去了才退到上一条。
-  let passed = 0;
-  let visible = -1;
-  for (const node of el.querySelectorAll<HTMLElement>('[data-mine]')) {
-    const delta = node.offsetTop - el.scrollTop;
-    const index = Number(node.dataset.msgIndex ?? 0);
-    if (delta <= 8) passed = index;
-    if (delta < el.clientHeight) visible = index;
-    else break;
-  }
-  topIndex.value = visible >= 0 ? visible : passed;
+  // 只看自己的发言，工具行和对方的话不算。取**压在视口最上**那条：顶栏写的是
+  // 「现在正读到这句」，一条长发言占满视口时也只能是它，不能是刚在底部露个头的那条。
+  // 容器自带 relative，offsetTop 才是容器内坐标；少了它，减 scrollTop 会留下
+  // 一个头部高度的常数偏差，长发言恰好和下一条来回跳。
+  const rows = [...el.querySelectorAll<HTMLElement>('[data-mine]')].map(node => ({
+    index: Number(node.dataset.msgIndex ?? 0),
+    top: node.offsetTop,
+    height: node.offsetHeight,
+  }));
+  topIndex.value = topmostMineIndex(rows, el.scrollTop);
 }
 
 /** 点顶栏跳到那条发言 */
@@ -669,7 +668,7 @@ onMounted(() => void reload());
     <!-- 对话 -->
     <div
       ref="threadRef"
-      class="selectable flex min-h-0 flex-1 flex-col overflow-y-auto pr-0.5 text-pretty"
+      class="selectable relative flex min-h-0 flex-1 flex-col overflow-y-auto pr-0.5 text-pretty"
       @scroll="onThreadScroll"
     >
       <template v-for="(m, i) in messages" :key="i">

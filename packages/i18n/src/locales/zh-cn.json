@@ -848,6 +848,7 @@
       "noDetail": "（无内容）",
       "empty": "这个会话还没有记录",
       "noSession": "先选一个会话",
+      "count": "共 {count} 条",
       "pick": "点一行看完整内容",
       "copy": "复制",
       "copied": "已复制",
@@ -859,6 +860,7 @@
       "count": "共 {count} 件",
       "openPermissions": "这一档要哪条权限，去权限页翻开关"
     },
+    "effort": {"label": "推理力度", "hint": "想得越久越稳，也更慢更贵。留空用端点自己的默认。", "off": "关", "on": "开", "auto": "默认", "low": "低", "medium": "中", "high": "高"},
     "tool": {
       "confirmMessage": "它要执行 {name}。这次改动没有免确认，要不要放行？",
       "confirmMany": "它要执行 {count} 项改动：{names}。要不要一起放行？",
