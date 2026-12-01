@@ -1,48 +1,47 @@
 import { describe, expect, it } from 'vitest';
-import { topmostMineIndex, type MineRow } from '../threadTop';
+import { currentTurnIndex, type MineRow } from '../threadTop';
 
 /**
+ * 一轮 = 自己的一条发言到下一条自己的发言之前。顶栏显示正在读的那一轮。
  * 用户报的场景：发一段很长的话，Agent 只回一个「好」。
- * 长发言占满视口时，顶栏必须一直是它，不能跳到下面那条。
  */
 describe('贴顶发言', () => {
   const rows: MineRow[] = [
-    { index: 0, top: 0, height: 40 },
-    // 一条很长的发言，比视口还高
-    { index: 4, top: 60, height: 900 },
-    { index: 8, top: 1000, height: 40 },
+    { index: 0, top: 0 },
+    // 一条很长的发言，比视口还高；它的回复一直排到 1000
+    { index: 4, top: 60 },
+    { index: 8, top: 1000 },
   ];
 
-  it('长发言占满视口时始终是它，不因下一条露头而跳走', () => {
-    // 视口 474 高，滚到长发言中段：下一条还没进视口
-    expect(topmostMineIndex(rows, 300)).toBe(4);
-    // 滚到长发言末尾（底边 960），下一条已在视口里露头 —— 仍该是长发言。
-    // 旧规则取「最后一条可见的」，这里就会跳到 index 8，正是用户看到的来回跳。
-    expect(topmostMineIndex(rows, 900)).toBe(4);
-    expect(topmostMineIndex(rows, 940)).toBe(4);
+  it('读长发言的回复时仍算这一轮，不因它滚出视口就跳走', () => {
+    expect(currentTurnIndex(rows, 300)).toBe(4);
+    expect(currentTurnIndex(rows, 940)).toBe(4);
+    // 长发言整条已在视口上方，但还在读它的回复 —— 仍是这一轮
+    expect(currentTurnIndex(rows, 970)).toBe(4);
   });
 
-  it('长发言整条划过去了才交给下一条', () => {
-    expect(topmostMineIndex(rows, 970)).toBe(8);
-    expect(topmostMineIndex(rows, 1200)).toBe(8);
+  it('滚进下一轮才换', () => {
+    expect(currentTurnIndex(rows, 1000)).toBe(8);
+    expect(currentTurnIndex(rows, 1200)).toBe(8);
   });
 
-  it('还没滚时取第一条', () => {
-    expect(topmostMineIndex(rows, 0)).toBe(0);
+  it('往上滚回上一轮的内容就换回上一条', () => {
+    expect(currentTurnIndex(rows, 50)).toBe(0);
+    expect(currentTurnIndex(rows, 0)).toBe(0);
   });
 
-  it('全部划过去了退到最后一条，不返回 -1', () => {
-    expect(topmostMineIndex(rows, 5000)).toBe(8);
-    expect(topmostMineIndex([], 0)).toBe(0);
+  it('还没滚到第一条时取第一条，空列表给 0', () => {
+    expect(currentTurnIndex([{ index: 6, top: 400 }], 0)).toBe(6);
+    expect(currentTurnIndex([], 0)).toBe(0);
   });
 
-  it('密集短发言取压在顶上那条，不是最后一条可见的', () => {
+  it('密集短发言：顶边越过视口顶就算换轮', () => {
     const dense: MineRow[] = [
-      { index: 0, top: 0, height: 30 },
-      { index: 2, top: 40, height: 30 },
-      { index: 4, top: 80, height: 30 },
+      { index: 0, top: 0 },
+      { index: 2, top: 40 },
+      { index: 4, top: 80 },
     ];
-    expect(topmostMineIndex(dense, 50)).toBe(2);
-    expect(topmostMineIndex(dense, 85)).toBe(4);
+    expect(currentTurnIndex(dense, 50)).toBe(2);
+    expect(currentTurnIndex(dense, 85)).toBe(4);
   });
 });

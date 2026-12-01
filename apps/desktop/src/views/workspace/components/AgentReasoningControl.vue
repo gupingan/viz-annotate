@@ -34,8 +34,13 @@ const options = computed(() =>
     : AGENT_EFFORTS.map(e => ({ value: e.value, labelKey: e.labelKey })),
 );
 
+/** 当前档位。与 options 的值域同一套写法，两处各写一份映射就会漂 */
+const currentValue = computed(() =>
+  isAnthropic.value ? (props.thinking ? 'on' : 'off') : props.effort,
+);
+
 function picked(value: string): boolean {
-  return isAnthropic.value ? String(props.thinking) === value : props.effort === value;
+  return currentValue.value === value;
 }
 
 function choose(value: string) {

@@ -32,7 +32,7 @@ import { useAgentStore } from '@/stores/agent';
 import { useProjectStore } from '@/stores/project';
 import Markdown from '@/components/shared/Markdown.vue';
 import MessageImageChips from './MessageImageChips.vue';
-import { topmostMineIndex } from '@/lib/threadTop';
+import { currentTurnIndex } from '@/lib/threadTop';
 
 const emit = defineEmits<{
   /** 打开一张图。下标由调用方拿去走 selectImage，不在这儿自己挑图 */
@@ -221,16 +221,15 @@ function onThreadScroll() {
   const el = threadRef.value;
   if (!el) return;
   atBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-  // 只看自己的发言，工具行和对方的话不算。取**压在视口最上**那条：顶栏写的是
-  // 「现在正读到这句」，一条长发言占满视口时也只能是它，不能是刚在底部露个头的那条。
+  // 只看自己的发言，工具行和对方的话不算。顶栏显示**正在读的那一轮**：
+  // 一轮从自己的一条发言起，到下一条之前，所以读它的回复时仍算这一轮。
   // 容器自带 relative，offsetTop 才是容器内坐标；少了它，减 scrollTop 会留下
   // 一个头部高度的常数偏差，长发言恰好和下一条来回跳。
   const rows = [...el.querySelectorAll<HTMLElement>('[data-mine]')].map(node => ({
     index: Number(node.dataset.msgIndex ?? 0),
     top: node.offsetTop,
-    height: node.offsetHeight,
   }));
-  topIndex.value = topmostMineIndex(rows, el.scrollTop);
+  topIndex.value = currentTurnIndex(rows, el.scrollTop);
 }
 
 /** 点顶栏跳到那条发言 */
