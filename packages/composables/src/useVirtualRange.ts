@@ -10,7 +10,7 @@ export interface VirtualRow<T> {
 export interface VirtualRangeOptions {
   /** 视口外多渲染几行，滚动时不会露白 */
   overscan?: number;
-  /** 行高还没量到时的兜底值 */
+  /** 行高未量出时的默认值 */
   fallbackRowHeight?: number;
 }
 
@@ -71,15 +71,15 @@ export function virtualScrollTop(
  * 1000 行真实 DOM 在企业规模下是硬卡点 —— 每行都要过一次渲染函数，行内的几何校验
  * 也跟着每帧算。虚拟化把「渲染多少行」和「有多少行」解耦：滚动多少条都只画这么几行。
  *
- * **要求行高固定**。行高不一致时滚动会跳，那种列表要换成按需测量的方案。
+ * 要求行高固定。行高不一致时滚动会跳，那种列表要换成按需测量的方案。
  * 行高不写死在业务里，而是量第一个渲染出来的行（标着 {@link virtualRowAttrs} 的那个）。
  *
- * **滚动容器必须是块级容器，不要加 `flex`**：`padTop` / `padBottom` 两个占位 div
+ * 滚动容器必须是块级容器，不要加 `flex`：`padTop` / `padBottom` 两个占位 div
  * 是空块，一旦成为 flex 子项就会被 `flex-shrink` 压没 —— 滚动条只剩视口那么长，
  * 往下滚时 thumb 还会在两个位置之间来回跳。
  *
  * @param scroller 滚动容器（通常是面板里那个 `overflow-y-auto` 的 div）
- * @param items   完整列表。**它会在 setup 里被立刻求值一次** —— 内部的
+ * @param items   完整列表。它会在 setup 里被立刻求值一次 —— 内部的
  *   `watch(rows, …)` 要读旧值，所以传进来的 computed 必须当场就能算，
  *   不能依赖尚未声明的绑定（会直接 TDZ 崩）。
  */
@@ -129,10 +129,10 @@ export function useVirtualRange<T>(
   let pendingScroll: number | null = null;
 
   /**
-   * 把待滚的目标行放进视口。**量到真实行高之前不滚** ——
-   * 用兜底行高算出来的位置会偏，而且滚完就把目标丢了，之后没人纠偏。
+   * 把待滚的目标行放进视口。量到真实行高之前不滚：默认行高算出的位置会偏，
+   * 滚完就把目标丢了，之后没人纠偏。
    *
-   * 视口高度为 0 时同样不落地：元素还没显示出来（`display:none`、弹层没展开），
+   * 视口高度为 0 时同样不落地：元素还没显示出来（display:none、弹层没展开），
    * 量出来的高度是假的，而且显示出来时浏览器会把 scrollTop 归零。
    *
    * @returns 是否真的定位了
@@ -150,13 +150,11 @@ export function useVirtualRange<T>(
   /**
    * 滚到第 index 行（0 起）。
    *
-   * **按下标算，不按元素找**：虚拟列表里视口外的行根本不在 DOM 里，
-   * 拿元素去 `scrollIntoView` 找不到目标就什么都不做 —— 进项目时列表停在
-   * 开头、停不到上次那张，就是这么来的。
+   * 按下标算，不按元素找：虚拟列表里视口外的行不在 DOM 里，拿元素去 scrollIntoView
+   * 找不到目标就什么都不做。进项目时列表停在开头、停不到上次那张，原因在此。
    *
-   * 行高还没量到时先记下目标，等 DOM 更新完再量再滚 —— 调用点常常在 pre-flush 的
-   * watcher 里，那会儿新行还没渲染，硬量只会用兜底行高算出偏差，而且滚完就把
-   * 目标丢了，之后没人纠偏。
+   * 行高未量出时只记下目标，交给 applyPendingScroll 落地：调用点常在 pre-flush 的
+   * watcher 里，那时新行还没渲染。
    *
    * @param index 目标行在 items 里的下标，越界自动夹到有效范围
    */

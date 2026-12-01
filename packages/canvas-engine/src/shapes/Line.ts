@@ -14,7 +14,6 @@ import type {
  * Line — 线段 / 折线
  *
  * 由 N 个点定义的折线，始终不闭合（区别于 Polygon）。
- * 支持 strokeLine(ctx) 在 _sceneFunc 中调用。
  */
 export class Line extends Shape<LineConfig> {
   private _points: Vector2d[];
@@ -81,7 +80,7 @@ export class Line extends Shape<LineConfig> {
   /**
    * 获取折线在世界坐标系下的轴对齐包围盒。
    *
-   * 顶点是**父级局部坐标**，要过一遍绝对变换才是世界系 —— 与 Polygon 同一口径，
+   * 顶点是父级局部坐标，要过一遍绝对变换才是世界系 —— 与 Polygon 同一口径，
    * 否则组合被拖走后包围盒和类名角标都停在原地。
    */
   getClientRect(): IRect {

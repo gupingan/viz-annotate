@@ -158,7 +158,7 @@ pub fn run() {
                 handle.exit(0);
             });
         }
-        // 退出前让在跑的传输收手，顺手把半成品扫掉，远端与盘上都不留垃圾
+        // 退出前让在跑的传输收手，同时把半成品扫掉，远端与盘上都不留垃圾
         tauri::RunEvent::Exit => {
             sync::transfer::shutdown();
         }

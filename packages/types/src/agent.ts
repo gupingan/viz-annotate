@@ -157,7 +157,7 @@ export interface SessionLabelChange {
 /**
  * 一个可回滚点，挂在一条用户发言上。
  *
- * 记的是**发言之前**的状态：点这条发言旁边的回滚，就回到那一刻，
+ * 记的是发言之前的状态：点这条发言旁边的回滚，就回到那一刻，
  * 之后所有改动一起退掉。
  */
 export interface SessionSnapshot {

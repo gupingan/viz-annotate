@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 图片列表面板：带缩略图的行、切换当前图、多选与冲突标记。 */
 import { ref, shallowRef, watch, nextTick, computed, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
@@ -164,7 +165,7 @@ onUnmounted(() => {
 /**
  * 行挂载/卸载时接管 IntersectionObserver。
  *
- * 虚拟滚动会让行**反复挂卸**：只 observe 不 unobserve，观察器会一直攥着已卸载的节点。
+ * 虚拟滚动会让行反复挂卸：只 observe 不 unobserve，观察器会一直保留已卸载节点的引用。
  */
 function bindThumbObserver(filename: string, el: unknown) {
   const prev = imageItemRefs.value.get(filename);
@@ -559,7 +560,7 @@ async function handleDeleteSelected() {
             class="h-full w-full animate-fade-in object-cover"
           />
           <span v-else class="h-full w-full bg-muted" />
-          <!-- 有冲突副本就蒙一脚，只为区分，不抢视线 -->
+          <!-- 有冲突副本就加半透明角标，只用于区分，不干扰视线 -->
           <span
             v-if="store.conflictImages.has(filename)"
             class="absolute right-0 top-0 flex size-[11px] items-center justify-center rounded-bl-[3px] bg-black/50 text-amber-300"

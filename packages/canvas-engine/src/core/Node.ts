@@ -37,7 +37,7 @@ export abstract class Node {
   private _draggable: boolean = false;
   private _customAttrs: Map<string, unknown> = new Map();
 
-  /** 批量 z-index 操作标志（为 true 时 zIndex 方法不触发事件，由外层统一触发） */
+  /** 批量 z-index 操作标志：为 true 时 zIndex 方法不触发事件，由外层统一触发。目前无调用方置位 */
   static suppressZEvent = false;
 
   // ---------------------------------------------------------------------------
@@ -195,11 +195,11 @@ export abstract class Node {
   /**
    * 自身与祖先链是否都参与命中检测（可交互）。
    *
-   * `listening(false)` 在本引擎里就是**画布只读**（业务层把 `locked` 投影成它），
+   * `listening(false)` 在本引擎里就是画布只读（业务层把 `locked` 投影成它），
    * 所以命中检测、框选、拖动、删除必须共用这一个口径 —— 各处各写一遍迟早漏一处，
    * 漏掉的表现是「先选中再加锁」的形状还能被拖走或删掉。
    *
-   * 刻意**不含 `visible`**：隐藏的形状点不中（命中那一步会因 visible 被跳过），
+   * 刻意不含 `visible`：隐藏的形状点不中（命中那一步会因 visible 被跳过），
    * 但已经在选中的隐藏形状仍应可操作，否则「隐藏之后想删」就没有路了。
    */
   isInteractive(): boolean {
@@ -238,7 +238,7 @@ export abstract class Node {
     return this;
   }
 
-  /** 获取或设置节点是否可拖拽（拖拽交互由 DragHandler 统一管理，默认 false） */
+  /** 默认 false。引擎和宿主都没有读取方，交互层不看它；toJSON 也不落盘 */
   draggable(): boolean;
   draggable(val: boolean): this;
   draggable(val?: boolean): boolean | this {
@@ -502,7 +502,14 @@ export abstract class Node {
   // 边界（子类实现）
   // ---------------------------------------------------------------------------
 
-  /** 返回该节点在世界坐标下的 AABB 包围盒 */
+  /**
+   * 世界坐标下的包围盒。
+   *
+   * Line 和 Polygon 把顶点逐个过 getAbsoluteTransform，旋转后的外廓也算进 AABB。
+   * 其余实现只取 getAbsolutePosition 加本地尺寸，rotation 不参与，所以带角度的 Rect
+   * 返回的是未旋转的框，Point 不乘 scale，BackgroundImage 不含自身偏移。
+   * 消费方：框选、吸附、对齐、名称角标定位。
+   */
   abstract getClientRect(): { x: number; y: number; width: number; height: number };
 
   // ---------------------------------------------------------------------------

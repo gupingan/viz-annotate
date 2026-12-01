@@ -4,7 +4,7 @@ export interface AppText {
   code: string;
   /** 插值参数 */
   params?: Record<string, unknown> | null;
-  /** 未国际化的兜底原文，只有 code 为 raw 时才有 */
+  /** 未国际化的回退原文，只有 code 为 raw 时才有 */
   fallback?: string;
 }
 

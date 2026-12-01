@@ -3,11 +3,11 @@
  * AnimationDemo -- Phase 8 动画系统演示页面
  *
  * 验证 canvas-engine 动画模块（AnimationManager）的核心能力：
- * - **tween 便捷方法**：对 Shape 属性（x, y, radius, width, height）执行缓动插值
- * - **animate 通用方法**：通过 onUpdate 回调实现任意值的缓动动画（如 opacity、自定义位移）
- * - **Easings 缓动函数库**：easeInOutCubic、easeOutBack、easeOutCubic、easeOutBounce、easeOutElastic
- * - **序列动画**：通过 onComplete 回调链式执行多个动画（移动 -> 放大 -> 回弹）
- * - **动画控制**：stop() 停止单个动画、stopAll() 停止全部动画
+ * - tween 便捷方法：对 Shape 属性（x, y, radius, width, height）执行缓动插值
+ * - animate 通用方法：通过 onUpdate 回调实现任意值的缓动动画（如 opacity、自定义位移）
+ * - Easings 缓动函数库：easeInOutCubic、easeOutBack、easeOutCubic、easeOutBounce、easeOutElastic
+ * - 序列动画：通过 onComplete 回调链式执行多个动画（移动 -> 放大 -> 回弹）
+ * - 动画控制：stop() 停止单个动画、stopAll() 停止全部动画
  *
  * 关键交互：
  * - 点击「Tween」：球水平移动+放大，矩形移动+放大

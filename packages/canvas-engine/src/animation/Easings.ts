@@ -1,7 +1,8 @@
 /**
  * Easings — 常用缓动函数集合
  *
- * 所有函数签名：(t: number) => number，t ∈ [0, 1] → [0, 1]
+ * 所有函数签名：(t: number) => number，t ∈ [0, 1]
+ * elastic、expo、back、bounce 的输出会越过 [0, 1]，消费方不能假定进度有界
  * 来源：Robert Penner 缓动方程
  */
 import type { EasingFunction } from '../types';

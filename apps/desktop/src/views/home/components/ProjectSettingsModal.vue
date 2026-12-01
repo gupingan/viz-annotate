@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 项目设置弹窗：改名、换任务类型、编辑标签集与同步开关。 */
 import { ref, watch, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Trash2Icon } from '@lucide/vue';
@@ -185,7 +186,7 @@ async function handleSave() {
     toast.error(t('workspace.labels.nameExists', { name: dupes.join(', ') }));
     return;
   }
-  // Warn if task type changed
+  // 任务类型有变更时先确认
   const taskChanged = editTask.value !== (props.project.task || 'detect');
   if (taskChanged) {
     const ok = await confirm({
@@ -243,7 +244,7 @@ async function handleSave() {
             <span v-if="nameError" class="text-[11px] text-destructive">{{ nameError }}</span>
           </div>
 
-          <!-- Task type -->
+          <!-- 任务类型 -->
           <div class="flex flex-col gap-1.5">
             <Label>{{ t('home.create.task') }}</Label>
             <ToggleGroup

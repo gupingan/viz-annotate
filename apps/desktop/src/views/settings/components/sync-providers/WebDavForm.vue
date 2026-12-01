@@ -34,10 +34,9 @@ const props = defineProps<{
 const { t } = useI18n();
 const { appStore, saveDebounced } = useSyncProviderForm();
 
-/** 本表单拥有的配置块 */
+/** props.block 对应的那一块配置 */
 const webdav = computed<WebDavSettings>(() => appStore.settings.providers[props.block]);
 
-/** 文本字段 */
 type TextField = 'endpoint' | 'username' | 'password' | 'basePath';
 
 /** 改一个字段后防抖落盘 */

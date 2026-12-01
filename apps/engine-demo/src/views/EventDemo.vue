@@ -5,13 +5,13 @@
  * 目的：验证 canvas-engine 的 SceneEvent 事件总线和 DOM 事件冒泡。
  *
  * 演示的引擎特性：
- * - **SceneEvent（11 种）**：shapeAdd / shapeRemove / shapeChange / group / ungroup /
+ * - SceneEvent（11 种）：shapeAdd / shapeRemove / shapeChange / group / ungroup /
  *   zIndexChange / vertexAdd / vertexRemove / undo / redo / hoverChange
- * - **DOM 事件冒泡**：mousedown / mouseup / mouseenter / mouseleave / click / dblclick / wheel
- * - **selectionChange 事件**：选中集变化通知
- * - **UndoManager**：撤销/重做操作
- * - **Layer 层级管理**：moveSelectedUp/Down
- * - **coupled PointerMode**：右键选中/拖拽，左键绘制
+ * - DOM 事件冒泡：mousedown / mouseup / mouseenter / mouseleave / click / dblclick / wheel
+ * - selectionChange 事件：选中集变化通知
+ * - UndoManager：撤销/重做操作
+ * - Layer 层级管理：moveSelectedUp/Down
+ * - coupled PointerMode：右键选中/拖拽，左键绘制
  *
  * 关键交互：
  * - 选择绘制工具在画布上创建/删除/移动形状，观察右侧事件日志

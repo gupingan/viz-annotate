@@ -4,7 +4,7 @@ import { createRouter, createWebHistory } from 'vue-router';
  * 应用路由配置。
  *
  * - `/` — 首页（项目列表）
- * - `/project/:name` — 工作区（图片标注）
+ * - `/project/:id` — 工作区（图片标注）
  * - `/settings` — 设置页
  */
 const router = createRouter({

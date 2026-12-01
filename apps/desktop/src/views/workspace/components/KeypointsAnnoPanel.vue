@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 姿态标注的关键点面板，逐条编辑当前选中 pose 的点。 */
 import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { CrosshairIcon, Trash2Icon } from '@lucide/vue';

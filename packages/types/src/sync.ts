@@ -31,7 +31,7 @@ export type SyncConflictKind = 'config' | 'predict' | 'record';
 export interface SyncConflictItem {
   /** 相对项目目录的副本路径，如 `records/a.jpg.json.conflict-nutstore-1719000000` */
   relativePath: string;
-  /** 它对应的正主文件相对路径 */
+  /** 对应的原文件相对路径 */
   originalPath: string;
   /** 副本产生时间，秒级时间戳 */
   createdAt: number;

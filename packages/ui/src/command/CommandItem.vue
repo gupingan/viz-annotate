@@ -25,13 +25,13 @@ const isRender = computed(() => {
     return true;
   } else {
     const filteredCurrentItem = filterState.filtered.items.get(id);
-    // If the filtered items is undefined means not in the all times map yet
-    // Do the first render to add into the map
+    // filtered.items 里没有这个 id，说明还没登记进 allItems
+    // 先渲染一次，让它进入映射
     if (filteredCurrentItem === undefined) {
       return true;
     }
 
-    // Check with filter
+    // 按过滤结果判定
     return filteredCurrentItem > 0;
   }
 });
@@ -41,7 +41,7 @@ const currentElement = useCurrentElement(itemRef);
 onMounted(() => {
   if (!(currentElement.value instanceof HTMLElement)) return;
 
-  // textValue to perform filter
+  // 登记 textValue，供过滤使用
   allItems.value.set(id, currentElement.value.textContent ?? props.value?.toString() ?? '');
 
   const groupId = groupContext?.id;

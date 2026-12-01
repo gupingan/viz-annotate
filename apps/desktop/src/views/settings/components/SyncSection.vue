@@ -118,7 +118,7 @@ const rateLimit = ref<RateLimitState | null>(null);
 
 async function reloadRateLimit() {
   rateLimit.value = await tauri.syncRateLimitState().catch(() => null);
-  // 手动操作触发的限流自己报错了，这里只约好到点恢复
+  // 手动操作触发的限流自己报错了，只约好到点恢复
   if (rateLimit.value) armPauseResume(rateLimit.value.until);
 }
 

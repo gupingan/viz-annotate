@@ -42,7 +42,7 @@ const forwardedProps = useForwardProps(delegatedProps);
 
 /**
  * 模板 ref 必须写 `:ref="forwardRef"`：`ref="forwardRef"` 是字符串 ref，Vue 会拿它去
- * setupState 里按名字找（顺手把 forwardRef 这个绑定覆盖掉），函数根本不会被调用。
+ * setupState 里按名字找（同时把 forwardRef 这个绑定覆盖掉），函数根本不会被调用。
  */
 const { forwardRef, currentElement } = useForwardExpose();
 
@@ -51,7 +51,7 @@ const { forwardRef, currentElement } = useForwardExpose();
 const hold = useHoverCardHold();
 
 function panelElement(): Element | null {
-  // 兜底走 data-hover-card-panel 标记，ref 链路万一断了也不至于退化回「一点就关」
+  // 回退路径走 data-hover-card-panel 标记，ref 链路断了时也不会退化回「一点就关」
   return (
     (currentElement.value as Element | null | undefined) ??
     (hold ? document.querySelector(`[data-hover-card-panel="${hold.id}"]`) : null)

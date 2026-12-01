@@ -48,7 +48,7 @@ function rustStructs(dir: string): Map<string, RsStruct> {
         break;
       }
 
-      // 属性行修饰的是**下一个**字段，得攒着等字段出现再结算
+      // 属性行修饰的是下一个字段，得攒着等字段出现再结算
       let pending: string[] = [];
       const fields: RsField[] = [];
       for (let j = i + 1; j < lines.length; j++) {

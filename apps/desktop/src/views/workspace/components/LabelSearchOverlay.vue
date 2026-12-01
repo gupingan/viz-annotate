@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 标签快搜浮层，方向键选行、回车切换激活标签。 */
 import { ref, computed, watch, nextTick, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { SearchIcon } from '@lucide/vue';

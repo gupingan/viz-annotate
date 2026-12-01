@@ -52,7 +52,7 @@ pub struct AgentConflict {
 
 /// 删掉云端的 agent.json，本机那份与副本都不动。目标不存在视为成功。
 ///
-/// 这台远端的台账一并作废：远端没了，留着旧令牌会让下次推送误判成别人改过。
+/// 这台远端的台账同时作废：远端没了，留着旧令牌会让下次推送误判成别人改过。
 pub async fn delete_remote_agent(client: &dyn RemoteStore, config_dir: &Path) -> Result<(), AppError> {
     client.remove(REMOTE_AGENT_FILE).await?;
     let remote_id = client.identity();

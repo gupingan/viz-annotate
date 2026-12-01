@@ -1,20 +1,17 @@
+//! 图片命令。命令体一律 `async fn`，阻塞 IO 与整图解码丢进
+//! `tauri::async_runtime::spawn_blocking`；在 `fn` 里直接干重活会占住执行线程，
+//! 窗口表现为无响应。
+
 use base64::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter};
+
 use crate::models::AppError;
 
-/// 本模块的命令里有大量**阻塞** IO 与整图解码（`fs::read`、`image::open`）。
-///
-/// 规矩：命令体一律 `async fn`，阻塞活丢进 `tauri::async_runtime::spawn_blocking`。
-/// 反过来写（`fn` 里直接干重活）会把执行线程拖住 —— 表现就是窗口「未响应」。
-
 /// 列出目录中所有支持的图片文件（jpg/jpeg/png/bmp/webp/tiff/tif/gif），按文件名排序。
-///
-/// # Arguments
-/// * `dir` - 目标目录路径
 #[tauri::command]
 pub async fn list_images_in_dir(dir: String) -> Result<Vec<String>, AppError> {
     let path = Path::new(&dir);
@@ -59,9 +56,6 @@ where
 ///
 /// 前端收到 `Vec<u8>` 后可直接构造 `Blob` → `URL.createObjectURL`，
 /// 省去了 base64 编码/解码的 33% 体积膨胀和 CPU 开销。
-///
-/// # Arguments
-/// * `path` - 图片文件路径
 #[tauri::command]
 pub async fn read_image_bytes(path: String) -> Result<Vec<u8>, AppError> {
     // 大图几 MB，直接读会占住 async worker
@@ -74,9 +68,6 @@ pub async fn read_image_bytes(path: String) -> Result<Vec<u8>, AppError> {
 }
 
 /// 读取图片文件并返回 Base64 编码的 data URL（如 `data:image/png;base64,...`）。
-///
-/// # Arguments
-/// * `path` - 图片文件路径
 #[tauri::command]
 pub async fn read_image_base64(path: String) -> Result<String, AppError> {
     spawn_blocking(move || {
@@ -104,9 +95,6 @@ pub async fn read_image_base64(path: String) -> Result<String, AppError> {
 }
 
 /// 获取图片的像素尺寸（宽, 高）。
-///
-/// # Arguments
-/// * `path` - 图片文件路径
 #[tauri::command]
 pub async fn get_image_dimensions(path: String) -> Result<(u32, u32), AppError> {
     // image::open 会解码整张图，是重活
@@ -121,7 +109,7 @@ pub async fn get_image_dimensions(path: String) -> Result<(u32, u32), AppError> 
 
 /// 缩略图结果，一张图一个事件。
 ///
-/// `data_url` 为空字符串表示**生成失败**（文件损坏、格式不支持…）：
+/// `data_url` 为空字符串表示生成失败（文件损坏、格式不支持…）：
 /// 前端据此把这一项算作「已完成」，进度条才走得完，但那一行不显示图。
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -130,7 +118,7 @@ struct ThumbnailReady {
     data_url: String,
 }
 
-/// 后台批量生成缩略图：**命令立即返回**，结果与进度用事件推回前端。
+/// 后台批量生成缩略图：命令立即返回，结果与进度用事件推回前端。
 ///
 /// `image::open` 要解码整张原图（4000×4000 = 1600 万像素）才能缩到 120px，
 /// 是实打实的重活。放在命令体里跑，无论落到 async worker 还是主线程，
@@ -139,15 +127,13 @@ struct ThumbnailReady {
 /// 事件：`thumbnail-ready` `{ file, dataUrl }`，一张一个；`dataUrl` 空串 = 生成失败。
 /// 进度由前端按「已出结果 / 已请求」自己数，后端不必再发。
 ///
-/// # Arguments
-/// * `dir`   - 图片目录
-/// * `files` - 文件名列表，**按优先级排序**（视口里最先看到的排前面）
+/// files 按优先级排序，视口里最先看到的排前面。
 #[tauri::command]
 pub fn request_thumbnails(app: AppHandle, dir: String, files: Vec<String>) {
     if files.is_empty() {
         return;
     }
-    // 并发压在 **2**：每张要解码整张原图，4 个线程一起跑会把核心占满，
+    // 并发压在 2：每张要解码整张原图，4 个线程一起跑会把核心占满，
     // 表现就是「缩略图在跑时鼠标掉帧」。生成是一次性的（落了盘），慢几秒换界面顺滑划算。
     let workers = 2;
 
@@ -220,7 +206,7 @@ fn thumb_cache_dir() -> PathBuf {
 
 /// 缓存键：`{字节数}-{mtime 秒}-{路径 FNV-1a}.jpg`
 ///
-/// 三个一起进文件名，源文件任何变动都会落到不同的名字上，因此**不会读到过期缩略图**。
+/// 三个一起进文件名，源文件任何变动都会落到不同的名字上，因此不会读到过期缩略图。
 /// 哈希用的是稳定实现（FNV-1a，不随 Rust 版本变），否则升级工具链会让整个缓存作废。
 fn thumb_cache_key(path: &Path) -> Option<String> {
     let meta = fs::metadata(path).ok()?;
@@ -277,11 +263,6 @@ pub struct ImportResult {
 ///
 /// 将用户选择的图片文件复制到项目的 `image_dir` 中。
 /// 根据 `policy` 处理重名文件：覆盖或跳过。
-///
-/// # Arguments
-/// * `sources` - 源文件的绝对路径列表
-/// * `dest_dir` - 项目的图片目录路径
-/// * `policy` - 重名处理策略
 #[tauri::command]
 pub async fn import_images(
     sources: Vec<String>,

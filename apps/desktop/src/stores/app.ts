@@ -31,8 +31,7 @@ export const useAppStore = defineStore('app', () => {
     loaded.value = true;
   }
 
-  /** 保存设置到后端（替换 settings.value，同步主题/语言） */
-  /** 落盘队列：串行 + 永远写当前状态，免得并发写让旧快照后落盘把新设置盖掉 */
+  /** 落盘队列：串行 + 永远写当前状态，避免并发写让旧快照后落盘把新设置盖掉 */
   let writeQueue: Promise<unknown> = Promise.resolve();
 
   function enqueueSave(): Promise<unknown> {
@@ -70,7 +69,7 @@ export const useAppStore = defineStore('app', () => {
   }
 
   async function saveSettings(newSettings: AppSettings) {
-    // 先更新状态再落盘：设置面板要立刻有反馈，等 IPC 往返回来才变就显得「按了没反应」
+    // 先更新状态再落盘：面板要即时反馈，等 IPC 往返再变会看不出响应
     settings.value = newSettings;
     theme.applyTheme(newSettings.theme);
     theme.applyColor(newSettings.color);

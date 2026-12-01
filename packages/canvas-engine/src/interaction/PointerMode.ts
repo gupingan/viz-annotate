@@ -493,7 +493,7 @@ export class PointerMode {
 
   private _startBoxSelect(ctx: ToolContext, worldPos: Vector2, ctrl: boolean): void {
     if (!ctrl) ctx.selection.clearSelection();
-    // 这里**不能**退出编辑态：编辑态下的框选就是用来挑组内子节点的，
+    // 这里不能退出编辑态：编辑态下的框选就是用来挑组内子节点的，
     // 一进来就退掉，_finishBoxSelect 的归并就只剩「折回整组」一条路。
     // 框到被编辑组之外时由 normalizeSelection 负责退出，与单击行为一致。
     //

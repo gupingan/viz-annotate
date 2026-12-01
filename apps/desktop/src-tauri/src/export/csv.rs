@@ -1,4 +1,4 @@
-/// CSV 格式导出逻辑。
+//! CSV 导出。points 与 keypoints 以 JSON 嵌在单个单元格里，消费方按 JSON 解析这两列。
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -90,7 +90,7 @@ pub fn run(project_id: &str, output_zip: &str) -> Result<String, AppError> {
     })?;
     helpers::copy_images(&records, &cfg.image_dir, &images_dir)?;
 
-    // Create zip
+    // 打包 zip
     let zip_path = PathBuf::from(output_zip);
     let zip_file = fs::File::create(&zip_path).map_err(|e| {
         AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))

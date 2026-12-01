@@ -153,13 +153,13 @@ export abstract class Shape<TConfig extends ShapeConfig = ShapeConfig> extends N
   }
 
   /**
-   * 顶点的**世界坐标**副本，给命中检测、手柄绘制、鼠标比对用。
+   * 顶点的世界坐标副本，给命中检测、手柄绘制、鼠标比对用。
    *
    * `points()` 返回的是父级局部坐标（Polygon/Line/OBB 的顶点就这么存），
    * 而鼠标位置、hit-test、drawPreview 全在世界坐标系。父级（用户组合）被平移过之后
    * 两者不再相等，直接拿 `points()` 去比鼠标，手柄会停在形状移动前的位置上。
    *
-   * 只读场景一律用这个方法；**写回顶点仍然用 `points()`**（拖拽走的是世界坐标增量，
+   * 只读场景一律用这个方法；写回顶点仍然用 `points()`（拖拽走的是世界坐标增量，
    * 对纯平移的父级两者等价），别把这里的副本写回去。
    */
   worldPoints(): Vector2d[] {
@@ -333,7 +333,7 @@ export abstract class Shape<TConfig extends ShapeConfig = ShapeConfig> extends N
   /**
    * 客户端矩形左上角的常驻类名角标。
    *
-   * 字号按**屏幕像素**算：正常恒定基准字号 {@link LABEL_FONT_SIZE}，形状小到托不住时按典型边长
+   * 字号按屏幕像素算：正常恒定基准字号 {@link LABEL_FONT_SIZE}，形状小到托不住时按典型边长
    * 收缩，再小就整个不画 —— 屏幕上读不清的角标只是噪声。这样小图和大图的默认视图观感一致
    * （字号不再被 fit 缩放比带着跑），缩小视图又不会糊成一片。
    *
@@ -395,7 +395,7 @@ export abstract class Shape<TConfig extends ShapeConfig = ShapeConfig> extends N
 
   /**
    * 角标读不全时返回 true：被截断，或者小到干脆没画出来。
-   * 悬浮气泡只在这种时候兜底补全名，读得全就不必再叠一遍。
+   * 悬浮气泡只在这种时候补全名，角标读得全就不必再叠一层。
    */
   labelNeedsTooltip(ctx: CanvasRenderingContext2D, scale: number): boolean {
     if (!this._showLabel || !this.name()) return false;
@@ -409,7 +409,7 @@ export abstract class Shape<TConfig extends ShapeConfig = ShapeConfig> extends N
    * 字号 = 基准字号与「形状典型边长 × 缩放比」的较小者；典型边长取宽高的几何平均，
    * 正方形就是边长，细长的线不会因为高度趋零而把角标挤没。选中的形状不受这条约束
    * （见 {@link _labelBoosted}），缩得再小也要认得出自己在改哪个。
-   * 文字过长时截断加省略号，角标宽度封在形状宽度的 1.2 倍之内（窄形状另有最小宽度兜底）。
+   * 文字过长时截断加省略号，角标宽度封在形状宽度的 1.2 倍之内（窄形状另有最小宽度）。
    */
   private _labelLayout(
     ctx: CanvasRenderingContext2D,
@@ -436,7 +436,7 @@ export abstract class Shape<TConfig extends ShapeConfig = ShapeConfig> extends N
 
     ctx.save();
     ctx.font = `bold ${size}px system-ui, sans-serif`;
-    // 封顶贴着形状走（1.2 倍），窄形状再给一条最小宽度兜底
+    // 封顶贴着形状走（1.2 倍），窄形状另给一条最小宽度
     const maxW = Math.max(LABEL_MAX_WIDTH_RATIO * screenW, LABEL_MIN_WIDTH_CHARS * size + pad * 2);
     let text = full;
     let truncated = false;
@@ -473,7 +473,7 @@ export abstract class Shape<TConfig extends ShapeConfig = ShapeConfig> extends N
    *
    * 基准字号与「形状典型边长」取小：角标不该比它标注的对象还大，形状小到托不住就跟着缩，
    * 再小就整个不画。典型边长取宽高的几何平均；细长形状高度趋零会把它压成 0，
-   * 再拿长边的一半兜底，短的水平线、扁框才不会被挤没角标。
+   * 再取长边的一半作为下限，短的水平线和扁框才不会没有角标。
    *
    * 标记类形状覆盖它 —— 见 Point。
    */
@@ -511,12 +511,10 @@ export abstract class Shape<TConfig extends ShapeConfig = ShapeConfig> extends N
   }
 
   /**
-   * 子类必须实现：绘制形状路径到 ctx（不含 fill/stroke，由基类处理）。
-   * 默认行为：调用 ctx.fillStrokeShape(this) 自动处理 fill 和 stroke。
-   * 子类可以覆写此方法实现自定义渲染。
+   * 子类实现：只构建路径。fill 与 stroke 由子类调用 `fillStroke(ctx)` 落地，
+   * 基类只把 paint 状态写进 ctx。基类自身是空实现。
    */
   protected _sceneFunc(ctx: CanvasRenderingContext2D): void {
-    // 默认空实现，子类必须覆写
   }
 
   /**

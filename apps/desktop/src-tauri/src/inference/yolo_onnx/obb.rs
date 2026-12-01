@@ -23,13 +23,13 @@ pub struct ObbDetection {
 ///
 /// ONNX 输出格式: `[1, features, N]`（raw tensor）或 `[1, N, 7]`（Post-NMS）
 ///
-/// **Raw tensor 布局**（对应 ultralytics `OBB._inference` 输出）:
+/// Raw tensor 布局（对应 ultralytics `OBB._inference` 输出）:
 /// `[cx, cy, w, h, cls_prob_0..cls_prob_{nc-1}, angle]`
 /// - `cx, cy, w, h`：已解码的 letterbox 坐标（DFL + dist2rbox 输出）
 /// - `cls_prob`：已 sigmoid 的类别概率 [0, 1]
 /// - `angle`：自动检测——已解码弧度 [-pi/4, 3pi/4]（YOLOv8/v11）或 raw logit（YOLO26）
 ///
-/// **Post-NMS 布局**: `[cx, cy, w, h, angle, conf, class_id]`（已处理）
+/// Post-NMS 布局: `[cx, cy, w, h, angle, conf, class_id]`（已处理）
 pub fn yolo_obb_postprocess(
     output: &RawOutput,
     conf_threshold: f32,
@@ -85,7 +85,7 @@ pub fn yolo_obb_postprocess(
         return obb_nms(dets, iou_threshold);
     }
 
-    // Raw tensor: [1, 4+nc+1, N]
+    // 原始张量: [1, 4+nc+1, N]
     // 布局: [cx, cy, w, h, cls_prob_0..cls_prob_{nc-1}, angle]
     // - cls_prob: 已 sigmoid 的概率 [0,1]，直接用作置信度
     // - angle: 可能是已解码的弧度 [-pi/4, 3pi/4]，也可能是 raw logit

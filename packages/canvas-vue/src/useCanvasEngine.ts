@@ -102,7 +102,7 @@ export interface UseCanvasEngineReturn {
  * 使用方式：
  * ```ts
  * const engine = useCanvasEngine({ width: 800, height: 600 });
- * // template: <CanvasRenderer @canvas-ready="engine.init" />
+ * // template: <CanvasRenderer @ready="engine.init" />
  * // 注册工具
  * engine.registerTool('pointer', new PointerTool());
  * engine.setActiveTool('pointer');
@@ -137,7 +137,7 @@ export function useCanvasEngine(options: UseCanvasEngineOptions = {}): UseCanvas
    * 于是滚轮缩放改了 scale 也不会重渲染 —— 得等别的 ref 变化才顺带刷出来，
    * 表现就是缩放率读数卡住、鼠标一动才跳。
    *
-   * `ViewportController.onChange` 是**单槽**回调，这里由 useCanvasEngine 接管；
+   * `ViewportController.onChange` 是单槽回调，这里由 useCanvasEngine 接管；
    * 需要感知视口变化就读这个 ref，不要再覆盖 onChange。
    */
   const viewportState = ref<ViewportState>({ scale: 1, offsetX: 0, offsetY: 0 });

@@ -67,8 +67,8 @@ pub fn yolo_seg_postprocess(
     }
 
     // ---- Post-NMS + mask 格式: features == 6 + nm ----
-    // layout: [x1, y1, x2, y2, conf, class_id, mask_0..mask_{nm-1}]
-    // 注意：模型输出的 bbox 是 letterbox 坐标，需 unletterbox 到原图坐标
+    // 排布: [x1, y1, x2, y2, conf, class_id, mask_0..mask_{nm-1}]
+    // 模型输出的 bbox 是 letterbox 坐标，需 unletterbox 到原图坐标
     let detections = if features == 6 + nm {
         let orig_wf = orig_w as f32;
         let orig_hf = orig_h as f32;
@@ -277,7 +277,7 @@ fn compute_seg_polygon(
     }
 
     // ---- 2. crop_mask：在 mask 空间裁剪到 bbox 区域 ----
-    // ultralytics: bboxes scaled by (mask_w/input_size, mask_h/input_size)
+    // ultralytics 里 bboxes 按 (mask_w/input_size, mask_h/input_size) 缩放
     // det.bbox 在原图空间 → 先映射回 letterbox 空间 → 再缩放到 mask 空间
     let ratio_w = mask_w as f32 / input_size_f;
     let ratio_h = mask_h as f32 / input_size_f;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 图片详情弹窗：尺寸与标注统计，同时列出这张图的冲突副本。 */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { Annotation, LabelDef, SyncConflictItem } from '@viz-annotate/types';
@@ -115,7 +116,7 @@ function formatDate(ts: number): string {
       </DialogHeader>
 
       <div class="flex flex-col gap-4">
-        <!-- File info -->
+        <!-- 文件信息 -->
         <div class="flex flex-col gap-0.5 rounded-md border bg-background p-2.5">
           <span class="truncate font-mono text-[13px] text-foreground" :title="filename">{{
             filename
@@ -126,7 +127,7 @@ function formatDate(ts: number): string {
           </span>
         </div>
 
-        <!-- Label distribution -->
+        <!-- 标签分布 -->
         <div v-if="labelStats.length > 0" class="flex flex-col gap-2">
           <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             {{ t('workspace.imageDetail.labels') }}
@@ -161,7 +162,7 @@ function formatDate(ts: number): string {
           </div>
         </div>
 
-        <!-- Type distribution -->
+        <!-- 类型分布 -->
         <div v-if="typeStats.length > 0" class="flex flex-col gap-2">
           <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             {{ t('workspace.imageDetail.types') }}

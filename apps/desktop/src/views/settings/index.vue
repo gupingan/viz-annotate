@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 设置页路由组件：分组侧栏加五个设置区，顶部搜索驱动卡片显隐。 */
 import { ref, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';

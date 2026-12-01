@@ -6,7 +6,7 @@
 /// - `obb`：旋转目标检测后处理（OBB 角点 + 多边形 IoU NMS）
 /// - `segment`：实例分割后处理（mask → polygon）
 ///
-/// 本模块对外暴露推理运行器和模型辅助函数，后处理结果类型通过子模块 re-export。
+/// 对外暴露推理运行器和模型辅助函数，后处理结果类型通过子模块 re-export。
 pub mod common;
 pub mod detect;
 pub mod obb;
@@ -56,11 +56,11 @@ impl InferenceState {
 
 // ===================== 模型加载 =====================
 
-/// 从指定路径或目录查找 ONNX 模型文件。
+/// 定出要加载的 `.onnx` 路径，不加载模型。
 ///
-/// - `path` 指向具体 `.onnx` 文件时直接加载
-/// - `path` 指向目录时按 `find_onnx_file` 策略查找
-pub fn load_model_from_path(path: &PathBuf) -> Result<PathBuf, AppError> {
+/// - `path` 指向具体 `.onnx` 文件时原样返回
+/// - 指向目录时按 `find_onnx_file` 策略查找
+pub fn resolve_onnx_path(path: &PathBuf) -> Result<PathBuf, AppError> {
     if path.is_file() {
         return Ok(path.clone());
     }
@@ -123,7 +123,7 @@ pub fn extract_class_names(session: &Session) -> HashMap<usize, String> {
                 }
             }
         } else {
-            // Python dict repr: {0: 'person', 1: 'bicycle', ...}
+            // Python dict 的 repr 形式: {0: 'person', 1: 'bicycle', ...}
             let inner = text.trim().trim_start_matches('{').trim_end_matches('}');
             for pair in inner.split("', ") {
                 let pair = pair.trim_end_matches('\'');
@@ -151,10 +151,10 @@ pub fn extract_class_names(session: &Session) -> HashMap<usize, String> {
 
 // ===================== 推理执行 =====================
 
-/// 执行完整的推理流程：解码 → 预处理 → ONNX 推理 → 提取输出。
+/// 解码 → 预处理 → ONNX 前向 → 取第一个输出，不做后处理。
 ///
-/// 返回原始输出 tensor，由调用方决定后处理策略。
-pub fn run_inference(
+/// 后处理策略由调用方决定。
+pub fn run_forward(
     session: &mut Session,
     image_path: &str,
     input_size: u32,
@@ -213,12 +213,12 @@ pub fn run_inference(
     ))
 }
 
-/// 执行分割模型推理，返回两个原始输出（检测+mask原型）。
+/// 前向并返回两个原始输出（检测 + mask 原型）。
 ///
 /// YOLOv8-seg 模型输出两个 tensor：
 /// - outputs[0]: `[1, 4+32+nc, N]` — 检测 + mask 系数
 /// - outputs[1]: `[1, 32, mask_h, mask_w]` — 原型 mask
-pub fn run_seg_inference(
+pub fn run_seg_forward(
     session: &mut Session,
     image_path: &str,
     input_size: u32,

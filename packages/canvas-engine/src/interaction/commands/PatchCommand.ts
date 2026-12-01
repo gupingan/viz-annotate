@@ -13,7 +13,7 @@ import type { Command } from './Command';
  * - `undo()`    → `_apply(before)`
  *
  * 连续交互（拖拽数值、滚轮缩放）不要每帧 `execute` 一条命令，
- * 那会把撤销栈塞满几乎一样的快照。正确做法是**先改后记**：
+ * 那会把撤销栈塞满几乎一样的快照。正确做法是先改后记：
  *
  * @example
  * ```ts

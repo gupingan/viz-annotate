@@ -160,7 +160,7 @@ pub fn record_tool_result(
 
 /// 打断那一轮：还没跑的工具就地判失败。
 ///
-/// 入参可能是半截 JSON，交回前端只会白跑一趟；而留空更糟 ——
+/// 入参可能是半截 JSON，交回前端只是一次无效往返；而留空更糟 ——
 /// 两条方言都要求 tool_use 后面紧跟 tool_result，下一轮会拼不出合法请求。
 pub fn fail_unrun_tools(session: &mut AgentSession, output: &str) {
     for message in session.messages.iter_mut() {

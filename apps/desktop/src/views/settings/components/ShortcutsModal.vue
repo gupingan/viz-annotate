@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 快捷键编辑弹窗：逐条录制按键、检测冲突、单条或全量重置。 */
 import { ref, computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { ShortcutConfig } from '@viz-annotate/types';

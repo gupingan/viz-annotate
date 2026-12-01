@@ -1,6 +1,6 @@
 //! 用户可见的一句话。
 //!
-//! 后端只产**稳定的文案码**与插值参数，文案在前端 i18n 里。换语言不必通知后端，
+//! 后端只产稳定的文案码与插值参数，文案在前端 i18n 里。换语言不必通知后端，
 //! 也不必在 Rust 与 i18n 两处各维护一份文案。
 //!
 //! 没走 i18n 的老错误串仍然可用：它们经 [`From<String>`] 变成 `code: "raw"`，
@@ -17,7 +17,7 @@ pub struct AppError {
     pub code: String,
     /// 插值参数。前端按文案里的 `{name}` 填
     pub params: serde_json::Value,
-    /// 未国际化的兜底文案。只有 `code: "raw"` 时才非空
+    /// 未经 i18n 的回退文案。只有 `code: "raw"` 时才非空
     pub fallback: String,
 }
 

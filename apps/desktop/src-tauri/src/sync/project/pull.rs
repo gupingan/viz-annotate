@@ -164,7 +164,7 @@ pub async fn pull_project(
             report.skipped.push(rel);
             continue;
         }
-        // 已删的不复活；本地还留着的一并清掉，这就是删除的传播
+        // 已删的不复活；本地还留着的同时清掉，这就是删除的传播
         if let SyncKind::Record { image_filename } = &target.kind {
             if deleted.deleted.contains_key(image_filename) {
                 if target.local.exists() {

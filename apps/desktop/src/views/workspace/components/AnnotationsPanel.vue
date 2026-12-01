@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 标注列表面板：选中、锁定、显隐、复制粘贴、换标签与删除。 */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {

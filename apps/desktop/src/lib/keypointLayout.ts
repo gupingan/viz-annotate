@@ -12,7 +12,7 @@ const SPREAD = 0.26;
  * 第 index 个关键点摆在哪（归一化 0~1）。
  *
  * 圈上均分。新加的关键点没有坐标就照它摆，不然所有点都落在 (0.5, 0.5)，
- * 预览画布上就是一坨 —— 连不出形状，也没法拖（拖一个等于拖全部）。
+ * 预览画布上全叠在一起，连不出形状，也没法拖（拖一个等于拖全部）。
  */
 export function keypointSlot(index: number, count: number): { x: number; y: number } {
   const total = Math.max(count, 2);
@@ -23,7 +23,7 @@ export function keypointSlot(index: number, count: number): { x: number; y: numb
 /**
  * 给没有坐标的补上摆位，有坐标的原样留着。
  *
- * 只补不改：用户拖过的坐标是他说了算的，摆位只是「还没摆」时的兜底。
+ * 只补不改：用户拖过的坐标以用户为准，摆位只是缺少坐标时的默认值。
  */
 export function withSlotPositions<T extends KeypointDef>(defs: T[]): T[] {
   return defs.map((def, index) => {

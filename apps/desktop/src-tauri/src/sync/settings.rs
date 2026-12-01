@@ -56,7 +56,7 @@ pub struct SettingsConflict {
 
 /// 删掉云端的 settings.json，本机那份与副本都不动。目标不存在视为成功。
 ///
-/// 这台远端的台账一并作废：远端没了，留着旧令牌会让下次推送误判成别人改过。
+/// 这台远端的台账同时作废：远端没了，留着旧令牌会让下次推送误判成别人改过。
 pub async fn delete_remote_settings(
     client: &dyn RemoteStore,
     config_dir: &Path,
@@ -508,7 +508,7 @@ mod tests {
         assert!(resolve(&dir, &format!("{SETTINGS_FILE}.conflict-1719")).is_ok());
     }
 
-    /// 清空只删副本，正主留着
+    /// 清空只删副本，原文件留着
     #[test]
     fn clear_removes_only_the_copies() {
         let dir = scratch("clear");

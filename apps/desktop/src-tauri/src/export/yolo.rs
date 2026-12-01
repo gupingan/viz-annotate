@@ -1,4 +1,4 @@
-/// YOLO 格式导出逻辑。
+//! YOLO 导出。class id 是 cfg.labels 的位置下标；test 目录建出来但不填。
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,7 +20,7 @@ pub fn run(project_id: &str, output_zip: &str, train_ratio: f64) -> Result<Strin
     let stem = cfg.name.clone();
     super::helpers::ensure_unique_stems(&records, "YOLO", "txt")?;
 
-    // Create export directory structure
+    // 建导出目录结构
     let export_dir = std::env::temp_dir()
         .join("viz-annotate-export")
         .join(format!("{}_yolo", project_id));
@@ -38,7 +38,7 @@ pub fn run(project_id: &str, output_zip: &str, train_ratio: f64) -> Result<Strin
         })?;
     }
 
-    // Build label index (by ID)
+    // 按 id 建标签索引
     let label_id_to_index: HashMap<String, usize> = cfg
         .labels
         .iter()
@@ -46,7 +46,7 @@ pub fn run(project_id: &str, output_zip: &str, train_ratio: f64) -> Result<Strin
         .map(|(i, l)| (l.id.clone(), i))
         .collect();
 
-    // Write classes.txt
+    // 写 classes.txt
     let classes_content = cfg
         .labels
         .iter()
@@ -57,7 +57,7 @@ pub fn run(project_id: &str, output_zip: &str, train_ratio: f64) -> Result<Strin
         AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
     })?;
 
-    // Write data.yaml (YOLO dataset config)
+    // 写 data.yaml，即 YOLO 数据集配置
     let mut yaml = String::new();
     yaml.push_str(&format!("path: {}\n", stem));
     yaml.push_str("train: images/train\n");
@@ -66,7 +66,7 @@ pub fn run(project_id: &str, output_zip: &str, train_ratio: f64) -> Result<Strin
     for (i, l) in cfg.labels.iter().enumerate() {
         yaml.push_str(&format!("  {}: {}\n", i, l.name));
     }
-    // Pose-specific: kpt_shape and skeleton (from first label with keypoint_defs)
+    // pose 专有字段 kpt_shape 与 skeleton，取自第一个带 keypoint_defs 的标签
     if let Some(label_with_kpts) = cfg
         .labels
         .iter()
@@ -99,13 +99,13 @@ pub fn run(project_id: &str, output_zip: &str, train_ratio: f64) -> Result<Strin
             (&dirs[1], &dirs[4]) // images/val, labels/val
         };
 
-        // Copy image
+        // 拷贝图片
         let src_img = PathBuf::from(&cfg.image_dir).join(&record.image_filename);
         if src_img.exists() {
             let _ = fs::copy(&src_img, img_dest.join(&record.image_filename));
         }
 
-        // Generate YOLO label file
+        // 生成 YOLO 标签文件
         let label_filename = Path::new(&record.image_filename)
             .file_stem()
             .unwrap_or_default()
@@ -192,7 +192,7 @@ pub fn run(project_id: &str, output_zip: &str, train_ratio: f64) -> Result<Strin
         })?;
     }
 
-    // Create zip
+    // 打包 zip
     let zip_path = PathBuf::from(output_zip);
     let zip_file = fs::File::create(&zip_path).map_err(|e| {
         AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
@@ -205,7 +205,7 @@ pub fn run(project_id: &str, output_zip: &str, train_ratio: f64) -> Result<Strin
         AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))
     })?;
 
-    // Clean up temp directory
+    // 清理临时目录
     let _ = fs::remove_dir_all(&export_dir);
 
     Ok(zip_path.to_string_lossy().to_string())

@@ -1,4 +1,4 @@
-/// 纯几何计算工具函数。
+//! 导出用的纯几何：bbox 夹到图内、AABB、多边形面积。
 use crate::models::Point;
 
 /// 将 bbox clamp 到图片边界内 [0, 0, img_w, img_h]

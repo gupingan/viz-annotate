@@ -117,10 +117,10 @@ fn test_real_model_detection() {
         .unwrap();
 
     let (output, _orig_w, _orig_h, _scale, _pad_x, _pad_y) =
-        super::run_inference(&mut session, &image_path, 640).unwrap();
+        super::run_forward(&mut session, &image_path, 640).unwrap();
 
     let detections = yolo_postprocess(&output, 0.25, 0.45);
-    // Python: 5 detections
+    // Python 参考实现: 5 个检测
     assert!(
         detections.len() >= 4 && detections.len() <= 6,
         "expected ~5 detections, got {}",
@@ -141,7 +141,7 @@ fn test_real_model_v8_detection() {
         .unwrap();
 
     let (output, orig_w, orig_h, scale, pad_x, pad_y) =
-        super::run_inference(&mut session, &image_path, 640).unwrap();
+        super::run_forward(&mut session, &image_path, 640).unwrap();
 
     println!("[v8] output shape: {:?}", output.shape);
     println!(
@@ -176,7 +176,7 @@ fn test_real_model_v8_detection() {
         );
     }
 
-    // Python ultralytics: 5 detections
+    // Python ultralytics: 5 个检测
     assert!(
         detections.len() >= 4 && detections.len() <= 6,
         "expected ~5 v8 detections, got {}",
@@ -197,7 +197,7 @@ fn test_real_model_seg() {
         .unwrap();
 
     let (det_out, proto_out, orig_w, orig_h, scale, pad_x, pad_y) =
-        super::run_seg_inference(&mut session, &image_path, 640).unwrap();
+        super::run_seg_forward(&mut session, &image_path, 640).unwrap();
 
     println!(
         "[seg] det shape: {:?}, proto shape: {:?}",
@@ -405,7 +405,7 @@ fn test_v8seg_model_seg_path() {
         .commit_from_file(&model_path)
         .unwrap();
     let (det_out, proto_out, orig_w, orig_h, scale, pad_x, pad_y) =
-        super::run_seg_inference(&mut session, &image_path, 640).unwrap();
+        super::run_seg_forward(&mut session, &image_path, 640).unwrap();
     println!(
         "[v8-seg] det shape: {:?}, proto shape: {:?}",
         det_out.shape, proto_out.shape
@@ -441,7 +441,7 @@ fn test_obb_model_probe() {
         .unwrap();
 
     let (output, orig_w, orig_h, scale, pad_x, pad_y) =
-        super::run_inference(&mut session, &image_path, 640).unwrap();
+        super::run_forward(&mut session, &image_path, 640).unwrap();
 
     println!("[obb] output shape: {:?}", output.shape);
     println!(
@@ -487,7 +487,7 @@ fn test_obb_postprocess() {
         .unwrap();
 
     let (output, orig_w, orig_h, scale, pad_x, pad_y) =
-        super::run_inference(&mut session, &image_path, 640).unwrap();
+        super::run_forward(&mut session, &image_path, 640).unwrap();
 
     let results = yolo_obb_postprocess(&output, 0.25, 0.45, orig_w, orig_h, scale, pad_x, pad_y);
 

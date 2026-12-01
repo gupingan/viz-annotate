@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 「快捷键」设置区：入口按钮加 ShortcutsModal，改键与重置都写 appStore.settings。 */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast, useConfirm } from '@viz-annotate/composables';

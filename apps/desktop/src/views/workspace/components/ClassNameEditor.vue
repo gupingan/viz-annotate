@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 类别名编辑器，JSON 文本与 Record<string, string> 双向同步。 */
 import { ref, computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Trash2Icon, CheckIcon } from '@lucide/vue';

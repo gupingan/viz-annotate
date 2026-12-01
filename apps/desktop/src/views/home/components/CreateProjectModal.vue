@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 新建项目弹窗：名称、存储位置、任务类型与初始标签集。 */
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import LabelEditor from '@/components/shared/LabelEditor.vue';
@@ -132,7 +133,7 @@ function handleCreate() {
             <span v-if="nameError" class="text-[11px] text-destructive">{{ nameError }}</span>
           </div>
 
-          <!-- Task type -->
+          <!-- 任务类型 -->
           <div class="flex flex-col gap-1.5">
             <Label>{{ t('home.create.task') }}</Label>
             <ToggleGroup

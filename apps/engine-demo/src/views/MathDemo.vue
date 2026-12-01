@@ -3,9 +3,9 @@
  * MathDemo -- Phase 1 数学库演示页面
  *
  * 综合验证 canvas-engine 数学模块的三大核心能力：
- * - **Vector2 运算**：向量加减、中点计算、垂直分量（perpendicular）、归一化（normalize）
- * - **Matrix3 变换**：平移（translate）、旋转（rotate）、缩放（scale）、矩阵分解（decompose）
- * - **Geometry 命中测试**：多边形点内测试（hitTestPolygon）、点到线段距离（pointToSegmentDistance）、OBB 包围盒（obbFromPoints）、AABB 计算（computeAABB）
+ * - Vector2 运算：向量加减、中点计算、垂直分量（perpendicular）、归一化（normalize）
+ * - Matrix3 变换：平移（translate）、旋转（rotate）、缩放（scale）、矩阵分解（decompose）
+ * - Geometry 命中测试：多边形点内测试（hitTestPolygon）、点到线段距离（pointToSegmentDistance）、OBB 包围盒（obbFromPoints）、AABB 计算（computeAABB）
  *
  * 关键交互：
  * - 拖动「旋转」滑块改变矩形旋转角度（-180 ~ 180 度）

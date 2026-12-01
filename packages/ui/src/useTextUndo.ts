@@ -11,10 +11,8 @@ function classify(e: InputEvent): { kind: TextUndoKind; closes: boolean } {
     return { kind: 'insert', closes: /\s/.test(data) };
   }
   if (e.inputType === 'deleteContentBackward' || e.inputType === 'deleteContentForward') {
-    // 连着删的并成一次，删 3 个字一次就撤回来
     return { kind: 'delete', closes: false };
   }
-  // 粘贴、剪切、选中替换、组字，各占一步
   return { kind: 'step', closes: false };
 }
 
@@ -26,12 +24,12 @@ function isBrowserHistory(e: InputEvent) {
 /**
  * 把 [`createTextUndoHistory`] 接到一个输入框上。
  *
- * 浏览器的原生撤销不是按框隔离的：页面上有两个输入框时，在这个框里按 Ctrl+Z
+ * 浏览器的原生撤销不按框隔离：页面上有两个输入框时，在这个框里按 Ctrl+Z
  * 可能撤掉另一个框里刚打的字。装上这个，一个框一份历史，Ctrl+Z / Ctrl+Y /
  * Ctrl+Shift+Z 走自己的栈，浏览器那一下挡掉。
  *
- * 监听跟着 ref 走：元素换掉了就摘旧的挂新的，不是只在 mount 时挂一次 ——
- * 只挂一次的话，元素一重建就变成「拦下了浏览器、自己什么也没做」。
+ * 监听跟着 ref 重建：只在 mount 挂一次的话，元素被替换后浏览器那一下仍被挡掉，
+ * 自己却不再记步。
  */
 export function useTextUndo(input: Ref<Field | undefined>) {
   let history = createTextUndoHistory({ value: '', start: 0, end: 0 });
@@ -58,7 +56,7 @@ export function useTextUndo(input: Ref<Field | undefined>) {
     try {
       el.setSelectionRange(step.start, step.end);
     } catch {
-      // number 这类 input 不开放选区
+      // 见 snap
     }
     // 值是自己改的，不发事件外面（v-model）就不知道
     el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -66,11 +64,12 @@ export function useTextUndo(input: Ref<Field | undefined>) {
   }
 
   /**
-   * 值被外部改过（v-model 回填、程序化清空）就整栈重置。
+   * 值被外部改过（v-model 回填、程序化清空）就整栈重置：留着旧栈，撤销会跨到用户
+   * 没敲过的那一步。
    *
-   * 留着旧栈会撤回到外部改之前去，而那一步不是用户敲的。
-   * 在撤销这一刻才比对，不挂 watcher —— 挂 watcher 要跟 v-model 的补丁顺序赛跑，
-   * 早一步就把刚记的那步当成「外部写值」给抹了。
+   * 比对放在 beforeinput，那时 DOM 还是编辑前的值，跟栈顶对不上就说明中间有人写过。
+   * 不挂 watcher：watcher 要跟 v-model 的补丁顺序赛跑，早一步就把刚记的那步当成
+   * 外部写值抹掉。
    */
   function syncExternalWrite(el: Field) {
     if (history.current().value !== el.value) history.reset(snap(el));
@@ -79,15 +78,11 @@ export function useTextUndo(input: Ref<Field | undefined>) {
   function onBeforeInput(e: Event) {
     const ie = e as InputEvent;
     if (!bound || ie.isComposing) return;
-    // 浏览器自己那两下也挡掉：留着它就等于又开了第二条撤销通道，
-    // 而它走的是整页一份的栈，跨框抢的正是它
+    // 浏览器那两下挡掉，否则同时开着两条撤销通道
     if (isBrowserHistory(ie)) {
       ie.preventDefault();
       return;
     }
-    // 外部改过值就整栈重置。放在 beforeinput —— 这时 DOM 还是编辑前的值，
-    // 跟栈顶对不上就说明中间有人写过；不在这儿查，新敲的字会并进旧的那一步，
-    // 撤销就连旧的一起退掉了
     syncExternalWrite(bound);
     replacing = bound.selectionStart !== bound.selectionEnd;
   }

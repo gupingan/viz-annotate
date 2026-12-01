@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 首页的一张项目卡片：打开、删除、同步动作与多选勾选。 */
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { CloudIcon, FolderIcon, Loader2Icon, MoreHorizontalIcon } from '@lucide/vue';

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 首页路由组件：本地项目列表、搜索筛选、批量操作与云端同步入口。 */
 import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -330,7 +331,7 @@ async function purgeDeletedAll() {
   toast.success(t('home.cleanupDeleted.done', { count: removed }));
 }
 
-/** 多选模式与勾选结果。退出时清空，免得下次进来还带着上一轮 */
+/** 多选模式与勾选结果。退出时清空，下次进入不带上一轮的勾选 */
 const multiSelect = ref(false);
 const selectedIds = ref<Set<string>>(new Set());
 
@@ -391,7 +392,7 @@ async function deleteSelected() {
   });
   if (!ok) return;
 
-  // 云端有副本的那批再问一次：本地误删不该顺手带走备份
+  // 云端有副本的那批再问一次：本地误删不应连带删除备份
   const withRemote = ids.filter(id => remoteHas(id));
   const dropRemote = withRemote.length
     ? await confirm({
@@ -580,7 +581,7 @@ async function deleteProject(event: MouseEvent, id: string) {
   });
   if (!ok) return;
 
-  // 云端有副本时再问一次：本地误删不该顺手带走备份
+  // 云端有副本时再问一次：本地误删不应连带删除备份
   const dropRemote = remoteHas(id)
     ? await confirm({
         title: t('home.deleteRemote.title', { name: displayName(id) }),

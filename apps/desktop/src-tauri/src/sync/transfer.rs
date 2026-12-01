@@ -710,7 +710,7 @@ fn emit_progress(app: &AppHandle, job: &Job, item: &Item) {
 }
 
 fn finish(app: &AppHandle, job: &Job, fatal: Option<ReportError>) {
-    // 收尾可能被跑两次：正常路径一次，守卫兜底再一次
+    // 收尾可能被跑两次：正常路径一次，守卫 Drop 时再一次
     if job.finished.swap(true, Ordering::Relaxed) {
         return;
     }

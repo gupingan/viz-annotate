@@ -5,11 +5,11 @@
  * 目的：验证 canvas-engine 的快捷键管理和撤销重做系统。
  *
  * 演示的引擎特性：
- * - **KeyManager**：Action-Centric 快捷键架构，支持查看/重映射/禁用/启用/切换作用域
- * - **Auxiliary（辅助十字线）**：跟随鼠标显示十字参考线，可配置间距/颜色/线型
- * - **UndoManager**：创建/移动/删除形状后 Ctrl+Z 撤销、Ctrl+Shift+Z 重做
- * - **CursorMap**：不同交互上下文自动切换鼠标光标样式
- * - **coupled PointerMode**：左键绘制、右键拖拽移动形状
+ * - KeyManager：Action-Centric 快捷键架构，支持查看/重映射/禁用/启用/切换作用域
+ * - Auxiliary（辅助十字线）：跟随鼠标显示十字参考线，可配置间距/颜色/线型
+ * - UndoManager：创建/移动/删除形状后 Ctrl+Z 撤销、Ctrl+Shift+Z 重做
+ * - CursorMap：不同交互上下文自动切换鼠标光标样式
+ * - coupled PointerMode：左键绘制、右键拖拽移动形状
  *
  * 关键交互：
  * - 左侧面板切换工具、查看/编辑快捷键、调整辅助十字线参数

@@ -230,7 +230,7 @@ impl VersionedConfig for AnnotationRecord {
         self.version = v;
     }
     fn migrate_step(_from: u32, _raw: &mut serde_json::Value) {
-        // empty
+        // 空
     }
 }
 
@@ -258,7 +258,7 @@ pub struct Annotation {
     /// 是否来自模型预测（用于区分人工标注和 AI 辅助标注）
     #[serde(default)]
     pub from_predict: bool,
-    /// 姿态关键点列表（仅 pose 类型），**按下标与 keypoint_defs 对齐**：
+    /// 姿态关键点列表（仅 pose 类型），按下标与 keypoint_defs 对齐：
     /// `keypoints[i]` 就是第 i 个定义的点，还没放的槽位是 `None`（JSON 里是 `null`），
     /// 允许中间有洞。只存「已放的前 N 个」的话，未放置只能表示成尾巴，
     /// 把未放置的定义调到前面就会让别人的坐标整体前移顶到它的槽上。
@@ -375,7 +375,7 @@ mod tests {
         assert_eq!(cfg.last_active_draw_tool, None);
     }
 
-    /// 上次浏览的图片要按**文件名**恢复：外部增删图片会让索引错位到另一张图上，
+    /// 上次浏览的图片要按文件名恢复：外部增删图片会让索引错位到另一张图上，
     /// 而且还在范围内，连「越界回退」都不会触发。所以文件名必须穿过 serde 往返。
     ///
     /// `save_project_config` 是「解析成结构再序列化」，字段不在 `ProjectConfig` 上就会被

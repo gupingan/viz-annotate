@@ -8,9 +8,9 @@ import { formatShortcut, matchShortcut } from '@/lib/shortcuts';
 /**
  * 多选时的选择控制条。
  *
- * 自己只放选择类动作：勾选计数、全选、反选、清空、退出多选。
+ * 只放选择类动作：勾选计数、全选、反选、清空、退出多选。
  * 批量动作由调用方塞进 actions 槽，摆在选择动作与退出之间。
- * 三个快捷键写死在此，不进快捷键系统：它们跟这套控件是一体的。
+ * 三个快捷键固定在这里，不进快捷键系统：只作用于这套控件。
  */
 const { t } = useI18n();
 
@@ -19,7 +19,7 @@ const props = defineProps<{
   selectedCount: number;
   /** 可选的一共几个，筛选后的那一批 */
   totalCount: number;
-  /** 批量操作进行中，选择动作让路，退出不让 */
+  /** 批量操作进行中，选择动作禁用，退出不受影响 */
   busy?: boolean;
   /** 窄容器里用短文案、更紧的内边距，并占满整行 */
   compact?: boolean;
@@ -48,7 +48,7 @@ function toggleSelectAll() {
   else emit('select-all');
 }
 
-/** 弹层开着、或焦点在输入框里时，键归它们 */
+/** 弹层开着、或焦点在输入框里时，按键由弹层与输入框处理 */
 function keyHandledElsewhere(e: KeyboardEvent) {
   const el = e.target as HTMLElement | null;
   if (el?.closest('input, textarea, [contenteditable="true"]')) return true;

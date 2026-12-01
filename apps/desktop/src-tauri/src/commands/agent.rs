@@ -299,7 +299,7 @@ fn pending_calls(
 /// 会话里提到过的图都读一遍。每轮都要重发，base64 每轮现做。
 ///
 /// 读不到的跳过：`image_delete` 删掉的图还在历史消息里挂着，
-/// 为一张图报错会把整段对话钉死在那儿。
+/// 为一张图报错会让整段对话停在那里。
 fn read_images(
     project: &ProjectConfig,
     session: &AgentSession,
@@ -353,7 +353,7 @@ async fn run_turn(
     // 被打断时到手的那部分照样留着，只是别为一片空白记一条
     if !reply.text.is_empty() || !reply.tool_calls.is_empty() {
         crate::llm::transcript::push_reply(session, &reply, started.elapsed().as_secs_f32());
-        // 打断那轮的工具入参可能是半截 JSON，交回前端只会白跑一趟。
+        // 打断那轮的工具入参可能是半截 JSON，交回前端只是一次无效往返。
         // 就地判失败：两条方言都要求 tool_use 后面紧跟 tool_result，留空会让下一轮拼不出合法请求
         if reply.cancelled {
             crate::llm::transcript::fail_unrun_tools(session, INTERRUPTED_TOOL_OUTPUT);
@@ -372,7 +372,7 @@ async fn run_turn(
 
 /// 发一轮消息给模型。
 ///
-/// 用户那条先落盘，网络挂了也不丢。回答里的工具**不代跑**：改动要走前端的命令层
+/// 用户那条先落盘，网络挂了也不丢。回答里的工具不代跑：改动要走前端的命令层
 /// 才能进撤销栈、才能刷新画布，跑完再由 [`agent_apply_tools`] 把结果带回来。
 #[tauri::command]
 pub async fn agent_send_message(

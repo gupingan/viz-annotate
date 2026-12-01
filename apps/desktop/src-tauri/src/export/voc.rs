@@ -1,4 +1,4 @@
-/// Pascal VOC XML 格式导出逻辑。
+//! Pascal VOC 导出。point 写成以它为中心的 4 像素框；Annotations/stem.xml 按名配对，同名 stem 直接拒绝导出。
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -88,7 +88,7 @@ pub fn run(project_id: &str, output_zip: &str) -> Result<String, AppError> {
             let h_img = record.image_height as f64;
 
             if bw < 1.0 && bh < 1.0 {
-                // Point: small bbox
+                // point 标注写成小 bbox
                 let r = 2.0;
                 let cx = ann.points[0].x.max(0.0).min(w_img);
                 let cy = ann.points[0].y.max(0.0).min(h_img);
@@ -138,7 +138,7 @@ pub fn run(project_id: &str, output_zip: &str) -> Result<String, AppError> {
         }
     }
 
-    // Create zip
+    // 打包 zip
     let zip_path = PathBuf::from(output_zip);
     let zip_file = fs::File::create(&zip_path).map_err(|e| {
         AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))

@@ -1,4 +1,4 @@
-/// 结构化 JSON 格式导出逻辑。
+//! 结构化 JSON 导出。标签名在导出时从 cfg 解析，之后改名不影响已导出的文件。
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -113,7 +113,7 @@ pub fn run(project_id: &str, output_zip: &str) -> Result<String, AppError> {
 
     helpers::copy_images(&records, &cfg.image_dir, &images_dir)?;
 
-    // Create zip
+    // 打包 zip
     let zip_path = PathBuf::from(output_zip);
     let zip_file = fs::File::create(&zip_path).map_err(|e| {
         AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))

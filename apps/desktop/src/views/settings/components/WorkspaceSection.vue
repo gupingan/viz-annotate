@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 「工作台」设置区：面板布局、辅助线、标尺、吸附与画布默认尺寸。 */
 import { computed, reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { XIcon } from '@lucide/vue';
@@ -33,7 +34,7 @@ async function save() {
  *
  * reka 的 NumberField 解析失败会 emit undefined（输入框里留着不合法文本时就是这样），
  * 那一下直接丢掉，别把设置写成 NaN。小数位跟着步长走：0.5 步长留一位，
- * 整数步长留零位，免得 2.5 存成 2.5000000001。
+ * 整数步长留零位，否则 2.5 会存成 2.5000000001。
  */
 function onNumber(
   v: number | undefined,
@@ -49,7 +50,7 @@ function onNumber(
 
 /**
  * 数值范围。一处定义、两处用：NumberField 的上下限步长，和落值时的夹取/精度，
- * 都从这里取，免得改了界面上下限却忘了改校验。
+ * 都从这里取。改了界面上下限，校验同步跟着变。
  */
 const RANGES = {
   auxiliaryWidth: { min: 0.5, max: 4, step: 0.5 },
@@ -98,11 +99,10 @@ function loadDisplayLayout(presetId: string) {
   }
 }
 
-// 初始化 + 监听 selected_preset_id 变化（含外部 resetPanelSettings 等场景）
+// 外部 resetPanelSettings 也会改预设，挂载和变更走同一条 loadDisplayLayout。
 loadDisplayLayout(currentPresetId.value);
 watch(currentPresetId, id => loadDisplayLayout(id));
 
-/** 应用指定的预设 */
 function applyPreset(id: string) {
   appStore.settings.workspace.panel.selectedPresetId = id;
   save();

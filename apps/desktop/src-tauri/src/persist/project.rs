@@ -64,7 +64,7 @@ pub fn parse_project_config(content: &str) -> Result<ProjectConfig, AppError> {
 /// 从路径读 cfg.json。已有文本时用 [`parse_project_config`]。
 ///
 /// `id` 与 `name` 一律以文件为准，不由目录补：老布局那两个字段都不落盘，
-/// 补出来的值会被下次写盘固化，把该迁的项目钉死在旧名字上。
+/// 补出来的值会被下次写盘固化，把该迁的项目固定在旧名字上。
 pub fn read_project_config(cfg_path: &Path) -> Result<ProjectConfig, AppError> {
     let content = fs::read_to_string(cfg_path).map_err(|e| {
         AppError::with("file.readFailed", serde_json::json!({ "detail": e.to_string() }))
@@ -444,7 +444,7 @@ mod tests {
     }
 
     /// ID 撞车的目录不迁也不动：并进去会让两个项目共用身份，
-    /// 列出来还会把正主顶掉
+    /// 列出来还会把同 ID 的原项目顶掉
     #[test]
     fn migrate_leaves_a_colliding_directory_alone() {
         let dir = scratch("collide");

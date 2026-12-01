@@ -156,7 +156,7 @@ const tabs = computed(() => [
               <span class="min-w-0 flex-1 truncate" :title="m.name">{{ m.name }}</span>
               <span class="shrink-0 text-[10px] text-muted-foreground">{{ m.provider }}</span>
             </DropdownMenuItem>
-            <!-- 换完模型顺手改「想多久」，不必绕到模型页再保存一次 -->
+            <!-- 换完模型可直接改「想多久」，不必绕到模型页再保存一次 -->
             <template v-if="agent.activeModel">
               <DropdownMenuSeparator />
               <div class="px-2 py-1.5" @click.stop>

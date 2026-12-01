@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 工作台布局的缩略预览，两侧面板可拖拽换序。 */
 import { computed } from 'vue';
 import draggable from 'vuedraggable';
 import { debounce } from '@viz-annotate/utils';
@@ -51,7 +52,7 @@ const onDragChange = debounce({ delay: 50 }, _ => {
     class="layout-preview flex w-full overflow-hidden rounded-sm border shadow-sm"
     :class="isCompact ? 'aspect-[16/10]' : 'aspect-[16/9]'"
   >
-    <!-- Left side -->
+    <!-- 左侧栏 -->
     <draggable
       :list="left_layout"
       group="panels"
@@ -89,7 +90,7 @@ const onDragChange = debounce({ delay: 50 }, _ => {
       </template>
     </draggable>
 
-    <!-- Canvas placeholder -->
+    <!-- 画布占位 -->
     <div class="flex flex-1 items-center justify-center bg-background">
       <div class="rounded-sm border border-dashed border-muted-foreground/20 px-2 py-1">
         <span class="text-muted-foreground" :class="isCompact ? 'text-[7px]' : 'text-[9px]'">
@@ -98,7 +99,7 @@ const onDragChange = debounce({ delay: 50 }, _ => {
       </div>
     </div>
 
-    <!-- Right side -->
+    <!-- 右侧栏 -->
     <draggable
       :list="right_layout"
       group="panels"

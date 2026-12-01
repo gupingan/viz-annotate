@@ -3,7 +3,7 @@
  * 会话、对话与回滚点。
  *
  * 会话是本机的，一个项目可以有很多个。回滚点是一条链，
- * 撤销第 N 步会把 N 及它之后的一并丢掉：越靠后的建立在越靠前的结果上。
+ * 撤销第 N 步会丢掉 N 及它之后的全部回滚点：越靠后的建立在越靠前的结果上。
  */
 import { computed, nextTick, onMounted, ref, watch, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -265,7 +265,7 @@ function scrollToBottom() {
  * 会话区高度变化的指纹。
  *
  * 工具结果是就地填进已有消息的，消息数不变，看长度才追得上。
- * 确认条与「思考中」一行也会撑出高度，一并算进来。
+ * 确认条与「思考中」一行也会撑出高度，同时算进来。
  */
 const threadFootprint = computed(() =>
   messages.value.map(m => `${m.text.length}/${m.tool?.output.length ?? 0}`).join(),
@@ -392,7 +392,7 @@ function cancelRename() {
   renameDraft.value = '';
 }
 
-/** 改名时 Esc 只退改名。吞掉这一下，弹层才不会跟着关 */
+/** 改名时 Esc 只退改名。阻止默认行为，弹层才不会跟着关 */
 function onEscapeKeyDown(event: Event) {
   if (!renamingId.value) return;
   event.preventDefault();
@@ -453,7 +453,7 @@ async function select(id: string) {
 
 /**
  * Enter 在输入法里是确认候选词，不是发送。合成态直接放行给输入法，
- * 否则 .prevent 吞掉上屏那一下，框里空着就什么也不发、留着上一句就整句误发。
+ * 否则 .prevent 会取消上屏那一下，框里空着就什么也不发、留着上一句就整句误发。
  */
 function onEnter(e: KeyboardEvent) {
   if (e.isComposing) return;
@@ -475,7 +475,7 @@ async function send() {
   try {
     await agent.sendMessage(projectId.value, text, images);
   } catch (e) {
-    // 报错时把话放回去，让用户不用重打。不顺手把焦点抢回输入框 ——
+    // 报错时把话放回去，让用户不用重打。不把焦点夺回输入框，
     // 那一下可能发生在用户已经在画布上干活的时候
     draft.value = text;
     toast.error(String(e));
@@ -511,7 +511,7 @@ async function revert(at: string) {
   }
 }
 
-// 切会话时内容整个换掉，浏览器把 scrollTop 归零会顺手打一个 scroll 事件，
+// 切会话时内容整个换掉，浏览器把 scrollTop 归零会派发一个 scroll 事件，
 // 那一下把 atBottom 变成 false，于是不再跟着走。换会话就是要回到底部。
 // 面板关掉重开时 store 里的会话还在，DOM 是新的。按会话 id 认，
 // immediate 让挂载那一下也走一遍，不然落在顶部。
@@ -720,7 +720,7 @@ onMounted(() => void reload());
           :data-mine="m.role === 'user' ? '' : undefined"
           class="group/msg flex flex-col gap-0.5"
           :class="[
-            // 贴顶不要给整块铺底色，只给身份那一小片留底，免得糊住后面的字
+            // 贴顶不要给整块铺底色，只给身份那一小片留底，否则糊住后面的字
             m.role === 'user' ? 'items-end' : 'items-start',
             itemGap(i, m.role),
           ]"

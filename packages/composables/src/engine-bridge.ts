@@ -55,7 +55,7 @@ export function annotationToShape(ann: Annotation, labels: LabelDef[]): Shape | 
  * - `hidden` → `visible(false)`：Container 的 renderScene / renderHit 都在入口跳过不可见节点，
  *   一个开关同时解决「看不见」和「点不中」，不必再单独关 listening。
  * - `locked` → `listening(false)`：画布点不中，就进不了选中集，自然拖不动也缩不了。
- *   语义是**画布只读** —— 面板侧仍可选中查看、改标签和坐标，那些是 store 操作。
+ *   语义是画布只读 —— 面板侧仍可选中查看、改标签和坐标，那些是 store 操作。
  *
  * 只管这两个标记；要连业务字段一起刷新用 {@link applyAnnotationMeta}。
  *
@@ -73,12 +73,12 @@ export function applyAnnotationFlags(shape: Shape | Group, ann: Annotation): voi
 const ANNOTATION_META = 'annotationMeta';
 
 /**
- * 形状身上携带的业务字段 —— **几何与分组除外**。
+ * 形状身上携带的业务字段 —— 几何与分组除外。
  *
- * - `points` / `keypoints` 永远从节点**现读**，这里不放副本，免得有人读到过期数据；
+ * - `points` / `keypoints` 永远从节点现读，这里不放副本，免得有人读到过期数据；
  * - `groupId` 由场景结构现算（见 `groupPathOf`），组合/解组就会变，不能缓存。
  *
- * 其余字段随节点走。反向同步因此不必再从渲染形态**猜**业务语义 ——
+ * 其余字段随节点走。反向同步因此不必再从渲染形态猜业务语义 ——
  * 「OBB 被 instanceof Polygon 降级成 polygon」「往返一次把面板加的锁冲掉」这两类事故，
  * 根源都是在猜。往 {@link Annotation} 新增业务字段即可自动带上，不用改转换器。
  */
@@ -106,7 +106,7 @@ export function setAnnotationMeta(node: Shape | Group, ann: Annotation): void {
 }
 
 /**
- * 工具变体归一到**落盘形态**。
+ * 工具变体归一到落盘形态。
  *
  * `fixed_obb` / `line_obb` 是工具的几何预设，不是新的标注类型；
  * Rust 导出只匹配字面量 "polygon" | "obb"，写工具名会被 YOLO/COCO 静默丢弃。
@@ -134,7 +134,7 @@ export function getAnnotationMeta(node: Shape | Group): AnnotationMeta | null {
 }
 
 /**
- * 只刷新业务字段与展示/保护标记，**不碰几何**。
+ * 只刷新业务字段与展示/保护标记，不碰几何。
  *
  * 面板翻个锁定/隐藏开关走这条轻量路径：为翻一个布尔去重建一个 pose 组是白费。
  * payload 与 flags 一起写，所以无论走这条还是 {@link applyAnnotationToShape}，
@@ -149,16 +149,16 @@ export function applyAnnotationMeta(shape: Shape | Group, ann: Annotation): void
 }
 
 /**
- * 把标注的几何与样式落到**已有**形状上，不换节点。
+ * 把标注的几何与样式落到已有形状上，不换节点。
  *
- * 与 {@link annotationToShape} 成一对：那条**新建**节点，这条**就地更新**。
+ * 与 {@link annotationToShape} 成一对：那条新建节点，这条就地更新。
  * 为什么必须就地 —— 撤销栈里的命令持有形状对象（`MoveShapeCommand` 存的就是那条
  * Shape 的顶点，`AddShapeCommand` 存的是那条 Shape 本身）。面板同步一旦拆掉重建，
  * 栈里那些命令就全指向已被摘下来的节点，之后的 undo 一步步落空：现象是
  * 「画框 → 拖动 → 面板改标签 → 撤销」只回得去标签，框的位置再也回不来。
  *
- * 坐标口径与 `annotationToShape` 一致：标注给的是**世界坐标**，落到节点前要减掉
- * 祖先链的绝对平移（见 `_parentOffset`）。本函数不动父节点 —— 挪组走 `attachShapes`。
+ * 坐标口径与 `annotationToShape` 一致：标注给的是世界坐标，落到节点前要减掉
+ * 祖先链的绝对平移（见 `_parentOffset`）。函数不动父节点，挪组走 `attachShapes`。
  *
  * @param target 已在场景里的形状（普通形状或 pose 组）
  * @param ann 对应的业务标注
@@ -253,7 +253,7 @@ function _annotationToShapeInner(
 // ── Shape → Annotation ──
 
 /**
- * 把引擎节点读回一条 Annotation：**业务字段取 payload，几何从节点现读**。
+ * 把引擎节点读回一条 Annotation：业务字段取 payload，几何从节点现读。
  *
  * 与 {@link annotationToShape} 成一对。不再从渲染形态反推业务 —— 类型、标签、锁定、
  * 隐藏、预测标记都由 {@link setAnnotationMeta} 事先挂在节点上，这里只负责
@@ -279,7 +279,7 @@ export function shapeToAnnotation(shape: Shape | Group, labels: LabelDef[]): Ann
 /** 节点读出来的几何（世界坐标），业务字段不在其中 */
 interface ShapeGeometry {
   /**
-   * 由引擎类名**正向查表**得到的标注类型。
+   * 由引擎类名正向查表得到的标注类型。
    * 只在节点没有 payload 时用；有 payload 一律以 payload 为准。
    */
   annotationType: Annotation['annotationType'];
@@ -290,7 +290,7 @@ interface ShapeGeometry {
 /**
  * 引擎类名 → 标注类型。
  *
- * 用 `className` **正向查表**而不是 instanceof 链：`class OBB extends Polygon`，
+ * 用 `className` 正向查表而不是 instanceof 链：`class OBB extends Polygon`，
  * 链式分派必须把 OBB 排在前面，漏排一次就会把旋转框降级成 polygon（历史上真出过）。
  * 查表按精确类名取值，没有顺序契约。
  *
@@ -375,7 +375,7 @@ function _readPoseGeometry(group: Group, labels: LabelDef[]): ShapeGeometry {
   const children = group.getChildren();
   const rect = children.find((c: any) => c instanceof Rect) as Rect | undefined;
 
-  // Group 的子节点 x()/y() 是**组内局部坐标** → 补上组自身的绝对平移
+  // Group 的子节点 x()/y() 是组内局部坐标 → 补上组自身的绝对平移
   const o = _groupOffset(group);
   const points: Annotation['points'] = rect
     ? [
@@ -384,7 +384,7 @@ function _readPoseGeometry(group: Group, labels: LabelDef[]): ShapeGeometry {
       ]
     : [];
 
-  // 按 keypointIndex 归位，**留洞**，不看 keypointDefs：
+  // 按 keypointIndex 归位，留洞，不看 keypointDefs：
   // 定义可能正在被改（删/换序），defs 变短或暂时对不上就会把 keypoints 截断甚至清空，
   // 再写回 store 就是静默丢数据。下标是创建点时盖的，本身就是顺序的真相。
   const placed = children.filter((c: any) => c instanceof Point) as unknown as Point[];
@@ -459,7 +459,7 @@ function isGroupNode(node: unknown): boolean {
 }
 
 /**
- * 用户组合：Group 自身**不带** annotationId，组内每个子形状各自是一条标注。
+ * 用户组合：Group 自身不带 annotationId，组内每个子形状各自是一条标注。
  * 与 pose 组相对 —— pose 组带 annotationId，整组就是一条标注，不是「组合」。
  */
 export function isUserGroup(node: unknown): boolean {
@@ -468,7 +468,7 @@ export function isUserGroup(node: unknown): boolean {
   );
 }
 
-/** 节点所在的用户组合（不含节点自身，取**最近**的那个）；不在组里返回 null。pose 组不算 */
+/** 节点所在的用户组合（不含节点自身，取最近的那个）；不在组里返回 null。pose 组不算 */
 export function userGroupOf(node: { parent?: unknown } | null | undefined): Group | null {
   let cur = (node as { parent?: unknown } | null | undefined)?.parent;
   while (cur) {
@@ -490,7 +490,7 @@ export const GROUP_PATH_SEP = '/';
 /**
  * 节点所属的分组路径（最外层组 → 最内层组）；未分组返回 undefined。
  *
- * 是**整条链**而不是最近的那个组：组 A 再被组合进组 G 之后，A 里的形状路径是 `G/A`。
+ * 是整条链而不是最近的那个组：组 A 再被组合进组 G 之后，A 里的形状路径是 `G/A`。
  * 只记最近一层的话，落盘后重载时 A 会从 G 里掉出来变成顶层组 —— 嵌套组合就存不住。
  *
  * 写回 store 时按场景图现算（见 workspace 的 _reconcileAfterUndoRedo），
@@ -514,7 +514,7 @@ export function groupPathOf(node: { parent?: unknown } | null | undefined): stri
  *
  * - 普通形状：只有自身（带 annotationId）
  * - Pose Group：Group 自身带 annotationId，子 Rect/Point 不带 —— 整组就是一条标注，不下探
- * - 用户 Group：自身**没有** annotationId，子孙形状各自持有，要递归到底
+ * - 用户 Group：自身没有 annotationId，子孙形状各自持有，要递归到底
  *
  * 递归到底不是可选的：用户组可以嵌套（组里还有组），只看直接子节点的话，
  * 选中/拖动外层组时内层组的标注就不落盘，重载后就丢了。
@@ -557,7 +557,7 @@ export function annotationOwnerOf(node: unknown): { shape: any; annId: string } 
  * store 里还是旧坐标，undo 看起来「恢复」了其实只是按 store 重建，redo 自然无从恢复。
  * 宿主是整条 pose，所以写回要用宿主形状，bbox 与 keypoints 才一起落盘。
  *
- * **删除不要用它**：删掉 pose 的一个关键点是去掉零件，不是删掉整条标注。
+ * 删除不要用它：删掉 pose 的一个关键点是去掉零件，不是删掉整条标注。
  */
 export function eventTargets(node: unknown): { shape: any; annId: string }[] {
   const own = annotationTargets(node);
@@ -590,11 +590,11 @@ export function removalPlan(node: unknown): RemovalPlan | null {
 }
 
 /**
- * 成员集恰好等于 ids 的**最外层**节点 —— 用户想选中的那个东西。
+ * 成员集恰好等于 ids 的最外层节点 —— 用户想选中的那个东西。
  *
  * 选中一个组的全部成员时它就是那个组（整体拖动、整体删除）；只选中其中一条时
  * 它就是那条标注本身。取最外层：G = {A, b}、A = {a1, a2} 时，{a1, a2} 命中 A
- * 而不是 a1 + a2 两个散节点 —— 组要作为**一个**单位被选中才谈得上整体拖动。
+ * 而不是 a1 + a2 两个散节点 —— 组要作为一个单位被选中才谈得上整体拖动。
  *
  * 找不到（成员集对不上，例如同时选中了两个不同组里的一条）返回 null，
  * 由调用方退化成按选中单位归并。
@@ -619,7 +619,7 @@ export function exactSelectionNode(ids: ReadonlySet<string>, layer: unknown): an
 }
 
 /**
- * 能同时装下这些形状的**最深**用户组 —— 下钻到单条标注时的编辑边界。
+ * 能同时装下这些形状的最深用户组 —— 下钻到单条标注时的编辑边界。
  *
  * 选中 a1（在 A 里）就要把 A 作为编辑边界，a1 才能成为选中单位；
  * 边界取最外层的话，selectionUnitOf 只会把 a1 折回整组。
@@ -640,9 +640,9 @@ export function commonEditGroup(shapes: { parent?: unknown }[]): Group | null {
 }
 
 /**
- * 画布选中所**覆盖**的标注集（每条标注按它自己的选中单位判定）。
+ * 画布选中所覆盖的标注集（每条标注按它自己的选中单位判定）。
  *
- * 回答「画布现在是不是已经在表达这批标注了」。注意比的是**标注**不是节点：
+ * 回答「画布现在是不是已经在表达这批标注了」。注意比的是标注不是节点：
  * 「编辑 A、选中 a1+a2」与「选中 A」覆盖同一批标注，但用户的意思不同
  * （前者是编辑态里框选出来的两条，后者是上浮到整组），两者都合法，
  * 同步不得把其中一个改写成另一个。
@@ -663,7 +663,7 @@ export function coveredAnnotationIds(
 }
 
 /**
- * 与 id 同属一个**最外层**组的全部标注 id。
+ * 与 id 同属一个最外层组的全部标注 id。
  *
  * 列表里「再点一次」= 上浮到整个组，粒度必须与画布点选一致（点形状选中整组）。
  * 嵌套时不能只升一层：a1 在 A 里、A 又装在 G 里时，升到 A 看起来就像「没跳到整个组」；
@@ -683,12 +683,12 @@ export function outermostGroupMemberIds(
 }
 
 /**
- * 按 origins 把一条标注的 keypoints 重排：**新第 i 项 ← 旧第 origins[i] 个**（-1 = 新建）。
+ * 按 origins 把一条标注的 keypoints 重排：新第 i 项 ← 旧第 origins[i] 个（-1 = 新建）。
  *
  * `keypoints[i]` 对齐 `keypointDefs[i]`，所以定义删了或换了顺序，keypoints 必须
  * 跟着换，否则坐标整体错位到别的关节上（删定义丢数据就是这么来的）。
  *
- * 产出**与 origins 等长**，没对应的槽位是 `null` 空洞，绝不压缩：
+ * 产出与 origins 等长，没对应的槽位是 `null` 空洞，绝不压缩：
  * 压缩会把后面的点整体前移去填别人的槽（「加回 nose 后它顶掉了第二个点」就是这么来的）。
  */
 export function remapKeypoints(
@@ -713,13 +713,13 @@ export function remapKeypoints(
  * 一次批量同步用的 `annotationId → 节点` 索引。
  *
  * 逐条 `layer.walk` 找同一个 id 是 O(S)，批量刷新就成了 O(M·S)。这里一次遍历建表，
- * 把每条查找降到 O(1)。语义与逐个线性查找对齐：前序遍历，**先命中的算数**，后来者
+ * 把每条查找降到 O(1)。语义与逐个线性查找对齐：前序遍历，先命中的算数，后来者
  * 不覆盖（正常场景一个 id 只有一个节点，重复只可能是脏数据）。
  *
  * pose 组带 annotationId、子 Rect/Point 不带，所以命中的是组本身；用户组自身不带，
  * 下探到子形状 —— 与 `annotationTargets` 的口径一致。
  *
- * 表是**建表时刻**的快照：批内若某条走了重建分支，表里仍是那个被摘掉的旧节点。
+ * 表是建表时刻的快照：批内若某条走了重建分支，表里仍是那个被摘掉的旧节点。
  * 所以同一批里一个 id 只允许同步一次。
  */
 export function buildAnnotationNodeIndex(root: Container | null | undefined): Map<string, Node> {
@@ -738,7 +738,7 @@ export function buildAnnotationNodeIndex(root: Container | null | undefined): Ma
  * 已存在的组按路径复用，因此增量补挂（面板改一次坐标一次只挂一个形状）
  * 不会把一个组拆成两个。
  *
- * 形状持的是**世界坐标**（store 里的口径），挂进被平移过的组之前要先反掉组的绝对偏移，
+ * 形状持的是世界坐标（store 里的口径），挂进被平移过的组之前要先反掉组的绝对偏移，
  * 否则「组拖过之后再改组内形状」会把形状甩到别处。补偿与写回 store 的 _parentOffset
  * 互逆，两边口径必须一致。
  */
@@ -786,29 +786,24 @@ export function attachShapes(container: Container, shapes: (Shape | Group)[]): v
 // ── 内部转换函数 ──
 
 /**
- * 祖先链（**不含节点自身**）的世界平移偏移。
+ * Group 自身的绝对平移，组内子节点换算到世界坐标用它。
  *
- * 引擎的 Group 只会被平移（PointerMode._doMove 对无 points 的节点走 x()/y()），
- * 子形状的 points()/x() 表达的是**组内局部坐标**。不做补偿的话，组一旦被拖动，
- * 回写 store 的就是局部坐标 —— 切图重载后形状会跳回原位。
- *
- * 取 `node.parent` 而不是 `node` 本身：rect.x() 已经是节点自己的平移，
- * 再叠加节点自身的绝对平移会重复计算。
- * 顶层形状的 parent 是我们新建的 annotations Layer（无变换）→ 偏移恒为 0，
- * 所以这条补偿对现状是无操作，只在形状进了被移动过的 Group 后才生效。
- */
-/**
- * Group 自身的绝对平移。
- *
- * Group 的子节点（bbox 的 Rect、关键点的 Point）持的是**组内局部坐标**，
- * Group 只会被平移，所以世界坐标 = 局部坐标 + 这个偏移。
- * 与 `_parentOffset` 互为一对：那条用于「节点 → 标注」，这条用于组内子节点。
+ * Group 只会被平移（PointerMode._doMove 对无 points 的节点走 x()/y()），子节点的
+ * points()/x() 是组内局部坐标。不补偿的话，组被拖动后回写 store 的就是局部坐标，
+ * 切图重载后形状跳回原位。
  */
 function _groupOffset(group: Group): { dx: number; dy: number } {
   const t = group.getAbsoluteTransform().getTranslation();
   return { dx: t.x, dy: t.y };
 }
 
+/**
+ * 父链的绝对平移，世界坐标换算回标注坐标用它。
+ *
+ * 取 node.parent 而不是 node 本身：rect.x() 已经是节点自己的平移，再叠加节点自身的
+ * 绝对平移会重复计算。顶层形状的 parent 是新建的 annotations Layer（无变换），偏移
+ * 恒为 0，这条补偿只在形状进过被移动过的 Group 之后才生效。
+ */
 function _parentOffset(node: { parent?: any } | null | undefined): { dx: number; dy: number } {
   const m = node?.parent?.getAbsoluteTransform?.();
   if (!m) return { dx: 0, dy: 0 };
@@ -845,7 +840,7 @@ function _shiftBy(o: { dx: number; dy: number }, node: Shape | Group): void {
 }
 
 /**
- * 把同类型节点的几何与描边搬进目标，**保留目标的身份**（id / colorKey / 父节点 / attrs）。
+ * 把同类型节点的几何与描边搬进目标，保留目标的身份（id / colorKey / 父节点 / attrs）。
  *
  * 口径与 {@link _shiftBy} 一致：有顶点的形状只搬顶点，其余搬 x/y ——
  * Polygon / OBB 的 x() y() 是派生量，写了也不生效，反而会把顶点弄乱。
@@ -938,7 +933,7 @@ function _annotationToRect(ann: Annotation, color: string): Rect | null {
     y,
     width: w,
     height: h,
-    fill: color + '14', // 30% alpha，与引擎 shapeConfig 一致
+    fill: color + '14', // 0x14 ≈ 8% alpha
     stroke: color,
     strokeWidth: 2,
     name: 'annotation',

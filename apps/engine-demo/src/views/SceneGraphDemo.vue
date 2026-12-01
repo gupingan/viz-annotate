@@ -3,12 +3,12 @@
  * SceneGraphDemo -- Phase 2/3 场景图与形状系统演示页面
  *
  * 验证 canvas-engine 场景图（Scene Graph）架构与 Shape 子类的渲染管线：
- * - **Stage / Layer / Group**：三层容器层级管理（Stage > Layer > Group > Shape）
- * - **Shape 子类**：Rect、Circle、Polygon、Line、Point、Ellipse 六种基础形状
- * - **Shape 基类渲染管线**：fill / stroke / strokeWidth / cornerRadius 等样式属性
- * - **colorKey 命中检测**：通过 HitCanvas 颜色编码实现 O(1) 复杂度的形状拾取
- * - **Group 变换**：rotation / scaleX / scaleY 属性对子节点的级联变换
- * - **FPS 统计**：requestAnimationFrame 动画循环 + 节点总数遍历
+ * - Stage / Layer / Group：三层容器层级管理（Stage > Layer > Group > Shape）
+ * - Shape 子类：Rect、Circle、Polygon、Line、Point、Ellipse 六种基础形状
+ * - Shape 基类渲染管线：fill / stroke / strokeWidth / cornerRadius 等样式属性
+ * - colorKey 命中检测：通过 HitCanvas 颜色编码实现 O(1) 复杂度的形状拾取
+ * - Group 变换：rotation / scaleX / scaleY 属性对子节点的级联变换
+ * - FPS 统计：requestAnimationFrame 动画循环 + 节点总数遍历
  *
  * 关键交互：
  * - 拖动「Group 旋转」滑块：实时旋转 Group（-180 ~ 180 度）

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 侧栏里的骨架配置面板，编辑当前标签的 keypoints 与 skeleton。 */
 import { ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import draggable from 'vuedraggable';
@@ -74,7 +75,7 @@ function updateKpts(updates: { keypointDefs?: KeypointDef[]; skeleton?: [number,
 
 // ---- 关键点 CRUD ----
 
-/** 新加的点摆哪儿。跟预览画布的兜底摆位同一套，别一个圈大一个圈小 */
+/** 新加的点摆哪儿。与预览画布缺坐标时补的摆位同一套，别一个圈大一个圈小 */
 function slotFor(count: number) {
   return keypointSlot(count, count + 1);
 }
@@ -144,7 +145,6 @@ function remapSkel(origins: number[]): [number, number][] {
     .filter(([a, b]) => a >= 0 && b >= 0);
 }
 
-/** 拖拽换序 */
 function reorderKeypoints(rows: KptRow[]) {
   const label = activeLabel.value;
   if (!label) return;

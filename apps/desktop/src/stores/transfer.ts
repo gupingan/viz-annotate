@@ -12,13 +12,13 @@ import type {
 /** 一个在跑的任务在前端的镜像 */
 export interface TransferJobView {
   id: string;
-  /** 项目 ID，回后端时用它 */
+  /** 项目 ID，调用后端接口时传的就是它 */
   project: string;
-  /** 项目显示名，只用来在进度条上认人 */
+  /** 项目显示名，只在进度条上显示 */
   projectName: string;
   direction: TransferDirection;
   progress: TransferProgress | null;
-  /** 文件名 → 下场 */
+  /** 文件名 → 单文件传输状态 */
   items: Record<string, TransferItemState>;
 }
 
@@ -38,14 +38,14 @@ export const useTransferStore = defineStore('transfer', () => {
   /**
    * 已收尾的任务，只追加。
    *
-   * 消费方盯 `finished.at(-1)` 的身份变化，不读 `job.done`：收尾那一刻任务会从
-   * `jobs` 里摘掉，盯 job 的人正好错过。
+   * 消费方监听 `finished.at(-1)` 的身份变化，不读 `job.done`：收尾那一刻任务会从
+   * `jobs` 里摘掉，监听 job 的正好错过。
    */
   const finished = ref<TransferDone[]>([]);
 
   let listening = false;
 
-  /** 订阅传输事件。重复调用只订一次 */
+  /** 订阅传输事件。重复调用只订阅一次 */
   async function init(): Promise<void> {
     if (listening) return;
     listening = true;
@@ -66,7 +66,7 @@ export const useTransferStore = defineStore('transfer', () => {
     });
   }
 
-  /** 任务开始了，先把镜像立起来，否则事件到了没人接 */
+  /** 任务开始先建镜像，否则事件到达时找不到可挂的 job */
   function begin(
     id: string,
     project: string,
@@ -80,7 +80,7 @@ export const useTransferStore = defineStore('transfer', () => {
     jobs.value[id] = { id, project, projectName, direction, progress: null, items };
   }
 
-  /** 换上后端给的现状。弹窗重开时用它把进度条补回原样 */
+  /** 用后端在跑的任务补建镜像，弹窗重开时进度条由此恢复 */
   function adopt(
     project: string,
     projectName: string,

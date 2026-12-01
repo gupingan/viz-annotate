@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 同步冲突逐条处置弹窗，条目按配置、项目、标注记录分组。 */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { SyncConflictItem } from '@viz-annotate/types';
@@ -51,7 +52,7 @@ const groups = computed(() =>
   ].filter(g => g.list.length > 0),
 );
 
-/** 标注记录按图片名显示，其余显示正主文件名 */
+/** 标注记录按图片名显示，其余显示原文件名 */
 function displayName(item: SyncConflictItem): string {
   return item.imageFilename ?? item.originalPath;
 }

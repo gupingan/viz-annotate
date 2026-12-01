@@ -5,12 +5,12 @@ import { Label, NumberField } from '@viz-annotate/ui';
 /**
  * 详情面板的单个数值参数项。
  *
- * 三件事在这里统一，免得每个字段各写一遍：
+ * 三件事在这里统一，各字段不再各写一遍：
  *
  * 1. **一次用户意图 = 一步撤销**：拖 stepper 会连发 `change`，父级拿 `coalesceKey`
  *    合并成一步；失焦 / Enter / Esc 才发 `commit`，父级到此关掉合并窗口。
  * 2. **焦点保护**：正在输入时不同步外部值。否则画布上拖一下形状、或者撤销一次，
- *    光标所在的数字就被顶掉（这是旧面板 `editPoints` 镜像的已知坑）。
+ *    光标所在的数字就被顶掉（旧面板 `editPoints` 镜像的已知缺陷）。
  * 3. **Esc 恢复**：取消这次编辑，回到进入编辑时的值。
  */
 const props = withDefaults(
@@ -38,7 +38,7 @@ const emit = defineEmits<{
  * 显示用的两位小数。
  *
  * **显示 2 位、提交保留原值精度**：形状里存的是参数对象的全精度值，
- * 这里只影响输入框里的字样。把草稿也取成同样的两位，是为了让「显示的就是比较基准」——
+ * 只影响输入框里的字样。把草稿也取成同样的两位，是让「显示的就是比较基准」——
  * 否则失焦时 reka 把显示文本再解析一遍送回来，会把 12.345 悄悄写成 12.35。
  */
 function roundForDisplay(v: number): number {
@@ -62,7 +62,7 @@ function remount(): void {
 const focused = ref(false);
 /** 本地草稿：焦点期间以外部值为准的同步会跳过它 */
 const draft = ref(roundForDisplay(props.modelValue));
-/** 外层 div，用来找到里面的 input 做 blur */
+/** 外层 div，从中取 input 做 blur */
 const fieldRef = ref<HTMLDivElement | null>(null);
 
 watch(

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 设置页的一个分组：标题 + 命中高亮 + 内容插槽。 */
 import { computed } from 'vue';
 import { useSettingsSections } from '@viz-annotate/composables';
 

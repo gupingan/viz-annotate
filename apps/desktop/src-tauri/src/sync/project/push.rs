@@ -283,7 +283,7 @@ async fn run_push(
         }
         let mut after: HashMap<String, Option<String>> = HashMap::new();
         for dir in &dirs {
-            // 列不出来就留着 PUT 返回的值，下次推送时内容比对兜底
+            // 列不出来就留着 PUT 返回的值，下次推送时改用内容比对
             if let Ok(entries) = client.list(dir).await {
                 for e in entries {
                     after.insert(e.path, e.etag);

@@ -9,7 +9,7 @@ interface PreloadOptions {
 }
 
 /**
- * 图片预加载：**让浏览器提前把邻近几张取回来**，不是自己搬字节。
+ * 图片预加载：让浏览器提前把邻近几张取回来，不是自己搬字节。
  *
  * 旧实现走 IPC 把原图字节整份搬回 JS，再喂给 `<img>`。实测那条 IPC 就占了
  * 整条加载路径的三分之二（348ms / 529ms），而且它是每张图都跑一遍的背景活 ——
@@ -52,7 +52,7 @@ export function useImagePreload(
 
     const img = new Image();
     img.onload = img.onerror = () => {
-      // 取完就放手，别把解码结果一直攥着吃内存
+      // 取完即释放，长期持有会一直占着解码结果的内存
       const at = holding.indexOf(img);
       if (at >= 0) holding.splice(at, 1);
     };

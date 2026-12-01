@@ -44,9 +44,6 @@ fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> Result<(), AppE
 /// 1. 旧路径存在且不同于新路径 → 复制 projects 到新路径，删除旧路径
 /// 2. 旧路径不存在但新路径已有 projects → 直接切换
 /// 3. 都不存在 → 创建新目录结构
-///
-/// # Arguments
-/// * `new_path` - 新的数据目录路径
 #[tauri::command]
 pub fn migrate_data_dir(new_path: String) -> Result<(), AppError> {
     let old_settings = load_settings();

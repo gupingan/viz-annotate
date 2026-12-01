@@ -7,7 +7,7 @@ import { i18n } from '@viz-annotate/i18n';
 interface AppTextPayload {
   code: string;
   params?: Record<string, unknown> | null;
-  /** 未国际化的兜底原文，只有 code 为 raw 时才有 */
+  /** 未经 i18n 的原文，只有 code 为 raw 时才有 */
   fallback?: string;
 }
 
@@ -69,7 +69,7 @@ function translate(code: string, params: Record<string, unknown>): string | null
 /**
  * 抛给调用点的错误。
  *
- * 三十多处用 `String(e)` 显示它，`Error` 的默认 toString 会多出一个 `Error: ` 前缀。
+ * 调用点普遍用 `String(e)` 显示它，`Error` 的默认 toString 会多出一个 `Error: ` 前缀。
  */
 class CommandError extends Error {
   override toString(): string {
@@ -80,8 +80,7 @@ class CommandError extends Error {
 /**
  * Tauri 命令的统一入口。
  *
- * 在这里把结构化错误翻成字符串再抛，下游就能继续用 `String(e)` 显示，
- * 六十多处调用点不必逐个改。
+ * 在这里把结构化错误翻成字符串再抛，下游就能继续用 `String(e)` 显示。
  */
 export async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   try {

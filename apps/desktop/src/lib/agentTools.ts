@@ -15,7 +15,7 @@ import {
   parseKeypoints,
   PATCHABLE_FIELDS,
   parsePoints,
-  WIRE_FIELDS,
+  WIRE_TO_FIELD,
   type ToolChange,
 } from '@/lib/annotationInput';
 
@@ -123,7 +123,7 @@ function resolveImage(store: ProjectStore, named: string): string {
   return filename;
 }
 
-/** 文件名对不上时的那句。要它去查准，别顺手挑一条像的 */
+/** 文件名对不上时的提示：要求模型查准，不接受近似猜测 */
 function noSuchImage(store: ProjectStore, name: string): string {
   return `项目里没有这张图：${name}。先调 image_list 按关键字查一次，照返回的那条原样抄。`;
 }
@@ -250,7 +250,7 @@ function patch(store: ProjectStore, input: unknown): ToolResult {
 
   const updates: Partial<Annotation> = {};
   for (const wire of setKeys) {
-    const field = WIRE_FIELDS[wire as keyof typeof WIRE_FIELDS];
+    const field = WIRE_TO_FIELD[wire as keyof typeof WIRE_TO_FIELD];
     if (wire === 'points') updates.points = parsePoints(set.points, 'points');
     // keypoints 的槽位要按下标对齐，先过一遍解析，别把裸数组直接落进去
     else if (wire === 'keypoints') updates.keypoints = parseKeypoints(set.keypoints);

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 「高级」设置区：迁移数据目录，重置绘图或面板设置。 */
 import { ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAppStore } from '@/stores/app';

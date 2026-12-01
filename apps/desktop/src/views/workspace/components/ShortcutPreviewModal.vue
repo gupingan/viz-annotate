@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 只读的快捷键总览弹窗，按导航、标签、工具分组展示当前绑定。 */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { ShortcutConfig, DrawTool } from '@viz-annotate/types';

@@ -66,33 +66,22 @@ export interface DebugHost {
   clearData(): void;
 }
 
-/** `window.__viz` 上可用的方法 */
+/** `window.__viz` 上可用的方法，行为说明只在 COMMANDS 里写一份 */
 export interface DebugConsoleApi {
-  /** 打印命令说明 */
   help(): void;
-  /** 内存分项与路径计时 */
   report(): void;
-  /** 只看路径计时（表格） */
   timings(): void;
-  /** 清空计时累计 */
   resetTimings(): void;
-  /** 周期打印报表，默认 30 秒 */
   start(ms?: number): void;
-  /** 停止周期打印 */
   stop(): void;
-  /** 往当前图注入标注（默认 500 条） */
   seedAnnotations(count?: number, options?: SeedAnnotationsOptions): Promise<number>;
-  /** 往 records/ 写一批记录文件（默认 200 条） */
   seedRecords(count?: number, options?: SeedRecordsOptions): Promise<number>;
-  /** 注入虚拟图片名（默认 200 个） */
   seedImages(count?: number): number;
-  /** 当前有多少临时数据 */
   dataStats(): void;
-  /** 清掉临时数据 */
   clear(): void;
 }
 
-/** 命令说明的唯一出处 —— help() 直接读它，加命令时两边不会漂移 */
+/** 命令说明的唯一出处，help() 直接读它，加命令时不会两处漂移 */
 const COMMANDS: ReadonlyArray<{ usage: string; desc: string }> = [
   { usage: '__viz.help()', desc: '打印这份说明' },
   { usage: '__viz.report()', desc: '内存分项 + 路径计时，一整份' },
@@ -102,13 +91,13 @@ const COMMANDS: ReadonlyArray<{ usage: string; desc: string }> = [
   { usage: '__viz.stop()', desc: '停止周期打印' },
   {
     usage: '__viz.seedAnnotations(n?, opts?)',
-    desc: '注入标注；opts.persist=true 真写盘，opts.types 限定类型，opts.seed 复现',
+    desc: '注入标注，默认 500 条；opts.persist=true 真写盘，opts.types 限定类型，opts.seed 复现',
   },
   {
     usage: '__viz.seedRecords(n?, opts?)',
-    desc: '往 records/ 写 n 个记录文件（图片名为虚拟名）',
+    desc: '往 records/ 写 n 个记录文件，默认 200 条（图片名为虚拟名）',
   },
-  { usage: '__viz.seedImages(n?)', desc: '注入虚拟图片名（不是真实文件）' },
+  { usage: '__viz.seedImages(n?)', desc: '注入虚拟图片名，默认 200 个（不是真实文件）' },
   { usage: '__viz.dataStats()', desc: '当前有多少临时数据' },
   { usage: '__viz.clear()', desc: '清掉临时数据，seedRecords 写的文件需自行删除' },
 ];

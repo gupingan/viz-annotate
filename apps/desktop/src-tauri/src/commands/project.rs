@@ -33,7 +33,7 @@ pub(crate) fn validate_project_name(name: &str) -> Result<&str, AppError> {
 
 /// 列出所有项目（读取每个项目目录下的 cfg.json）
 ///
-/// 顺手把还没按 ID 建目录的项目迁过来：老布局的项目在这里补 ID、改目录名。
+/// 同时迁移还没按 ID 建目录的项目：老布局的项目在这里补 ID、改目录名。
 #[tauri::command]
 pub fn list_projects() -> Result<Vec<ProjectConfig>, AppError> {
     let projects_dir = get_projects_dir();
@@ -65,7 +65,7 @@ fn scan_projects(projects_dir: &std::path::Path) -> Result<Vec<ProjectConfig>, A
             continue;
         }
         match read_project_config(&cfg_path) {
-            // 目录名就是 ID。对不上就不是这个项目的家，列进来会与正主撞身份
+            // 目录名就是 ID。对不上就不是这个项目的家，列进来会与原项目撞身份
             Ok(cfg) if cfg.id == dir_name => projects.push(cfg),
             Ok(cfg) => eprintln!("[projects] skip {dir_name}: cfg 里的 id 是 {}", cfg.id),
             Err(e) => eprintln!("[projects] skip {}: {e}", cfg_path.display()),
@@ -123,7 +123,7 @@ pub fn get_project_data_dir(project_id: String) -> Result<String, AppError> {
 pub fn save_project_config(project_id: String, mut config: ProjectConfig) -> Result<(), AppError> {
     validate_project_id(&project_id)?;
     validate_project_name(&config.name)?;
-    // 身份只认这里的 id，调用方不许顺手换一个
+    // 身份只认这里的 id，调用方传入的不作数
     config.id = project_id.clone();
     crate::sync::autopush::mark_project(&project_id);
     write_project_config(&project_cfg_path(&get_projects_dir(), &project_id), &config)
@@ -180,7 +180,7 @@ pub fn save_current_record(project_id: String, record: AnnotationRecord) -> Resu
 
 /// 删掉一张图的标注记录，并在同步台账里留墓碑，拉取不会把它复活。
 ///
-/// 连同这条记录的冲突副本一起删：正主没了，副本留着也无处可回。
+/// 连同这条记录的冲突副本一起删：原文件没了，副本留着也无处可回。
 /// 墓碑是「真删」与「误删」的分界：没有它，资源管理器里手滑删掉的文件
 /// 也会被当成真删，再也拿不回来。
 #[tauri::command]
@@ -336,7 +336,7 @@ mod tests {
         dir
     }
 
-    /// 有名字没 cfg.json 的空壳不是项目：漏网目录会盖住正主，扫描必须跳过
+    /// 有名字没 cfg.json 的空壳不是项目：漏网目录会盖住真项目，扫描必须跳过
     #[test]
     fn a_shell_directory_without_cfg_is_skipped() {
         let dir = scratch("shell");

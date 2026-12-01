@@ -1,14 +1,14 @@
 /**
  * OBB（旋转矩形）几何工具 —— 字段名适配层。
  *
- * **公式只有一份**，在 `@viz-annotate/canvas-engine` 的 `Geometry.ts` 里。
+ * 公式只有一份，在 `@viz-annotate/canvas-engine` 的 `Geometry.ts` 里。
  * 这一层只做两件事：
  *
  * 1. 字段名转换：这边叫 `w` / `h`，引擎那边叫 `width` / `height`；
  * 2. 点的形态转换：这边是纯对象 {@link Point}，引擎那边是 `Vector2` 实例。
  *
  * 为什么要适配而不是反过来：`@viz-annotate/canvas-engine` 是发 npm 的公开包、
- * 零运行时依赖，**不能**依赖这边这个 private 的 `@viz-annotate/utils`；
+ * 零运行时依赖，不能依赖这边这个 private 的 `@viz-annotate/utils`；
  * 反向依赖是唯一可行的方向。要改 OBB 公式请去改引擎那份，这里跟着自动生效。
  */
 
@@ -74,7 +74,7 @@ export function angleBetween(x1: number, y1: number, x2: number, y2: number): nu
 /**
  * 绕任意中心旋转一个点。
  *
- * 引擎侧只有 `Vector2.rotate`（绕**原点**转），语义不同，所以这一个留在这边。
+ * 引擎侧只有 `Vector2.rotate`（绕原点转），语义不同，所以这一个留在这边。
  */
 export function rotatePoint(px: number, py: number, cx: number, cy: number, angle: number): Point {
   const cos = Math.cos(angle);

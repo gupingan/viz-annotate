@@ -83,7 +83,7 @@ const isCompact = computed(() => props.size === 'sm');
       </div>
     </template>
 
-    <!-- System: split dark / light -->
+    <!-- System：深色 / 浅色各半 -->
     <template v-else>
       <div class="flex w-full">
         <div class="theme-preview-dark flex w-1/2">
@@ -150,7 +150,7 @@ const isCompact = computed(() => props.size === 'sm');
 </template>
 
 <style scoped>
-/* Dark preview: self-contained dark color tokens */
+/* 深色预览：自带一组深色颜色变量 */
 .theme-preview-dark {
   --background: 0.13 0.004 260;
   --surface: 0.165 0.004 260;
@@ -183,7 +183,7 @@ const isCompact = computed(() => props.size === 'sm');
   --input: 0.2 0.004 260;
 }
 
-/* Light preview: self-contained light color tokens */
+/* 浅色预览：自带一组浅色颜色变量 */
 .theme-preview-light {
   --background: 0.988 0.002 260;
   --surface: 0.973 0.002 260;

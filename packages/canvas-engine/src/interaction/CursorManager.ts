@@ -17,11 +17,11 @@ type CursorContextBase =
   | 'idle' // 工具激活，无交互
   | 'drawing' // 正在绘制形状
   | 'hover-shape' // 悬浮在可交互形状上
-  | 'hover-handle' // 悬浮在 resize handle 上（方向未知时的兜底）
+  | 'hover-handle' // 悬浮在 resize handle 上（方向未知时的回退上下文）
   | 'hover-rotate' // 悬浮在旋转 handle 上
   | 'hover-vertex' // 悬浮在多边形顶点上
   | 'dragging' // 拖拽移动形状中
-  | 'resizing' // 调整大小中（方向未知时的兜底）
+  | 'resizing' // 调整大小中（方向未知时的回退上下文）
   | 'rotating' // 旋转中
   | 'box-selecting' // 框选中
   | 'panning'; // 平移画布中
@@ -98,7 +98,7 @@ export const HANDLE_TO_RESIZING_CONTEXT: Record<string, ResizeHandleActiveContex
  * 解析 handle 的方向性光标上下文。
  *
  * handle 自带方向（OBB 角点随形状旋转）时按 `dir` 取，否则按 handle 位置查表，
- * 两者都查不到才落到无方向兜底。HandleCursorDir 的 8 个值与位置表里的短名
+ * 两者都查不到时取无方向的回退上下文。HandleCursorDir 的 8 个值与位置表里的短名
  * （nw/n/ne/…）同形，所以两张方向表共用一份方向项，不需要第二份映射。
  * @param phase hover 还是 actively resizing
  * @param pos handle 位置标识
@@ -163,11 +163,11 @@ const DEFAULT_CURSORS: Record<CursorContext, CursorDef> = {
   idle: 'default',
   drawing: 'crosshair',
   'hover-shape': 'pointer',
-  'hover-handle': 'nwse-resize', // 方向未知时的兜底
+  'hover-handle': 'nwse-resize', // 方向未知时的回退上下文
   'hover-rotate': 'grab',
   'hover-vertex': 'move',
   dragging: 'move',
-  resizing: 'nwse-resize', // 方向未知时的兜底
+  resizing: 'nwse-resize', // 方向未知时的回退上下文
   rotating: 'grabbing',
   'box-selecting': 'crosshair',
   panning: 'grabbing',

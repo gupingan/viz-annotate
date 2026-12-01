@@ -52,12 +52,12 @@ async function close() {
     :class="{ 'border-b': props.border }"
     style="z-index: 60; position: relative"
   >
-    <!-- Left slot -->
+    <!-- 左侧插槽 -->
     <div class="flex shrink-0 items-center gap-2 pl-3" data-tauri-drag-region>
       <slot name="left" />
     </div>
 
-    <!-- Center slot -->
+    <!-- 中间插槽 -->
     <div
       class="flex h-full min-w-0 flex-1 items-center justify-center gap-2 px-2"
       data-tauri-drag-region
@@ -68,7 +68,7 @@ async function close() {
       <slot name="center" />
     </div>
 
-    <!-- Right: user actions + window controls -->
+    <!-- 右侧：用户操作与窗口控制 -->
     <div class="flex shrink-0 items-center gap-1" style="-webkit-app-region: no-drag">
       <slot name="right" />
       <div class="ml-1 flex h-10 items-center" style="pointer-events: all">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 导出弹窗：选格式、调 train/val 比例，并预览目录结构。 */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { TriangleAlertIcon } from '@lucide/vue';
@@ -97,13 +98,13 @@ const previewText = computed(() => {
       </DialogHeader>
 
       <div class="flex flex-col gap-4">
-        <!-- Task mismatch warning -->
+        <!-- 任务类型不一致告警 -->
         <Alert v-if="taskMismatchWarning" variant="destructive">
           <TriangleAlertIcon class="size-4" />
           <AlertDescription class="text-xs">{{ taskMismatchWarning }}</AlertDescription>
         </Alert>
 
-        <!-- Format selector -->
+        <!-- 导出格式选择 -->
         <div class="flex flex-col gap-2">
           <ToggleGroup
             type="single"
@@ -130,7 +131,7 @@ const previewText = computed(() => {
           </span>
         </div>
 
-        <!-- Train/Val split (YOLO only) -->
+        <!-- Train/Val 划分（仅 YOLO） -->
         <div v-if="format === 'yolo'" class="flex flex-col gap-2">
           <label class="text-xs font-medium uppercase tracking-wider text-secondary-foreground">
             {{ t('workspace.export.trainValRatio') }}
@@ -148,7 +149,7 @@ const previewText = computed(() => {
           </span>
         </div>
 
-        <!-- Preview -->
+        <!-- 目录结构预览 -->
         <div class="rounded-lg border bg-muted/50 p-3">
           <p class="mb-1.5 text-[11px] uppercase tracking-wider text-muted-foreground">
             {{ t('workspace.export.structure') }}

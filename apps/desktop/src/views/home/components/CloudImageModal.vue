@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 云端图片管理弹窗：列目录、筛选、批量删，同名冲突走 DuplicateDialog。 */
 import { pictureDir } from '@tauri-apps/api/path';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { useI18n } from 'vue-i18n';

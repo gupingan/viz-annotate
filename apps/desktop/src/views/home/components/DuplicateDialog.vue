@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 逐个同名文件的处理弹窗：跳过、覆盖或全部沿用同一选择。 */
 import { useI18n } from 'vue-i18n';
 import type { CloudDuplicateDecision } from '@viz-annotate/types';
 import {

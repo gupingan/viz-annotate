@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 骨架预览画布，拖点改坐标、连线改 skeleton，缩放平移自成一套视图状态。 */
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { KeypointDef } from '@viz-annotate/types';
@@ -318,7 +319,7 @@ function onWheel(e: WheelEvent) {
 
 /**
  * 镜头缓动。只给两个工具栏按钮用，滚轮与中键平移都会立刻取消它 ——
- * 手势期间插值会跟用户抢同一个 `panX/panY`。
+ * 手势期间插值会与用户争用同一个 `panX/panY`。
  */
 const VIEW_DURATION = 200;
 let viewFrame = 0;

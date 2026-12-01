@@ -3,11 +3,11 @@
  *
  * 统一的场景事件类型系统。分两类：
  *
- * **数据变化事件**（触发持久化）：
+ * 数据变化事件（触发持久化）：
  * shapeAdd / shapeRemove / shapeChange / group / ungroup /
  * zIndexChange / vertexAdd / vertexRemove / undo / redo
  *
- * **交互状态事件**（UI 响应）：
+ * 交互状态事件（UI 响应）：
  * hoverChange — hover 状态变化（形状/resize handle/旋转 handle/顶点）
  * vertexSelect — 顶点选中状态变化（画布上那个红色选中点）
  *

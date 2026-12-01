@@ -24,11 +24,11 @@ const { contains } = useFilter({ sensitivity: 'base' });
 const filterState = reactive({
   search: '',
   filtered: {
-    /** The count of all visible items. */
+    /** 可见项总数。 */
     count: 0,
-    /** Map from visible item id to its search score. */
+    /** 可见项 id 到其搜索得分的映射。 */
     items: new Map() as Map<string, number>,
-    /** Set of groups with at least one visible item. */
+    /** 至少含一个可见项的分组集合。 */
     groups: new Set() as Set<string>,
   },
 });
@@ -36,22 +36,22 @@ const filterState = reactive({
 function filterItems() {
   if (!filterState.search) {
     filterState.filtered.count = allItems.value.size;
-    // Do nothing, each item will know to show itself because search is empty
+    // 不做处理：search 为空，每个 item 自行判定为显示
     return;
   }
 
-  // Reset the groups
+  // 重置分组集合
   filterState.filtered.groups = new Set();
   let itemCount = 0;
 
-  // Check which items should be included
+  // 判定哪些 item 应入选
   for (const [id, value] of allItems.value) {
     const score = contains(value, filterState.search);
     filterState.filtered.items.set(id, score ? 1 : 0);
     if (score) itemCount++;
   }
 
-  // Check which groups have at least 1 item shown
+  // 判定哪些分组至少有一个 item 显示
   for (const [groupId, group] of allGroups.value) {
     for (const itemId of group) {
       if (filterState.filtered.items.get(itemId)! > 0) {

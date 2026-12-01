@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 「通用」设置区：主题色、明暗档、语言、首页显示。 */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
@@ -52,7 +53,7 @@ async function setColor(color: string) {
   await appStore.saveSettings({ ...appStore.settings, color });
 }
 
-// Theme
+// 主题
 const themeOptions = [
   { value: 'dark' as const, labelKey: 'settings.general.dark' },
   { value: 'light' as const, labelKey: 'settings.general.light' },
@@ -63,7 +64,7 @@ async function setTheme(theme: 'dark' | 'light' | 'system') {
   await appStore.saveSettings({ ...appStore.settings, theme });
 }
 
-// Locale
+// 语言
 const localeOptions = [
   { value: 'en', labelKey: 'settings.general.english' },
   { value: 'zh-cn', labelKey: 'settings.general.zhCN' },
@@ -73,7 +74,7 @@ async function setLocale(value: string) {
   await appStore.saveSettings({ ...appStore.settings, locale: value as Lang });
 }
 
-// Recent projects
+// 最近项目
 async function toggleRecentProjects(val: boolean) {
   await appStore.saveSettings({
     ...appStore.settings,

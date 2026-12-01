@@ -95,7 +95,7 @@ export const useProjectStore = defineStore('project', () => {
   /**
    * 图片列表的跟随请求：递增一次 = 「把当前图滚进视野」。
    *
-   * 只在**进项目**和**快捷键翻图**时发。手动点列表里的行时那行本来就在眼前，
+   * 只在进项目和快捷键翻图时发。手动点列表里的行时那行本来就在眼前，
    * 外部增删图片让行号整体位移时更不该把视口拽走 —— 那两次都会无谓地跳一下。
    */
   const listFollowRequest = ref(0);
@@ -130,7 +130,7 @@ export const useProjectStore = defineStore('project', () => {
     return currentRecord.value?.annotations || [];
   });
 
-  /** 当前选中的标注，按**标注列表顺序**排列（不是点选顺序） */
+  /** 当前选中的标注，按标注列表顺序排列（不是点选顺序） */
   const selectedAnnotations = computed(() =>
     currentAnnotations.value.filter(a => selectedAnnotationIds.value.has(a.id)),
   );
@@ -215,9 +215,9 @@ export const useProjectStore = defineStore('project', () => {
   /**
    * 换项目前同步清空浏览状态。
    *
-   * **必须赶在子组件挂载之前调用**：图片列表在它自己的 `setup` 里就会读 store，
+   * 必须赶在子组件挂载之前调用：图片列表在它自己的 `setup` 里就会读 store，
    * 而 `loadProject` 要到父组件的 `onMounted` 才跑 —— 中间那段窗口里它看到的是
-   * **上一个项目**的图片。于是「滚到上次那张」会照着旧列表算出一个行号，把跟随
+   * 上一个项目的图片。于是「滚到上次那张」会照着旧列表算出一个行号，把跟随
    * 请求白白消费掉还滚错了地方：重进项目就不跟了，第一次进程序才准。
    */
   function resetBrowseState(): void {
@@ -265,7 +265,7 @@ export const useProjectStore = defineStore('project', () => {
         activeDrawTool.value = config.value.lastActiveDrawTool;
       }
 
-      // 恢复上次浏览的图片 —— **先按文件名找**。
+      // 恢复上次浏览的图片 —— 先按文件名找。
       // 索引只在图片列表一成不变时才对得上：外部删掉前面任何一张，它就错位到
       // 另一张图上，而且因为还在范围内，连「越界回退」都不会触发。
       const lastImage = config.value.lastActiveImage;
@@ -299,7 +299,7 @@ export const useProjectStore = defineStore('project', () => {
 
   // ── 落盘（合并窗口） ──
   //
-  // 拖拽数值是**逐帧**改字段的，以前每帧都走一次 IPC + 整条记录序列化 + 文件写。
+  // 拖拽数值是逐帧改字段的，以前每帧都走一次 IPC + 整条记录序列化 + 文件写。
   // 这里合并：同一张图在窗口内的连续改动只写最后一次。
   //
   // 任何要让 Rust 侧读写记录的命令（导出、改名/删除标签、重读记录）之前，
@@ -311,7 +311,7 @@ export const useProjectStore = defineStore('project', () => {
   const SAVE_DEBOUNCE_MS = 200;
 
   /**
-   * 调试注入的临时标注 id。它们只活在内存里，**落盘前一律剔掉** ——
+   * 调试注入的临时标注 id。它们只活在内存里，落盘前一律剔掉 ——
    * 否则随便一次加锁就会把几百条假数据写进真实的项目文件。
    */
   const ephemeralIds = new Set<string>();
@@ -552,7 +552,7 @@ export const useProjectStore = defineStore('project', () => {
    *
    * `keypoints[i]` 对齐 `keypointDefs[i]`（见 types/annotation.ts）：删一个、换个顺序，
    * 标注不同步的话坐标就整体错位到别的关节上 —— 删定义丢数据就是这么来的。
-   * 重排产出与新 defs 等长，没对应的槽位是 `null` 空洞，**不压缩**。
+   * 重排产出与新 defs 等长，没对应的槽位是 `null` 空洞，不压缩。
    *
    * @param origins 新列表第 i 项来自旧列表第几个；新建的填 -1。
    *   旧下标没出现在 origins 里的 = 被删掉。
@@ -570,7 +570,7 @@ export const useProjectStore = defineStore('project', () => {
     }
 
     // 闸门：origins 必须是「新第 i 项 ← 旧第几个」，长度要与新 defs 一致，取值要在旧 defs 范围内。
-    // 对不上就**整笔作废**（定义也不改）—— 宁可这个操作没生效，也不能按错的映射把
+    // 对不上就整笔作废（定义也不改）—— 宁可这个操作没生效，也不能按错的映射把
     // keypoints 改成只剩一条、位置还挂在别的关节上。
     const sane =
       origins.length === keypointDefs.length &&
@@ -585,7 +585,7 @@ export const useProjectStore = defineStore('project', () => {
       return;
     }
 
-    // **先迁标注，再改定义**：反过来的话，中间任何一次「按新定义读画布」都会把
+    // 先迁标注，再改定义：反过来的话，中间任何一次「按新定义读画布」都会把
     // keypoints 截断甚至清空（定义已经变短、标注还没跟上），再写回就是静默丢数据。
     const touched = new Set<string>();
     for (const record of records.value) {
@@ -649,7 +649,7 @@ export const useProjectStore = defineStore('project', () => {
   /**
    * 解析预测结果的 `labelId`（预测里放的是类别名，如 "person"）并确保标签存在。
    *
-   * **不改入参，返回副本**。预测结果会进撤销栈当快照，解析若就地改写，
+   * 不改入参，返回副本。预测结果会进撤销栈当快照，解析若就地改写，
    * redo 时拿到的就是已经解析过的 uuid，会被当成类别名再建一个以 uuid 命名的标签
    * （现象：重做之后标签名变成一长串 id）。
    *
@@ -679,7 +679,7 @@ export const useProjectStore = defineStore('project', () => {
   /**
    * 整份替换某张图的标注列表并持久化。
    *
-   * 预测回填、批量导入、以及它们的撤销/重做共用这一条 —— 语义必须是**替换**，
+   * 预测回填、批量导入、以及它们的撤销/重做共用这一条 —— 语义必须是替换，
    * 追加会让 undo/redo 越写越长。目标图可能不是当前正在看的那张，
    * 所以按文件名保存，而不是 saveRecords()。
    *
@@ -841,7 +841,7 @@ export const useProjectStore = defineStore('project', () => {
     } else {
       const cur = selectedAnnotationIds.value;
       const ann = currentAnnotations.value.find(a => a.id === id);
-      // 再点同一条**已单独选中的组内标注** = 上浮到整个组（最外层，与画布点选同粒度）。
+      // 再点同一条已单独选中的组内标注 = 上浮到整个组（最外层，与画布点选同粒度）。
       // 没有组可上浮的散标注才走取消选中，与一般列表的点击习惯一致。
       if (cur.size === 1 && cur.has(id) && ann?.groupId) {
         selectedAnnotationIds.value = new Set(
@@ -1043,7 +1043,7 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
-  /** 把副本写回正主，并把内存里那份重读 */
+  /** 把副本写回原文件，并把内存里那份重读 */
   async function restoreConflict(item: SyncConflictItem) {
     const id = config.value?.id;
     if (!id) return;
@@ -1084,13 +1084,13 @@ export const useProjectStore = defineStore('project', () => {
     await reloadConflicts();
   }
 
-  /** 从磁盘重读标注记录，不重列图片 */
   /** 重读项目配置。标签表被外部改过（比如 Agent 回滚）之后用它 */
   async function reloadConfig() {
     if (!config.value) return;
     config.value = await tauri.getProjectConfig(config.value.id);
   }
 
+  /** 从磁盘重读标注记录，不重列图片 */
   async function reloadRecords() {
     if (!config.value) return;
     // 接下来要从磁盘重读记录，先把待写盘的落掉，否则读回来的是旧的

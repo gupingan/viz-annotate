@@ -982,7 +982,7 @@ mod tests {
         assert_eq!(u.as_str(), "https://host/dav/viz-annotate/");
     }
 
-    /// 坚果云把原因写在自家命名空间的 s:message 里，别把整段 XML 甩给用户
+    /// 坚果云把原因写在自家命名空间的 s:message 里，别把整段 XML 展示给用户
     #[test]
     fn error_detail_reads_the_message_out_of_the_xml() {
         let body = r#"<?xml version="1.0" encoding="UTF-8" standalone="no"?><d:error xmlns:d="DAV:" xmlns:s="http://ns.jianguoyun.com"><s:exception>AncestorsNotFound</s:exception><s:message>The ancestors of this location does not found</s:message></d:error>"#;

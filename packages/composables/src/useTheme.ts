@@ -59,7 +59,7 @@ function oklch([l, c, h]: Oklch): string {
 }
 
 /**
- * 色块该显示哪个颜色 —— 显示**当前主题下点下去会得到的**那个，
+ * 色块该显示哪个颜色 —— 显示当前主题下点下去会得到的那个，
  * 不是品牌本色。否则设置里的色块和实际观感对不上。
  */
 export function presetSwatch(

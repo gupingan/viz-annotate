@@ -5,10 +5,10 @@
  * 目的：验证 canvas-engine 的 Layer 子节点层级管理能力。
  *
  * 演示的引擎特性：
- * - **Layer.moveSelectedUp/Down/ToTop/ToBottom**：批量调整选中形状的绘制顺序
- * - **SelectionManager**：Ctrl+点击多选、选中状态跟踪
- * - **selectionChange 事件**：选中集变化时实时更新 UI
- * - **coupled PointerMode**：右键点击选中形状
+ * - Layer.moveSelectedUp/Down/ToTop/ToBottom：批量调整选中形状的绘制顺序
+ * - SelectionManager：Ctrl+点击多选、选中状态跟踪
+ * - selectionChange 事件：选中集变化时实时更新 UI
+ * - coupled PointerMode：右键点击选中形状
  *
  * 关键交互：
  * - 右键点击画布上的重叠矩形选中形状

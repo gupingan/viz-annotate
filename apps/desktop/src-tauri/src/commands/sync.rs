@@ -1,4 +1,6 @@
 //! 云同步的 IPC 边界。
+//!
+//! auto push 在限流暂停期间不发任何请求，改动攒在会话里等恢复，见 `sync::autopush`。
 
 use std::collections::HashMap;
 
@@ -107,7 +109,6 @@ pub async fn sync_push_project(project_id: String) -> Result<PushReport, AppErro
 pub async fn sync_auto_push_project(project_id: String) -> Result<PushReport, AppError> {
     validate_project_id(&project_id)?;
     let s = load_settings();
-    // 暂停中一个请求都不发，改动攒在会话里等恢复
     if autopush::paused_until().is_some() {
         return Ok(PushReport::default());
     }
@@ -166,7 +167,7 @@ pub async fn sync_list_conflicts(project_id: String) -> Result<Vec<ConflictItem>
     conflicts::list_conflicts(&get_projects_dir().join(&project_id))
 }
 
-/// 把一个冲突副本写回正主文件，成功后删除副本。
+/// 把一个冲突副本写回原文件，成功后删除副本。
 #[tauri::command]
 pub async fn sync_restore_conflict(project_id: String, relative_path: String) -> Result<(), AppError> {
     validate_project_id(&project_id)?;
@@ -353,7 +354,6 @@ pub async fn sync_push_settings() -> Result<SettingsSyncReport, AppError> {
 pub async fn sync_auto_push_settings() -> Result<SettingsSyncReport, AppError> {
     let s = load_settings();
     require_settings_sync(&s)?;
-    // 暂停中一个请求都不发，改动攒在会话里等恢复
     if autopush::paused_until().is_some() {
         return Ok(SettingsSyncReport {
             message: AppMessage::new("sync.autoPushPaused"),
@@ -489,7 +489,6 @@ pub async fn sync_auto_push_agent() -> Result<AgentSyncReport, AppError> {
         return Ok(AgentSyncReport::default());
     }
     let s = load_settings();
-    // 暂停中一个请求都不发，改动攒在会话里等恢复
     if autopush::paused_until().is_some() {
         return Ok(AgentSyncReport {
             message: AppMessage::new("sync.autoPushPaused"),

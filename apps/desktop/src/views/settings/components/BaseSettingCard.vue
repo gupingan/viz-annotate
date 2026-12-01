@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 设置页的卡片：带搜索高亮的标题，内容走插槽。 */
 import { computed, provide } from 'vue';
 import { useSettingsSections } from '@viz-annotate/composables';
 import { Card, CardContent, CardHeader, CardTitle } from '@viz-annotate/ui';

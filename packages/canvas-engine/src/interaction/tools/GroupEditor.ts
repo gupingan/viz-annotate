@@ -57,16 +57,11 @@ export class GroupEditor {
   // ---------------------------------------------------------------------------
 
   /**
-   * 处理点击形状时的 Group 选择逻辑。
-   * - 编辑模式内点击子 Shape：选中子 Shape
-   * - 编辑模式内点击 Group 外形状：退出编辑模式
-   * - 非编辑模式点击 Group 子节点：选中整个 Group
-   * @returns true = 已处理（选中了 Group 或子节点），false = 不涉及 Group
-   */
-  /**
-   * 处理点击形状时的选择逻辑：把命中节点归一到它的选中单位（见 {@link selectionUnit}）。
+   * 点击形状时的选择逻辑：把命中节点归一到它的选中单位（见 {@link selectionUnitOf}）。
    * - 编辑态内点被编辑组的子孙 → 选中该单位（直接子节点或嵌套组），编辑态保持
    * - 编辑态内点组外的形状 → 退出编辑态，再按普通规则选
+   * - 非编辑态点 Group 子节点 → 选中整个 Group
+   * @returns true = 已处理（选中了 Group 或子节点），false = 不涉及 Group
    */
   handleSelect(ctx: ToolContext, target: Shape, ctrl: boolean): boolean {
     const editingGid = ctx.selection.editingGroupId;

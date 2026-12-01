@@ -1,7 +1,7 @@
 /**
- * 视口镜头缓动 —— 只给按钮触发的离散动作，手势一律跟手。
+ * 视口镜头缓动只用于按钮触发的离散动作，手势一律即时跟随。
  *
- * 滚轮缩放、拖动平移绝不能走这里：动画会引入延迟，用户会觉得画布跟不上手。
+ * 滚轮缩放、拖动平移绝不能走这里：动画会引入延迟，用户会觉得画布响应滞后。
  * 只有「缩放至 X%」「Fit」「100%」这类一次性目标才缓动。
  */
 
@@ -67,21 +67,21 @@ function removeGestureGuard() {
   window.removeEventListener('pointerdown', onGestureAbort, true);
 }
 
-/** 舞台要拆了就先停手：循环里的 `stage.draw()` 不能对着已销毁的舞台跑 */
+/** 舞台销毁前必须调用：循环里的 `stage.draw()` 不能对着已销毁的舞台跑 */
 export function cancelViewportTween(): void {
   cancel();
   removeGestureGuard();
 }
 
 function onGestureAbort() {
-  // 滚轮、指针按下都算用户接手，动画必须立刻让路
+  // 滚轮、指针按下都表示用户接管，动画立刻停止
   cancelViewportTween();
 }
 
 /**
  * 把镜头缓动到 `measure()` 执行后的视口位。
  *
- * 目标位靠**先真执行一次**再读回来：Fit 的夹取、居中、缩放上下限都只在引擎里算，
+ * 目标位靠先真正执行一次再读回来：Fit 的夹取、居中、缩放上下限都只在引擎里算，
  * 在外面重算一遍就成了两份真值。读回来后把视口按回起点，再逐帧插值推过去。
  *
  * @param stage 目标画布

@@ -3,10 +3,10 @@
  * GeometryDemo -- Geometry + BVH 加速结构交互演示页面
  *
  * 验证 canvas-engine 的几何模块与 BVH（Bounding Volume Hierarchy）加速能力：
- * - **SegmentBVH**：基于线段构建的空间加速结构，用于快速最近边查询
- * - **pointToSegmentDistance**：计算点到线段的最短距离
- * - **pointInPolygon**：点在多边形内部检测
- * - **BVH 遍历优化**：相比暴力遍历全部边，BVH 可显著减少节点访问数
+ * - SegmentBVH：基于线段构建的空间加速结构，用于快速最近边查询
+ * - pointToSegmentDistance：计算点到线段的最短距离
+ * - pointInPolygon：点在多边形内部检测
+ * - BVH 遍历优化：相比暴力遍历全部边，BVH 可显著减少节点访问数
  *
  * 关键交互：
  * - 鼠标悬停画布：实时计算鼠标到多边形边缘的最近距离，显示投影点与连线

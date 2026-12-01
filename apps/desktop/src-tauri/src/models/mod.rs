@@ -11,7 +11,7 @@ mod project;
 /// - `agent`    — Agent 配置（`agent.json`）与本机会话记录
 /// - `error`    — 用户可见的错误，只带错误码与参数，文案在前端 i18n
 ///
-/// 所有类型通过本模块统一 re-export，外部使用 `crate::models::*` 即可。
+/// 所有类型统一 re-export，外部使用 `crate::models::*` 即可。
 mod settings;
 
 pub use agent::*;

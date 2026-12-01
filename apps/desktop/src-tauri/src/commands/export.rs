@@ -1,9 +1,4 @@
-/// 导出命令 —— Tauri IPC 接口层。
-///
-/// 所有导出逻辑委托给 `export/` 子模块，本模块只负责：
-/// 1. 接收 Tauri IPC 参数
-/// 2. 分发到对应格式导出模块
-/// 3. 返回结果
+//! 导出命令的 IPC 层，格式逻辑在 `export/`。
 
 use crate::models::AppError;
 

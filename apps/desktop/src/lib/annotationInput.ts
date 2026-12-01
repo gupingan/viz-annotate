@@ -106,7 +106,7 @@ export function visibilityOf(value: unknown): 0 | 1 | 2 {
  * read 的出参、patch 的入参、expect 的比对全过这张表。两头各说一套键名的话，
  * 模型照着 read 返回的 `labelId` 写回 `set`，就会被当成「什么都没改」。
  */
-export const WIRE_FIELDS = {
+export const WIRE_TO_FIELD = {
   id: 'id',
   annotation_type: 'annotationType',
   label_id: 'labelId',
@@ -130,10 +130,10 @@ export const PATCHABLE_FIELDS = [
 ] as const;
 
 const FIELD_TO_WIRE: Record<string, string> = Object.fromEntries(
-  Object.entries(WIRE_FIELDS).map(([wire, field]) => [field, wire]),
+  Object.entries(WIRE_TO_FIELD).map(([wire, field]) => [field, wire]),
 );
 
-/** 换成工具出参的键名。表外的键原样留着，免得日后加字段就把数据丢了 */
+/** 换成工具出参的键名。表外的键原样保留，不做白名单过滤 */
 export function annotationToWire(ann: Annotation): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(ann)) out[FIELD_TO_WIRE[key] ?? key] = value;
@@ -142,7 +142,7 @@ export function annotationToWire(ann: Annotation): Record<string, unknown> {
 
 /** 工具键名换回 `Annotation` 的字段名，认不出就原样返回 */
 function fieldOf(key: string): string {
-  return WIRE_FIELDS[key as keyof typeof WIRE_FIELDS] ?? key;
+  return WIRE_TO_FIELD[key as keyof typeof WIRE_TO_FIELD] ?? key;
 }
 
 /**

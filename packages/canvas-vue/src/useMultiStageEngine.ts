@@ -233,7 +233,7 @@ export function useMultiStageEngine(
       cursorMap,
       auxiliary,
     });
-    // 注意：不在此处 bindInput，由 switchTo/_syncToEntry 统一管理
+    // 不在此处 bindInput，由 switchTo/_syncToEntry 统一管理
     // 确保只有活跃 Stage 接收键盘事件
 
     const entry: StageEntry = { stage: s, container: childDiv };

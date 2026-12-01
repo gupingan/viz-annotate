@@ -10,8 +10,8 @@ import type { Polygon } from '../../shapes/Polygon';
  * - undo:    使用 `splice` 从 points 数组中移除该索引处的顶点
  *
  * @remarks
- * 使用 Polygon 的 `insertPoint` 方法执行插入，该方法会自动处理
- * 画布重绘等副作用。undo 时直接操作 points 数组进行移除。
+ * 插入走 Polygon 的 insertPoint，画布重绘等副作用由它处理；
+ * undo 直接 splice points，不走 insertPoint 的反向操作。
  */
 export class InsertVertexCommand implements Command {
   /** 命令名称，固定为 'insert-vertex' */

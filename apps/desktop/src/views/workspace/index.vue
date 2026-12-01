@@ -183,6 +183,12 @@ const { confirm } = useConfirm();
 
 // ── 业务命令的落地函数（写 store + 同步画布） ──
 
+/**
+ * 锁定的标注在画布上只读：不进引擎选中集，没有句柄可拖可缩放，也不可删。
+ * 面板侧照常可选中、照常高亮，那是 store 的事。删除路径与选中集路径各自实现这条规则，
+ * 改动时两边都要跟。
+ */
+
 /** 标注字段改动落地 */
 function _writeAnnotationPatch(annId: string, patch: Partial<Annotation>) {
   store.updateAnnotation(annId, patch);
@@ -279,8 +285,7 @@ function addAnnotation(name: string, ann: Annotation) {
 /**
  * 移除一条标注。
  *
- * 锁定的标注**不可删** —— 与画布 Delete、`store.deleteAnnotation` 是同一条规则。
- * 在这里拦，而不是让落地函数去拒：命令一旦入栈，undo 就会把一条本来就还在的标注再加一遍。
+ * 拦在这里而不是让落地函数去拒：命令一旦入栈，undo 会把一条本来就还在的标注再加一遍。
  */
 function removeAnnotation(name: string, ann: Annotation) {
   if (ann.locked) return;
@@ -311,7 +316,7 @@ function patchAnnotations(name: string, patches: Array<[string, Partial<Annotati
   );
 }
 
-/** 批量移除（一次撤销全退）；锁定的标注不可删，自动跳过 */
+/** 批量移除，一次撤销全退 */
 function removeAnnotations(name: string, anns: Annotation[]) {
   const removable = anns.filter(a => !a.locked);
   if (removable.length === 0) return;
@@ -518,7 +523,7 @@ const preload = useImagePreload(
 
 const canvasAreaRef = ref<HTMLDivElement | null>(null);
 
-/** 项目是否加载完成（控制 canvas-ready 事件是否触发 loadImage） */
+/** 项目是否加载完成（控制 container-ready 事件是否触发 loadImage） */
 const projectLoaded = ref(false);
 const loading = ref(false);
 
@@ -713,7 +718,7 @@ let labelSyncFrame = 0;
  * 标签改了之后刷新画布上已落地的形状。
  *
  * 合帧 + 只刷受影响标签 + 一批共一张查找表：颜色选择器是拖动连发的，全量重推每条标注
- * 会卡。寄存的形状（切走的图）一并作废，否则切回去还是旧名字。
+ * 会卡。寄存的形状（切走的图）同时作废，否则切回去还是旧名字。
  */
 function _refreshLabelDrivenShapes() {
   const labels = store.config?.labels ?? [];
@@ -788,7 +793,7 @@ const engine = useCanvasEngine({
  * **全应用只有一个撤销系统**：引擎的 Command + UndoRedoManager。
  * 画布改动由工具自己入栈（AddShapeCommand / MoveShapeCommand…），
  * 面板改动在下面包成业务命令进同一个栈。每张图一份栈，切图时
- * `useUndoStack` 顺手接管 `stage.undoManager`，画布命令因此也落到当前这张图上。
+ * `useUndoStack` 同时接管 `stage.undoManager`，画布命令因此也落到当前这张图上。
  */
 const undo = useUndoStack(
   computed(() => store.currentImageIndex),
@@ -1318,8 +1323,7 @@ function _syncSelectionToEngine(ids: ReadonlySet<string>) {
   const sel = s?.getSelectionManager();
   if (!sel || !engineShapeLayer) return;
 
-  // 锁定 = 画布只读：不进引擎选中集，就没有句柄可拖，也就不必在每次拖拽里逐个挡。
-  // 面板侧仍然选得中、看得见高亮，那些是 store 的事，与画布无关。
+  // 不进引擎选中集就没有句柄，也就不必在每次拖拽里逐个挡。
   const editable = new Set(
     [...ids].filter(id => !store.currentAnnotations.find(a => a.id === id)?.locked),
   );
@@ -2077,7 +2081,7 @@ function _exitUnselectableEditGroup() {
  * - 使用 matchShortcut() 做匹配，支持用户自定义快捷键（settings.json）
  * - 每个分支必须 return，防止一个按键触发多个操作
  * - 标注操作（增删改）一律走 patchAnnotation / addAnnotation / removeAnnotation，才能进撤销栈
- * - 最后兜底检查标签自定义快捷键（用户可为每个标签绑定单键）
+ * - 最后检查标签自定义快捷键（用户可为每个标签绑定单键）
  */
 function handleKeyDown(e: KeyboardEvent) {
   // 任务跑着的图不收按键：蒙版拦得住鼠标，拦不住快捷键
@@ -2555,8 +2559,8 @@ function handleShortcutPreviewKey(e: KeyboardEvent, overlayOpen: boolean): boole
  * 画布的撤销/重做这一路按键。
  *
  * 处理完必须挡掉浏览器那一下：原生撤销会去找页面上某个有编辑历史的输入框做，
- * 还把焦点一并送过去 —— 表现就是「按 Ctrl+Z 反而聚焦了输入框」。
- * 没绑定的 Ctrl+Z / Ctrl+Y 也一并挡掉，同一个道理。
+ * 还把焦点一起送过去，表现为按 Ctrl+Z 反而聚焦了输入框。
+ * 没绑定的 Ctrl+Z / Ctrl+Y 也一起挡掉，同一个道理。
  */
 function isUndoRedoKey(e: KeyboardEvent): boolean {
   const shortcuts = appStore.settings.shortcuts;
@@ -2575,7 +2579,7 @@ function globalKeyDown(e: KeyboardEvent) {
 
   // 快捷键一览自己管 Alt / Esc，必须排在 overlay 让位规则之前：
   // 1. 它开着时 overlayOwnsKeyboard 为真，后面整个 handleKeyDown 都不跑，Alt 就关不掉它；
-  // 2. 它的 Esc 也不能落到 handleKeyDown 的 escape 分支 —— 那里会吞掉按键去清 store 选中，
+  // 2. 它的 Esc 也不能落到 handleKeyDown 的 escape 分支 —— 那里会静默丢弃按键去清 store 选中，
   //    而 dialog 的 role 是 Portal 异步挂载的，快速连按 Alt 后存在「状态已开、DOM 还没挂上」
   //    的窗口，这时的 Esc 被吃掉，就成了「要按两次 Esc」。
   const overlay = overlayOwnsKeyboard(el);
@@ -2835,7 +2839,7 @@ function handlePasteAnnotations() {
  * 编辑态里选中关键点时，面板高亮的是那条 pose，按钮删的就是整条 pose。
  */
 function handleDeleteAnnotations() {
-  // 锁定的标注不可删：过滤掉再动手（removeAnnotations 里还有一道同样的闸）
+  // 先过滤再动手（removeAnnotations 里还有一道同样的闸）
   const ids = [...store.selectedAnnotationIds].filter(id => {
     const ann = store.currentAnnotations.find(a => a.id === id);
     return !!ann && !ann.locked;
@@ -2861,7 +2865,7 @@ function handleZoomSet(scale: number) {
   if (!s) return;
   const vp = s.viewport;
   const factor = scale / vp.scale;
-  // 按钮触发才缓动；滚轮那份保持即时，跟手优先
+  // 按钮触发才缓动；滚轮那份保持即时，手势不等动画
   tweenViewport(s, () => vp.zoom(factor, s.width(), s.height()));
 }
 
@@ -2932,7 +2936,7 @@ function handleEndEdit() {
 
 /** 更新标签 */
 function handleUpdateLabel(id: string, labelId: string) {
-  // 颜色和类名角标都从 label 派生，落地函数会顺手把形状重建一遍
+  // 颜色和类名角标都从 label 派生，落地函数会把形状重建一遍
   patchAnnotation('relabel', id, { labelId: labelId });
 }
 
@@ -2972,8 +2976,7 @@ function _applyAnnotationMeta(annId: string) {
   const shape = _findShapeByAnnotationId(annId);
   if (!ann || !shape) return;
   applyAnnotationMeta(shape, ann);
-  // 锁定 = 画布只读：顺手从画布选中集里摘掉。
-  // 不摘的话「先选中再加锁」的形状还挂在选中集里，Delete 会把它连锁定一起删掉。
+  // 加锁后从画布选中集里摘掉：先选中再加锁的形状会留在集里，句柄照旧可拖。
   if (ann.locked) engine.stage.value?.getSelectionManager().deselect(String(shape._id));
 }
 
@@ -2982,7 +2985,6 @@ function toggleAnnotationLock(id: string) {
   const ann = store.currentAnnotations.find(a => a.id === id);
   if (!ann) return;
   patchAnnotation('toggle-lock', id, { locked: !ann.locked });
-  // 锁定即画布只读，得把它从画布选中集里摘掉，否则句柄还在、照样拖得动
   _syncSelectionToEngine(store.selectedAnnotationIds);
 }
 
@@ -3005,7 +3007,7 @@ function toggleSelectedVisibility() {
   );
 }
 
-/** 批量切换选中标注的锁定状态（锁定后画布上不可移动/resize/删除） */
+/** 批量切换选中标注的锁定状态 */
 function toggleLockSelected() {
   if (store.selectedAnnotationIds.size === 0) return;
   patchAnnotations(

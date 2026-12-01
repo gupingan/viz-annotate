@@ -1,7 +1,7 @@
 """
 Viz Python SDK
 
-提供与 Tauri 后端通信的标准接口，用户脚本只需 import 本模块即可。
+提供与 Tauri 后端通信的标准接口，用户脚本 import 此模块即可。
 
 使用方式：
     from viz_sdk import parse_args, submit

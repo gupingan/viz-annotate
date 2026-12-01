@@ -12,7 +12,7 @@ import { useAppStore } from '@/stores/app';
 /**
  * 传输进度的全局指示：标题栏下沿一条细进度条，右上角一个可点的角标。
  *
- * 传输在后台跑，关掉云管理弹窗也照跑，所以进度与收尾汇总都不能只活在弹窗里。
+ * 传输在后台跑，关掉云管理弹窗也照跑，所以进度与收尾汇总不能只在弹窗内存在。
  */
 const { t } = useI18n();
 const toast = useToast();
@@ -25,7 +25,7 @@ const route = useRoute();
  * Agent 面板停在右侧、层级比角标低，角标压在它的标题行上会整块盖掉关闭 ×。
  * 面板开着时角标与选单都让开一个面板宽。
  *
- * 只在项目路由让：panelVisible 是内存态，带着它回首页会凭空白让出一段。
+ * 只在项目路由生效：panelVisible 是内存态，带到首页会多留出一段空白。
  */
 const badgeRight = computed(() =>
   agent.panelVisible && route.name === 'project'
@@ -61,7 +61,7 @@ watch(
   },
 );
 
-// 没得可挑就收起来，否则下次开任务它会自己弹回来
+// 没有可选项时收起面板，否则下次开任务会自动弹回
 watch(
   () => transfer.active.length,
   n => {
@@ -113,7 +113,7 @@ function formatBytes(n: number): string {
 
 <template>
   <template v-if="overall">
-    <!-- 标题栏 h-10，这里贴着它下沿走 -->
+    <!-- 标题栏 h-10，进度条贴它的下沿 -->
     <div class="fixed inset-x-0 top-10 z-[45] h-0.5 bg-muted">
       <div
         class="h-full w-full origin-left bg-primary transition-transform duration-slow ease-standard"

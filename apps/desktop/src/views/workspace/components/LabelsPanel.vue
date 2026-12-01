@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 标签面板：增删改标签、换色、点行切换激活标签。 */
 import { ref, nextTick, watch, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { PlusIcon, PencilIcon, Trash2Icon } from '@lucide/vue';

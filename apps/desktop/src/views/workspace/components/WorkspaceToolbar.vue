@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 工作台底部工具条：工具切换、缩放、面板开关与计数。 */
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { DrawTool } from '@viz-annotate/types';
@@ -245,11 +246,11 @@ watch(
               溢出菜单里的可配置工具同样 hover 弹出预设面板，与 toolbar 上的按钮共用一套 HoverCard。
               面板叠在模态 DropdownMenu 之上，有三条独立机制要同时满足（缺一条就点不进去）：
               1. pointer-events —— DismissableLayer 按「layer 下标 ≥ 最高模态层下标」判定，
-                 本面板在菜单之后注册，拿到 auto；interactive 再把这一点钉死，防止面板自己
+                 面板在菜单之后注册，拿到 auto；interactive 把这一点固定住，防止面板自己
                  内嵌的模态浮层（例如 Select）反过来把面板冻住；
               2. dismiss —— isLayerExist 按 document 顺序判定「是否算层内」，面板晚于菜单，
                  在面板里 pointerdown / focusin 都不会让菜单关闭；
-              3. focus —— 模态菜单的 FocusScope 是 trapped 的，会把焦点抢回菜单项，
+              3. focus —— 模态菜单的 FocusScope 是 trapped 的，会把焦点夺回菜单项，
                  由下面的 FocusScope 占栈位去 pause 它（见该处注释）。
               面板是 portal，不受菜单自身 overflow-x-hidden 裁剪。
               锚点是被 hover 的那一项（HoverCardTrigger 即 PopperAnchor），align=start 让面板
@@ -286,10 +287,10 @@ watch(
                       FocusScope 是修「输入框点不进去」的关键，不是装饰。
                       模态 DropdownMenu 的 FocusScope 是 trapped 的，它挂着 document 级
                       focusin/focusout：焦点一落到菜单容器之外，就 focus(lastFocusedElementRef)
-                      把焦点抢回菜单项 —— 输入框拿不到焦点，敲键还会被菜单当快捷键/typeahead 吃掉。
+                      把焦点夺回菜单项 —— 输入框拿不到焦点，按键还会被菜单当作快捷键/typeahead 处理。
                       FocusScope/stack.js 的栈是全局单例，这里挂一个（不 trapped、不 loop）
                       就会在挂载时 pause() 栈顶的菜单 scope，那两个处理器直接 return。
-                      @mount-auto-focus.prevent：面板只是 hover 出来的，不能顺手抢走焦点。
+                      @mount-auto-focus.prevent：面板只是 hover 出来的，不能夺取焦点。
                     -->
                     <FocusScope @mount-auto-focus.prevent>
                       <FixedSettingsPanel
@@ -315,7 +316,7 @@ watch(
         t('workspace.toolbar.select', { count: selectedCount })
       }}</span>
 
-      <!-- 可配置工具的按钮被挤进「更多工具」下拉时的兜底入口（原因见 needsFallbackPanel 注释） -->
+      <!-- 可配置工具的按钮被挤进「更多工具」下拉时补的入口（原因见 needsFallbackPanel 注释） -->
       <template v-if="needsFallbackPanel">
         <Separator orientation="vertical" class="mx-1 h-4" />
         <HoverCard :open-delay="250" :close-delay="200">

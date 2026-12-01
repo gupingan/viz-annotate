@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 画布容器，透传标尺配置并把容器元素交给上层。 */
 import { CanvasRenderer, type RulerConfig } from '@viz-annotate/canvas-vue';
 
 defineProps<{

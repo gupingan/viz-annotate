@@ -5,12 +5,12 @@
  * 目的：验证 canvas-engine 的布局辅助能力。
  *
  * 演示的引擎特性：
- * - **AlignmentManager**：多形状对齐（左/中/右/上/中/下）和等距分布（水平/垂直），自动接入 undo 链路
- * - **SnapManager**：网格吸附 + 形状边缘吸附，拖拽时自动显示参考线
- * - **drawGrid() + Stage.postRender**：在画布上绘制网格背景
- * - **CanvasRenderer ruler-config**：Vue DOM overlay 标尺（不参与场景图）
- * - **标尺鼠标指示线**：鼠标在画布上移动时，水平/垂直标尺同步指示线与刻度值
- * - **coupled PointerMode**：右键拖拽移动形状，自动记录 undo
+ * - AlignmentManager：多形状对齐（左/中/右/上/中/下）和等距分布（水平/垂直），自动接入 undo 链路
+ * - SnapManager：网格吸附 + 形状边缘吸附，拖拽时自动显示参考线
+ * - drawGrid() + Stage.postRender：在画布上绘制网格背景
+ * - CanvasRenderer ruler-config：Vue DOM overlay 标尺（不参与场景图）
+ * - 标尺鼠标指示线：鼠标在画布上移动时，水平/垂直标尺同步指示线与刻度值
+ * - coupled PointerMode：右键拖拽移动形状，自动记录 undo
  *
  * 关键交互：
  * - 选择绘制工具创建形状，或使用预置形状

@@ -3,12 +3,12 @@
  * ViewportDemo -- Phase 5 视口控制与命中测试演示页面
  *
  * 验证 canvas-engine 的视口（Viewport）系统与事件系统：
- * - **Viewport 缩放**：通过 vp.zoomAt() 实现鼠标位置为中心的滚轮缩放
- * - **Viewport 平移**：中键/右键拖拽实现画布平移（vp.pan()）
- * - **坐标转换**：CanvasEvent 提供 worldPos（世界坐标）与 screenPos（屏幕坐标）
- * - **引擎事件系统**：所有交互通过引擎内部事件派发（stage.on / shape.on），不使用 raw DOM 事件
- * - **shape.on 事件绑定**：点击形状时直接获取形状的 name 属性
- * - **fitToRect / resetToCenter**：视口适配与重置功能
+ * - Viewport 缩放：通过 vp.zoomAt() 实现鼠标位置为中心的滚轮缩放
+ * - Viewport 平移：中键/右键拖拽实现画布平移（vp.pan()）
+ * - 坐标转换：CanvasEvent 提供 worldPos（世界坐标）与 screenPos（屏幕坐标）
+ * - 引擎事件系统：所有交互通过引擎内部事件派发（stage.on / shape.on），不使用 raw DOM 事件
+ * - shape.on 事件绑定：点击形状时直接获取形状的 name 属性
+ * - fitToRect / resetToCenter：视口适配与重置功能
  *
  * 关键交互：
  * - 滚轮缩放（以鼠标位置为中心）

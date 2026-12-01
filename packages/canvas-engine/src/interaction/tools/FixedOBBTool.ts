@@ -17,13 +17,13 @@ export class FixedOBBTool implements IInteractionTool {
   height = 100;
   /** 锚点类型：决定点击位置对应矩形的哪个位置 */
   anchor: AnchorType = 'center';
-  /** 旋转角度（弧度） */
-  angle = 0; // 弧度
+  /** 旋转角度，弧度 */
+  angle = 0;
 
   private _shapeLayer?: ToolOptions<PolygonConfig>['shapeLayer'];
   private _shapeConfig?: ToolOptions<PolygonConfig>['shapeConfig'];
 
-  /** 向后兼容 */
+  /** 放置完成后调用，传角点与中心；参数个数与其他绘制工具不一致 */
   onComplete: ((points: Array<{ x: number; y: number }>, cx: number, cy: number) => void) | null =
     null;
 
@@ -39,7 +39,7 @@ export class FixedOBBTool implements IInteractionTool {
 
   /**
    * 动态配置工具参数。
-   * 支持的配置项：width（宽度）、height（高度）、anchor（锚点类型）、angle（角度，单位为度）
+   * 支持 width、height、anchor、angle。angle 这个键传度数，写进字段时换算成弧度。
    */
   setConfig(config: ToolConfig): void {
     if (config.width != null) this.width = config.width as number;

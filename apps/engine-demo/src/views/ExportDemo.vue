@@ -5,10 +5,10 @@
  * 目的：验证 canvas-engine 的多种导出能力。
  *
  * 演示的引擎特性：
- * - **Stage.toDataURL()**：将画布导出为 PNG data URL（Base64 编码）
- * - **Stage.toBlob()**：将画布导出为 Blob 对象，适合大图或上传场景
- * - **ShapeSerializer.stringify()**：将形状列表序列化为 JSON（pretty-print）
- * - **ShapeSerializer.parse()**：从 JSON 字符串反序列化并恢复形状
+ * - Stage.toDataURL()：将画布导出为 PNG data URL（Base64 编码）
+ * - Stage.toBlob()：将画布导出为 Blob 对象，适合大图或上传场景
+ * - ShapeSerializer.stringify()：将形状列表序列化为 JSON（pretty-print）
+ * - ShapeSerializer.parse()：从 JSON 字符串反序列化并恢复形状
  *
  * 关键交互：
  * - 选择绘制工具（矩形/圆形/多边形）在画布上创建形状

@@ -4,7 +4,7 @@ import type { Annotation } from '@viz-annotate/types';
 /**
  * 深拷贝一条标注。
  *
- * 命令持有的快照必须与 store **断开引用**：撤销栈要能重放，
+ * 命令持有的快照必须与 store 断开引用：撤销栈要能重放，
  * 而 store 里那些原地改字段的写法（加锁、隐藏、解析 labelId…）会把历史一起改掉，
  * 表现是「撤销一次就回不到原样」甚至「redo 出一个被污染过的状态」。
  */
@@ -34,7 +34,7 @@ function clonePatch(patch: Partial<Annotation>): Partial<Annotation> {
  * （改标签、加锁、隐藏、改坐标…）。继承 {@link PatchCommand} 补上这一类，
  * 它们就能和画布命令共用同一个撤销栈 —— 这是「只有一个撤销系统」的前提。
  *
- * before / after 都是**字段级补丁**，不是整条标注：
+ * before / after 都是字段级补丁，不是整条标注：
  * - `execute` / redo 应用 after
  * - `undo` 还原 before
  * 两者都交给注入的 `apply`，命令自己不碰 store，也不碰场景图。
@@ -149,9 +149,9 @@ export class AnnotationRemoveCommand implements Command {
  * 标注增删的落地函数（写 store + 同步画布），由宿主注入命令。
  *
  * 两条契约，宿主必须守住：
- * - `add` **幂等**：同一条 id 已经在了就什么都不做。命令的 redo 会重放 `execute`，
+ * - `add` 幂等：同一条 id 已经在了就什么都不做。命令的 redo 会重放 `execute`，
  *   被业务规则拒掉的操作重放时不能造出重复行。
- * - `remove` **先确认真的删掉，再摘形状**：store 可能拒删（例如标注被锁定），
+ * - `remove` 先确认真的删掉，再摘形状：store 可能拒删（例如标注被锁定），
  *   那形状也必须一起留住。反过来先摘形状就是「框没了、列表还在」，只能靠重载恢复。
  */
 export interface AnnotationMembershipWriter {
@@ -164,11 +164,11 @@ export interface AnnotationMembershipWriter {
 /**
  * 整批替换某个文档的标注列表（AI 预测回填一类的批量导入）。
  *
- * 批量导入不适合拆成 N 条增删命令：用户对「这一次导入」的心智就是**一步**，
+ * 批量导入不适合拆成 N 条增删命令：用户对「这一次导入」的心智就是一步，
  * 撤销也应该一次全退。这里存整份列表的前后值，粒度与用户意图一致。
  *
  * @remarks 两条硬约束，都是为了让 `execute` 可重放（redo 就是再跑一次 execute）：
- * - 注入的 `write` 必须是**整份替换**，不能是追加 —— 追加会让 redo 把列表越写越长；
+ * - 注入的 `write` 必须是整份替换，不能是追加 —— 追加会让 redo 把列表越写越长；
  * - `before` / `after` 在构造时深拷贝，`write` 拿到的也是拷贝 —— 传进来的若是 store
  *   里的活对象，任何原地改字段都会污染历史（redo 就回不到当初那份数据了）。
  *

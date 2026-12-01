@@ -2,11 +2,11 @@
 /**
  * Markdown 预览。
  *
- * 解析交给 marked，不手写解析器。原始 HTML 一律转义成文字：模型说什么是模型的事，
- * 不该变成页面上的标记。
+ * 解析交给 marked，不手写解析器。原始 HTML 一律转义成文字，模型输出的内容
+ * 不作为页面标记渲染。
  */
 import { computed } from 'vue';
-// 只带项目里真会出现的那几种，不是 lib/common 的全部 —— 那会多出一百来 kB。
+// 只带项目里会出现的那几种，不引 lib/common 全部，后者多出约 100 kB。
 // 没登记的语言照样显示，只是不着色
 import hljs from 'highlight.js/lib/core';
 import bash from 'highlight.js/lib/languages/bash';
@@ -42,7 +42,7 @@ hljs.registerAliases('vue', { languageName: 'xml' });
 
 const props = defineProps<{
   text: string;
-  /** 只出内联标记，不套 `<p>`。流式按行切块时用它，行与行靠块级容器分 */
+  /** 只出内联标记，不套 `<p>`。流式按行切块时用，行与行由块级容器分隔 */
   inline?: boolean;
 }>();
 
@@ -97,7 +97,7 @@ const html = computed(() =>
 
 <style scoped>
 .markdown {
-  /* 末行不留孤字。做不到绝对，浏览器按它自己的排版规则尽量收 */
+  /* 末行不留孤字。做不到绝对，浏览器按自身排版规则处理 */
   text-wrap: pretty;
 }
 

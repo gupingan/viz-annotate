@@ -1,10 +1,11 @@
 //! 配置文件的通用版本迁移管道。
 //!
-//! 三条铁律：
-//! 1. `version` 缺省读作 0 —— 缺省成 CURRENT 等于「老文件永远跳过迁移」
-//! 2. 任何来源（本地文件、将来的云端拉取）都走 `adopt`，出口永远是本客户端 schema
+//! 规则：
+//! 1. `version` 缺省读作 0。缺省成 CURRENT 等于「老文件永远跳过迁移」
+//! 2. 任何来源（本地文件、云端拉取）都走 `adopt`，出口永远是本客户端 schema
 //! 3. 加字段用 `#[serde(default)]` 就够；改语义（改名/拆字段/换单位）才写 `migrate_step`
-//! AnnotationRecord 没有 fill_defaults 兜底，所以新增字段一律带 #[serde(default)]——这和 AppSettings（有 merge_missing_fields 兜底）不同。
+//! AnnotationRecord 没有 fill_defaults，新增字段一律带 #[serde(default)]；
+//! AppSettings 有 merge_missing_fields，两者补默认值的路径不同。
 //! 常量名：CURRENT_{文件名大写}[_CONFIG]_VERSION，定义在对应模型文件里、struct 上方
 //! 示例：  CURRENT_SETTINGS_VERSION（settings.rs）
 //!         CURRENT_PROJECT_CONFIG_VERSION（project.rs）
@@ -16,7 +17,7 @@ use crate::models::AppError;
 
 /// 每个配置文件类型一个独立的版本计数器。
 ///
-/// `CURRENT` 是**本类型**的最新 schema 版本，不是全局号：
+/// `CURRENT` 是本类型的最新 schema 版本，不是全局号：
 /// settings 和 cfg 演进节奏不同，各自计数，互不牵连。
 /// `read_version` 读的 `version` 字段名全局统一，但数值只和自己的计数器比较。
 pub trait VersionedConfig: Serialize + DeserializeOwned {
@@ -37,7 +38,7 @@ pub trait VersionedConfig: Serialize + DeserializeOwned {
     /// 补缺：默认实例里有、raw 没有的字段填上。
     /// 默认空实现，全量 `#[serde(default)]` 的类型不需要。
     ///
-    /// **必须收 `raw`** —— 它要在 `adopt` 里改的就是同一份 JSON。
+    /// 必须收 `raw` —— 它要在 `adopt` 里改的就是同一份 JSON。
     fn fill_defaults(_raw: &mut serde_json::Value) {}
 
     /// 语义迁移，raw 从 `from` 升级到 `from+1`。
@@ -47,7 +48,7 @@ pub trait VersionedConfig: Serialize + DeserializeOwned {
 /// 统一入口。老配置升上来，新配置砍掉不认识的字段（serde 反序列化天然丢未知键，
 /// 把任何来源的字节归一化到本客户端 schema（补缺 → 逐级迁移 → 丢未知字段 → 盖戳）
 pub fn adopt<T: VersionedConfig>(mut raw: serde_json::Value) -> Result<T, AppError> {
-    // 1. **先读版本** —— 必须在补缺之前：fill_defaults 若注入 version=CURRENT，
+    // 1. 先读版本 —— 必须在补缺之前：fill_defaults 若注入 version=CURRENT，
     // 顺序反了会把老文件当成最新版、静默跳过迁移
     let mut v = T::read_version(&raw);
     // 2. 补缺
@@ -101,7 +102,7 @@ mod tests {
         renamed_old: Option<String>,
         renamed_new: Option<String>,
         /// v2 才有的字段。老文件没有它，靠 serde(default) 补缺。
-        /// **测试顺带钉住一条规则：缺省值不能写成 CURRENT** ——
+        /// 测试顺带钉住一条规则：缺省值不能写成 CURRENT ——
         /// `Fake::default()` 的 version 是 0，但 `adopt` 出口永远 set_version(CURRENT)。
         #[serde(default)]
         brand_new: String,
@@ -233,7 +234,7 @@ mod tests {
 
     /// 测试 5：字段类型不合法 → 返回 Err，不静默吞成默认值。
     ///
-    /// 「坏配置给默认值」是 load 侧的兜底职责，管道必须把错误如实上抛，
+    /// 「坏配置给默认值」是 load 侧的职责，管道必须把错误如实上抛，
     /// 否则上层分不清「迁移成功」和「数据坏了被重置」。
     #[test]
     fn invalid_field_type_returns_err() {

@@ -2,7 +2,7 @@ import type { Annotation, PredictResult } from '@viz-annotate/types';
 
 /**
  * 推理结果按项目任务类型换成标注：detect / segment / obb / pose 四种，
- * 其余跳过并计数，不做「猜一个类型画上去」的兜底。
+ * 其余跳过并计数，没有「猜一个类型画上去」这类备选分支。
  */
 export function resultsToAnnotations(results: PredictResult[], task: string) {
   const annotations: Annotation[] = [];

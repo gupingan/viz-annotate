@@ -106,7 +106,7 @@ export const useAgentStore = defineStore('agent', () => {
 
   /**
    * 就地改一档「想多久」，立即写盘。只动那一个字段，别整条覆盖：
-   * 头部下拉里点一下档位，不该顺手把模型页没保存的草稿也写进去。
+   * 头部下拉里点一下档位，不应把模型页未保存的草稿一起写进去。
    */
   function patchModel(id: string, patch: Partial<AgentModel>) {
     const found = config.value?.models.find(m => m.id === id);
@@ -294,7 +294,7 @@ export const useAgentStore = defineStore('agent', () => {
       // 回滚点要对上落盘那条的 at —— 它是 Rust 盖的，跟前端那一下不是同一个
       const sent = [...session.messages].reverse().find(m => m.role === 'user' && m.text === text);
       // 标题没起过就让模型起一个。这是单独一次请求，不进会话也不给用户看，
-      // 起不出来就留空，由界面兜底显示「未命名会话」
+      // 取不到标题就留空，界面显示「未命名会话」
       if (!session.title.trim() && text.trim()) {
         void tauri
           .suggestTitle(text)

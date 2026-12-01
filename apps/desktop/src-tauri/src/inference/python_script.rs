@@ -9,8 +9,8 @@
 /// - `--labels <JSON 格式标签列表>`
 /// - `--project-dir <项目目录>`
 ///
-/// 脚本的正常日志应输出到 **stderr**（不影响结果解析）。
-/// 最终检测结果以 `__PREDICT_RESULT__ <JSON>` 格式输出到 **stdout**。
+/// 脚本的正常日志应输出到 stderr（不影响结果解析）。
+/// 最终检测结果以 `__PREDICT_RESULT__ <JSON>` 格式输出到 stdout。
 ///
 /// ## 结果 JSON 格式
 ///

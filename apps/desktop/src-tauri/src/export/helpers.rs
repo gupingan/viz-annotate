@@ -1,4 +1,4 @@
-/// 导出模块共享的 IO 辅助函数。
+//! 导出共享 IO：读 cfg 与记录、打包 zip、拷贝被引用的图片、拦同名 stem。
 use std::fs;
 use std::path::{Path, PathBuf};
 

@@ -1,4 +1,4 @@
-/// COCO JSON 格式导出逻辑。
+//! COCO 导出。category id 是 cfg.labels 的下标加一，重排标签会改动全部已导出的类别。
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -38,10 +38,10 @@ struct CocoAnnotation {
     id: u32,
     image_id: u32,
     category_id: u32,
-    /// [x_top_left, y_top_left, width, height] in absolute pixels
+    /// 绝对像素坐标，格式 [x_top_left, y_top_left, width, height]
     bbox: [f64; 4],
     area: f64,
-    /// Polygon segmentation: [[x1,y1,x2,y2,...]]
+    /// 多边形分割轮廓，格式 [[x1,y1,x2,y2,...]]
     segmentation: Vec<Vec<f64>>,
     iscrowd: u8,
     /// Keypoints [x1,y1,v1,x2,y2,v2,...]，仅 pose 标注，无关键点时为空
@@ -150,7 +150,7 @@ pub fn run(project_id: &str, output_zip: &str) -> Result<String, AppError> {
 
             let (bx, by, bw, bh) = geometry::compute_ann_bbox(&ann.points);
             if bw < 1.0 && bh < 1.0 {
-                // Points: export as small bbox, clamped to image bounds
+                // point 标注导出为小 bbox，坐标夹到图像范围内
                 let r = 2.0;
                 let cx = ann.points[0].x.max(0.0).min(w_img);
                 let cy = ann.points[0].y.max(0.0).min(h_img);
@@ -263,7 +263,7 @@ pub fn run(project_id: &str, output_zip: &str) -> Result<String, AppError> {
 
     helpers::copy_images(&records, &cfg.image_dir, &images_dir)?;
 
-    // Create zip
+    // 打包 zip
     let zip_path = PathBuf::from(output_zip);
     let zip_file = fs::File::create(&zip_path).map_err(|e| {
         AppError::with("file.writeFailed", serde_json::json!({ "detail": e.to_string() }))

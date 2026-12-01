@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * PythonEditor —— Python 代码编辑器，基于 BaseEditor。
+ * PythonEditor：Python 代码编辑器，基于 BaseEditor。
  *
  * 提供 Python 语法高亮 + 基础语法检查（括号匹配）。
  * 行号、自动缩进由 BaseEditor 提供。

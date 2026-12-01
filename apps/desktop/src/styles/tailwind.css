@@ -28,23 +28,23 @@
      elevated 与 overlay 同为纯白，层高由阴影决定，不靠色差
      ═══════════════════════════════════════════════════════════ */
 
-  /* Surface ladder */
+  /* 表面层级 */
   --background: 0.9532 0.0069 247.9;
   --surface: 0.9812 0.0034 247.86;
   --elevated: 1 0 0;
   --overlay: 1 0 0;
 
-  /* Text ladder */
+  /* 文字层级 */
   --foreground: 0.2308 0.0143 266.95;
   --foreground-subtle: 0.406 0.0256 256.79;
   --foreground-muted: 0.5533 0.0224 260.15;
   --foreground-faint: 0.6544 0.0215 260.16;
 
-  /* Borders */
+  /* 边框 */
   --border: 0.9266 0.0092 258.34;
   --border-strong: 0.8899 0.0122 259.82;
 
-  /* Interactive surfaces */
+  /* 交互表面 */
   --hover: 0.9345 0.0115 252.09;
   --active: 0.9063 0.015 251.17;
 
@@ -59,9 +59,9 @@
   --code-fn: 0.5 0.13 250;
 
   /* ── Brand ────────────────────────────────────────────────────
-     --accent-light / --accent-dark 是**品牌色**，由 useTheme.ts 按
+     --accent-light / --accent-dark 是品牌色，由 useTheme.ts 按
      主题色预设写入；下面的 primary/ring 全部从它推导，换任何色相都成立。
-     注意与 shadcn 的 --accent（悬停态，见下）不是一回事。
+     与 shadcn 的 --accent（悬停态，见下）不是同一个变量。
      这里的值只是尚未应用主题色时的缺省，等于 blue 预设。
      ──────────────────────────────────────────────────────────── */
   --accent-light: 0.578 0.232 260;
@@ -73,7 +73,7 @@
   --primary-foreground: var(--primary-fg-light);
   --ring: var(--primary);
 
-  /* Semantic */
+  /* 语义色 */
   --destructive: 0.577 0.245 27.325;
   --destructive-foreground: 0.985 0 0;
   --destructive-subtle: 0.935 0.025 25;
@@ -124,23 +124,23 @@
      层级靠明度递进，四档间距均匀，越高越亮
      ═══════════════════════════════════════════════════════════ */
 
-  /* Surface ladder */
+  /* 表面层级 */
   --background: 0.1874 0.0126 270.66;
   --surface: 0.2217 0.0168 264.15;
   --elevated: 0.2515 0.0204 264.11;
   --overlay: 0.2804 0.0238 264.08;
 
-  /* Text ladder */
+  /* 文字层级 */
   --foreground: 0.9364 0.0046 258.33;
   --foreground-subtle: 0.824 0.0241 260.71;
   --foreground-muted: 0.6106 0.027 259.81;
   --foreground-faint: 0.5251 0.0281 259.79;
 
-  /* Borders */
+  /* 边框 */
   --border: 0.2926 0.0236 264.11;
   --border-strong: 0.3175 0.0265 266.74;
 
-  /* Interactive surfaces */
+  /* 交互表面 */
   --hover: 0.2728 0.0257 265.4;
   --active: 0.3047 0.0272 264.05;
 
@@ -154,17 +154,17 @@
   --code-type: 0.76 0.1 215;
   --code-fn: 0.74 0.12 250;
 
-  /* Brand —— 只换档位，色相仍由 useTheme.ts 写入 */
+  /* Brand：只换档位，色相仍由 useTheme.ts 写入 */
   --primary: var(--accent-dark);
   --primary-foreground: var(--primary-fg-dark);
   --ring: var(--primary);
 
-  /* Semantic */
+  /* 语义色 */
   --destructive: 0.55 0.22 25;
   --destructive-foreground: 0.985 0 0;
   --destructive-subtle: 0.22 0.035 25;
 
-  /* Aliases —— 与亮色同一套写法，都走 var() 链 */
+  /* Aliases：与亮色同一套写法，都走 var() 链 */
   --card: var(--surface);
   --card-foreground: var(--foreground);
   --popover: var(--overlay);
@@ -222,7 +222,7 @@
    ═══════════════════════════════════════════════════════════════ */
 @layer components {
   /* 左右侧区、面板之间、Agent 面板左缘共用一份定义。各自用 utility 拼的话，
-     hover 强度和命中宽度迟早会漂——之前就是这样只有 Agent 面板那条线会亮。 */
+     hover 强度和命中宽度迟早会漂，之前只有 Agent 面板那条线会亮。 */
   .resize-handle {
     position: relative;
     z-index: 10;
@@ -317,13 +317,13 @@
   -webkit-app-region: no-drag;
 }
 
-/* Text selection for content areas */
+/* 内容区文本可选中 */
 .selectable {
   user-select: text;
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   CUSTOM SCROLLBAR
+   自定义滚动条
    ═══════════════════════════════════════════════════════════════ */
 ::-webkit-scrollbar {
   width: 6px;
@@ -344,10 +344,10 @@
 }
 
 /* 首页背景光晕。
-   压在所有内容之上（含标题栏与卡片），设计稿就是这么叠的，靠外层关掉
-   pointer-events 才不挡着点卡片。柔和感来自 13% 峰值 alpha 的自然衰减，
-   不是模糊——设计稿里没有 blur 层，加了反而糊。
-   色相跟着 --primary 走：主色有 11 个可选，写死绿色换个主题就穿帮了。 */
+   压在所有内容之上（含标题栏与卡片），叠放顺序与设计稿一致，靠外层关掉
+   pointer-events 才不影响点卡片。柔和感来自 13% 峰值 alpha 的自然衰减，
+   不是模糊：设计稿里没有 blur 层，加了反而糊。
+   色相跟着 --primary 走：主色有 11 个可选，固定成绿色换个主题就不匹配。 */
 .home-glow {
   background: radial-gradient(closest-side, oklch(var(--primary) / 0.13), transparent);
 }

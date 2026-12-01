@@ -30,7 +30,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:selected': [keys: string[]];
-  /** 当前渲染窗口里的项，随滚动变。外面要按可见区取资源就听它 */
+  /** 当前渲染窗口里的项，随滚动变。外面要按可见区取资源就订阅它 */
   visible: [items: unknown[]];
 }>();
 

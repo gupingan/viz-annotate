@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 换标签弹窗：从标签列表里挑一个作为标注的新归属。 */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { SearchIcon } from '@lucide/vue';

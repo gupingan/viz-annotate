@@ -29,7 +29,7 @@ export interface GridOptions {
 /**
  * 绘制网格线。
  *
- * @param ctx - 画布上下文（已通过 viewport transform 变换）
+ * @param ctx - 画布上下文，函数内部自行 setTransform，调用方不必预变换
  * @param vp - 视口状态
  * @param width - 画布宽度（屏幕像素）
  * @param height - 画布高度（屏幕像素）

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 关键点定义编辑弹窗：增删改名换色、拖拽排序，右侧骨架预览。 */
 import { ref, computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import draggable from 'vuedraggable';

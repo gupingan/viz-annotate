@@ -55,7 +55,7 @@ function resolveSize(value: SizeValue, containerSize: number, fallback: number):
  * 2. 管理 DOM 容器的挂载和尺寸
  * 3. 只接受 Layer 作为直接子节点
  * 4. 提供 batchDraw()/draw() 渲染入口
- * 5. 提供 getIntersection() 命中查询
+ * 5. 命中查询委托 HitTestManager
  * 6. 支持百分比尺寸 + ResizeObserver 响应式
  *
  * 与 Konva 的区别：
@@ -88,7 +88,7 @@ export class Stage extends Container {
    * 后渲染回调（在工具预览之后调用）。
    * 用于绘制网格、参考线等不影响场景图的叠加层。
    *
-   * 单钩子写法，**只装得下一个用途**：再赋一次值就换掉了上一个，
+   * 单钩子写法，只装得下一个用途：再赋一次值就换掉了上一个，
    * 表现是「先那个叠加层莫名其妙消失」。要叠多层（网格 + 骨架线 + 光晕）请用
    * {@link Stage.addPostRender}，各自注册、互不覆盖。
    *
@@ -315,7 +315,7 @@ export class Stage extends Container {
   /**
    * 注册一个后渲染叠加层（网格、骨架线、悬浮光晕…）。
    *
-   * 与 {@link Stage.postRender} 的区别：这里是**列表**，多个用途各注册各的，
+   * 与 {@link Stage.postRender} 的区别：这里是列表，多个用途各注册各的，
    * 不会互相覆盖。返回的函数用于注销，组件卸载时务必调用。
    *
    * @param fn 叠加层绘制函数
@@ -572,7 +572,7 @@ export class Stage extends Container {
    * 不必为每个文档各建一个 Stage。`onSceneEvent` 会从旧栈搬到新栈，
    * undo/redo 的 sceneChange 转发因此不断。
    *
-   * 生命周期归调用方：旧栈**不会**被销毁，由宿主自行回收（切图时通常把它存回池子）。
+   * 生命周期归调用方：旧栈不会被销毁，由宿主自行回收（切图时通常把它存回池子）。
    * {@link Stage.destroy} 只销毁当前挂着的这一个。
    *
    * @param mgr 新的撤销重做管理器
@@ -587,7 +587,7 @@ export class Stage extends Container {
   /**
    * 把一条撤销栈接到 Stage 上。
    *
-   * 除了把 undo/redo 的场景事件转发出去，还必须**补一次重绘**：命令直接改场景图，
+   * 除了把 undo/redo 的场景事件转发出去，还必须补一次重绘：命令直接改场景图，
    * 没有工具那层的 `requestRender`，不补的话画布会停在改动前那一帧，
    * 要等下一次鼠标移动才刷新。
    *

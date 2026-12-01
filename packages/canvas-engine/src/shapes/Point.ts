@@ -10,7 +10,7 @@ import type { PointConfig, IRect } from '../types';
  * - visibility=1：遮挡（半透明实心圆）
  * - visibility=2：可见（实心圆 + 白色描边，默认）
  */
-/** 标记类角标的放大上限：角标最多是圆点直径的两倍，圆点一变小就跟手收 */
+/** 标记类角标的放大上限：角标最多是圆点直径的两倍，圆点缩小时角标同步缩 */
 const MARKER_LABEL_SCALE = 2;
 
 export class Point extends Shape<PointConfig> {

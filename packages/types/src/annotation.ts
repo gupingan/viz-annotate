@@ -38,7 +38,7 @@ export interface Annotation {
   /** 是否来自模型预测（辅助标注），用于区分人工标注和 AI 预测 */
   fromPredict?: boolean;
   /**
-   * 姿态关键点列表（仅 pose 类型），**按下标与 `keypointDefs` 对齐**：
+   * 姿态关键点列表（仅 pose 类型），按下标与 `keypointDefs` 对齐：
    * `keypoints[i]` 就是第 i 个定义的点，还没放的槽位是 `null`，可以中间有洞。
    *
    * 不能只存「已放的前 N 个」：那样未放置只能表示成尾巴，一旦把未放置的定义

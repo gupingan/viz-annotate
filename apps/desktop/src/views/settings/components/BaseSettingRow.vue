@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 设置页的一行：标题、说明、可选的动作插槽，同时是搜索索引的最小单位。 */
 import { computed, inject, onUnmounted, useId, watch, type ComputedRef } from 'vue';
 import { Label } from '@viz-annotate/ui';
 import { useSettingsSections } from '@viz-annotate/composables';

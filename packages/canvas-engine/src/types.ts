@@ -232,7 +232,7 @@ export interface ResizeHandleInfo {
    * handle 的 resize 轴指向哪个方位，用于挑选方向性光标。
    *
    * 只有方向随几何旋转而变的 handle（如 OBB 的四个角）才需要提供：
-   * 提供后光标按它选，否则按 `pos` 查方向表，查不到才落到无方向兜底。
+   * 提供后光标按它选，否则按 pos 查方向表，查不到时取无方向的回退上下文。
    * 轴是双向的，`se` 和 `nw` 表示同一条对角线，可任选其一。
    */
   dir?: HandleCursorDir;

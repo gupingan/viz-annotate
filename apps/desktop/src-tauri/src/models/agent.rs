@@ -317,7 +317,7 @@ pub struct SessionAuditEntry {
     pub ok: bool,
 }
 
-/// detail 旧版是纯字符串，按 raw 兜底读回。
+/// detail 旧版是纯字符串，按 raw 回退读回。
 fn de_detail<'de, D: serde::Deserializer<'de>>(d: D) -> Result<AppMessage, D::Error> {
     let v = serde_json::Value::deserialize(d)?;
     if let Some(s) = v.as_str() {

@@ -50,7 +50,7 @@ const api = {
   syncListConflicts: (projectId: string) =>
     invoke<SyncConflictItem[]>('sync_list_conflicts', { projectId }),
 
-  /** 把副本写回正主文件，成功后删除副本 */
+  /** 把副本写回原文件，成功后删除副本 */
   syncRestoreConflict: (projectId: string, relativePath: string) =>
     invoke<void>('sync_restore_conflict', { projectId, relativePath }),
 

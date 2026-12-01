@@ -5,13 +5,13 @@
  * 目的：展示 canvas-engine 的完整工具系统，包括 14 种内置绘图工具。
  *
  * 演示的引擎特性：
- * - **useCanvasEngine + CanvasRenderer**：Vue 响应式桥接层，指针事件自动绑定
- * - **coupled PointerMode**：左键触发工具绘制，右键/中键平移画布
- * - **ToolOptions 模式**：通过 shapeLayer + shapeConfig 自动创建形状，无需手动管理
- * - **14 种内置工具**：Pointer / Rect / Point / Line / Circle / Ellipse / Polygon /
+ * - useCanvasEngine + CanvasRenderer：Vue 响应式桥接层，指针事件自动绑定
+ * - coupled PointerMode：左键触发工具绘制，右键/中键平移画布
+ * - ToolOptions 模式：通过 shapeLayer + shapeConfig 自动创建形状，无需手动管理
+ * - 14 种内置工具：Pointer / Rect / Point / Line / Circle / Ellipse / Polygon /
  *   FixedRect / OBB / FixedOBB / LineOBB / PoseRect / Order / Text
- * - **onComplete 回调**：工具绘制完成后通知应用层
- * - **Tool.setConfig()**：运行时动态更新工具参数（如 FixedRect 尺寸、FixedOBB 角度）
+ * - onComplete 回调：工具绘制完成后通知应用层
+ * - Tool.setConfig()：运行时动态更新工具参数（如 FixedRect 尺寸、FixedOBB 角度）
  *
  * 关键交互：
  * - 点击工具栏切换工具，在画布上左键绘制

@@ -47,7 +47,7 @@ import ParamField from './ParamField.vue';
 /**
  * 标注详情面板。
  *
- * 重做的核心是**按类型给参数视图**，而不是把控制点一股脑列出来：
+ * 重做的核心是按类型给参数视图，而不是把所有控制点平铺列出：
  * 用户理解这个形状用的是什么概念（中心 + 宽高 + 角度），面板就显示什么概念。
  * 椭圆的「#1 #2 #3」、OBB 改角点破坏矩形，都是「拿控制点当编辑界面」的直接后果。
  *
@@ -113,8 +113,8 @@ function handleLabelChange(labelId: string) {
 
 // ── 矩形锚点偏好（会话级，刻意不落盘）──────────────────────────
 //
-// 用户拍板：进项目时回到第一项，项目开着就一直用同一个，**不进 settings.json / cfg.json** ——
-// 它是使用习惯不是项目属性。本组件随工作台一起挂载/销毁（App.vue 的 router-view 按
+// 用户拍板：进项目时回到第一项，项目开着就一直用同一个，不进 settings.json / cfg.json。
+// 它是使用习惯不是项目属性。随工作台一起挂载/销毁（App.vue 的 router-view 按
 // fullPath 换 key），所以「重进项目 = 重新 setup = 回到默认」自然发生，不需要额外重置时机。
 //
 // **只有 rectangle / pose 外框有锚点**：轴对齐矩形的「左上角」在任何平移缩放下都是同一个角。
@@ -220,7 +220,7 @@ function signature(points: readonly { x: number; y: number }[]): string {
 let lastWrittenSig = '';
 
 /**
- * 最近一次跳到的顶点下标，用来给目标行上高亮。
+ * 最近一次跳到的顶点下标，目标行据此高亮。
  *
  * **跳转必须有看得见的结果**：顶点不多时列表本来就装得下整个视口，滚动量会被夹成 0，
  * 点了「跳转」看起来就是毫无反应。高亮让这个按钮在任何长度的列表上都回应用户。
@@ -625,7 +625,7 @@ function hoverRaw(idx: number): void {
 
     <!-- ── 单选 ── -->
     <template v-else-if="single && geom">
-      <!-- Label -->
+      <!-- 标签 -->
       <div class="mb-2">
         <div
           class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"

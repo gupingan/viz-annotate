@@ -117,7 +117,7 @@ export class PoseRectTool implements IInteractionTool {
   /**
    * 关键点属于 keypoint_defs 的第几个。
    *
-   * 优先看 `keypointIndex` 属性，没有就按 def 名字认。子节点顺序**不是**依据：
+   * 优先看 `keypointIndex` 属性，没有就按 def 名字认。子节点顺序不是依据：
    * KeypointCommand 的 remove 撤销会把点重新 add 到末尾，顺序会乱。
    */
   private _defIndexOf(point: Point): number {
@@ -139,7 +139,7 @@ export class PoseRectTool implements IInteractionTool {
   }
 
   /**
-   * 下一个该放的定义下标 —— **缺哪个放哪个**，从头扫起。
+   * 下一个该放的定义下标 —— 缺哪个放哪个，从头扫起。
    *
    * 认 `keypointIndex` 而不是点的名字：名字可以为空、可以重复，改名后新旧也对不上。
    * 按名字认的话，「加回 nose 调到最前」时 nose 的槽位会被别的点的名字占着，
@@ -169,7 +169,7 @@ export class PoseRectTool implements IInteractionTool {
   }
 
   /**
-   * 删除第 index 个及其**之后**的全部关键点（面板「从这里删」的语义）。
+   * 删除第 index 个及其之后的全部关键点（面板「从这里删」的语义）。
    *
    * 一次命令删完，撤销才是一个整体 —— 逐个删的话中间任意一步撤销都会把
    * 「删了一半」的状态存进记录。下标是 keypoint_defs 的下标，不是数组下标。
@@ -478,11 +478,11 @@ export class PoseRectTool implements IInteractionTool {
    * @param ctx 已按世界坐标设好变换的画布上下文
    * @param group 待画的 pose 组
    * @param scale 视口缩放（线宽按它换算成屏幕像素）
-   * @param config 用哪套关键点定义与骨架；**不传则用工具身上那套**
+   * @param config 用哪套关键点定义与骨架；不传则用工具身上那套
    *
    * @remarks
    * 工具身上那套跟着「正在编辑谁 / 激活标签」变，画布上却可能同时有好几条 pose。
-   * 宿主有多条 pose 时必须按**每条自己的 label**传 `config`，
+   * 宿主有多条 pose 时必须按每条自己的 label传 `config`，
    * 否则换个激活标签，全画布的骨架线会一起消失。
    */
   drawSkeleton(
@@ -497,7 +497,7 @@ export class PoseRectTool implements IInteractionTool {
     const points = this._getKeypoints(group);
     if (points.length < 2) return;
 
-    // 按 **def 下标**找点，不按 name：关键点改名后旧 name 与骨架里的新名字对不上，
+    // 按 def 下标找点，不按 name：关键点改名后旧 name 与骨架里的新名字对不上，
     // 那条线就断了（正是「改名字连线断开」的现象）。下标不随改名变化。
     const indexOf = (p: Point): number => {
       const attr = p.getAttr<number>('keypointIndex');

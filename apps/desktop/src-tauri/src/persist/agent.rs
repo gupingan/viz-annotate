@@ -369,7 +369,7 @@ fn read_audit(path: &Path) -> Vec<SessionAuditEntry> {
         .collect()
 }
 
-/// 删掉一个会话。不存在视为成功。老布局的单文件一并删。
+/// 删掉一个会话。不存在视为成功。老布局的单文件也删。
 pub fn delete_session(root: &Path, project_id: &str, session_id: &str) -> Result<(), AppError> {
     let dir = session_root(root, project_id, session_id)?;
     if dir.is_dir() {
@@ -389,7 +389,7 @@ pub fn delete_session(root: &Path, project_id: &str, session_id: &str) -> Result
 /// 撤销一个回滚点，把那一步动过的图写回 `before`。
 ///
 /// 回滚点是一条链，越靠后的建立在越靠前的结果上。撤销第 N 步之后
-/// 第 N+1 步的 `before` 已经对不上现在的内容，所以 N 及它之后的一并丢掉。
+/// 第 N+1 步的 `before` 已经对不上现在的内容，所以 N 及它之后的也丢掉。
 /// `records_dir` 由调用方给，这一层不读全局。
 pub fn revert_snapshot(
     root: &Path,
@@ -587,7 +587,7 @@ mod tests {
         }
     }
 
-    /// 撤销第 N 步：那步的 before 写回去，N 及它之后的回滚点一并丢掉
+    /// 撤销第 N 步：那步的 before 写回去，N 及它之后的回滚点也丢掉
     #[test]
     fn revert_restores_before_and_drops_that_step_onward() {
         let root = scratch("revert");

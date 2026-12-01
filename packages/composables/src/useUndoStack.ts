@@ -5,10 +5,10 @@ import { UndoRedoManager, type Command, type Stage } from '@viz-annotate/canvas-
  * 按文档（图片）隔离的撤销栈池。
  *
  * 每张图一份 {@link UndoRedoManager}，用 `currentIndex` 自动切到当前这张的栈。
- * 画布命令和面板命令都进这里 —— **整个应用只有一个撤销系统**，即引擎的
+ * 画布命令和面板命令都进这里 —— 整个应用只有一个撤销系统，即引擎的
  * Command + UndoRedoManager；本 composable 只负责「哪个文档用哪个栈」。
  *
- * 传入 `stage` 时，切栈会顺手 `stage.setUndoManager()`：工具一律从
+ * 传入 `stage` 时，切栈同时调 `stage.setUndoManager()`：工具一律从
  * `stage.undoManager` 取栈，换过去之后画布操作就落到当前文档的栈上。
  *
  * `canUndo` / `canRedo` 是普通 getter，响应式系统追不到，这里用
@@ -98,7 +98,7 @@ export function useUndoStack(
   }
 
   /**
-   * 登记一条**已经生效**的改动。
+   * 登记一条已经生效的改动。
    * 用于「先改后记」的连续交互：拖拽期间持续刷新 `captureAfter`，松手一次性入栈。
    */
   function pushUndo(cmd: Command): void {

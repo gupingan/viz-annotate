@@ -1,7 +1,7 @@
 //! 冲突副本的管理：列出、恢复、删除。
 //!
 //! 副本由推送覆盖前留底产生，命名 `<原名>.conflict-<来源>-<秒级时间戳>`，
-//! 与正主文件同目录。它被 `sync_targets` 排除，不会被同步。
+//! 与原文件同目录。它被 `sync_targets` 排除，不会被同步。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -34,7 +34,7 @@ pub enum ConflictKind {
 pub struct ConflictItem {
     /// 相对项目目录的副本路径，如 `records/a.jpg.json.conflict-1719000000`
     pub relative_path: String,
-    /// 它对应的正主文件相对路径
+    /// 它对应的原文件相对路径
     pub original_path: String,
     /// 副本产生时间，秒级时间戳
     pub created_at: i64,
@@ -122,7 +122,7 @@ fn classify(original: &str, prefix: &str) -> (ConflictKind, Option<String>) {
     }
 }
 
-/// 把副本写回正主文件，成功后删除副本。
+/// 把副本写回原文件，成功后删除副本。
 ///
 /// cfg 与 predict 经 `into_local` 合并，本机字段保持不变；记录没有本机字段。
 pub fn restore(project_dir: &Path, relative_path: &str) -> Result<(), AppError> {
@@ -171,9 +171,9 @@ pub fn delete(project_dir: &Path, relative_path: &str) -> Result<(), AppError> {
         .map_err(|e| AppError::detail("file.removeFailed", e))
 }
 
-/// 删掉某个正主的全部副本，返回删除条数。
+/// 删掉某个原文件的全部副本，返回删除条数。
 ///
-/// 正主没了副本无处可回，留着只会一直挂在冲突列表里。
+/// 原文件没了副本无处可回，留着只会一直挂在冲突列表里。
 pub fn remove_copies_of(original: &Path) -> Result<usize, AppError> {
     let dir = original
         .parent()
@@ -281,7 +281,7 @@ mod tests {
         assert_eq!(items[2].image_filename, None);
     }
 
-    /// 恢复要把云端那份写回正主，且本机字段不能被带走
+    /// 恢复要把云端那份写回原文件，且本机字段不能被带走
     #[test]
     fn restore_keeps_machine_fields_and_deletes_the_copy() {
         let project_id = new_project("restore");
@@ -335,7 +335,7 @@ mod tests {
         assert!(resolve(&dir, "records/a.jpg.json.conflict-1").is_ok());
     }
 
-    /// 正主删掉时它的副本一起走，别人的不动
+    /// 原文件删掉时它的副本同时删掉，其余副本不动
     #[test]
     fn remove_copies_of_takes_only_its_own_copies() {
         let dir = scratch_dir("purge");

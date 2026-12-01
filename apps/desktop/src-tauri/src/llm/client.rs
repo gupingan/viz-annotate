@@ -59,7 +59,7 @@ pub async fn send(
         ));
     }
 
-    // 有的代理不认 stream，照样给一份完整 JSON。认 content-type 分岔，别当空回答吞掉
+    // 有的代理不认 stream，照样给一份完整 JSON。按 content-type 分岔，别把这种响应当成空回答静默丢弃
     let is_json = resp
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
@@ -269,7 +269,7 @@ mod tests {
         assert_eq!(reply.tool_calls[0].input["a"], 1);
     }
 
-    /// openai 的文字与工具分片各自到，最后一并拼回
+    /// openai 的文字与工具分片各自到，最后统一拼回
     #[test]
     fn accumulates_openai_text_and_tool_calls() {
         let mut a = acc(crate::models::PROVIDER_OPENAI);

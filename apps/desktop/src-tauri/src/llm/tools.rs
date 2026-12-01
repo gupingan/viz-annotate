@@ -1,6 +1,6 @@
 //! 报给模型的工具。
 //!
-//! 声明在这里，**执行在前端**：改动要走前端的命令层才能进撤销栈、才能刷新画布。
+//! 声明在这里，执行在前端：改动要走前端的命令层才能进撤销栈、才能刷新画布。
 //! 这一层只管说清楚有哪几件工具、每件要哪条权限，跑完的结果由
 //! `commands::agent` 回填。
 
@@ -47,7 +47,7 @@ pub fn permission_of(name: &str) -> Option<Permission> {
         TOOL_ANNOTATION_ADD | TOOL_ANNOTATION_PATCH | TOOL_ANNOTATION_REMOVE => {
             Some(Permission::EditAnnotations)
         }
-        // 预测落下来的也是标注，跟手画的走同一条权限
+        // 预测落下来的也是标注，与手画的走同一条权限
         TOOL_PREDICT_RUN => Some(Permission::EditAnnotations),
         TOOL_LABEL_ADD | TOOL_LABEL_RENAME | TOOL_LABEL_DELETE => Some(Permission::EditLabels),
         TOOL_IMAGE_DELETE => Some(Permission::DeleteImages),
@@ -437,13 +437,12 @@ mod tests {
         assert_eq!(specs().len(), 14);
     }
 
-    /// 预测落下来的也是标注，跟手画的走同一条权限
     #[test]
     fn predict_runs_under_edit_annotations() {
         assert_eq!(permission_of(TOOL_PREDICT_RUN), Some(Permission::EditAnnotations));
     }
 
-    /// 回滚走它自己的那条开关，别落到 editAnnotations 上
+    /// 回滚走它自己的那条开关，不落到 editAnnotations 上
     #[test]
     fn revert_asks_for_revert_changes() {
         assert_eq!(
@@ -512,7 +511,7 @@ mod tests {
         assert_eq!(permission_of(TOOL_SYNC_PUSH), Some(Permission::PushSync));
     }
 
-    /// 删图必须点名，没有默认值，模型不能顺手把整批图一起删了
+    /// 删图必须点名，没有默认值
     #[test]
     fn image_delete_requires_an_explicit_list() {
         let spec = specs()

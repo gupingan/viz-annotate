@@ -26,7 +26,7 @@ pub fn pause_until(config_dir: &Path, remote_id: &str) -> Option<DateTime<Utc>> 
     if until.is_some() {
         return until;
     }
-    // 过期的顺手清掉，不然文件里会一直堆着
+    // 过期的清掉，不然文件里会一直堆着
     if state.paused_until.remove(remote_id).is_some() {
         let _ = state.save(config_dir);
     }

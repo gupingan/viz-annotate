@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
- * JsonEditor —— JSON 专用编辑器，基于 BaseEditor。
+ * JsonEditor：JSON 专用编辑器，基于 BaseEditor。
  *
  * 提供 JSON 语法高亮 + 双层校验 + 错误精确定位：
- * 1. **语法校验**：`JSON.parse` 失败时从错误消息提取字符位置，渲染红色波浪线
- * 2. **结构校验**：通过 Lezer 语法树遍历 `Property` 节点，
+ * 1. 语法校验：`JSON.parse` 失败时从错误消息提取字符位置，渲染红色波浪线
+ * 2. 结构校验：通过 Lezer 语法树遍历 `Property` 节点，
  * 精确获取每个 key 的文档位置，调用 `validateEntry` 回调逐条校验
  *
  * ```vue
@@ -85,7 +85,7 @@ const parseError = ref<string | null>(null);
 /** 语法是否合法（computed，由 parseError 驱动） */
 const isValid = computed(() => parseError.value === null);
 
-/** BaseEditor 组件实例引用（用于访问 CodeMirror view） */
+/** BaseEditor 组件实例引用，可取到 CodeMirror view */
 const baseEditorRef = ref<InstanceType<typeof BaseEditor>>();
 
 /**

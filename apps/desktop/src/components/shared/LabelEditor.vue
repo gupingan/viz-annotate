@@ -193,7 +193,7 @@ async function pasteLabels() {
 </template>
 
 <style>
-/* Non-scoped: ghost is appended to body by fallback-on-body */
+/* 非 scoped：ghost 由 fallback-on-body 挂到 body 下 */
 .drag-ghost {
   opacity: 0.4;
   background: var(--secondary-color) !important;

@@ -5,11 +5,11 @@
  * 目的：验证 canvas-engine 的可扩展性，应用层可实现自定义绘图工具。
  *
  * 演示的引擎特性：
- * - **IInteractionTool 接口**：应用层实现 onMouseDown/onMouseMove/onMouseUp/cancel/drawPreview
- * - **自动接入 undo/redo**：自定义工具通过 shapeLayer.add() 创建的形状自动走命令链路
- * - **ShapeSerializer**：自定义工具创建的形状可正确导出/导入 JSON
- * - **SceneEvent**：自定义工具触发的形状变化正确发出 sceneChange 事件
- * - **drawPreview()**：工具在拖拽过程中绘制虚线预览（Canvas 2D API）
+ * - IInteractionTool 接口：应用层实现 onMouseDown/onMouseMove/onMouseUp/cancel/drawPreview
+ * - 自动接入 undo/redo：自定义工具通过 shapeLayer.add() 创建的形状自动走命令链路
+ * - ShapeSerializer：自定义工具创建的形状可正确导出/导入 JSON
+ * - SceneEvent：自定义工具触发的形状变化正确发出 sceneChange 事件
+ * - drawPreview()：工具在拖拽过程中绘制虚线预览（Canvas 2D API）
  *
  * 关键交互：
  * - 选择「五角星」工具，在画布上点击（固定大小）或拖拽（自定义大小）绘制五角星

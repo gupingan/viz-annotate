@@ -12,7 +12,7 @@ import { inject, provide } from 'vue';
  * 「点外部或按 Esc 才关」，与模态窗口一致。见 HoverCard.vue 的 handleOpenChange。
  */
 export interface HoverCardHold {
-  /** 面板根元素的标记值，落到 data-hover-card-panel 上，作为拿不到 DOM 引用时的兜底 */
+  /** 面板根元素的标记值，落到 data-hover-card-panel 上，拿不到 DOM 引用时的回退值 */
   id: string;
   /** 面板被 pointerdown / focusin 命中后调用，进入钉住状态 */
   markTouched(): void;

@@ -1,10 +1,4 @@
-/// 辅助标注推理命令 —— Tauri IPC 接口层。
-///
-/// 所有推理逻辑委托给 `predict/` 子模块，本模块只负责：
-/// 1. Tauri State 管理
-/// 2. 参数转换
-/// 3. 按 provider 分发到对应推理模块
-/// 4. 配置文件读写（predict.json）
+//! 辅助标注推理命令。推理逻辑在 `inference/`，此层只做参数转换、State 管理和按 provider 分发。
 use ort::session::Session;
 use std::path::PathBuf;
 use tauri::State;
@@ -32,7 +26,7 @@ pub async fn load_predict_model(
         Some(p) if !p.is_empty() => PathBuf::from(&p),
         _ => PathBuf::from(&project_dir),
     };
-    let resolved = yolo_onnx::load_model_from_path(&search_path)?;
+    let resolved = yolo_onnx::resolve_onnx_path(&search_path)?;
     let name = resolved
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
@@ -74,7 +68,7 @@ pub async fn unload_predict_model(state: State<'_, InferenceState>) -> Result<()
 // ===================== 推理 =====================
 
 /// 确保模型已加载（首次调用时自动加载，模型路径变更时重新加载）。
-fn ensure_loaded(
+fn ensure_model_loaded(
     state: &State<'_, InferenceState>,
     project_dir: &str,
     model_path: Option<&str>,
@@ -95,7 +89,7 @@ fn ensure_loaded(
         return Ok(());
     }
 
-    let resolved = yolo_onnx::load_model_from_path(&search_path)?;
+    let resolved = yolo_onnx::resolve_onnx_path(&search_path)?;
     let session = Session::builder()
         .map_err(|e| {
             AppError::with(
@@ -192,7 +186,7 @@ pub async fn run_predict_with_config(
     }
 
     // ---- yolo-onnx：本地 ONNX 推理 ----
-    ensure_loaded(&state, &project_dir, Some(&config.yolo_onnx.model_path))?;
+    ensure_model_loaded(&state, &project_dir, Some(&config.yolo_onnx.model_path))?;
 
     let is_seg = task_type.as_deref() == Some("segment");
     let is_obb = task_type.as_deref() == Some("obb");
@@ -223,7 +217,7 @@ pub async fn run_predict_with_config(
     if is_obb {
         // OBB 推理：单输出 tensor + obb 后处理
         let (output, orig_w, orig_h, scale, pad_x, pad_y) =
-            yolo_onnx::run_inference(session, &image_path, config.yolo_onnx.input_size)?;
+            yolo_onnx::run_forward(session, &image_path, config.yolo_onnx.input_size)?;
 
         let obb_dets = yolo_onnx::yolo_obb_postprocess(
             &output,
@@ -268,7 +262,7 @@ pub async fn run_predict_with_config(
     if is_pose {
         // Pose 推理：单输出 tensor + pose 后处理
         let (output, orig_w, orig_h, scale, pad_x, pad_y) =
-            yolo_onnx::run_inference(session, &image_path, config.yolo_onnx.input_size)?;
+            yolo_onnx::run_forward(session, &image_path, config.yolo_onnx.input_size)?;
 
         // 从 class_names 推断关键点数量：features = 4 + 1 + nk*3
         let features = if output.shape.len() == 3 {
@@ -316,7 +310,7 @@ pub async fn run_predict_with_config(
     if is_seg {
         // 分割推理
         let (det_out, proto_out, orig_w, orig_h, scale, pad_x, pad_y) =
-            yolo_onnx::run_seg_inference(session, &image_path, config.yolo_onnx.input_size)?;
+            yolo_onnx::run_seg_forward(session, &image_path, config.yolo_onnx.input_size)?;
 
         let seg_dets = yolo_onnx::yolo_seg_postprocess(
             &det_out,
@@ -356,7 +350,7 @@ pub async fn run_predict_with_config(
         Ok(results)
     } else {
         // 检测推理：优先尝试 seg 推理（2 输出模型可正确跳过 mask 系数）
-        match yolo_onnx::run_seg_inference(session, &image_path, config.yolo_onnx.input_size) {
+        match yolo_onnx::run_seg_forward(session, &image_path, config.yolo_onnx.input_size) {
             Ok((det_out, proto_out, orig_w, orig_h, scale, pad_x, pad_y)) => {
                 // 分割模型用于检测：用 seg 后处理，只取 bbox
                 let seg_dets = yolo_onnx::yolo_seg_postprocess(
@@ -398,7 +392,7 @@ pub async fn run_predict_with_config(
             Err(_) => {
                 // 标准检测模型（单输出）
                 let (output, orig_w, orig_h, scale, pad_x, pad_y) =
-                    yolo_onnx::run_inference(session, &image_path, config.yolo_onnx.input_size)?;
+                    yolo_onnx::run_forward(session, &image_path, config.yolo_onnx.input_size)?;
                 let detections = yolo_onnx::yolo_postprocess(
                     &output,
                     config.common.conf_threshold,
@@ -464,7 +458,7 @@ pub async fn load_class_names_from_model(
     model_path: String,
 ) -> Result<std::collections::HashMap<String, String>, AppError> {
     let path = PathBuf::from(&model_path);
-    let resolved = yolo_onnx::load_model_from_path(&path)?;
+    let resolved = yolo_onnx::resolve_onnx_path(&path)?;
     let session = Session::builder()
         .map_err(|e| {
             AppError::with(

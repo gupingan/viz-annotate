@@ -79,7 +79,7 @@ pub enum PushMode {
 
 /// 副本名拆出来的东西。
 pub(crate) struct ConflictName {
-    /// 正主文件名
+    /// 原文件名
     pub original: String,
     /// 留下副本的是哪台连接。旧格式没这一段
     pub provider: Option<String>,
@@ -107,7 +107,7 @@ pub(crate) fn split_conflict_name(name: &str) -> Option<ConflictName> {
     })
 }
 
-/// 把将被替换的那份存成正主旁边的副本，返回副本路径。
+/// 把将被替换的那份存成原文件旁边的副本，返回副本路径。
 ///
 /// 项目与 settings.json 共用这一份命名规则。写不下就报错：留不下副本就不该覆盖。
 pub(crate) fn save_copy(original: &Path, body: &str, provider: &str) -> Result<PathBuf, AppError> {
@@ -164,7 +164,7 @@ pub(crate) fn same_content(a: &str, b: &str) -> bool {
 
 /// 远端 cfg 里的 id 必须等于远端目录名，不一致就返回那份 id。
 ///
-/// 对不上说明这份是从别的项目拷来的，动它就会与正主共用身份。老数据没有 id，
+/// 对不上说明这份是从别的项目拷来的，动它就会与原文件共用身份。老数据没有 id，
 /// 那种放行：它只是还没被赋过身份。
 pub fn remote_id_conflict(cfg_body: &str, project_id: &str) -> Option<String> {
     let in_file = serde_json::from_str::<serde_json::Value>(cfg_body)
@@ -254,7 +254,7 @@ mod tests {
         assert_eq!(legacy.created_at, 1719);
     }
 
-    /// 写下去的名字必须拆得回来，正主名里带点也不例外
+    /// 写下去的名字必须拆得回来，原名里带点也不例外
     #[test]
     fn conflict_name_round_trips_through_save_copy() {
         let dir = std::env::temp_dir().join(format!("viz-copy-{}", std::process::id()));

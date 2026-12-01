@@ -107,7 +107,7 @@ struct PredictResponse {
 
 #[derive(Deserialize)]
 struct PredictImage {
-    /// [width, height] of the image
+    /// 图片尺寸，格式 [width, height]
     #[serde(default)]
     shape: Vec<f64>,
     results: Vec<ApiDetection>,

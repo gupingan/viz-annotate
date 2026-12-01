@@ -13,7 +13,7 @@ import { useProjectStore } from '@/stores/project';
  * 侧栏面板分发器：按 `pk` 挑一个面板渲染，并把子组件的事件转给父级。
  *
  * **数据不再从这里过。** 面板各自 `useProjectStore()` 读自己要的东西，
- * 这里只留确实不属于 store 的三样：
+ * 只留确实不属于 store 的三样：
  * - `placing` / `hoveredKpIndex` / `selectedVertexIndex` —— 画布与面板之间的联动状态，住在工作台页面
  * - `pk` / `collapsed` —— 布局
  */

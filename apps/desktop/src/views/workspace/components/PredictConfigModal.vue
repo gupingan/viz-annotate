@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 推理配置弹窗，按 provider 分 YOLO ONNX、Ultralytics API、Python 脚本三套表单。 */
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { InfoIcon, PlusIcon, XIcon, Loader2Icon, ListChecksIcon, SearchIcon } from '@lucide/vue';
@@ -42,7 +43,6 @@ const toast = useToast();
 
 const props = defineProps<{
   visible: boolean;
-  /** 项目 ID */
   projectId: string;
   imageDir: string;
   /** 项目里的图片文件名，选图区用它，不依赖图片列表面板 */
@@ -288,12 +288,12 @@ const labelOptionsMap = computed(() =>
   Object.fromEntries(labelOptions.value.map(o => [o.value, { label: o.label, color: o.color }])),
 );
 
-/** Convert stored value ('' for active label) to Select-compatible value */
+/** 存储值转成 Select 可用的值：'' 表示当前激活标签 */
 function toSelectVal(stored: string): string {
   return stored === '' ? ACTIVE_LABEL_SENTINEL : stored;
 }
 
-/** Convert Select value back to stored value */
+/** Select 值转回存储值 */
 function fromSelectVal(selectVal: string): string {
   return selectVal === ACTIVE_LABEL_SENTINEL ? '' : selectVal;
 }
@@ -514,7 +514,7 @@ function insertSdkTemplate() {
 
       <ScrollArea class="max-h-[65vh] pr-4">
         <div class="flex flex-col gap-4">
-          <!-- Provider -->
+          <!-- 推理提供者 -->
           <div class="flex flex-col gap-1.5">
             <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
               t('predict.provider')
@@ -531,7 +531,7 @@ function insertSdkTemplate() {
             </Select>
           </div>
 
-          <!-- YOLO ONNX -->
+          <!-- YOLO ONNX 分支 -->
           <template v-if="config.provider === 'yolo-onnx'">
             <div class="flex flex-col gap-1.5">
               <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
@@ -596,7 +596,7 @@ function insertSdkTemplate() {
             </div>
           </template>
 
-          <!-- Vision API -->
+          <!-- 视觉 API 分支 -->
           <template v-if="config.provider === 'ultralytics-api'">
             <!-- 模式切换：平台 / 自部署 -->
             <div class="flex flex-col gap-1.5">
@@ -645,12 +645,12 @@ function insertSdkTemplate() {
                 </div>
               </div>
 
-              <!-- Error -->
+              <!-- 错误提示 -->
               <div v-if="ulError" class="text-[11px] text-destructive">
                 {{ ulError }}
               </div>
 
-              <!-- Loading -->
+              <!-- 加载提示 -->
               <div v-if="ulLoading" class="text-[11px] text-muted-foreground">Loading...</div>
 
               <!-- Project + Model Select（始终显示，无数据时为空） -->
@@ -775,7 +775,7 @@ function insertSdkTemplate() {
             </div>
           </template>
 
-          <!-- Python Script -->
+          <!-- Python 脚本分支 -->
           <template v-if="config.provider === 'python-script'">
             <div class="flex flex-col gap-1.5">
               <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
@@ -892,7 +892,7 @@ function insertSdkTemplate() {
             />
           </div>
 
-          <!-- Class Names -->
+          <!-- 类别名 -->
           <div class="flex flex-col gap-1.5">
             <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
               t('predict.classNames')
@@ -920,7 +920,7 @@ function insertSdkTemplate() {
             </div>
           </div>
 
-          <!-- Label Mapping -->
+          <!-- 标签映射 -->
           <div class="flex flex-col gap-1.5">
             <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
               t('predict.labelMapping')
@@ -1035,7 +1035,7 @@ function insertSdkTemplate() {
     </DialogContent>
   </Dialog>
 
-  <!-- Class Names Editor sub-dialog -->
+  <!-- 编辑类别名子弹窗 -->
   <Dialog :open="showClassEditor" @update:open="showClassEditor = false">
     <DialogContent class="z-[100] sm:max-w-[440px]">
       <DialogHeader>

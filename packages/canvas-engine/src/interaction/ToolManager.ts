@@ -41,7 +41,7 @@ export class ToolManager {
   /** mouseDown 时采集的形状 ID 集合（用于 mouseUp 时检测工具新建的形状） */
   private _mouseDownShapeIds: Set<string> | null = null;
 
-  /** resize handle 检测半径（世界坐标单位） */
+  /** resize handle 检测半径。当前生效的是 PointerMode.handleSize（屏幕像素，按 scale 折算），此字段无读取方 */
   handleSize: number = 8;
 
   /**
@@ -559,8 +559,8 @@ export class ToolManager {
         if (this._pointerModeConfig === 'coupled') {
           // 先取消活动工具（如 PoseRectTool 退出关键点放置）
           this._activeTool?.cancel?.();
-          // 退出 Group 编辑模式：handleEsc 会顺手把整组重新选上，收下就走，
-          // 不能接着 clearSelection —— 那一下会把「退出编辑态」退成「清空选中」。
+          // 退出 Group 编辑模式时 handleEsc 会把整组重新选上，收下就走。
+          // 再走 clearSelection 会把「退出编辑态」变成「清空选中」。
           if (this._selection.isEditingGroup && this.pointerMode.groupEditor.handleEsc(c)) {
             draw();
             return true;

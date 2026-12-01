@@ -244,7 +244,7 @@ export class SegmentBVH {
  * 边数 ≤ LEAF_MAX_SIZE 时使用暴力搜索（避免 BVH 构建开销），
  * 否则构建 BVH 加速查询。
  *
- * 注意：此函数每次调用都会重建 BVH。
+ * 此函数每次调用都会重建 BVH。
  * 对于需要反复查询同一多边形的场景（如 mousemove），
  * 应直接使用 SegmentBVH 实例缓存：
  *
@@ -332,7 +332,7 @@ export interface ObbParams {
  * 从 4 角点推算 OBB 参数。
  * 角点顺序：左上→右上→右下→左下（顺时针）。
  *
- * **这里是 OBB 参数化的唯一实现**，`packages/utils/src/obb-geometry.ts` 只做字段名适配
+ * 这里是 OBB 参数化的唯一实现，`packages/utils/src/obb-geometry.ts` 只做字段名适配
  * （那边叫 `w`/`h`，这边叫 `width`/`height`）。要改公式只改这一处。
  *
  * 入参放宽成结构化的 {@link Vector2d}：`Vector2` 天然满足它，调用方无感。
