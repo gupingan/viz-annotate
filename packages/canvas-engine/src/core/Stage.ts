@@ -643,7 +643,6 @@ export class Stage extends Container {
     if (val === undefined) return this._resizeHandleSize;
     this._resizeHandleSize = val;
     if (this._toolManager) {
-      this._toolManager.handleSize = val;
       this._toolManager.pointerMode.handleSize = val;
     }
     return this;
@@ -659,7 +658,6 @@ export class Stage extends Container {
         this._keyBindings,
         this._cursorMap,
       );
-      this._toolManager.handleSize = this._resizeHandleSize;
       this._toolManager.pointerMode.handleSize = this._resizeHandleSize;
     }
     return this._toolManager;

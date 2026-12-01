@@ -234,6 +234,15 @@ describe('ShapeSerializer', () => {
       expect(children[1]!.className).toBe('Circle');
     });
 
+    it('locked 与 listening 往返', () => {
+      const group = new Group({ locked: true, listening: false });
+      group.add(new Rect({ x: 0, y: 0, width: 10, height: 10 }));
+
+      const restored = ShapeSerializer.deserialize(ShapeSerializer.serialize([group])) as Group[];
+      expect(restored[0]!.locked()).toBe(true);
+      expect(restored[0]!.listening()).toBe(false);
+    });
+
     it('嵌套 Group 往返', () => {
       const outer = new Group();
       const inner = new Group();

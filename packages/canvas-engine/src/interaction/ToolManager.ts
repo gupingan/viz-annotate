@@ -41,9 +41,6 @@ export class ToolManager {
   /** mouseDown 时采集的形状 ID 集合（用于 mouseUp 时检测工具新建的形状） */
   private _mouseDownShapeIds: Set<string> | null = null;
 
-  /** resize handle 检测半径。当前生效的是 PointerMode.handleSize（屏幕像素，按 scale 折算），此字段无读取方 */
-  handleSize: number = 8;
-
   /**
    * 指针交互模块（coupled 模式下作为所有工具的共享指针层）
    * @readonly

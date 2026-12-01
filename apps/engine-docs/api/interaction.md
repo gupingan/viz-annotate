@@ -14,7 +14,7 @@ const toolMgr = stage.getToolManager();
 ```ts
 toolMgr.activeTool: IInteractionTool | null  // 当前活动工具
 toolMgr.pointerMode: PointerMode             // PointerMode 实例（只读）
-toolMgr.handleSize: number                   // resize handle 检测半径（默认 8）
+toolMgr.pointerMode.handleSize: number       // resize handle 检测半径，屏幕像素（默认 6）
 toolMgr.keyManager: KeyboardShortcutManager  // 快捷键管理器
 toolMgr.cursorManager: CursorManager         // 光标管理器
 ```

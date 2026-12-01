@@ -46,10 +46,7 @@ export class Group extends Container {
     return this;
   }
 
-  /**
-   * 获取 Group 的轴对齐包围盒（AABB），合并所有子节点的边界。
-   * @returns 包含 x, y, width, height 的矩形对象
-   */
+  /** 合并所有子节点的边界，得到 Group 的轴对齐包围盒 */
   getClientRect(): IRect {
     const children = this.getChildren();
     if (children.length === 0) {
@@ -92,6 +89,8 @@ export class Group extends Container {
       rotation: this.rotation(),
       opacity: this.opacity(),
       visible: this.visible(),
+      listening: this.listening(),
+      locked: this._locked,
       name: this.name(),
     };
   }

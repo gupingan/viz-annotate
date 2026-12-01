@@ -130,6 +130,7 @@ export function registerDefaultTypes(): void {
     Group: data => {
       const g = new Group();
       applyBaseProps(g, data);
+      if (data.locked) g.locked(true);
       return g;
     },
   });
