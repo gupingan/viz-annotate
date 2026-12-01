@@ -717,6 +717,7 @@
     "title": "Agent",
     "close": "关闭面板",
     "noModel": "未选模型",
+    "switchModel": "切换模型",
     "fold": "收起",
     "unfold": "展开全文",
     "tabs": {

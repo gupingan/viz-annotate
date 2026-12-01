@@ -58,27 +58,36 @@ const showThinking = computed(() => agent.activeModel?.thinking ?? false);
 const messages = computed(() => agent.activeSession?.messages ?? []);
 
 /** 展开的思考段、展开的长消息，按消息下标记 */
-const openThinking = ref(new Set<number>());
-const openLong = ref(new Set<number>());
-const openTool = ref(new Set<number>());
+const openThinking = ref(new Set<string>());
+const openLong = ref(new Set<string>());
+const openTool = ref(new Set<string>());
 
-function toggleSet(set: Ref<Set<number>>, index: number) {
+function toggleSet(set: Ref<Set<string>>, key: string) {
   const next = new Set(set.value);
-  if (next.has(index)) next.delete(index);
-  else next.add(index);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
   set.value = next;
 }
 
-function toggleThinking(index: number) {
-  toggleSet(openThinking, index);
+/**
+ * 一条消息的身份。按下标记会串：回滚把第 N 点及其之后的发言整段裁掉，
+ * 下标全部前移，展开态就悄悄挂到别的发言上；换会话同理。
+ * 工具行的 at 与同轮文本行相同，所以带 tool.id。
+ */
+function msgKey(m: { at: string; tool?: { id: string } | null }): string {
+  return m.tool?.id ?? m.at;
 }
 
-function toggleLongText(index: number) {
-  toggleSet(openLong, index);
+function toggleThinking(key: string) {
+  toggleSet(openThinking, key);
 }
 
-function toggleTool(index: number) {
-  toggleSet(openTool, index);
+function toggleLongText(key: string) {
+  toggleSet(openLong, key);
+}
+
+function toggleTool(key: string) {
+  toggleSet(openTool, key);
 }
 
 /** 自己发的超过这就折叠，三行上下。模型输出不折 */
@@ -145,8 +154,9 @@ const pickScroller = ref<HTMLElement | null>(null);
  * 当前图单列一个开关是因为它跟着浏览走，每问一句都要带时不用反复挑。
  */
 const sendImages = computed(() => {
+  if (!canReadImages.value) return [];
   const out: string[] = [];
-  if (canReadImages.value && withImage.value && currentImage.value) out.push(currentImage.value);
+  if (withImage.value && currentImage.value) out.push(currentImage.value);
   for (const name of extraImages.value) if (!out.includes(name)) out.push(name);
   return out;
 });
@@ -166,11 +176,13 @@ const {
 } = useVirtualRange(pickScroller, pickRows);
 
 function isPicked(name: string) {
-  return name === currentImage.value ? withImage.value : extraImages.value.includes(name);
+  return sendImages.value.includes(name);
 }
 
 function togglePick(name: string) {
   if (name === currentImage.value) {
+    // 当前图只由 withImage 表达，两份身份并存就会「看着没选却发出去了」
+    extraImages.value = extraImages.value.filter(n => n !== name);
     withImage.value = !withImage.value;
     return;
   }
@@ -180,8 +192,8 @@ function togglePick(name: string) {
 }
 
 function removeAttached(name: string) {
+  extraImages.value = extraImages.value.filter(n => n !== name);
   if (name === currentImage.value) withImage.value = false;
-  else extraImages.value = extraImages.value.filter(n => n !== name);
 }
 
 /** 一次性摘掉全部挑好的图 */
@@ -280,20 +292,20 @@ watch(
 // ==================== 复制与剪贴板 ====================
 
 /** 刚复制过的那条：图标换成对勾回一下，不弹 toast */
-const copiedIndex = ref<number | null>(null);
+const copiedKey = ref<string | null>(null);
 
-function flashCopied(index: number) {
-  copiedIndex.value = index;
+function flashCopied(key: string) {
+  copiedKey.value = key;
   setTimeout(() => {
-    if (copiedIndex.value === index) copiedIndex.value = null;
+    if (copiedKey.value === key) copiedKey.value = null;
   }, 1500);
 }
 
-async function copyText(text: string, index: number) {
+async function copyText(text: string, key: string) {
   if (!text) return;
   try {
     await writeText(text);
-    flashCopied(index);
+    flashCopied(key);
   } catch (e) {
     toast.error(String(e));
   }
@@ -399,6 +411,13 @@ function startRename(id: string, title: string) {
   renameDraft.value = title;
 }
 
+/** 输入法候选窗开着时 Enter 是选词，别拿半截拼音去提交改名 */
+function commitRenameOnEnter(e: KeyboardEvent, id: string) {
+  if (e.isComposing) return;
+  e.preventDefault();
+  void commitRename(id);
+}
+
 async function commitRename(id: string) {
   const title = renameDraft.value.trim();
   renamingId.value = null;
@@ -432,6 +451,16 @@ async function select(id: string) {
   } catch (e) {
     toast.error(String(e));
   }
+}
+
+/**
+ * Enter 在输入法里是确认候选词，不是发送。合成态直接放行给输入法，
+ * 否则 .prevent 吞掉上屏那一下，框里空着就什么也不发、留着上一句就整句误发。
+ */
+function onEnter(e: KeyboardEvent) {
+  if (e.isComposing) return;
+  e.preventDefault();
+  void send();
 }
 
 async function send() {
@@ -532,14 +561,17 @@ onMounted(() => void reload());
           <div
             v-for="s in agent.sessions"
             :key="s.id"
-            class="group/item flex items-center gap-1 rounded-md px-1.5 py-1 hover:bg-muted"
+            class="group/item flex items-center gap-1 rounded-md px-1.5 py-1"
+            :class="
+              s.id === agent.activeSessionId ? 'bg-primary/10' : 'hover:bg-muted'
+            "
           >
             <!-- 就地改名 -->
             <template v-if="renamingId === s.id">
               <Input
                 v-model="renameDraft"
                 class="h-6 flex-1 text-xs"
-                @keydown.enter="commitRename(s.id)"
+                @keydown.enter="commitRenameOnEnter($event, s.id)"
                 @keydown.esc.stop="cancelRename"
               />
               <Button
@@ -567,7 +599,7 @@ onMounted(() => void reload());
                 :title="agent.busy ? t('agent.session.busySwitch') : undefined"
                 @click="choose(s.id)"
               >
-                <p class="m-0 truncate text-xs">
+                <p class="m-0 truncate text-xs" :title="s.title || t('agent.session.untitled')">
                   {{ s.title || t('agent.session.untitled') }}
                 </p>
                 <p class="m-0 truncate text-[10px] text-muted-foreground tabular-nums">
@@ -578,9 +610,9 @@ onMounted(() => void reload());
               <Button
                 size="sm"
                 variant="ghost"
-                class="h-6 w-6 shrink-0 p-0 text-muted-foreground opacity-0 group-hover/item:opacity-100"
+                class="h-6 w-6 shrink-0 p-0 text-muted-foreground opacity-0 group-hover/item:enabled:opacity-100 group-focus/item:enabled:opacity-100 disabled:pointer-events-auto disabled:cursor-not-allowed"
                 :disabled="agent.busy"
-                :title="t('agent.session.rename')"
+                :title="agent.busy ? t('agent.session.busySwitch') : t('agent.session.rename')"
                 @click="startRename(s.id, s.title)"
               >
                 <Icon name="pencil" :size="11" />
@@ -588,9 +620,13 @@ onMounted(() => void reload());
               <Button
                 size="sm"
                 variant="ghost"
-                class="h-6 w-6 shrink-0 p-0 text-muted-foreground opacity-0 group-hover/item:opacity-100"
+                class="h-6 w-6 shrink-0 p-0 text-muted-foreground opacity-0 group-hover/item:enabled:opacity-100 group-focus/item:enabled:opacity-100 disabled:pointer-events-auto disabled:cursor-not-allowed"
                 :disabled="agent.busy && s.id === agent.activeSessionId"
-                :title="t('common.delete')"
+                :title="
+                  agent.busy && s.id === agent.activeSessionId
+                    ? t('agent.session.busySwitch')
+                    : t('common.delete')
+                "
                 @click="remove(s.id)"
               >
                 <Icon name="trash" :size="11" />
@@ -621,7 +657,8 @@ onMounted(() => void reload());
     >
       <div class="flex items-baseline gap-1.5">
         <span class="shrink-0 text-[10px] text-muted-foreground">{{ topLine.who }}</span>
-        <span class="min-w-0 flex-1 truncate text-[11px]">{{ topLine.text }}</span>
+        <!-- 过长走三行渐隐，与气泡里同一套；省略号读不出「还有内容」 -->
+        <span class="clamp-lines min-w-0 flex-1 text-[11px]">{{ topLine.text }}</span>
       </div>
       <!-- 随行的图摆右下角，多的收进浮动清单。点名字直接打开那张图 -->
       <div v-if="topLine.images.length" class="flex justify-end" @click.stop>
@@ -658,7 +695,7 @@ onMounted(() => void reload());
               <p
                 class="m-0 whitespace-pre-wrap font-mono text-[10px] leading-snug text-muted-foreground"
                 :class="
-                  m.tool.output.length > 120 && !openTool.has(i) ? 'clamp-lines' : 'break-words'
+                  m.tool.output.length > 120 && !openTool.has(msgKey(m)) && 'clamp-lines'
                 "
               >
                 {{ m.tool.output }}
@@ -667,9 +704,9 @@ onMounted(() => void reload());
                 v-if="m.tool.output.length > 120"
                 type="button"
                 class="tap absolute bottom-0.5 right-0.5 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground opacity-0 hover:text-foreground group-hover/tool:opacity-100"
-                @click="toggleTool(i)"
+                @click="toggleTool(msgKey(m))"
               >
-                {{ openTool.has(i) ? t('agent.fold') : t('agent.unfold') }}
+                {{ openTool.has(msgKey(m)) ? t('agent.fold') : t('agent.unfold') }}
               </button>
             </div>
             <p v-else class="m-0 text-[10px] text-muted-foreground">
@@ -699,20 +736,20 @@ onMounted(() => void reload());
             <button
               type="button"
               class="tap flex items-center gap-1 text-[10px] text-muted-foreground tabular-nums hover:text-foreground"
-              @click="toggleThinking(i)"
+              @click="toggleThinking(msgKey(m))"
             >
               <Icon
                 name="chevron-down"
                 :size="10"
                 class="transition-transform"
-                :class="openThinking.has(i) ? 'rotate-180' : ''"
+                :class="openThinking.has(msgKey(m)) ? 'rotate-180' : ''"
               />
               <span>
                 {{ t('agent.session.thoughtFor', { seconds: formatSeconds(m.thinkingSeconds) }) }}
               </span>
             </button>
             <p
-              v-if="openThinking.has(i)"
+              v-if="openThinking.has(msgKey(m))"
               class="m-0 max-w-[92%] whitespace-pre-wrap break-words rounded-md border border-dashed px-2 py-1 text-[11px] leading-snug text-muted-foreground"
             >
               {{ m.thinking }}
@@ -730,17 +767,17 @@ onMounted(() => void reload());
               <div class="relative">
                 <p
                   class="m-0 whitespace-pre-wrap break-words"
-                  :class="m.text.length > LONG_TEXT && !openLong.has(i) ? 'clamp-lines' : ''"
+                  :class="m.text.length > LONG_TEXT && !openLong.has(msgKey(m)) && 'clamp-lines'"
                 >
                   {{ m.text }}
                 </p>
                 <button
                   v-if="m.text.length > LONG_TEXT"
                   type="button"
-                  class="tap absolute bottom-0.5 right-0.5 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground opacity-0 hover:text-foreground group-hover/msg:opacity-100"
-                  @click="toggleLongText(i)"
+                  class="tap absolute bottom-0.5 right-0.5 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/msg:opacity-100 group-focus-within/msg:opacity-100"
+                  @click="toggleLongText(msgKey(m))"
                 >
-                  {{ openLong.has(i) ? t('agent.fold') : t('agent.unfold') }}
+                  {{ openLong.has(msgKey(m)) ? t('agent.fold') : t('agent.unfold') }}
                 </button>
               </div>
               <!-- 带图清单贴气泡右下角，用框和正文分开。点名字直接打开那张图 -->
@@ -756,13 +793,13 @@ onMounted(() => void reload());
             <button
               v-if="m.text"
               type="button"
-              class="tap flex items-center gap-1 text-[10px] text-muted-foreground opacity-0 hover:text-foreground group-hover/msg:opacity-100"
+              class="tap flex items-center gap-1 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/msg:opacity-100 group-focus-within/msg:opacity-100"
               :title="t('agent.session.copy')"
-              @click="copyText(m.text, i)"
+              @click="copyText(m.text, msgKey(m))"
             >
-              <Icon :name="copiedIndex === i ? 'check' : 'clipboard-copy'" :size="11" />
+              <Icon :name="copiedKey === msgKey(m) ? 'check' : 'clipboard-copy'" :size="11" />
               <span>{{
-                copiedIndex === i ? t('agent.session.copied') : t('agent.session.copy')
+                copiedKey === msgKey(m) ? t('agent.session.copied') : t('agent.session.copy')
               }}</span>
             </button>
 
@@ -857,7 +894,7 @@ onMounted(() => void reload());
             v-model="draft"
             class="max-h-[96px] min-h-[52px] text-xs"
             :placeholder="t('agent.session.sayPh')"
-            @keydown.enter.exact.prevent="send"
+            @keydown.enter.exact="onEnter"
           />
         </ContextMenuTrigger>
         <ContextMenuContent>

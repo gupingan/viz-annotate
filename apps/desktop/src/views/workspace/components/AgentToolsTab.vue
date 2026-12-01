@@ -7,9 +7,7 @@
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Badge, Button } from '@viz-annotate/ui';
-import { AGENT_PERMISSION_DEFS, type AgentPermissionKey } from '@viz-annotate/types';
-import { Icon } from '@/components/icons';
+import { AGENT_PERMISSION_DEFS } from '@viz-annotate/types';
 import { useAgentStore } from '@/stores/agent';
 
 const { t } = useI18n();
@@ -60,7 +58,7 @@ function goPermissions() {
       <div
         v-for="row in rows"
         :key="row.name"
-        class="shrink-0 rounded-md border border-border px-2 py-1.5"
+        class="group/tool relative shrink-0 rounded-md border border-border px-2 py-1.5"
       >
         <div class="flex items-center gap-1.5">
           <code class="min-w-0 flex-1 truncate font-mono text-[11px] font-medium">{{ row.name }}</code>
@@ -75,32 +73,22 @@ function goPermissions() {
           >
             {{ row.level }} · {{ row.scope }}
           </button>
-          <Button
-            v-if="row.description.length > LONG"
-            size="sm"
-            variant="ghost"
-            class="h-5 w-5 shrink-0 p-0 text-muted-foreground hover:text-foreground"
-            :title="open.has(row.name) ? t('agent.fold') : t('agent.unfold')"
-            @click="toggle(row.name)"
-          >
-            <Icon
-              name="chevron-down"
-              :size="11"
-              class="transition-transform"
-              :class="open.has(row.name) ? 'rotate-180' : ''"
-            />
-          </Button>
         </div>
         <p
-          class="m-0 mt-1 text-[11px] leading-snug text-muted-foreground"
-          :class="
-            row.description.length > LONG && !open.has(row.name)
-              ? 'clamp-lines'
-              : 'whitespace-pre-wrap break-words'
-          "
+          class="m-0 mt-1 whitespace-pre-wrap break-words text-[11px] leading-snug text-muted-foreground"
+          :class="row.description.length > LONG && !open.has(row.name) && 'clamp-lines'"
         >
           {{ row.description }}
         </p>
+        <!-- 展开按钮贴在正文右下角，与会话里超长消息同一个位置；悬停才现 -->
+        <button
+          v-if="row.description.length > LONG"
+          type="button"
+          class="tap absolute bottom-1 right-1 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/tool:opacity-100 group-focus-within/tool:opacity-100"
+          @click="toggle(row.name)"
+        >
+          {{ open.has(row.name) ? t('agent.fold') : t('agent.unfold') }}
+        </button>
       </div>
 
       <p v-if="!rows.length" class="m-0 py-3 text-[11px] text-muted-foreground">

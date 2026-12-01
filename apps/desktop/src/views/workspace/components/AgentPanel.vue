@@ -7,8 +7,22 @@
  */
 import { computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Button, Separator, Tabs, TabsContent, TabsList, TabsTrigger } from '@viz-annotate/ui';
-import { startTrackedDrag } from '@viz-annotate/composables';
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Separator,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '@viz-annotate/ui';
+import { startTrackedDrag, useToast } from '@viz-annotate/composables';
+import { Icon } from '@/components/icons';
 import { useAgentStore, type AgentTab } from '@/stores/agent';
 import { useAppStore } from '@/stores/app';
 import AgentSessionTab from './AgentSessionTab.vue';
@@ -20,6 +34,24 @@ import AgentLogTab from './AgentLogTab.vue';
 const { t } = useI18n();
 const agent = useAgentStore();
 const appStore = useAppStore();
+const toast = useToast();
+
+/** 头部就地换模型。同一个不用再写一遍盘 */
+function switchModel(id: string) {
+  if (agent.config?.activeModel === id) return;
+  void agent.setActiveModel(id).catch(e => {
+    console.error('[agent] 换模型失败:', e);
+    toast.error(String(e));
+  });
+}
+
+/**
+ * 头部下拉里的「新增」不是只切页签：模型页常驻不卸载，
+ * 光切过去表单里还是上一条的 id，保存会盖掉那条。要连草稿一起清掉。
+ */
+function requestNewModel() {
+  agent.requestNewModel();
+}
 
 /** 会话里的图片要能点开，交回工作区走它的 selectImage */
 const emit = defineEmits<{ (e: 'openImage', index: number): void }>();
@@ -88,15 +120,50 @@ const tabs = computed(() => [
 
     <div class="flex min-w-0 flex-1 flex-col pl-[2px]">
       <div class="flex h-8 shrink-0 items-center gap-1 px-2">
-        <span class="text-xs font-semibold">{{ t('agent.title') }}</span>
-        <span class="truncate text-[11px] text-muted-foreground">
-          {{ agent.activeModel?.name ?? t('agent.noModel') }}
-        </span>
+        <span class="shrink-0 text-[12px] font-semibold">{{ t('agent.title') }}</span>
+        <!-- 就地换模型：字体比标题小一档，不带边框，只在悬停时浮出手感 -->
+        <DropdownMenu>
+          <DropdownMenuTrigger as-child>
+            <Button
+              variant="ghost"
+              size="sm"
+              class="h-6 min-w-0 shrink justify-start gap-1 border border-transparent px-1 text-[11px] font-normal text-muted-foreground hover:border-border hover:bg-hover hover:text-foreground"
+              :title="agent.activeModel?.name ?? t('agent.noModel')"
+              :aria-label="t('agent.switchModel')"
+            >
+              <span class="min-w-0 truncate">{{ agent.activeModel?.name ?? t('agent.noModel') }}</span>
+              <Icon name="chevron-down" :size="10" class="shrink-0 opacity-70" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" class="w-[220px]">
+            <DropdownMenuLabel>{{ t('agent.model.list') }}</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              v-for="m in agent.config?.models ?? []"
+              :key="m.id"
+              class="flex items-center gap-1.5 text-[11px]"
+              @click="switchModel(m.id)"
+            >
+              <Icon
+                name="check"
+                :size="11"
+                class="shrink-0"
+                :class="agent.config?.activeModel === m.id ? 'opacity-100' : 'opacity-0'"
+              />
+              <span class="min-w-0 flex-1 truncate" :title="m.name">{{ m.name }}</span>
+              <span class="shrink-0 text-[10px] text-muted-foreground">{{ m.provider }}</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator v-if="agent.config?.models.length" />
+            <DropdownMenuItem class="text-[11px]" @click="requestNewModel">
+              {{ t('agent.model.add') }}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <div class="flex-1"></div>
         <Button
           variant="ghost"
           size="sm"
-          class="h-6 min-w-6 border border-transparent px-1 text-xs text-muted-foreground hover:border-border hover:bg-muted hover:text-foreground"
+          class="h-6 min-w-6 shrink-0 border border-transparent px-1 text-[11px] text-muted-foreground hover:border-border hover:bg-hover hover:text-foreground"
           :title="t('agent.close')"
           @click="agent.panelVisible = false"
           >×</Button
@@ -111,7 +178,7 @@ const tabs = computed(() => [
             v-for="item in tabs"
             :key="item.value"
             :value="item.value"
-            class="h-6 px-2 text-xs"
+            class="h-6 px-2 text-[11px]"
             >{{ item.label }}</TabsTrigger
           >
         </TabsList>

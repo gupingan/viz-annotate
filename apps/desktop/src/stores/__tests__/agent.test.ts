@@ -16,11 +16,30 @@ const listAgentSessions = vi.fn(async () => []);
 const suggestTitle = vi.fn(async () => '');
 const deleteAgentSession = vi.fn(async () => {});
 const appendAgentAudit = vi.fn(async () => {});
+const saveAgentConfig = vi.fn(async () => {});
+const loadAgentConfig = vi.fn(() => ({
+  version: 1,
+  models: [],
+  activeModel: '',
+  permissions: {
+    editAnnotations: false,
+    editLabels: false,
+    revertChanges: false,
+    deleteImages: false,
+    pushSync: false,
+  },
+  revertSteps: 20,
+  syncAgent: false,
+  autoPushAgent: true,
+}));
 
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }));
 
 vi.mock('@/api', () => ({
   tauri: {
+    saveAgentConfig: (...a: unknown[]) => saveAgentConfig(...a),
+    loadAgentConfig: () => loadAgentConfig(),
+    listAgentTools: vi.fn(async () => []),
     sendMessage: (...a: unknown[]) => sendMessage(...a),
     applyAgentTools: (...a: unknown[]) => applyAgentTools(...a),
     revertAgentSnapshot: (...a: unknown[]) => revertAgentSnapshot(...a),
@@ -331,5 +350,75 @@ describe('agent store：一轮对话的归属', () => {
     expect(done.ok).toBe(false);
     expect(done.message).toContain('还没有可回滚点');
     expect(revertAgentSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('日志行身份稳定：同轮多条同名工具不撞车，新记录进来也不改旧行的 uid', () => {
+    const agent = useAgentStore();
+    const at = '2026-12-01T00:00:00Z';
+    const tool = (id: string) => ({
+      role: 'assistant',
+      text: '',
+      thinking: '',
+      thinkingSeconds: 0,
+      images: [],
+      at,
+      tool: { id, name: 'annotation_patch', input: {}, ok: true, output: '改好了' },
+    });
+    agent.activeSession = session('A', {
+      messages: [tool('t1'), tool('t2'), tool('t3')],
+      audit: [
+        { at, kind: 'permission', target: 'editAnnotations', detail: '问过', ok: true },
+        { at, kind: 'permission', target: 'editLabels', detail: '问过', ok: true },
+        // 同时间、同种类、同目标，也要分得开
+        { at, kind: 'permission', target: 'editLabels', detail: '问过', ok: true },
+      ],
+    });
+
+    const uids = agent.logRows.map(r => r.uid);
+    expect(new Set(uids).size).toBe(uids.length);
+
+    agent.activeSession = {
+      ...agent.activeSession!,
+      messages: [...agent.activeSession!.messages, tool('t4')],
+    };
+    // 末尾追加新行不改旧行的 uid，详情栏才不会悄悄换内容
+    expect(agent.logRows.find(r => r.uid === 'tool:t2')?.uid).toBe('tool:t2');
+  });
+
+  it('配置写盘失败要回滚，界面不能停在拨过去却没用上的位置', async () => {
+    const agent = useAgentStore();
+    agent.config = {
+      version: 1,
+      models: [],
+      activeModel: '',
+      permissions: {
+        editAnnotations: false,
+        editLabels: false,
+        revertChanges: false,
+        deleteImages: false,
+        pushSync: false,
+      },
+      revertSteps: 20,
+      syncAgent: false,
+      autoPushAgent: true,
+    };
+    saveAgentConfig.mockRejectedValueOnce(new Error('磁盘只读'));
+
+    await expect(agent.setPermission('editAnnotations', true)).rejects.toThrow('磁盘只读');
+    // 乐观赋值之后失败要读回盘上的真值
+    expect(agent.config.permissions.editAnnotations).toBe(false);
+    // 回滚那份本身不该再抛
+    expect(loadAgentConfig).toHaveBeenCalled();
+  });
+
+  it('头部下拉的「新增」既切页签也发新建信号，否则模型页接着编辑上一条', () => {
+    const agent = useAgentStore();
+    agent.activeTab = 'log';
+    const before = agent.modelDraftNonce;
+
+    agent.requestNewModel();
+
+    expect(agent.activeTab).toBe('model');
+    expect(agent.modelDraftNonce).toBe(before + 1);
   });
 });

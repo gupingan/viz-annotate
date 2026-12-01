@@ -36,8 +36,7 @@ function cssOf(file: string): string {
 }
 
 describe('关键帧', () => {
-  it('不用 filter 做动画，字形才不会按中间态光栅化', () => {
-    const bad: string[] = [];
+  it('不用 filter 做动画，字形才不会按中间态光栅化', () => {    const bad: string[] = [];
     for (const file of roots.flatMap(r => walk(r))) {
       const css = cssOf(file);
       if (!css.includes('@keyframes')) continue;
@@ -49,5 +48,23 @@ describe('关键帧', () => {
       });
     }
     expect(bad).toEqual([]);
+  });
+});
+
+/**
+ * .clamp-lines 的渐隐断点必须有比例版垫底。
+ *
+ * 只写 lh 版的话，不认 lh 的引擎（macOS 旧 WKWebView）会把整条 mask 声明判废，
+ * 真截断时连渐隐都没有；只写比例版，一两行的块也会被抹掉小半行。
+ */
+describe('折叠样式', () => {
+  const css = readFileSync(resolve(repoRoot, 'apps/desktop/src/styles/tailwind.css'), 'utf8');
+  const block = css.slice(css.indexOf('.clamp-lines'), css.indexOf('}', css.indexOf('.clamp-lines')));
+
+  it('比例版与行长版都在，且行数与 line-clamp 同步', () => {
+    expect(block).toContain('line-clamp: 3');
+    expect(block.match(/linear-gradient\(to bottom, #000 55%, transparent\)/g)?.length)
+      .toBeGreaterThanOrEqual(2);
+    expect(block.match(/#000 1\.65lh, transparent 3lh/g)?.length).toBeGreaterThanOrEqual(2);
   });
 });

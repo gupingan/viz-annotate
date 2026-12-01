@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute } from 'vue-router';
 import { useToast } from '@viz-annotate/composables';
 import type { TransferDirection } from '@viz-annotate/types';
 import type { TransferJobView } from '@/stores/transfer';
 import { useTransferStore } from '@/stores/transfer';
+import { useAgentStore } from '@/stores/agent';
+import { useAppStore } from '@/stores/app';
 
 /**
  * 传输进度的全局指示：标题栏下沿一条细进度条，右上角一个可点的角标。
@@ -14,6 +17,21 @@ import { useTransferStore } from '@/stores/transfer';
 const { t } = useI18n();
 const toast = useToast();
 const transfer = useTransferStore();
+const agent = useAgentStore();
+const appStore = useAppStore();
+const route = useRoute();
+
+/**
+ * Agent 面板停在右侧、层级比角标低，角标压在它的标题行上会整块盖掉关闭 ×。
+ * 面板开着时角标与选单都让开一个面板宽。
+ *
+ * 只在项目路由让：panelVisible 是内存态，带着它回首页会凭空白让出一段。
+ */
+const badgeRight = computed(() =>
+  agent.panelVisible && route.name === 'project'
+    ? `${12 + (appStore.settings.workspace.panel.agentWidth ?? 360)}px`
+    : undefined,
+);
 
 /** 多项目同时传输时列出它们的面板 */
 const panel = ref(false);
@@ -104,8 +122,9 @@ function formatBytes(n: number): string {
     </div>
     <button
       type="button"
-      class="tap fixed right-3 top-11 z-[45] flex items-center gap-2 rounded-full border bg-card px-2.5 py-1 text-[11px] text-muted-foreground shadow-sm hover:bg-muted"
+      class="tap fixed top-11 right-3 z-[45] flex items-center gap-2 rounded-full border bg-card px-2.5 py-1 text-[11px] text-muted-foreground shadow-sm hover:bg-hover"
       :title="t('home.cloud.barHint')"
+      :style="{ right: badgeRight }"
       @click="onBadgeClick"
     >
       <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
@@ -121,6 +140,7 @@ function formatBytes(n: number): string {
       <div class="fixed inset-0 z-[44]" @click="panel = false" />
       <div
         class="fixed right-3 top-[3.15rem] z-[46] flex w-[19rem] flex-col gap-1 rounded-md border bg-card p-1 shadow-md"
+        :style="{ right: badgeRight }"
       >
         <p class="px-2 py-1 text-[11px] text-muted-foreground">
           {{ t('home.cloud.barJobs') }}

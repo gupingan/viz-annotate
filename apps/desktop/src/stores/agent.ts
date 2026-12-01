@@ -23,6 +23,11 @@ export type AgentTab = 'session' | 'model' | 'permission' | 'tools' | 'log';
 
 /** 日志视图的一行 */
 export interface AgentLogRow {
+  /**
+   * 这一行的稳定身份。列表按时间倒序排，下标每来一条新记录就整体后移，
+   * 选中项只能按它记。`at` 不够：同一轮的多条共用一个时间戳。
+   */
+  uid: string;
   at: string;
   /** 工具调用还是审计记录 */
   source: 'tool' | 'audit';
@@ -54,10 +59,21 @@ export const useAgentStore = defineStore('agent', () => {
     return config.value;
   }
 
-  /** 保存整个配置。改一个字段也整份写，读改写是一趟，不并发 */
+  /**
+   * 保存整个配置。改一个字段也整份写，读改写是一趟，不并发。
+   *
+   * 先落内存再写盘（连拨两个开关时，等写完再赋值会让后一次基于旧值覆盖前一次），
+   * 但写失败必须回滚：否则开关停在拨过去的位置、agent.json 里还是旧值，
+   * 界面上「免确认」看着生效了，工具照样弹确认。
+   */
   async function saveConfig(next: AgentConfig) {
     config.value = next;
-    await tauri.saveAgentConfig(next);
+    try {
+      await tauri.saveAgentConfig(next);
+    } catch (e) {
+      config.value = await tauri.loadAgentConfig();
+      throw e;
+    }
   }
 
   /** 当前用哪条模型。找不到就是还没选 */
@@ -117,6 +133,18 @@ export const useAgentStore = defineStore('agent', () => {
   async function loadTools() {
     tools.value = await tauri.listAgentTools();
     return tools.value;
+  }
+
+  /**
+   * 「新建模型」的请求计数。模型页签常驻不卸载（切页签要留住草稿），
+   * 别的入口想让它清空草稿就只能发信号，不能替它改内部状态。
+   */
+  const modelDraftNonce = ref(0);
+
+  /** 从头部下拉点「新增」：切页签并要求模型页开一份空草稿 */
+  function requestNewModel() {
+    modelDraftNonce.value++;
+    activeTab.value = 'model';
   }
 
   /**
@@ -487,6 +515,8 @@ export const useAgentStore = defineStore('agent', () => {
     for (const m of session.messages) {
       if (!m.tool) continue;
       rows.push({
+        // 模型给的 tool_use id 天生唯一，同轮几条同名工具也分得开
+        uid: `tool:${m.tool.id}`,
         at: m.at,
         source: 'tool',
         kind: m.tool.name,
@@ -495,8 +525,14 @@ export const useAgentStore = defineStore('agent', () => {
         ok: m.tool.ok,
       });
     }
+    // 审计那份只增不减，同一批的多条共用一个 at，按下标编号才稳得住
+    const seen = new Map<string, number>();
     for (const a of session.audit) {
+      const base = `audit:${a.at}:${a.kind}:${a.target}`;
+      const n = (seen.get(base) ?? 0) + 1;
+      seen.set(base, n);
       rows.push({
+        uid: `${base}#${n}`,
         at: a.at,
         source: 'audit',
         kind: a.kind,
@@ -511,6 +547,8 @@ export const useAgentStore = defineStore('agent', () => {
   return {
     panelVisible,
     activeTab,
+    modelDraftNonce,
+    requestNewModel,
     config,
     loadConfig,
     tools,

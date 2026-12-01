@@ -265,7 +265,11 @@
   }
 
   /* 长文本折叠的唯一出处：三行截断 + 底部渐隐。会话的工具输出与发言、
-     日志详情、工具说明都用它，别在组件里各写一份 */
+     日志详情、工具说明都用它，别在组件里各写一份。
+     断点按行长而不是高度百分比：百分比锚在元素自身高度上，一两行的块
+     也会被抹掉小半行，读起来像「还有内容没显示」。
+     3 必须与 -webkit-line-clamp 同值同步改。先写比例版再写 lh 版：
+     不认 lh 的引擎（macOS 旧 WKWebView）留比例版，别两条一起作废。 */
   .clamp-lines {
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -273,6 +277,8 @@
     overflow: hidden;
     mask-image: linear-gradient(to bottom, #000 55%, transparent);
     -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+    mask-image: linear-gradient(to bottom, #000 1.65lh, transparent 3lh);
+    -webkit-mask-image: linear-gradient(to bottom, #000 1.65lh, transparent 3lh);
   }
 }
 

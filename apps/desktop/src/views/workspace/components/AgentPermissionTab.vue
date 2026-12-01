@@ -8,10 +8,17 @@
 import { useI18n } from 'vue-i18n';
 import { NumberField, Separator, Switch, Label } from '@viz-annotate/ui';
 import { AGENT_PERMISSION_DEFS, type AgentPermissionKey } from '@viz-annotate/types';
+import { useToast } from '@viz-annotate/composables';
 import { useAgentStore } from '@/stores/agent';
 
 const { t } = useI18n();
 const agent = useAgentStore();
+const toast = useToast();
+
+/** 开关写盘失败要报错并弹回，不能停在假状态 */
+function flip(key: AgentPermissionKey, on: boolean) {
+  void agent.setPermission(key, on).catch(e => toast.error(String(e)));
+}
 
 const rows = AGENT_PERMISSION_DEFS;
 
@@ -27,7 +34,8 @@ function hintOf(key: AgentPermissionKey) {
 function setRevertSteps(v: number | undefined) {
   if (v === undefined || !Number.isFinite(v)) return;
   const n = Math.max(1, Math.min(200, Math.round(v)));
-  if (n !== agent.config?.revertSteps) void agent.setRevertSteps(n);
+  if (n === agent.config?.revertSteps) return;
+  void agent.setRevertSteps(n).catch(e => toast.error(String(e)));
 }
 </script>
 
@@ -36,12 +44,12 @@ function setRevertSteps(v: number | undefined) {
     <!-- L0 是只读，不给开关，只说明它永远放行 -->
     <div class="flex flex-col gap-0.5 py-1.5">
       <div class="flex items-center justify-between gap-2">
-        <span class="text-xs font-medium">{{ t('agent.permissions.readonly.label') }}</span>
+        <span class="text-[11px] font-medium">{{ t('agent.permissions.readonly.label') }}</span>
         <span class="text-[11px] text-muted-foreground">{{
           t('agent.permissions.readonly.state')
         }}</span>
       </div>
-      <p class="m-0 text-[11px] leading-snug text-muted-foreground">
+      <p class="m-0 text-[10px] leading-snug text-muted-foreground">
         {{ t('agent.permissions.readonly.hint') }}
       </p>
     </div>
@@ -61,17 +69,17 @@ function setRevertSteps(v: number | undefined) {
           </div>
           <Switch
             :model-value="agent.config.permissions[row.key]"
-            @update:model-value="(v: boolean) => agent.setPermission(row.key, v)"
+            @update:model-value="(v: boolean) => flip(row.key, v)"
           />
         </div>
-        <p class="m-0 text-[11px] leading-snug text-muted-foreground">{{ hintOf(row.key) }}</p>
+        <p class="m-0 text-[10px] leading-snug text-muted-foreground">{{ hintOf(row.key) }}</p>
       </div>
       <Separator />
     </template>
 
     <div class="flex flex-col gap-1 py-2">
-      <Label class="text-xs font-medium">{{ t('agent.revertSteps.label') }}</Label>
-      <p class="m-0 text-[11px] leading-snug text-muted-foreground">
+      <Label class="text-[11px] font-medium">{{ t('agent.revertSteps.label') }}</Label>
+      <p class="m-0 text-[10px] leading-snug text-muted-foreground">
         {{ t('agent.revertSteps.hint') }}
       </p>
       <NumberField

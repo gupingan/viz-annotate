@@ -717,6 +717,7 @@
     "title": "Agent",
     "close": "Close panel",
     "noModel": "No model selected",
+    "switchModel": "Switch model",
     "fold": "Collapse",
     "unfold": "Show all",
     "tabs": {

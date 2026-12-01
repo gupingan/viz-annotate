@@ -5,7 +5,7 @@
  * 列表收进弹层，页签里只留一份配置表单 —— 与会话页同一个排法。
  * 改动先落在草稿里，点保存才写 agent.json：API 密钥这类字段边敲边存会连着写盘。
  */
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   Badge,
@@ -105,6 +105,12 @@ function startNew() {
   editingId.value = null;
   fill(blank());
 }
+
+// 别的入口（头部下拉的「新增」）要求开新条目：本页不卸载，没人清就是接着编辑上一条
+watch(
+  () => agent.modelDraftNonce,
+  () => startNew(),
+);
 
 /** 弹层标题与头部那行都显示正在编辑的这条，没选就是新建 */
 const heading = computed(() => draft.name || t('agent.model.unnamed'));
@@ -241,12 +247,12 @@ async function remove() {
 
     <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
       <div class="flex flex-col gap-1">
-        <Label class="text-xs">{{ t('agent.model.name') }}</Label>
+        <Label class="text-[11px]">{{ t('agent.model.name') }}</Label>
         <Input v-model="draft.name" class="h-7 text-xs" :placeholder="t('agent.model.namePh')" />
       </div>
 
       <div class="flex flex-col gap-1">
-        <Label class="text-xs">{{ t('agent.model.provider') }}</Label>
+        <Label class="text-[11px]">{{ t('agent.model.provider') }}</Label>
         <Select v-model="draft.provider">
           <SelectTrigger class="h-7 w-full text-xs">
             <SelectValue />
@@ -259,13 +265,13 @@ async function remove() {
             </SelectGroup>
           </SelectContent>
         </Select>
-        <p class="m-0 text-[11px] leading-snug text-muted-foreground">
+        <p class="m-0 text-[10px] leading-snug text-muted-foreground">
           {{ t('agent.model.providerHint') }}
         </p>
       </div>
 
       <div class="flex flex-col gap-1">
-        <Label class="text-xs">{{ t('agent.model.modelId') }}</Label>
+        <Label class="text-[11px]">{{ t('agent.model.modelId') }}</Label>
         <Input
           v-model="draft.model"
           class="h-7 text-xs"
@@ -274,26 +280,26 @@ async function remove() {
       </div>
 
       <div class="flex flex-col gap-1">
-        <Label class="text-xs">{{ t('agent.model.baseUrl') }}</Label>
+        <Label class="text-[11px]">{{ t('agent.model.baseUrl') }}</Label>
         <Input
           v-model="draft.baseUrl"
           class="h-7 text-xs"
           :placeholder="t('agent.model.baseUrlPh')"
         />
-        <p class="m-0 text-[11px] leading-snug text-muted-foreground">
+        <p class="m-0 text-[10px] leading-snug text-muted-foreground">
           {{ t('agent.model.baseUrlHint') }}
         </p>
       </div>
 
       <div class="flex flex-col gap-1">
-        <Label class="text-xs">{{ t('agent.model.apiKey') }}</Label>
+        <Label class="text-[11px]">{{ t('agent.model.apiKey') }}</Label>
         <Input v-model="draft.apiKey" type="password" class="h-7 text-xs" />
       </div>
 
       <div class="flex items-center justify-between gap-2 py-0.5">
         <div class="flex min-w-0 flex-col">
-          <Label class="text-xs">{{ t('agent.model.supportsImages') }}</Label>
-          <p class="m-0 text-[11px] leading-snug text-muted-foreground">
+          <Label class="text-[11px]">{{ t('agent.model.supportsImages') }}</Label>
+          <p class="m-0 text-[10px] leading-snug text-muted-foreground">
             {{ t('agent.model.supportsImagesHint') }}
           </p>
         </div>
@@ -302,8 +308,8 @@ async function remove() {
 
       <div class="flex items-center justify-between gap-2 py-0.5">
         <div class="flex min-w-0 flex-col">
-          <Label class="text-xs">{{ t('agent.model.thinking') }}</Label>
-          <p class="m-0 text-[11px] leading-snug text-muted-foreground">
+          <Label class="text-[11px]">{{ t('agent.model.thinking') }}</Label>
+          <p class="m-0 text-[10px] leading-snug text-muted-foreground">
             {{ t('agent.model.thinkingHint') }}
           </p>
         </div>
@@ -311,7 +317,7 @@ async function remove() {
       </div>
 
       <div class="flex flex-col gap-1">
-        <Label class="text-xs">{{ t('agent.model.maxTokens') }}</Label>
+        <Label class="text-[11px]">{{ t('agent.model.maxTokens') }}</Label>
         <NumberField
           :model-value="draft.maxTokens"
           :min="1"
@@ -320,7 +326,7 @@ async function remove() {
           class="w-[130px]"
           @update:model-value="setMaxTokens"
         />
-        <p class="m-0 text-[11px] leading-snug text-muted-foreground">
+        <p class="m-0 text-[10px] leading-snug text-muted-foreground">
           {{ t('agent.model.maxTokensHint') }}
         </p>
       </div>

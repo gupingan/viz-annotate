@@ -36,9 +36,14 @@ const {
 /** 行上的标记属性名与虚拟列表那份同源，别在这儿再写一遍字符串 */
 const rowAttrs = { ...virtualAttrs, 'data-log-row': '' };
 
-const picked = ref<number | null>(null);
+/**
+ * 列表是反过来的新在前，来一条新记录所有下标都会后移，按下标记选中会让
+ * 正看着的详情悄悄换成另一条，所以按行身份记。uid 由 store 给，
+ * `at` 单独不够：同一轮的几条工具调用与权限判定共用一个时间戳。
+ */
+const picked = ref<string | null>(null);
 const detail = computed(() =>
-  picked.value === null ? null : (rows.value[picked.value] ?? null),
+  picked.value === null ? null : (rows.value.find(r => r.uid === picked.value) ?? null),
 );
 
 function textOf(row: AgentLogRow): string {
@@ -55,8 +60,8 @@ function kindLabel(row: AgentLogRow): string {
   return row.source === 'tool' ? row.kind : t(`agent.log.kind.${row.kind}`);
 }
 
-function toggle(index: number) {
-  picked.value = picked.value === index ? null : index;
+function toggle(row: AgentLogRow) {
+  picked.value = picked.value === row.uid ? null : row.uid;
 }
 
 async function copyDetail() {
@@ -87,13 +92,17 @@ watch(
       <div :style="{ height: `${padTop}px` }" aria-hidden="true" />
       <button
         v-for="row in virtualRows"
-        :key="`${row.item.at}-${row.index}`"
+        :key="row.item.uid"
         v-bind="rowAttrs"
         type="button"
-        class="tap flex h-[34px] w-full items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-muted"
-        :class="picked === row.index ? 'bg-muted ring-1 ring-primary/40' : ''"
+        class="flex h-[34px] w-full items-center gap-1.5 px-1.5 text-left transition-colors"
+        :class="
+          picked === row.item.uid
+            ? 'border-r-2 border-r-primary bg-primary/10 text-foreground'
+            : 'hover:bg-hover active:bg-active'
+        "
         :title="t('agent.log.pick')"
-        @click="toggle(row.index)"
+        @click="toggle(row.item)"
       >
         <span class="w-[58px] shrink-0 text-[10px] text-muted-foreground tabular-nums">{{
           timeOf(row.item.at)
@@ -117,7 +126,7 @@ watch(
     <!-- 详情栏高度固定：撑来撑去会让列表的滚动位置跳 -->
     <div
       v-if="detail"
-      class="flex h-[150px] shrink-0 flex-col gap-1 rounded-md border border-border bg-muted/40 p-2"
+      class="flex h-[150px] shrink-0 flex-col gap-1 rounded-md border border-border bg-muted/60 p-2"
     >
       <div class="flex shrink-0 items-center gap-1.5">
         <Badge variant="secondary" class="shrink-0 px-1 text-[10px]">{{ kindLabel(detail) }}</Badge>
