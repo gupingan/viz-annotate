@@ -47,6 +47,7 @@ pub fn run() {
             commands::settings::get_app_settings,
             commands::settings::get_default_settings,
             commands::agent::load_agent_config,
+            commands::agent::agent_list_tools,
             commands::agent::save_agent_config,
             commands::agent::list_agent_sessions,
             commands::agent::create_agent_session,

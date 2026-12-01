@@ -263,6 +263,17 @@
   .resize-handle[data-dragging='true'] {
     background: oklch(var(--primary));
   }
+
+  /* 长文本折叠的唯一出处：三行截断 + 底部渐隐。会话的工具输出与发言、
+     日志详情、工具说明都用它，别在组件里各写一份 */
+  .clamp-lines {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    mask-image: linear-gradient(to bottom, #000 55%, transparent);
+    -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  }
 }
 
 /* 不进 @layer：这条是按压手感的唯一出处，元素自带的 transition-* utility

@@ -3,6 +3,7 @@ import type {
   AgentConfig,
   AgentSession,
   AgentSessionSummary,
+  AgentToolInfo,
   AgentTurn,
   SessionAuditEntry,
   ToolOutcome,
@@ -26,6 +27,8 @@ function scheduleAutoPush() {
 /** agent.json 与本机会话。会话一个字节都不上云 */
 const api = {
   loadAgentConfig: () => invoke<AgentConfig>('load_agent_config'),
+  /** 全部工具的声明与所需权限，给「工具」页签。声明在后端，界面只读 */
+  listAgentTools: () => invoke<AgentToolInfo[]>('agent_list_tools'),
   saveAgentConfig: async (config: AgentConfig) => {
     await invoke('save_agent_config', { config });
     scheduleAutoPush();

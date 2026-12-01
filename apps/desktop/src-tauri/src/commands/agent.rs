@@ -68,6 +68,12 @@ pub fn delete_agent_session(project_id: String, session_id: String) -> Result<()
     persist::delete_session(&sessions_root(), &project_id, &session_id)
 }
 
+/// 列出全部工具的声明与所需权限，给「工具」页签看。
+#[tauri::command]
+pub fn agent_list_tools() -> Vec<crate::llm::tools::ToolInfo> {
+    crate::llm::tools::infos()
+}
+
 /// 追加审计记录。
 ///
 /// 前端自己记的那些（权限判定）只能走这儿：[`persist::save_session`] 写的是元信息、

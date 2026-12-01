@@ -345,6 +345,19 @@ async function pasteClipboard() {
 
 // ==================== 会话 ====================
 
+/**
+ * 一次确认覆盖一整批工具调用：选中五条改标签就是五条 annotation_patch，
+ * 逐条问要点五次。文案按「几件事 + 哪几件」说。
+ */
+const confirmText = computed(() => {
+  const pending = agent.pendingConfirm;
+  if (!pending) return '';
+  const uniq = [...new Set(pending.names)];
+  if (pending.names.length === 1) return t('agent.tool.confirmMessage', { name: uniq[0] ?? '' });
+  const shown = uniq.slice(0, 3).join('、') + (uniq.length > 3 ? '…' : '');
+  return t('agent.tool.confirmMany', { count: pending.names.length, names: shown });
+});
+
 async function reload() {
   if (!projectId.value) return;
   await agent.loadSessions(projectId.value);
@@ -645,7 +658,7 @@ onMounted(() => void reload());
               <p
                 class="m-0 whitespace-pre-wrap font-mono text-[10px] leading-snug text-muted-foreground"
                 :class="
-                  m.tool.output.length > 120 && !openTool.has(i) ? 'tool-clamped' : 'break-words'
+                  m.tool.output.length > 120 && !openTool.has(i) ? 'clamp-lines' : 'break-words'
                 "
               >
                 {{ m.tool.output }}
@@ -656,7 +669,7 @@ onMounted(() => void reload());
                 class="tap absolute bottom-0.5 right-0.5 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground opacity-0 hover:text-foreground group-hover/tool:opacity-100"
                 @click="toggleTool(i)"
               >
-                {{ openTool.has(i) ? t('agent.session.fold') : t('agent.session.unfold') }}
+                {{ openTool.has(i) ? t('agent.fold') : t('agent.unfold') }}
               </button>
             </div>
             <p v-else class="m-0 text-[10px] text-muted-foreground">
@@ -717,7 +730,7 @@ onMounted(() => void reload());
               <div class="relative">
                 <p
                   class="m-0 whitespace-pre-wrap break-words"
-                  :class="m.text.length > LONG_TEXT && !openLong.has(i) ? 'chat-clamped' : ''"
+                  :class="m.text.length > LONG_TEXT && !openLong.has(i) ? 'clamp-lines' : ''"
                 >
                   {{ m.text }}
                 </p>
@@ -727,7 +740,7 @@ onMounted(() => void reload());
                   class="tap absolute bottom-0.5 right-0.5 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground opacity-0 hover:text-foreground group-hover/msg:opacity-100"
                   @click="toggleLongText(i)"
                 >
-                  {{ openLong.has(i) ? t('agent.session.fold') : t('agent.session.unfold') }}
+                  {{ openLong.has(i) ? t('agent.fold') : t('agent.unfold') }}
                 </button>
               </div>
               <!-- 带图清单贴气泡右下角，用框和正文分开。点名字直接打开那张图 -->
@@ -816,8 +829,9 @@ onMounted(() => void reload());
       v-if="agent.pendingConfirm"
       class="flex shrink-0 flex-col gap-1.5 rounded-md border border-primary/40 bg-primary/5 px-2.5 py-2"
     >
-      <p class="m-0 text-[11px] leading-snug">
-        {{ t('agent.tool.confirmMessage', { name: agent.pendingConfirm.name }) }}
+      <p class="m-0 text-[11px] leading-snug">{{ confirmText }}</p>
+      <p class="m-0 text-[10px] leading-snug text-muted-foreground">
+        {{ t('agent.tool.confirmOnce') }}
       </p>
       <div class="flex items-center justify-end gap-1.5">
         <Button
@@ -1049,21 +1063,5 @@ onMounted(() => void reload());
   }
 }
 
-.tool-clamped {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  mask-image: linear-gradient(to bottom, #000 55%, transparent);
-  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
-}
 
-.chat-clamped {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  mask-image: linear-gradient(to bottom, #000 55%, transparent);
-  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
-}
 </style>

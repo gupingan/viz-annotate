@@ -38,8 +38,8 @@
 
 对话式改标注：说「给第二张图加一个 person 框」「把选中的那条标签换成 bus」，助手直接落盘。
 
-- **14 件工具**：读写标注、增删改标签、列图与切图、删图、跑预测、导出、云同步、撤回滚点
-- **权限逐条控制**：只读永远放行；增删改标注、增删改标签、回滚、删图、推同步各自独立开关，关着就每次问人，没有一开全开的总开关
+- **14 件工具**：读写标注、增删改标签、列图与切图、删图、跑预测、导出、云同步、撤回滚点；面板的「工具」页签列全每件的名字、说明与所需权限，内容取自发给模型的那一份
+- **权限逐条控制**：只读永远放行；增删改标注、增删改标签、回滚、删图、推同步各自独立开关，关着就问人——一次问一批（选中五条改标签是五条调用，只弹一次），同一条消息里同类改动不重复问，没有一开全开的总开关
 - **读后再写**：改人工标过的标注前必须先 `annotation_read`，`expect` 逐字段比对当前值，对不上就拒
 - **多图明确归属**：动标注的工具都带 `image`，文件名逐字符对齐，`a.b.jpg` 与 `a_b.jpg` 不会认错
 - **可回滚点**挂在用户发言上，按图分栈；助手自己改坏了能一键退回动手之前
@@ -163,17 +163,17 @@ cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml   # 后端
 
 | 范围                     |  用例数 |
 | ------------------------ | ------: |
-| Rust（`src-tauri`）      |     230 |
+| Rust（`src-tauri`）      |     231 |
 | `packages/canvas-engine` |     336 |
 | `packages/composables`   |     159 |
 | `packages/ui`            |      35 |
 | `packages/utils`         |      33 |
-| `apps/desktop`           |     125 |
+| `apps/desktop`           |     128 |
 | `packages/canvas-vue`    |      17 |
 | `packages/i18n`          |       4 |
-| **前端合计**             | **709** |
+| **前端合计**             | **712** |
 
-`apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs` 里的 6 条端到端用例需要本地模型与样图，位于未随仓库分发的 `test_models/`；目录不存在时这些用例自动跳过，其余 224 条照常运行。
+`apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs` 里的 6 条端到端用例需要本地模型与样图，位于未随仓库分发的 `test_models/`；目录不存在时这些用例自动跳过，其余 225 条照常运行。
 
 CI（[.github/workflows/ci.yml](.github/workflows/ci.yml)）跑同样的两组检查：Node 20 / 22 矩阵做类型检查、构建与前端测试，Rust job 单独跑后端测试。
 

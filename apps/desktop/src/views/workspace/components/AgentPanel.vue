@@ -14,6 +14,7 @@ import { useAppStore } from '@/stores/app';
 import AgentSessionTab from './AgentSessionTab.vue';
 import AgentModelTab from './AgentModelTab.vue';
 import AgentPermissionTab from './AgentPermissionTab.vue';
+import AgentToolsTab from './AgentToolsTab.vue';
 import AgentLogTab from './AgentLogTab.vue';
 
 const { t } = useI18n();
@@ -58,15 +59,17 @@ function resetWidth() {
   void appStore.persistSettings();
 }
 
-/** 配置一次读全，四个页签都从 store 取 */
+/** 配置与工具清单各读一次，四个页签都从 store 取 */
 onMounted(() => {
   void agent.loadConfig();
+  void agent.loadTools();
 });
 
 const tabs = computed(() => [
   { value: 'session', label: t('agent.tabs.session') },
   { value: 'model', label: t('agent.tabs.model') },
   { value: 'permission', label: t('agent.tabs.permission') },
+  { value: 'tools', label: t('agent.tabs.tools') },
   { value: 'log', label: t('agent.tabs.log') },
 ]);
 </script>
@@ -121,6 +124,9 @@ const tabs = computed(() => [
         </TabsContent>
         <TabsContent value="permission" class="min-h-0 flex-1 overflow-hidden">
           <AgentPermissionTab />
+        </TabsContent>
+        <TabsContent value="tools" class="min-h-0 flex-1 overflow-hidden">
+          <AgentToolsTab />
         </TabsContent>
         <TabsContent value="log" class="min-h-0 flex-1 overflow-hidden">
           <AgentLogTab />

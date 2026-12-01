@@ -717,10 +717,13 @@
     "title": "Agent",
     "close": "Close panel",
     "noModel": "No model selected",
+    "fold": "Collapse",
+    "unfold": "Show all",
     "tabs": {
       "session": "Sessions",
       "model": "Models",
       "permission": "Permissions",
+      "tools": "Tools",
       "log": "Log"
     },
     "provider": {
@@ -764,6 +767,10 @@
       "add": "Add",
       "current": "Current",
       "empty": "No models yet",
+      "unnamed": "Unnamed model",
+      "inUse": "In use: {name}",
+      "deleteTitle": "Delete the model \"{name}\"?",
+      "deleteConfirm": "This entry and its API key are removed from agent.json.",
       "name": "Display name",
       "namePh": "e.g. Local Qwen",
       "nameRequired": "Display name is required",
@@ -822,8 +829,6 @@
       "copy": "Copy",
       "cut": "Cut",
       "paste": "Paste",
-      "fold": "Collapse",
-      "unfold": "Show all",
       "thoughtFor": "Thought for {seconds}s",
       "jumpTo": "Jump to this message",
       "history": "Session history",
@@ -841,10 +846,22 @@
       "failed": "Failed",
       "noDetail": "(nothing)",
       "empty": "Nothing recorded in this session",
-      "noSession": "Pick a session first"
+      "noSession": "Pick a session first",
+      "pick": "Select a row to read it in full",
+      "copy": "Copy",
+      "copied": "Copied",
+      "closeDetail": "Hide detail"
+    },
+    "tools": {
+      "hint": "Everything the model may call, read from the same source it is sent from.",
+      "empty": "No tools loaded",
+      "count": "{count} tools",
+      "openPermissions": "See which switch gates this level on the Permissions tab"
     },
     "tool": {
       "confirmMessage": "It is about to run {name}. This change is not auto-approved. Allow it?",
+      "confirmMany": "It is about to run {count} calls: {names}. Allow them together?",
+      "confirmOnce": "Allowing covers matching calls for the rest of this message; the next one asks again.",
       "denied": "The user declined this change",
       "askedDetail": "This change needed a confirmation: {name}",
       "allow": "Allow",

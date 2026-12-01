@@ -149,6 +149,14 @@ export interface SessionSnapshot {
   labels: SessionLabelChange | null;
 }
 
+/** 一件工具在界面上的说明：名字、干什么、要哪条权限 */
+export interface AgentToolInfo {
+  name: string;
+  description: string;
+  /** 需要的权限键。null 表示只读，永远放行 */
+  permission: string | null;
+}
+
 /** 审计日志里一条记录的种类 */
 export type SessionAuditKind = 'permission' | 'revert' | 'config';
 

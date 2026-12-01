@@ -2,6 +2,7 @@
 /**
  * 模型表。
  *
+ * 列表收进弹层，页签里只留一份配置表单 —— 与会话页同一个排法。
  * 改动先落在草稿里，点保存才写 agent.json：API 密钥这类字段边敲边存会连着写盘。
  */
 import { computed, reactive, ref } from 'vue';
@@ -9,6 +10,12 @@ import { useI18n } from 'vue-i18n';
 import {
   Badge,
   Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   Input,
   Label,
   NumberField,
@@ -21,13 +28,15 @@ import {
   Separator,
   Switch,
 } from '@viz-annotate/ui';
-import { clonePlain, useToast } from '@viz-annotate/composables';
+import { clonePlain, useConfirm, useToast } from '@viz-annotate/composables';
 import type { AgentModel } from '@viz-annotate/types';
+import { Icon } from '@/components/icons';
 import { useAgentStore } from '@/stores/agent';
 
 const { t } = useI18n();
 const agent = useAgentStore();
 const toast = useToast();
+const { confirm } = useConfirm();
 
 /** provider 是接口方言，不是厂商 */
 const providers = [
@@ -36,6 +45,7 @@ const providers = [
 ];
 
 const editingId = ref<string | null>(null);
+const listOpen = ref(false);
 const draft = reactive<AgentModel>(blank());
 
 function blank(): AgentModel {
@@ -55,18 +65,6 @@ function blank(): AgentModel {
 /** 复制一份纯数据出来改，不动 store 里的对象 */
 function copy(model: AgentModel): AgentModel {
   return clonePlain(model);
-}
-
-function pick(id: string) {
-  const found = agent.config?.models.find(m => m.id === id);
-  if (!found) return;
-  editingId.value = id;
-  fill(found);
-}
-
-function startNew() {
-  editingId.value = null;
-  fill(blank());
 }
 
 /** 表单真的动过没有。用 watch 会被程序性赋值带脏：切到任意条目就变成「没改也能保存」 */
@@ -90,9 +88,36 @@ function fill(model: AgentModel) {
   baseline.value = fields(model);
 }
 
+function pick(id: string) {
+  const found = agent.config?.models.find(m => m.id === id);
+  if (!found) return;
+  editingId.value = id;
+  fill(found);
+}
+
+function pickFromList(id: string) {
+  listOpen.value = false;
+  pick(id);
+}
+
+function startNew() {
+  listOpen.value = false;
+  editingId.value = null;
+  fill(blank());
+}
+
+/** 弹层标题与头部那行都显示正在编辑的这条，没选就是新建 */
+const heading = computed(() => draft.name || t('agent.model.unnamed'));
+const activeName = computed(
+  () => agent.config?.models.find(m => m.id === agent.config?.activeModel)?.name ?? '',
+);
+
 /** 模型 ID 空的条目每次请求都会被接口拒，存下去只是多一条点得动却必报错的配置 */
 const canSave = computed(
-  () => draft.name.trim().length > 0 && draft.model.trim().length > 0 && (editingId.value === null || dirty.value),
+  () =>
+    draft.name.trim().length > 0 &&
+    draft.model.trim().length > 0 &&
+    (editingId.value === null || dirty.value),
 );
 
 /** 解析不出来的输入 reka 会发 undefined，这种不认，停在原值 */
@@ -125,17 +150,6 @@ async function save() {
   }
 }
 
-async function remove() {
-  if (!editingId.value) return;
-  try {
-    await agent.removeModel(editingId.value);
-    startNew();
-    toast.success(t('agent.model.removed'));
-  } catch (e) {
-    toast.error(String(e));
-  }
-}
-
 async function activate() {
   if (!editingId.value) return;
   try {
@@ -145,49 +159,86 @@ async function activate() {
     toast.error(String(e));
   }
 }
+
+/** 删除是整条配置没了，密钥也跟着没：放在行尾用 danger 色并要求确认 */
+async function remove() {
+  if (!editingId.value) return;
+  const ok = await confirm({
+    title: t('agent.model.deleteTitle', { name: draft.name || t('agent.model.unnamed') }),
+    message: t('agent.model.deleteConfirm'),
+    danger: true,
+    confirmText: t('common.delete'),
+  });
+  if (!ok) return;
+  try {
+    await agent.removeModel(editingId.value);
+    startNew();
+    toast.success(t('agent.model.removed'));
+  } catch (e) {
+    toast.error(String(e));
+  }
+}
 </script>
 
 <template>
   <div v-if="agent.config" class="flex h-full min-h-0 flex-col">
-    <!-- 模型列表 -->
-    <div class="shrink-0 px-2 pt-2">
-      <div class="flex items-center justify-between gap-2">
-        <Label class="text-xs font-medium">{{ t('agent.model.list') }}</Label>
-        <Button size="sm" variant="outline" class="h-6 px-2 text-xs" @click="startNew">
-          {{ t('agent.model.add') }}
-        </Button>
-      </div>
-      <div class="mt-1 flex max-h-[120px] flex-col gap-1 overflow-y-auto">
-        <button
-          v-for="m in agent.config.models"
-          :key="m.id"
-          type="button"
-          class="tap flex items-center gap-1.5 rounded-md border px-2 py-1 text-left text-xs"
-          :class="
-            editingId === m.id
-              ? 'border-primary/40 bg-primary/10 text-foreground'
-              : 'border-border hover:bg-muted'
-          "
-          @click="pick(m.id)"
-        >
-          <span class="truncate">{{ m.name }}</span>
-          <span class="shrink-0 text-[10px] text-muted-foreground">{{ m.provider }}</span>
-          <Badge
-            v-if="agent.config.activeModel === m.id"
-            variant="secondary"
-            class="ml-auto shrink-0 px-1 text-[10px]"
-            >{{ t('agent.model.current') }}</Badge
+    <!-- 当前这条 + 列表 + 新建。列表在弹层里，不占表单的地方 -->
+    <div class="flex shrink-0 items-center gap-1.5 px-2 pt-2">
+      <p class="min-w-0 flex-1 truncate text-xs font-medium">{{ heading }}</p>
+
+      <DropdownMenu v-model:open="listOpen">
+        <DropdownMenuTrigger as-child>
+          <Button
+            size="sm"
+            variant="outline"
+            class="h-7 w-7 border p-0"
+            :title="t('agent.model.list')"
           >
-        </button>
-        <p v-if="!agent.config.models.length" class="m-0 text-[11px] text-muted-foreground">
-          {{ t('agent.model.empty') }}
-        </p>
-      </div>
+            <Icon name="clock" :size="13" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" class="w-[240px]">
+          <DropdownMenuLabel>{{ t('agent.model.list') }}</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <p v-if="!agent.config.models.length" class="m-0 px-2 py-1.5 text-[11px] text-muted-foreground">
+            {{ t('agent.model.empty') }}
+          </p>
+          <DropdownMenuItem
+            v-for="m in agent.config.models"
+            :key="m.id"
+            class="flex items-center gap-1.5 text-xs"
+            @click="pickFromList(m.id)"
+          >
+            <span class="min-w-0 flex-1 truncate">{{ m.name }}</span>
+            <span class="shrink-0 text-[10px] text-muted-foreground">{{ m.provider }}</span>
+            <Badge
+              v-if="agent.config.activeModel === m.id"
+              variant="secondary"
+              class="shrink-0 px-1 text-[10px]"
+              >{{ t('agent.model.current') }}</Badge
+            >
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <Button
+        size="sm"
+        variant="outline"
+        class="h-7 w-7 border p-0"
+        :title="t('agent.model.add')"
+        @click="startNew"
+      >
+        <Icon name="plus" :size="13" />
+      </Button>
     </div>
+
+    <!-- 正在用的是哪条要说得出，否则改完不知道生效在哪 -->
+    <p v-if="activeName" class="m-0 shrink-0 px-2 pt-1 text-[10px] text-muted-foreground">
+      {{ t('agent.model.inUse', { name: activeName }) }}
+    </p>
 
     <Separator class="my-2" />
 
-    <!-- 编辑表单 -->
     <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
       <div class="flex flex-col gap-1">
         <Label class="text-xs">{{ t('agent.model.name') }}</Label>
@@ -274,6 +325,7 @@ async function activate() {
         </p>
       </div>
 
+      <!-- 破坏性的那枚靠右、用 danger 色，与常用动作隔出一段距离 -->
       <div class="mt-1 flex items-center gap-1.5">
         <Button size="sm" class="h-7 px-3 text-xs" :disabled="!canSave" @click="save">
           {{ t('agent.model.save') }}
@@ -287,13 +339,16 @@ async function activate() {
         >
           {{ t('agent.model.activate') }}
         </Button>
+        <div class="flex-1"></div>
         <Button
           size="sm"
           variant="outline"
-          class="h-7 px-3 text-xs"
+          class="h-7 gap-1 border-destructive/30 px-2.5 text-xs text-destructive hover:border-destructive/60 hover:bg-destructive/10 hover:text-destructive"
           :disabled="!editingId"
+          :title="t('agent.model.deleteTitle', { name: draft.name || t('agent.model.unnamed') })"
           @click="remove"
         >
+          <Icon name="trash" :size="11" />
           {{ t('common.delete') }}
         </Button>
       </div>

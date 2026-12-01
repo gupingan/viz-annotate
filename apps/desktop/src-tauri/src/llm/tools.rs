@@ -57,6 +57,30 @@ pub fn permission_of(name: &str) -> Option<Permission> {
     }
 }
 
+/// 界面上列工具用的一份声明。
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolInfo {
+    pub name: String,
+    pub description: String,
+    /// 要哪条权限的键。`None` 是只读，永远放行，界面上标 L0
+    pub permission: Option<String>,
+}
+
+/// 工具清单的界面视图：名字、说明、要哪条权限。
+///
+/// 不带上线的 JSON Schema：界面只讲「这件工具是干什么的」，参数细节在说明里。
+pub fn infos() -> Vec<ToolInfo> {
+    specs()
+        .into_iter()
+        .map(|spec| ToolInfo {
+            permission: permission_of(&spec.name).map(|p| p.key().to_string()),
+            name: spec.name,
+            description: spec.description,
+        })
+        .collect()
+}
+
 /// 动标注的四件工具都要认得 `image`：一次可以带好几张图，
 /// 不写清楚就只能猜要动哪张。
 fn image_prop() -> serde_json::Value {
@@ -378,6 +402,28 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    /// 界面列工具用的那份：每件都有名字、说明，权限键要么没有要么对得上
+    #[test]
+    fn infos_cover_every_tool() {
+        let keys = [
+            "editAnnotations",
+            "editLabels",
+            "revertChanges",
+            "deleteImages",
+            "pushSync",
+        ];
+        let list = infos();
+        assert_eq!(list.len(), specs().len());
+        for info in &list {
+            assert!(!info.name.is_empty() && !info.description.is_empty(), "{info:?}");
+            if let Some(key) = &info.permission {
+                assert!(keys.contains(&key.as_str()), "{} 认不出", key);
+            }
+        }
+        let read = list.iter().find(|i| i.name == TOOL_ANNOTATION_READ).unwrap();
+        assert_eq!(read.permission, None, "只读不该要权限");
     }
 
     /// 每件工具都要有 schema 与描述，缺一样模型就照着猜

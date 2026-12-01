@@ -717,10 +717,13 @@
     "title": "Agent",
     "close": "关闭面板",
     "noModel": "未选模型",
+    "fold": "收起",
+    "unfold": "展开全文",
     "tabs": {
       "session": "会话",
       "model": "模型",
       "permission": "权限",
+      "tools": "工具",
       "log": "日志"
     },
     "provider": {
@@ -764,6 +767,10 @@
       "add": "新增",
       "current": "当前",
       "empty": "还没有模型",
+      "unnamed": "未命名模型",
+      "inUse": "正在用的是「{name}」",
+      "deleteTitle": "删除模型「{name}」？",
+      "deleteConfirm": "这条配置连同它的 API 密钥会从 agent.json 里删掉。",
       "name": "显示名",
       "namePh": "比如 本地 Qwen",
       "nameRequired": "显示名不能为空",
@@ -822,8 +829,6 @@
       "copy": "复制",
       "cut": "剪切",
       "paste": "粘贴",
-      "fold": "收起",
-      "unfold": "展开全文",
       "thoughtFor": "思考了 {seconds} 秒",
       "jumpTo": "跳到这条发言",
       "history": "会话历史",
@@ -841,10 +846,22 @@
       "failed": "失败",
       "noDetail": "（无内容）",
       "empty": "这个会话还没有记录",
-      "noSession": "先选一个会话"
+      "noSession": "先选一个会话",
+      "pick": "点一行看完整内容",
+      "copy": "复制",
+      "copied": "已复制",
+      "closeDetail": "收起详情"
+    },
+    "tools": {
+      "hint": "模型能调的就这些，与发给模型的那份同源。",
+      "empty": "没读到工具清单",
+      "count": "共 {count} 件",
+      "openPermissions": "这一档要哪条权限，去权限页翻开关"
     },
     "tool": {
       "confirmMessage": "它要执行 {name}。这次改动没有免确认，要不要放行？",
+      "confirmMany": "它要执行 {count} 项改动：{names}。要不要一起放行？",
+      "confirmOnce": "放行后这一条消息里的同类改动不再问；换下一条会再问。",
       "denied": "用户拒绝了这次改动",
       "askedDetail": "这次改动要问过人：{name}",
       "allow": "允许",

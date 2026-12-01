@@ -7,6 +7,7 @@ import type {
   AgentPermissionKey,
   AgentSession,
   AgentSessionSummary,
+  AgentToolInfo,
   AgentTurn,
   AppText,
   ToolOutcome,
@@ -18,7 +19,7 @@ import { mergeChanges, runToolCall, type ToolChange } from '@/lib/agentTools';
 import { useProjectStore } from '@/stores/project';
 
 /** Agent 面板的页签 */
-export type AgentTab = 'session' | 'model' | 'permission' | 'log';
+export type AgentTab = 'session' | 'model' | 'permission' | 'tools' | 'log';
 
 /** 日志视图的一行 */
 export interface AgentLogRow {
@@ -108,11 +109,23 @@ export const useAgentStore = defineStore('agent', () => {
   // ==================== 会话 ====================
 
   /**
+   * 后端声明的工具清单。声明只有一份（`llm/tools.rs`），界面读它，
+   * 不再抄一遍，加了工具这里自动跟着走。
+   */
+  const tools = ref<AgentToolInfo[]>([]);
+
+  async function loadTools() {
+    tools.value = await tauri.listAgentTools();
+    return tools.value;
+  }
+
+  /**
    * 等人拍板的一次权限确认，挂在对话底部。
    *
    * 不走弹窗：弹窗把人从对话里拽走，而这一刻人本来就在看对话。
+   * 一次问一批：选中五条改标签是五条工具调用，逐条问就得点五次。
    */
-  const pendingConfirm = ref<{ name: string; resolve: (ok: boolean) => void } | null>(null);
+  const pendingConfirm = ref<{ names: string[]; resolve: (ok: boolean) => void } | null>(null);
 
   function answerConfirm(ok: boolean) {
     const pending = pendingConfirm.value;
@@ -310,6 +323,9 @@ export const useAgentStore = defineStore('agent', () => {
    * 工具跑在前端：改动要走命令层才能进撤销栈、才能刷新画布。免确认关着的先问人，
    * 拒了就照实回给模型，让它知道这一步没做成。回滚点不在这里立——它挂在
    * 用户发言上，整轮跑完由 sendMessage 统一比一次，`touched` 就是给它收集的。
+   *
+   * 确认按批问：一次带五条改动的回合只问一次。`approved` 记本轮放行过的权限，
+   * 同一条用户消息里后面几轮不再重复问；换下一条消息才重新问。
    */
   async function drive(
     projectId: string,
@@ -317,6 +333,7 @@ export const useAgentStore = defineStore('agent', () => {
     first: AgentTurn,
     touched?: ToolChange[],
     stillHere: () => boolean = () => activeSessionId.value === sessionId,
+    approved = new Set<string>(),
   ): Promise<AgentTurn> {
     const projectStore = useProjectStore();
     const t = i18n.global.t;
@@ -324,17 +341,27 @@ export const useAgentStore = defineStore('agent', () => {
     while (turn.toolCalls.length > 0) {
       const outcomes: ToolOutcome[] = [];
       const changes: ToolChange[] = [];
-      const asked: string[] = [];
+      const needsAsk = turn.toolCalls.filter(
+        c => !c.auto && !(c.permission && approved.has(c.permission)),
+      );
+      const denied = new Set<string>();
+      if (needsAsk.length) {
+        const allowed = await new Promise<boolean>(resolve => {
+          pendingConfirm.value = { names: needsAsk.map(c => c.name), resolve };
+        });
+        if (allowed) {
+          for (const call of needsAsk) if (call.permission) approved.add(call.permission);
+        } else {
+          for (const call of needsAsk) denied.add(call.id);
+        }
+      }
+      // 记一笔按权限归并：一次放行就是一类改动放行过，不是每条调用一行
+      const askedPermissions = [...new Set(needsAsk.map(c => c.permission).filter(Boolean))] as string[];
+
       for (const call of turn.toolCalls) {
-        if (!call.auto) {
-          const allowed = await new Promise<boolean>(resolve => {
-            pendingConfirm.value = { name: call.name, resolve };
-          });
-          asked.push(call.name);
-          if (!allowed) {
-            outcomes.push({ toolUseId: call.id, ok: false, output: t('agent.tool.denied') });
-            continue;
-          }
+        if (denied.has(call.id)) {
+          outcomes.push({ toolUseId: call.id, ok: false, output: t('agent.tool.denied') });
+          continue;
         }
         const result = await runToolCall(projectStore, call.name, call.input, {
           openImage: index => {
@@ -369,13 +396,13 @@ export const useAgentStore = defineStore('agent', () => {
       // 问过人的记一笔，谁在什么时候放行过要说得清。
       // 走 appendAudit 而不是 saveAgentSession：后者写的是 meta 与 snapshots，
       // 审计那份带不出去，之前这些记录只活在内存里，重开会话就没了
-      if (asked.length) {
+      if (askedPermissions.length) {
         const at = new Date().toISOString();
-        const entries = asked.map(name => ({
+        const entries = askedPermissions.map(key => ({
           at,
           kind: 'permission' as const,
-          target: name,
-          detail: t('agent.tool.askedDetail', { name }),
+          target: key,
+          detail: t('agent.tool.askedDetail', { name: t(`agent.permissions.${key}.label`) }),
           ok: true,
         }));
         turn.session.audit.push(...entries);
@@ -396,7 +423,7 @@ export const useAgentStore = defineStore('agent', () => {
     return tauri.interruptAgent();
   }
 
-  /** 撤销一个回滚点。返回的是给人看的那句，`at` 不给就撤最新的那个 */
+  /** 撤销一个回滚点。`at` 不给就撤最新那个，返回给人看的那句与成败 */
   async function revertSnapshot(projectId: string, at?: string) {
     if (busy.value) throw new Error('[agent] 这一轮还在跑，先等它结束或点停止');
     busy.value = true;
@@ -486,6 +513,8 @@ export const useAgentStore = defineStore('agent', () => {
     activeTab,
     config,
     loadConfig,
+    tools,
+    loadTools,
     saveConfig,
     activeModel,
     upsertModel,

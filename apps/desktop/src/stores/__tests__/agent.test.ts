@@ -49,6 +49,12 @@ const projectStore = {
   ],
   labels: [{ id: 'l1', name: 'person', color: '#f00' }],
   selectedAnnotations: [],
+  // 工具层真会调这几个方法，缺了就是 TypeError，测不出「跑成功」那条路径
+  updateAnnotationAt: vi.fn(),
+  addAnnotationAt: vi.fn(),
+  deleteAnnotationAt: vi.fn(() => true),
+  renameLabel: vi.fn(async () => {}),
+  updateLabelPoseDefs: vi.fn(),
   reloadRecords: vi.fn(async () => {}),
   reloadConfig: vi.fn(async () => {}),
   touchAnnotations: vi.fn(),
@@ -155,13 +161,119 @@ describe('agent store：一轮对话的归属', () => {
     expect(interruptAgent).toHaveBeenCalled();
     const outcomes = applyAgentTools.mock.calls[0][2] as { ok: boolean }[];
     expect(outcomes[0].ok).toBe(false);
-    // 问过人的那条必须落盘：saveAgentSession 写的是 meta 与 snapshots，带不出审计
+    // 问过人的那条必须落盘：saveAgentSession 写的是 meta 与 snapshots，带不出审计。
+    // 记的是「放行过哪类改动」，不是每条调用一行
     expect(appendAgentAudit).toHaveBeenCalledWith(
       'p',
       'A',
-      [expect.objectContaining({ kind: 'permission', target: 'annotation_remove', ok: true })],
+      [expect.objectContaining({ kind: 'permission', target: 'editAnnotations', ok: true })],
     );
     expect(saveAgentSession).not.toHaveBeenCalled();
+  });
+
+  it('一轮里三条同权限调用只问一次，放行后三条都跑', async () => {
+    const agent = useAgentStore();
+    const a = session('A');
+    agent.activeSessionId = 'A';
+    agent.activeSession = a;
+
+    const patch = (id: string) => ({
+      id,
+      name: 'annotation_patch',
+      // 夹具里那条标注是 x1，标签 l1：改动要落在真实存在的字段上才跑得出 ok
+      input: { id: 'x1', expect: { label_id: 'l1' }, set: { locked: true } },
+      permission: 'editAnnotations',
+      auto: false,
+    });
+    sendMessage.mockResolvedValue(turn(a, [patch('c1'), patch('c2'), patch('c3')]));
+    applyAgentTools.mockResolvedValue(turn(a));
+
+    const running = agent.sendMessage('p', '选中的都改成 bus', []);
+    await vi.waitFor(() => expect(agent.pendingConfirm).not.toBeNull());
+
+    // 一次问完一批：弹层里是三条。真要弹三次，下面这一下 answerConfirm 之后
+    // 第二轮第三轮还在等人，await running 就挂住了
+    expect(agent.pendingConfirm?.names).toEqual([
+      'annotation_patch',
+      'annotation_patch',
+      'annotation_patch',
+    ]);
+
+    agent.answerConfirm(true);
+    await running;
+
+    const outcomes = applyAgentTools.mock.calls[0][2] as { ok: boolean }[];
+    expect(outcomes).toHaveLength(3);
+    expect(outcomes.every(o => o.ok)).toBe(true);
+  });
+
+  it('本轮放行过的权限，后面几轮同类改动不再问；没放行过的才问', async () => {
+    const agent = useAgentStore();
+    const a = session('A');
+    agent.activeSessionId = 'A';
+    agent.activeSession = a;
+
+    const patch = (id: string, permission = 'editAnnotations') => ({
+      id,
+      name: permission === 'editAnnotations' ? 'annotation_patch' : 'label_rename',
+      input:
+        permission === 'editAnnotations'
+          ? { id: 'x1', expect: {}, set: { locked: true } }
+          : { id: 'l1', name: '人' },
+      permission,
+      auto: false,
+    });
+    sendMessage.mockResolvedValue(turn(a, [patch('c1')]));
+    applyAgentTools
+      // 第二轮里同权限那条不该再问，只有 editLabels 要问
+      .mockResolvedValueOnce(turn(a, [patch('c2'), patch('c3', 'editLabels')]))
+      .mockResolvedValueOnce(turn(a));
+
+    const running = agent.sendMessage('p', '改名再改框', []);
+    await vi.waitFor(() => expect(agent.pendingConfirm).not.toBeNull());
+    expect(agent.pendingConfirm?.names).toEqual(['annotation_patch']);
+    agent.answerConfirm(true);
+
+    await vi.waitFor(() => expect(agent.pendingConfirm).not.toBeNull());
+    expect(agent.pendingConfirm?.names).toEqual(['label_rename']);
+    agent.answerConfirm(true);
+
+    await running;
+    expect(applyAgentTools).toHaveBeenCalledTimes(2);
+    // 审计按权限归并：两批各一行
+    const targets = appendAgentAudit.mock.calls.map(c => (c[2] as { target: string }[])[0].target);
+    expect(targets).toEqual(['editAnnotations', 'editLabels']);
+  });
+
+  it('异步工具抛错只算这一条失败，整轮不中断', async () => {
+    const agent = useAgentStore();
+    const a = session('A');
+    agent.activeSessionId = 'A';
+    agent.activeSession = a;
+    listAgentSessions.mockResolvedValue([
+      { id: 'A', projectId: 'p', title: '', createdAt: '', updatedAt: '', messageCount: 1, snapshotCount: 0 },
+    ]);
+
+    // label_rename 是 async：runToolCall 里少一个 await，报错就穿过那层 catch，
+    // 整轮连同已经算好的工具结果一起丢掉
+    sendMessage.mockResolvedValue(
+      turn(a, [
+        {
+          id: 'bad',
+          name: 'label_rename',
+          input: { id: 'nope', name: 'x' },
+          permission: 'editLabels',
+          auto: true,
+        },
+      ]),
+    );
+    applyAgentTools.mockResolvedValue(turn(a));
+
+    await agent.sendMessage('p', '改个不存在的标签', []);
+
+    expect(applyAgentTools).toHaveBeenCalledTimes(1);
+    const outcomes = applyAgentTools.mock.calls[0][2] as { toolUseId: string; ok: boolean }[];
+    expect(outcomes.map(o => [o.toolUseId, o.ok])).toEqual([['bad', false]]);
   });
 
   it('这一轮抛错，排队的句子照样接着发；它自己再失败就退回队列', async () => {

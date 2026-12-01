@@ -75,8 +75,10 @@ export async function runToolCall(
         return remove(store, input);
       case 'label_add':
         return labelAdd(store, input);
+      // 下面这几件是 async。`return promise` 在 async 函数里不会被同一层的 catch
+      // 接住，必须 await：否则报错穿过整轮，已经算好的工具结果一起丢
       case 'label_rename':
-        return labelRename(store, input);
+        return await labelRename(store, input);
       case 'label_delete':
         return labelDelete(store, input);
       case 'image_list':
