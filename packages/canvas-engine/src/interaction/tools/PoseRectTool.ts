@@ -139,7 +139,7 @@ export class PoseRectTool implements IInteractionTool {
   }
 
   /**
-   * 下一个该放的定义下标 —— 缺哪个放哪个，从头扫起。
+   * 下一个该放的定义下标：缺哪个放哪个，从头扫起。
    *
    * 认 `keypointIndex` 而不是点的名字：名字可以为空、可以重复，改名后新旧也对不上。
    * 按名字认的话，「加回 nose 调到最前」时 nose 的槽位会被别的点的名字占着，
@@ -171,7 +171,7 @@ export class PoseRectTool implements IInteractionTool {
   /**
    * 删除第 index 个及其之后的全部关键点（面板「从这里删」的语义）。
    *
-   * 一次命令删完，撤销才是一个整体 —— 逐个删的话中间任意一步撤销都会把
+   * 一次命令删完，撤销才是一个整体：逐个删的话中间任意一步撤销都会把
    * 「删了一半」的状态存进记录。下标是 keypoint_defs 的下标，不是数组下标。
    */
   deleteKeypointsFrom(group: Group, index: number, undoManager: UndoRedoManager): boolean {

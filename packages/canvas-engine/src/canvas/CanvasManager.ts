@@ -2,7 +2,7 @@
  * Canvas 元素封装器。
  *
  * 管理 <canvas> 的尺寸、像素比和 2D 上下文。
- * 不包含渲染逻辑——渲染由 Layer/Shape 负责。
+ * 不包含渲染逻辑：渲染由 Layer/Shape 负责。
  */
 export class CanvasManager {
   readonly element: HTMLCanvasElement;

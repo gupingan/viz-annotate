@@ -15,7 +15,7 @@ export interface SettingsSections {
   cards: SettingsCard[];
 }
 
-/** 所有设置分组 — 唯一数据源 */
+/** 所有设置分组，唯一数据源 */
 export const sections: SettingsSections[] = [
   {
     id: 'general',
@@ -133,7 +133,7 @@ const cardSectionIds: Record<string, string> = Object.fromEntries(
  */
 const rowTexts = reactive(new Map<string, { cardId: string; text: string }>());
 
-// 模块级状态 — 所有调用者共享
+// 模块级状态，所有调用者共享
 const sectionEls = new Map<string, HTMLElement>();
 const activeId = ref('');
 let observer: IntersectionObserver | null = null;
@@ -194,7 +194,7 @@ function isRowSearched(cardId: string | undefined, text: string): boolean {
   return hit(text, queryTokens.value);
 }
 
-/** 分组要不要留着。与侧栏的判据是同一套，免得一边有内容一边空着 */
+/** 分组要不要留着。与侧栏的判据是同一套，否则一边有内容一边空着 */
 function isSectionCardSearched(sectionId?: string): boolean {
   if (sectionId === undefined || !queryTokens.value.length) return true;
   if (sectionHeadlineHits(sectionId)) return true;

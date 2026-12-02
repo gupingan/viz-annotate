@@ -50,7 +50,7 @@ pub fn run(project_id: &str, output_zip: &str) -> Result<String, AppError> {
         for ann in &record.annotations {
             let label_name = label_id_to_name.get(&ann.label_id).unwrap_or(&"");
             let points_json = serde_json::to_string(&ann.points).unwrap_or_default();
-            // 未放置的槽位写成 0,0,0 —— 与 COCO/YOLO 同口径，导出结构不变
+            // 未放置的槽位写成 0,0,0。与 COCO/YOLO 同口径，导出结构不变
             let kpts_json = ann
                 .keypoints
                 .as_ref()

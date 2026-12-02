@@ -32,7 +32,7 @@ function clonePatch(patch: Partial<Annotation>): Partial<Annotation> {
  *
  * 引擎内置命令作用在形状上（Move / Add / Group…），面板侧的改动引擎并不认识
  * （改标签、加锁、隐藏、改坐标…）。继承 {@link PatchCommand} 补上这一类，
- * 它们就能和画布命令共用同一个撤销栈 —— 这是「只有一个撤销系统」的前提。
+ * 它们就能和画布命令共用同一个撤销栈。这是「只有一个撤销系统」的前提。
  *
  * before / after 都是字段级补丁，不是整条标注：
  * - `execute` / redo 应用 after
@@ -75,7 +75,7 @@ export class AnnotationPatchCommand extends PatchCommand<Partial<Annotation>> {
     this._applyPatch = apply;
   }
 
-  /** 连续交互刷新改动后状态；同样存深拷贝，免得拖拽中的同一份数组被反复改写 */
+  /** 连续交互刷新改动后状态；同样存深拷贝，否则拖拽中的同一份数组会被反复改写 */
   override captureAfter(after: Partial<Annotation>): void {
     super.captureAfter(clonePatch(after));
   }
@@ -88,7 +88,7 @@ export class AnnotationPatchCommand extends PatchCommand<Partial<Annotation>> {
 /**
  * 新增一条标注（粘贴、AI 预测回填）。
  *
- * `execute` 落地，`undo` 放回「不存在」——两个方向共用注入的同一组写入函数。
+ * `execute` 落地，`undo` 放回「不存在」。两个方向共用注入的同一组写入函数。
  */
 export class AnnotationAddCommand implements Command {
   readonly name: string;
@@ -118,7 +118,7 @@ export class AnnotationAddCommand implements Command {
 /**
  * 移除一条标注（面板删除、画布 Delete）。
  *
- * 原文整条留在命令里，undo 能按原样放回 —— 这就是「删除可撤销」的全部代价。
+ * 原文整条留在命令里，undo 能按原样放回。这就是「删除可撤销」的全部代价。
  */
 export class AnnotationRemoveCommand implements Command {
   readonly name: string;
@@ -167,9 +167,9 @@ export interface AnnotationMembershipWriter {
  * 批量导入不适合拆成 N 条增删命令：用户对「这一次导入」的心智就是一步，
  * 撤销也应该一次全退。这里存整份列表的前后值，粒度与用户意图一致。
  *
- * @remarks 两条硬约束，都是为了让 `execute` 可重放（redo 就是再跑一次 execute）：
- * - 注入的 `write` 必须是整份替换，不能是追加 —— 追加会让 redo 把列表越写越长；
- * - `before` / `after` 在构造时深拷贝，`write` 拿到的也是拷贝 —— 传进来的若是 store
+ * @remarks 两条硬约束，依据是 `execute` 要可重放（redo 就是再跑一次 execute）：
+ * - 注入的 `write` 必须是整份替换，不能是追加：追加会让 redo 把列表越写越长；
+ * - `before` / `after` 在构造时深拷贝，`write` 拿到的也是拷贝：传进来的若是 store
  *   里的活对象，任何原地改字段都会污染历史（redo 就回不到当初那份数据了）。
  *
  * 只用于批量导入。单条字段改动请用 {@link AnnotationPatchCommand}，

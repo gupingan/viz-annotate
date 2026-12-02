@@ -1,5 +1,5 @@
 /**
- * engine-bridge 回归测试 —— 锁住 OBB 的 Annotation ↔ 场景图往返。
+ * engine-bridge 回归测试：锁住 OBB 的 Annotation ↔ 场景图往返。
  *
  * 背景 bug（用户报告）：绘制并旋转 OBB 后退出项目重进，旋转框变成普通多边形且无法再旋转。
  * 根因是 shapeToAnnotation 用 instanceof Polygon 分派，而 OBB extends Polygon，
@@ -453,7 +453,7 @@ describe('engine-bridge 选中单位（列表 ↔ 画布的共同口径）', () 
     ],
   });
 
-  /** G = {A, b}、A = {a1, a2} —— 「组 A + 形状 b」合成 G，正是列表里最容易看错的那套 */
+  /** G = {A, b}、A = {a1, a2}，「组 A + 形状 b」合成 G，正是列表里最容易看错的那套 */
   function nestedScene() {
     const layer = new Layer();
     const a1 = annotationToShape(at('a1', 10, 'G/A'), LABELS)!;
@@ -512,7 +512,7 @@ describe('engine-bridge 选中单位（列表 ↔ 画布的共同口径）', () 
 
   it('列表点选 →（编辑边界，画布选中）的对照', () => {
     // index.vue 的 store→画布同步就是这条口径：node 决定画布选谁，
-    // userGroupOf(node) 决定编辑边界 —— 边界取错了，单条就会被折回整组。
+    // userGroupOf(node) 决定编辑边界。边界取错了，单条就会被折回整组。
     const { layer, a1, A, G } = nestedScene();
 
     const cases: [string[], any, any][] = [
@@ -594,7 +594,7 @@ describe('engine-bridge 列表上浮到整个组（outermostGroupMemberIds）', 
   });
 
   it('嵌套组：上浮到最外层，不是只升一层', () => {
-    // G = {A, b}、A = {a1, a2} —— 只升一层会停在 A，看起来就像「没跳到整个组」
+    // G = {A, b}、A = {a1, a2}。只升一层会停在 A，看起来就像「没跳到整个组」
     const anns = [A('a1', 'G/A'), A('a2', 'G/A'), A('b', 'G')];
     expect(outermostGroupMemberIds(anns, 'a1').sort()).toEqual(['a1', 'a2', 'b']);
     expect(outermostGroupMemberIds(anns, 'b').sort()).toEqual(['a1', 'a2', 'b']);
@@ -1239,7 +1239,7 @@ describe('engine-bridge 业务字段随节点走（payload）', () => {
 
   it('工具产出的形状没有 payload，按 className 正向查表引导类型', () => {
     // 这是唯一一次从渲染形态引导业务字段。旧实现走 instanceof 链，
-    // 而 OBB extends Polygon —— 排序漏一次就把旋转框降级成 polygon，重进项目丢旋转手柄。
+    // 而 OBB extends Polygon。排序漏一次就把旋转框降级成 polygon，重进项目丢旋转手柄。
     const obb = new OBB({ points: rectCorners(60, 60, 30, 20, 15), closed: true }).setAttr(
       'annotationId',
       'a1',

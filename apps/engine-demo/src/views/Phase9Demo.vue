@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Phase9Demo — 快捷键系统 + 辅助十字线 + 撤销重做综合演示（Phase 9）。
+ * Phase9Demo：快捷键系统 + 辅助十字线 + 撤销重做综合演示（Phase 9）。
  *
  * 目的：验证 canvas-engine 的快捷键管理和撤销重做系统。
  *
@@ -31,7 +31,7 @@ import {
   type ShortcutActionInfo,
 } from '@viz-annotate/canvas-engine';
 
-/** 引擎实例 — coupled 模式，自定义 idle 光标为十字准星，启用辅助十字线 */
+/** 引擎实例：coupled 模式，自定义 idle 光标为十字准星，启用辅助十字线 */
 const engine = useCanvasEngine({
   pointerMode: 'coupled',
   cursorMap: {
@@ -269,7 +269,7 @@ function setTool(name: string) {
 // ── 预置形状 ──
 /**
  * 添加预置形状（矩形、圆形、多边形）到形状图层。
- * 用于演示撤销/重做操作——添加后 Ctrl+Z 可撤销。
+ * 用于演示撤销/重做操作，添加后 Ctrl+Z 可撤销。
  */
 function addPresetShapes() {
   if (!shapeLayer) return;
@@ -319,7 +319,7 @@ function addPresetShapes() {
 
 // ── 初始化 ──
 /**
- * 画布就绪回调 — 初始化引擎、注册工具、添加预置形状、刷新快捷键列表。
+ * 画布就绪回调：初始化引擎、注册工具、添加预置形状、刷新快捷键列表。
  * 启动定时刷新 undoInfo 的 interval（每 500ms）。
  */
 function onReady(el: HTMLDivElement) {

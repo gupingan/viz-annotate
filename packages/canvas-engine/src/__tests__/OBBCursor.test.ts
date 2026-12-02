@@ -105,7 +105,7 @@ describe('handleCursorContext 解析优先级', () => {
   it('位置和方向都查不到时落到无方向兜底', () => {
     expect(handleCursorContext('hover', 'p7')).toBe('hover-handle');
     expect(handleCursorContext('resizing', 'p7')).toBe('resizing');
-    // 后建的 OBB 角点若退回兜底，也不该是 undefined
+    // 后建的 OBB 角点若退回无方向回退值，也不该是 undefined
     expect(handleCursorContext('hover', 'p0', undefined)).toBe('hover-handle');
   });
 

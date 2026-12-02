@@ -17,7 +17,7 @@ const props = withDefaults(
       /**
        * 是否 teleport 到 `#app`。默认 true（保持既有行为）。
        *
-       * 传 false 会把浮层就地渲染进当前 DOM 子树 —— 只有这样它才算「在触发它的容器里」：
+       * 传 false 会把浮层就地渲染进当前 DOM 子树。只有这样它才算「在触发它的容器里」：
        * HoverCard 的 useGraceArea 判定「指针是否进入目标」用的是
        * `trigger.contains(target) || content.contains(target)`，被 teleport 走的浮层
        * 不在 content 子树里，指针一移过去就触发 pointerleave → 面板直接关掉，选项根本点不到。

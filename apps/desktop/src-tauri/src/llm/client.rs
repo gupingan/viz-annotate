@@ -21,13 +21,13 @@ use crate::models::AppError;
 /// `on_text` 在每段文字到手时被调用；`cancel` 置位就收摊。
 /// `timeout_secs` 只管这一趟网络往返，工具跑多久不算在内。
 pub async fn send(
-    provider: &str,
+    dialect: &str,
     req: &ChatRequest,
     timeout_secs: u64,
     cancel: &AtomicBool,
     mut on_text: impl FnMut(&str) + Send,
 ) -> Result<ChatReply, AppError> {
-    let mut wire = dialect::build(provider, req)?;
+    let mut wire = dialect::build(dialect, req)?;
     // 开了流，响应就不再是那份完整的 JSON
     wire.body["stream"] = Value::Bool(true);
     // 空数组有的端点直接拒，没工具就不带这个键
@@ -74,10 +74,10 @@ pub async fn send(
                 serde_json::json!({ "detail": e.to_string(), "body": text }),
             )
         })?;
-        return dialect::parse(provider, &body);
+        return dialect::parse(dialect, &body);
     }
 
-    let mut acc = Accumulator::new(provider);
+    let mut acc = Accumulator::new(dialect);
     let mut buffer = String::new();
     let mut stream = resp.bytes_stream();
     while let Some(chunk) = stream.next().await {
@@ -117,7 +117,7 @@ fn server_message(text: &str) -> String {
 ///
 /// 两家的事件形状不同，这里各认各的；都不认的行直接丢掉，不因此作废整次回答。
 struct Accumulator {
-    provider: String,
+    dialect: String,
     reply: ChatReply,
     /// openai 的 tool_calls 按 index 分片，arguments 是一段段到的
     tool_parts: Vec<ToolPart>,
@@ -131,9 +131,9 @@ struct ToolPart {
 }
 
 impl Accumulator {
-    fn new(provider: &str) -> Self {
+    fn new(dialect: &str) -> Self {
         Self {
-            provider: provider.to_string(),
+            dialect: dialect.to_string(),
             reply: ChatReply::default(),
             tool_parts: Vec::new(),
         }
@@ -146,7 +146,7 @@ impl Accumulator {
             return None;
         }
         let value: Value = serde_json::from_str(payload).ok()?;
-        if self.provider == crate::models::DIALECT_ANTHROPIC {
+        if self.dialect == crate::models::DIALECT_ANTHROPIC {
             self.feed_anthropic(&value)
         } else {
             self.feed_openai(&value)
@@ -245,8 +245,8 @@ impl Accumulator {
 mod tests {
     use super::*;
 
-    fn acc(provider: &str) -> Accumulator {
-        Accumulator::new(provider)
+    fn acc(dialect: &str) -> Accumulator {
+        Accumulator::new(dialect)
     }
 
     /// anthropic 的文字是 text_delta，工具入参是一段段 JSON 拼起来的

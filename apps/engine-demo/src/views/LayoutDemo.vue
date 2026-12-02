@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * LayoutDemo — 对齐/分布 + 吸附 + 网格 + 标尺综合演示。
+ * LayoutDemo：对齐/分布 + 吸附 + 网格 + 标尺综合演示。
  *
  * 目的：验证 canvas-engine 的布局辅助能力。
  *
@@ -203,7 +203,7 @@ const alignModes: { mode: AlignMode; icon: string; label: string }[] = [
 
 // ── 初始化 ──
 /**
- * 画布就绪回调 — 初始化引擎、注册工具、配置吸附/网格、添加预置形状。
+ * 画布就绪回调：初始化引擎、注册工具、配置吸附/网格、添加预置形状。
  * 同时监听 sceneChange 事件记录操作日志。
  */
 function onReady(el: HTMLDivElement) {

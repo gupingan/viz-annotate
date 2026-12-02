@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * ToolDemo — 工具系统全面演示（Phase 6/7 Vue 桥接）。
+ * ToolDemo：工具系统全面演示（Phase 6/7 Vue 桥接）。
  *
  * 目的：展示 canvas-engine 的完整工具系统，包括 14 种内置绘图工具。
  *
@@ -46,7 +46,7 @@ const activeTool = ref('pointer');
 /** 底部状态栏显示文本，随工具切换和绘制完成更新 */
 const statusText = ref('选择工具后在画布上操作');
 
-/** 引擎实例 — coupled 模式（左键工具、右键平移） */
+/** 引擎实例：coupled 模式（左键工具、右键平移） */
 const engine = useCanvasEngine({ pointerMode: 'coupled' });
 
 /** 形状图层引用，工具绘制的形状将添加到此层 */
@@ -94,7 +94,7 @@ function nextColor() {
 // ---------------------------------------------------------------------------
 
 /**
- * 画布就绪回调 — 初始化引擎并构建场景。
+ * 画布就绪回调：初始化引擎并构建场景。
  * 创建棋盘格背景层和形状层，注册全部 14 种绘图工具，
  * 设置 onComplete 回调，激活默认 pointer 工具。
  *

@@ -45,7 +45,7 @@ export interface Annotation {
    * 调到前面，别人的坐标就会整体前移顶到它的槽上（「加回来后 nose 顶掉了第二个点」）。
    * 空洞才是「缺哪个放哪个」的正确表达。
    *
-   * 允许比 keypointDefs 短 —— 尾部缺省与 `null` 同义，早期落盘的记录无需迁移。
+   * 允许比 keypointDefs 短：尾部缺省与 `null` 同义，早期落盘的记录无需迁移。
    */
   keypoints?: (KeypointInstance | null)[];
   /**
@@ -55,7 +55,7 @@ export interface Annotation {
    * 就说明嵌套了几层（`G/A` = 组 A 装在组 G 里）。只有一层组合时值就是那个组的 ID，
    * 所以早期落盘的记录无需迁移。ID 由 crypto.randomUUID() 产生，不含 `/`，分隔不撞车。
    *
-   * 只用于还原组合关系——标注仍然扁平存储，导出（YOLO/COCO/VOC/CSV/JSON）不受影响。
+   * 只用于还原组合关系，标注仍然扁平存储，导出（YOLO/COCO/VOC/CSV/JSON）不受影响。
    * pose 的 Group 是单条标注自身的容器，不是组合，因此不带这个字段。
    */
   groupId?: string;

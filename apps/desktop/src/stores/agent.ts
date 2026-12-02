@@ -170,7 +170,7 @@ export const useAgentStore = defineStore('agent', () => {
   /**
    * 工具要求切到第几张图。
    *
-   * 走的还是工作区的 selectImage —— 那条路才带得动画布加载。
+   * 走的还是工作区的 selectImage。那条路才带得动画布加载。
    * 工作区接手后置回 null，同一个下标连点两次也认得出来。
    */
   const lastOpenImage = ref<number | null>(null);
@@ -246,7 +246,7 @@ export const useAgentStore = defineStore('agent', () => {
    * 发一轮消息。返回的会话已经写好回答，直接换掉内存里那份。
    *
    * 上一轮还跑着时打的字先排队，跑完接着发：对话不因为模型在想就停住。
-   * 列表刷新不占着「在想」——它挂了也不该把按钮一直锁住。
+   * 列表刷新不占着「在想」。它挂了也不该把按钮一直锁住。
    */
   async function sendMessage(projectId: string, text: string, images: string[]) {
     if (!activeSessionId.value) throw new Error('[agent] 先选一个会话');
@@ -291,7 +291,7 @@ export const useAgentStore = defineStore('agent', () => {
       if (stillHere()) activeSession.value = turn.session;
       turn = await drive(projectId, sessionId, turn, touched, stillHere);
       session = turn.session;
-      // 回滚点要对上落盘那条的 at —— 它是 Rust 盖的，跟前端那一下不是同一个
+      // 回滚点要对上落盘那条的 at。它是 Rust 盖的，跟前端那一下不是同一个
       const sent = [...session.messages].reverse().find(m => m.role === 'user' && m.text === text);
       // 标题没起过就让模型起一个。这是单独一次请求，不进会话也不给用户看，
       // 取不到标题就留空，界面显示「未命名会话」
@@ -347,7 +347,7 @@ export const useAgentStore = defineStore('agent', () => {
    * 一直跑到这一轮没有待执行的工具为止。
    *
    * 工具跑在前端：改动要走命令层才能进撤销栈、才能刷新画布。免确认关着的先问人，
-   * 拒了就照实回给模型，让它知道这一步没做成。回滚点不在这里立——它挂在
+   * 拒了就照实回给模型，让它知道这一步没做成。回滚点不在这里立。它挂在
    * 用户发言上，整轮跑完由 sendMessage 统一比一次，`touched` 就是给它收集的。
    *
    * 确认按批问：一次带五条改动的回合只问一次。`approved` 记本轮放行过的权限，
@@ -441,7 +441,7 @@ export const useAgentStore = defineStore('agent', () => {
   /**
    * 打断正在跑的那次调用。到手的那部分文字照样留下。
    *
-   * 停在权限确认上时没有请求可打断，那一下按「拒绝」算 ——
+   * 停在权限确认上时没有请求可打断，那一下按「拒绝」算。
    * 否则停止键亮着却什么都不发生，人只能去点允许或拒绝。
    */
   function interrupt() {

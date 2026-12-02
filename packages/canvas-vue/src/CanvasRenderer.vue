@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * CanvasRenderer — 引擎画布容器组件。
+ * CanvasRenderer：引擎画布容器组件。
  *
  * 提供一个容器 div，Stage 在其中创建并管理 canvas 元素。
  * 通过 @ready 事件传出容器元素，由 useCanvasEngine.init() 接管。

@@ -64,7 +64,7 @@ let lastTime = performance.now();
 // ---------------------------------------------------------------------------
 
 /**
- * 构建完整场景图 —— 创建 Stage 和三个 Layer：
+ * 构建完整场景图，创建 Stage 和三个 Layer：
  * 1. background Layer：棋盘格背景（用 Rect 平铺）
  * 2. shapes Layer：展示六种 Shape 子类（Rect, Circle, Ellipse, Polygon, Line, Point）
  * 3. group Layer：包含可变换的 Group（内含 Rect + Circle）
@@ -221,7 +221,7 @@ function buildScene(container: HTMLDivElement) {
 // ---------------------------------------------------------------------------
 
 /**
- * requestAnimationFrame 动画循环 —— 每帧更新 Group 变换、重绘场景、统计 FPS。
+ * requestAnimationFrame 动画循环：每帧更新 Group 变换、重绘场景、统计 FPS。
  * - 更新 Group 的 rotation / scaleX / scaleY
  * - 每秒统计一次 FPS 和场景节点总数
  */
@@ -256,7 +256,7 @@ function animate() {
 // ---------------------------------------------------------------------------
 
 /**
- * 画布点击事件处理器 —— 通过 HitCanvas 颜色编码实现形状拾取。
+ * 画布点击事件处理器：通过 HitCanvas 颜色编码实现形状拾取。
  * 步骤：
  * 1. 将鼠标事件坐标转换为 canvas 坐标（考虑 DPR 和 CSS 缩放）
  * 2. 调用 stage.getIntersectionId() 读取 HitCanvas 该像素的 colorKey

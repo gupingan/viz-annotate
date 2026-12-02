@@ -94,7 +94,7 @@ export class GroupEditor {
     if (!group) return false;
     ctx.selection.enterEditMode(String(group._id));
     // 不清空选区：清了 store 侧就跟着空，右侧面板立刻失去上下文。
-    // pose 组最明显 —— 组的子节点（bbox / 关键点）不带 annotationId，
+    // pose 组最明显：组的子节点（bbox / 关键点）不带 annotationId，
     // 一清空就报不出任何标注，关键点列表直接空白，编辑态里看不到自己在改什么。
     ctx.requestRender();
     return true;
@@ -130,7 +130,7 @@ export class GroupEditor {
     const sel = ctx.selection;
     if (sel.count < 2 || sel.isEditingGroup) return;
 
-    // 锁定组的子孙一律不许再组合。整条祖先链都要看 —— 只查最近的组会漏掉
+    // 锁定组的子孙一律不许再组合。整条祖先链都要看：只查最近的组会漏掉
     // 「未锁定的内层组 装在 锁定的外层组里」这种情况（例如 pose 组）。
     for (const id of sel.selectedIds) {
       const node = this.findNodeById(ctx.stage, id);
@@ -215,7 +215,7 @@ export class GroupEditor {
    * 框选的命中结果是叶子形状，选中单位却可能是它的某个组，两者必须对齐：
    * 否则编辑态里框到几个子形状会显示成整组，与同一状态下的单击行为自相矛盾。
    *
-   * 框里若混进了被编辑组之外的节点，与单击一致 —— 退出编辑态后再归并。
+   * 框里若混进了被编辑组之外的节点，与单击一致：退出编辑态后再归并。
    */
   normalizeSelection(ctx: ToolContext): void {
     const sel = ctx.selection;

@@ -144,7 +144,7 @@ pub fn run(project_id: &str, output_zip: &str, train_ratio: f64) -> Result<Strin
                         if !ann.points.is_empty() {
                             let mut parts = vec![class_id.to_string()];
                             for p in &ann.points {
-                                // 不 clamp — YOLO seg/obb 格式允许越界坐标
+                                // 不 clamp。YOLO seg/obb 格式允许越界坐标
                                 parts.push(format!("{:.6}", p.x / w_img));
                                 parts.push(format!("{:.6}", p.y / h_img));
                             }

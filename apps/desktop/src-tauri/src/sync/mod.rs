@@ -122,7 +122,7 @@ pub(crate) fn save_copy(original: &Path, body: &str, provider: &str) -> Result<P
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect();
     let ts = Utc::now().timestamp();
-    // 来源空着就退回旧写法，免得写出 `conflict--123` 这种拆不回来的名字
+    // 来源空着就退回旧写法，否则写出 `conflict--123` 这种拆不回来的名字
     let suffix = if tag.is_empty() {
         format!("{ts}")
     } else {

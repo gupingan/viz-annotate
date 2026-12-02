@@ -32,7 +32,7 @@ function parsePayload(e: unknown): AppTextPayload | null {
  * 把后端的 `AppError` / `AppMessage` 翻成用户能看的一句话。
  *
  * 后端只给文案码与参数，文案在 i18n 的 `errors.*` 或 `messages.*` 下。找不到就退回
- * `fallback`（未迁移的老串），再不行才显示错误码本身 —— 换语言或漏翻译时
+ * `fallback`（未迁移的老串），再不行才显示错误码本身。换语言或漏翻译时
  * 至少还能看见点什么，而不是 `[object Object]`。
  */
 export function decodeError(e: unknown): string {
@@ -57,7 +57,7 @@ export function reportLine(item: unknown): string {
 function translate(code: string, params: Record<string, unknown>): string | null {
   const { t, te } = i18n.global;
   // 同步报告里的成功文案走 messages.*，与错误共用一个解码入口，
-  // 免得调用点拿错函数就只剩一个码
+  // 否则调用点拿错函数就只剩一个码
   for (const group of ['errors', 'messages']) {
     const key = `${group}.${code}`;
     // 先 te 再 t：两组都要试一遍，直接 t 会让没命中的那组打出 intlify 缺键警告

@@ -52,7 +52,7 @@ const allPlaced = computed(() => placedCount.value >= store.selectedPoseKeypoint
  * 画布悬浮 → 列表滚动定位。
  *
  * `block: 'nearest'`：已经在视野里就一动不动，只在真看不见时才滚。
- * 刻意**不用 smooth**：hover 是高频交互，smooth 会在快速扫点时排队一堆滚动动画，
+ * 刻意不用 smooth：hover 是高频交互，smooth 会在快速扫点时排队一堆滚动动画，
  * 既拖慢反馈又白烧主线程；即时跳过去才是企业级 hover 该有的手感。
  */
 const rowEls = new Map<number, HTMLElement>();

@@ -22,7 +22,7 @@ pub const CURRENT_DELETED_VERSION: u32 = 1;
 /// `deleted.json`：哪几张图的标注被删了，什么时候。
 ///
 /// 它是同步事实，跟着项目一起推拉，两台机器因此对「删了什么」有一致看法。
-/// 用 [`BTreeMap`] 是为了序列化顺序稳定：内容没变哈希却在变，台账会一直误报。
+/// [`BTreeMap`] 保证序列化顺序稳定：内容没变哈希却在变，台账会一直误报。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
@@ -267,7 +267,7 @@ pub struct Annotation {
     /// 分组路径：从最外层组到最内层组的 ID 链，用 `/` 连接（`G/A` = 组 A 装在组 G 里）。
     /// 多条标注共享同一个值；只有一层组合时值就是那个组的 ID。
     ///
-    /// 只用于还原组合关系——标注仍然扁平存储，导出结构（JsonExportAnnotation 等）不带这个字段，
+    /// 只用于还原组合关系。标注仍然扁平存储，导出结构（JsonExportAnnotation 等）不带这个字段，
     /// 所以 YOLO/COCO/VOC/CSV/JSON 的输出不变。缺省即「未分组」。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group_id: Option<String>,
@@ -304,7 +304,7 @@ mod tests {
     /// `group_id` 必须穿过 serde 往返。
     ///
     /// `save_project_records` 是「解析成结构再序列化」，字段不在 `Annotation` 上就会被
-    /// 静默丢掉 —— 画布上刚组好的组合，落盘一次就没了，重开项目全部散架。
+    /// 静默丢掉。画布上刚组好的组合，落盘一次就没了，重开项目全部散架。
     #[test]
     fn group_id_survives_serde_round_trip() {
         let json = format!(
@@ -319,7 +319,7 @@ mod tests {
         assert_eq!(back.group_id.as_deref(), Some("g1"));
     }
 
-    /// 嵌套组合（组里还有组）的路径同样要穿过往返 —— 只保留一段的话，
+    /// 嵌套组合（组里还有组）的路径同样要穿过往返。只保留一段的话，
     /// 重开项目时内层组会从外层组里掉出来，变成两个平级的组。
     #[test]
     fn nested_group_path_survives_serde_round_trip() {
@@ -379,7 +379,7 @@ mod tests {
     /// 而且还在范围内，连「越界回退」都不会触发。所以文件名必须穿过 serde 往返。
     ///
     /// `save_project_config` 是「解析成结构再序列化」，字段不在 `ProjectConfig` 上就会被
-    /// 静默丢掉 —— `last_active_draw_tool` 就这么丢过：前端一直在写，磁盘上从来没有。
+    /// 静默丢掉。`last_active_draw_tool` 就这么丢过：前端一直在写，磁盘上从来没有。
     #[test]
     fn restore_fields_survive_serde_round_trip() {
         let json = r#"{

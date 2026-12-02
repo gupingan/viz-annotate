@@ -4,7 +4,7 @@
  *
  * 约定：
  * 1. 根元素是多根片段，只输出 `BaseSettingRow` / `BaseSettingDivider`，
- *    不额外包 div——卡片的行内边距与分割线由这两个基元负责。
+ *    不额外包 div。卡片的行内边距与分割线由这两个基元负责。
  * 2. 用 `block` 指明读写 `settings.providers` 里的哪一份，字段形状由表单自己管。
  * 3. 落盘走 `useSyncProviderForm()` 的 `save` / `saveDebounced`。
  * 4. 文案走 `settings.sync.*`，`zh-cn.json` 与 `en.json` 键对键对齐。

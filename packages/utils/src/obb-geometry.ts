@@ -1,5 +1,5 @@
 /**
- * OBB（旋转矩形）几何工具 —— 字段名适配层。
+ * OBB（旋转矩形）几何工具，字段名适配层。
  *
  * 公式只有一份，在 `@viz-annotate/canvas-engine` 的 `Geometry.ts` 里。
  * 这一层只做两件事：

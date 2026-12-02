@@ -100,7 +100,7 @@ describe('useTextUndo', () => {
     cleanup = unmount;
     typeText(input, 'abc');
 
-    // 外部写值不发 input 事件 —— v-model 回填就是这样
+    // 外部写值不发 input 事件，v-model 回填就是这样
     input.value = '';
 
     pressUndo(input);

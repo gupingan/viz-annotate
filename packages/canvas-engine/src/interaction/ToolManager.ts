@@ -35,7 +35,7 @@ export class ToolManager {
 
   /** 最后一次鼠标世界坐标（十字线定位用） */
   private _lastWorldPos: { x: number; y: number } = { x: 0, y: 0 };
-  /** 指针是否在画布上 —— 离开后辅助线/悬浮提示都不该再画 */
+  /** 指针是否在画布上，离开后辅助线/悬浮提示都不该再画 */
   private _pointerInside = false;
 
   /** mouseDown 时采集的形状 ID 集合（用于 mouseUp 时检测工具新建的形状） */

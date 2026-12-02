@@ -5,7 +5,7 @@ import { UndoRedoManager, type Command, type Stage } from '@viz-annotate/canvas-
  * 按文档（图片）隔离的撤销栈池。
  *
  * 每张图一份 {@link UndoRedoManager}，用 `currentIndex` 自动切到当前这张的栈。
- * 画布命令和面板命令都进这里 —— 整个应用只有一个撤销系统，即引擎的
+ * 画布命令和面板命令都进这里：整个应用只有一个撤销系统，即引擎的
  * Command + UndoRedoManager；本 composable 只负责「哪个文档用哪个栈」。
  *
  * 传入 `stage` 时，切栈同时调 `stage.setUndoManager()`：工具一律从
@@ -65,7 +65,7 @@ export function useUndoStack(
   // Stage 是容器就绪后才建的，自带的那条栈不在池子里。
   // 不立刻接管的话，最初那几笔画布命令会记在孤儿栈上，第一次取栈时
   // 旧栈被 setUndoManager 换掉、再也撤销不回来（现象：切走再切回就撤不动了）。
-  // flush: sync —— Stage 一出现就要接管，等下一个 tick 的话注册工具那几行里
+  // flush 用 sync：Stage 一出现就要接管，等下一个 tick 的话注册工具那几行里
   // 记下的命令还是落在旧栈上。
   if (stage) {
     watch(
@@ -80,7 +80,7 @@ export function useUndoStack(
     );
   }
 
-  // 切图：换栈，可用性也要跟着换。sync —— 栈要和「当前是哪张图」原子地一起切，
+  // 切图：换栈，可用性也要跟着换，flush 用 sync。栈要和「当前是哪张图」原子地一起切，
   // 中间隔着一个 tick 的话，同一批交互里记下的命令会落到上一张图的栈上。
   watch(
     currentIndex,
@@ -136,7 +136,7 @@ export function useUndoStack(
   /**
    * 只读统计：各文档的撤销深度（诊断用）。
    *
-   * 只读，不改栈也不接管 stage —— 诊断代码没有理由影响被测的行为。
+   * 只读，不改栈也不接管 stage。诊断代码没有理由影响被测的行为。
    */
   function stats(): { index: number; undoDepth: number; redoDepth: number }[] {
     return [...stacks.entries()].map(([index, mgr]) => ({

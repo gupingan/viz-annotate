@@ -40,7 +40,7 @@ export class PointerMode {
   private _resizeTarget: Shape | null = null;
   private _boxSelectStart: Vector2 = Vector2.ZERO;
   private _boxSelectEnd: Vector2 = Vector2.ZERO;
-  /** 按下时是否带 Ctrl —— 决定 mouseup 时算不算「单纯点空白」（见 _finishBoxSelect） */
+  /** 按下时是否带 Ctrl，决定 mouseup 时算不算「单纯点空白」（见 _finishBoxSelect） */
   private _boxSelectCtrl = false;
   private _rotateTarget: Shape | null = null;
   private _rotateStartAngle: number = 0;
@@ -213,7 +213,7 @@ export class PointerMode {
    * 取消当前指针交互状态
    * 重置拖拽模式、清除顶点编辑状态
    *
-   * @param ctx 传了就顺带发 vertexSelect —— 换工具同样会清掉选中顶点，
+   * @param ctx 传了才发 vertexSelect：换工具同样会清掉选中顶点，
    *   不上报的话上层就停在旧的选中值上
    */
   cancel(ctx?: ToolContext): void {
@@ -261,7 +261,7 @@ export class PointerMode {
    * @param ctx 工具上下文
    */
   deleteSelected(e: KeyboardEvent, ctx: ToolContext): void {
-    // 含「画布只读」成员的组不是一个可删除单位 —— 与面板侧「锁定 id 不进画布选中集」
+    // 含「画布只读」成员的组不是一个可删除单位，与面板侧「锁定 id 不进画布选中集」
     // 是同一条规则。删一半留一半比整组拒删更难解释，宁可让用户先解锁。
     const selected = this.getSelectedShapes(ctx).filter(s => !this._hasReadOnlyDescendant(s));
     if (selected.length === 0) return;
@@ -493,16 +493,16 @@ export class PointerMode {
 
   private _startBoxSelect(ctx: ToolContext, worldPos: Vector2, ctrl: boolean): void {
     if (!ctrl) ctx.selection.clearSelection();
-    // 这里不能退出编辑态：编辑态下的框选就是用来挑组内子节点的，
+    // 这里不能退出编辑态：编辑态下的框选本来就挑组内子节点，
     // 一进来就退掉，_finishBoxSelect 的归并就只剩「折回整组」一条路。
     // 框到被编辑组之外时由 normalizeSelection 负责退出，与单击行为一致。
     //
-    // 「单纯点空白」则要退出编辑态 —— 但那是 mouseup 才知道的事（拖出框就不算点击），
+    // 「单纯点空白」则要退出编辑态，但那是 mouseup 才知道的事（拖出框就不算点击），
     // 所以把修饰键记下来交给 _finishBoxSelect 判定。
     this._boxSelectCtrl = ctrl;
     this.vertexEditor.selectedShape = null;
     this.vertexEditor.selectedIndex = -1;
-    // 点空白也会走到这里 —— 同样要上报，否则红点没了、上层却还认着
+    // 点空白也会走到这里，同样要上报，否则红点没了、上层却还认着
     this.vertexEditor.notifySelection(ctx);
     this._dragMode = 'box-select';
     this._cursorContext = 'box-selecting';
@@ -1072,7 +1072,7 @@ export class PointerMode {
     if (w > 2 && h > 2) {
       const ctrl = (ctx.event.evt as MouseEvent).ctrlKey || (ctx.event.evt as MouseEvent).metaKey;
       ctx.selection.boxSelect({ x: minX, y: minY, width: w, height: h }, ctx.stage, ctrl);
-      // boxSelect 的命中结果是叶子形状，选中单位可能是它的某个组 —— 归一到同一种粒度
+      // boxSelect 的命中结果是叶子形状，选中单位可能是它的某个组，归一到同一种粒度
       this.groupEditor.normalizeSelection(ctx);
       return;
     }

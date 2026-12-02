@@ -60,7 +60,7 @@ fn session_dir(root: &Path, project_id: &str) -> Result<PathBuf, AppError> {
 
 /// 一个会话自己的目录，目录名就是会话 id。
 ///
-/// 一个会话分三个文件放：元信息与消息、回滚点、审计各占一份。三者寿命不同 ——
+/// 一个会话分三个文件放：元信息与消息、回滚点、审计各占一份。三者寿命不同。
 /// 消息跟着对话长但被模型上下文卡住、回滚点按 [`AgentConfig::revert_steps`] 裁、
 /// 审计只增不减，塞一个文件里就得整份重写。
 fn session_root(root: &Path, project_id: &str, session_id: &str) -> Result<PathBuf, AppError> {

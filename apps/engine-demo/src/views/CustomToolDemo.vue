@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * CustomToolDemo — 应用层自定义工具演示。
+ * CustomToolDemo：应用层自定义工具演示。
  *
  * 目的：验证 canvas-engine 的可扩展性，应用层可实现自定义绘图工具。
  *
@@ -41,7 +41,7 @@ import {
 registerDefaultTypes();
 
 // ═══════════════════════════════════════════════════════
-// 自定义工具：StarTool — 点击拖拽绘制五角星（Polygon）
+// 自定义工具：StarTool，点击拖拽绘制五角星（Polygon）
 // ═══════════════════════════════════════════════════════
 
 /**
@@ -70,7 +70,7 @@ function createStarPoints(
 }
 
 /**
- * StarTool — 自定义五角星绘制工具。
+ * StarTool：自定义五角星绘制工具。
  * 实现 IInteractionTool 接口，支持点击（固定大小）和拖拽（自定义大小）两种模式。
  * 创建的 Polygon 形状自动接入 undo/redo 链路。
  */
@@ -195,7 +195,7 @@ class StarTool implements IInteractionTool {
 // Vue 组件
 // ═══════════════════════════════════════════════════════
 
-/** 引擎实例 — coupled 模式 */
+/** 引擎实例：coupled 模式 */
 const engine = useCanvasEngine({ pointerMode: 'coupled' });
 
 /** 当前激活的工具名称 */
@@ -235,7 +235,7 @@ const tools = [
 ];
 
 /**
- * 画布就绪回调 — 初始化引擎、注册内置工具和自定义 StarTool、
+ * 画布就绪回调：初始化引擎、注册内置工具和自定义 StarTool、
  * 监听 sceneChange 事件、设置初始工具。
  */
 function onReady(el: HTMLDivElement) {

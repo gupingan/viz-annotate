@@ -70,7 +70,7 @@ pub fn run(project_id: &str, output_zip: &str) -> Result<String, AppError> {
                 .annotations
                 .iter()
                 .map(|ann| {
-                    // 未放置的槽位写成 0,0,0 —— 与 COCO/YOLO 同口径，导出结构不变
+                    // 未放置的槽位写成 0,0,0。与 COCO/YOLO 同口径，导出结构不变
                     let keypoints = ann.keypoints.as_ref().map(|kps| {
                         kps.iter()
                             .map(|kp| match kp {

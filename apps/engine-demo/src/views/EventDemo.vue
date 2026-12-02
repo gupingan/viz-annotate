@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * EventDemo — 场景事件系统完整演示。
+ * EventDemo：场景事件系统完整演示。
  *
  * 目的：验证 canvas-engine 的 SceneEvent 事件总线和 DOM 事件冒泡。
  *
@@ -202,7 +202,7 @@ function bindAllShapes() {
 }
 
 /**
- * 画布就绪回调 — 初始化引擎、创建图层、注册工具、添加预置形状。
+ * 画布就绪回调：初始化引擎、创建图层、注册工具、添加预置形状。
  * 绑定所有 DOM 事件和 SceneEvent 监听器。
  */
 function onReady(el: HTMLDivElement) {

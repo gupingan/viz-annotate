@@ -379,7 +379,7 @@ mod tests {
 
     #[test]
     fn test_parse_output_valid() {
-        // 不含 confidence — 默认 1.0
+        // 不含 confidence，默认 1.0
         let stdout = "some log\n__PREDICT_RESULT__ [{\"label_name\":\"person\",\"bbox\":[100.0,50.0,300.0,400.0]}]\n";
         let results = parse_output(stdout).unwrap();
         assert_eq!(results.len(), 1);
@@ -390,7 +390,7 @@ mod tests {
 
     #[test]
     fn test_parse_output_with_confidence() {
-        // 含 confidence — 使用用户提供的值
+        // 含 confidence，使用用户提供的值
         let stdout = "__PREDICT_RESULT__ [{\"label_name\":\"car\",\"confidence\":0.85,\"bbox\":[10.0,20.0,30.0,40.0]}]\n";
         let results = parse_output(stdout).unwrap();
         assert_eq!(results.len(), 1);
@@ -443,7 +443,7 @@ mod tests {
 
     #[test]
     fn test_parse_output_obb_corners() {
-        // OBB 四角点格式（8 浮点数）— bbox 由用户提供，原样保留
+        // OBB 四角点格式（8 浮点数）。bbox 由用户提供，原样保留
         let stdout = r#"__PREDICT_RESULT__ [{"label_name":"ship","confidence":0.92,"obb":[10.0,10.0,50.0,10.0,50.0,30.0,10.0,30.0],"bbox":[10.0,10.0,50.0,30.0]}]"#;
         let results = parse_output(stdout).unwrap();
         assert_eq!(results.len(), 1);

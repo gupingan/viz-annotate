@@ -40,7 +40,7 @@ pub async fn list_images_in_dir(dir: String) -> Result<Vec<String>, AppError> {
 
 /// 把阻塞活丢到 Tauri 的阻塞线程池，把它返回的结果带回来。
 ///
-/// 命令体保持 `async fn`，async worker 只负责等 —— 它一旦被占住，
+/// 命令体保持 `async fn`，async worker 只负责等。它一旦被占住，
 /// 后续所有 IPC 都排不上队，窗口就开始「未响应」。
 async fn spawn_blocking<T, F>(f: F) -> Result<T, AppError>
 where

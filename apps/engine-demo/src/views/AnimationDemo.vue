@@ -41,7 +41,7 @@ let runningAnims: Animation[] = [];
 // ---------------------------------------------------------------------------
 
 /**
- * CanvasRenderer 就绪回调 —— 初始化引擎、创建背景层与动画层。
+ * CanvasRenderer 就绪回调：初始化引擎、创建背景层与动画层。
  * 背景层（bgLayer）使用棋盘格 Rect 平铺，设置 listening: false 不响应事件。
  * 动画层（animLayer）用于放置动画演示形状。
  * @param container - CanvasRenderer 挂载的 DOM 容器元素
@@ -89,7 +89,7 @@ function createDemoShapes() {
   if (!animLayer) return;
   animLayer.removeChildren();
 
-  // 圆形 — tween 半径 + 位置
+  // 圆形：tween 半径 + 位置
   animLayer.add(
     new Circle({
       x: 100,
@@ -102,7 +102,7 @@ function createDemoShapes() {
     }),
   );
 
-  // 矩形 — tween 位置 + 宽高
+  // 矩形：tween 位置 + 宽高
   animLayer.add(
     new Rect({
       x: 50,
@@ -117,7 +117,7 @@ function createDemoShapes() {
     }),
   );
 
-  // 矩形 — opacity 淡入
+  // 矩形：opacity 淡入
   animLayer.add(
     new Rect({
       x: 250,
@@ -133,7 +133,7 @@ function createDemoShapes() {
     }),
   );
 
-  // 圆形 — 弹跳
+  // 圆形：弹跳
   animLayer.add(
     new Circle({
       x: 450,
@@ -166,7 +166,7 @@ function stopAll() {
 }
 
 /**
- * Tween 演示 —— 使用 tween 便捷方法对 Shape 属性执行缓动。
+ * Tween 演示：使用 tween 便捷方法对 Shape 属性执行缓动。
  * - ball：x 100->700, y 150 不变, radius 20->40（easeInOutCubic, 1200ms）
  * - box：x 50->600, y 300->280, width 80->160, height 60->120（easeOutBack, 1000ms）
  */
@@ -196,7 +196,7 @@ function demoTween() {
 }
 
 /**
- * 淡入演示 —— 使用 animate 通用方法 + onUpdate 回调实现 opacity 渐变。
+ * 淡入演示：使用 animate 通用方法 + onUpdate 回调实现 opacity 渐变。
  * fade-box 透明度从 0 渐变到 1（easeOutCubic, 800ms）。
  */
 function demoEasings() {
@@ -223,7 +223,7 @@ function demoEasings() {
 }
 
 /**
- * 弹跳演示 —— 使用 easeOutBounce 缓动函数实现球的弹跳效果。
+ * 弹跳演示：使用 easeOutBounce 缓动函数实现球的弹跳效果。
  * bounce 圆形 y 坐标从 400 移动到 100（easeOutBounce, 1500ms）。
  */
 function demoBounce() {
@@ -253,7 +253,7 @@ function demoBounce() {
 }
 
 /**
- * 序列动画演示 —— 通过 onComplete 回调链式执行三段动画：
+ * 序列动画演示。通过 onComplete 回调链式执行三段动画：
  * 1. 移动（ball x: 100->500, easeInOutCubic, 600ms）
  * 2. 放大（ball radius: 20->50, easeOutBack, 400ms）
  * 3. 回弹（ball y: 150->70, easeOutElastic, 500ms）

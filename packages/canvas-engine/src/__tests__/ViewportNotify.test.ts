@@ -7,7 +7,7 @@ import { Vector2 } from '../math/Vector2';
  *
  * 为什么值得单独锁一条：`useCanvasEngine` 把 `onChange` 接过来做视口的响应式投影，
  * 供工具栏的缩放率读数等 UI 使用。漏掉任何一处 `_notify()` 都不会报错，
- * 只会让读数静止不动 —— 正是「滚轮缩放了但缩放率不变、鼠标一动才跳」那个 bug。
+ * 只会让读数静止不动，正是「滚轮缩放了但缩放率不变、鼠标一动才跳」那个 bug。
  */
 describe('ViewportController onChange 通知', () => {
   function watching() {

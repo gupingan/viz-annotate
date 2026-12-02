@@ -4,7 +4,7 @@ import { decodeError } from '../invoke';
 
 /**
  * 文案码分两组：错误在 errors.*，同步报告那类成功文案在 messages.*。解码时两组都要试，
- * 试探的那一次不能往控制台打缺键警告 —— 撤回一步就要刷三行 intlify 噪声。
+ * 试探的那一次不能往控制台打缺键警告。撤回一步就要刷三行 intlify 噪声。
  */
 describe('decodeError', () => {
   afterEach(() => {

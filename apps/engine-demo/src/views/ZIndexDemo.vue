@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * ZIndexDemo — 形状层级（z-index）调整演示。
+ * ZIndexDemo：形状层级（z-index）调整演示。
  *
  * 目的：验证 canvas-engine 的 Layer 子节点层级管理能力。
  *
@@ -79,7 +79,7 @@ const shapes = [
 ];
 
 /**
- * 刷新形状列表 — 从 Layer 读取当前子节点顺序，同步到 shapeList 响应式状态。
+ * 刷新形状列表：从 Layer 读取当前子节点顺序，同步到 shapeList 响应式状态。
  * 每次层级调整或选中变化后调用，确保 UI 与引擎状态一致。
  */
 function refreshList() {
@@ -153,7 +153,7 @@ function moveToBottom() {
 }
 
 /**
- * 画布就绪回调 — 初始化引擎、创建图层、注册 PointerTool、添加预置形状。
+ * 画布就绪回调：初始化引擎、创建图层、注册 PointerTool、添加预置形状。
  * 同时监听 selectionChange 事件以实时跟踪选中状态。
  */
 function onReady(el: HTMLDivElement) {

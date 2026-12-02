@@ -86,7 +86,7 @@ describe('CursorManager', () => {
   it('URL 一律加引号：data URL 里的括号会让未加引号的 url() 词法提前收尾', () => {
     const cm = new CursorManager();
     const canvas = mockCanvas();
-    // SVG 的 transform="translate(10 7)" 编码后仍留着 ( ) —— 光标全部变成系统默认箭头的元凶
+    // SVG 的 transform="translate(10 7)" 编码后仍留着 ( )，光标全部变成系统默认箭头的元凶
     const url =
       'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<g transform="translate(10 7)"/>');
     expect(url).toContain('(');

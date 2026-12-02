@@ -27,11 +27,11 @@ pub fn scratch(tag: &str) -> PathBuf {
 pub const REMOTE_ID: &str = "fake";
 
 /// 可读可写的内存远端。`force_conflict` 让条件写入一律被拒，
-/// 用来走「取回来之后远端又变了」那条分支。
+/// 走「取回来之后远端又变了」那条分支。
 pub struct MemStore {
     files: Mutex<HashMap<String, String>>,
     pub force_conflict: bool,
-    /// `get` 直接抛它。用来证明读失败不会被当成「远端没有」
+    /// `get` 直接抛它。证明读失败不会被当成「远端没有」
     pub get_error: Option<AppError>,
 }
 
@@ -54,7 +54,7 @@ impl MemStore {
         store
     }
 
-    /// 条件写入一律被拒的远端，用来走「取回来之后又变了」那条分支
+    /// 条件写入一律被拒的远端，走「取回来之后又变了」那条分支
     pub fn conflicting(path: &str, body: &str) -> Self {
         let mut store = Self::with(path, body);
         store.force_conflict = true;

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * PoseDemo — 姿态标注工具演示。
+ * PoseDemo：姿态标注工具演示。
  *
  * 工作流（coupled 模式）：
  * - Pose 工具：拖拽画 bbox → 自动创建 Group → 逐个点放关键点

@@ -23,7 +23,7 @@ export type Oklch = [number, number, number];
 /**
  * 主题色预设。
  *
- * `swatch` 是品牌本色，也等于暗色档的取值；亮色档是它压暗后的样子 ——
+ * `swatch` 是品牌本色，也等于暗色档的取值；亮色档是它压暗后的样子。
  * 压到「白字 ≥4.5:1」为止，并保住色域内能给的最大彩度，所以颜色不会掉成灰。
  *
  * 两档都给死值，不靠运行时算：算出来的东西没法预览，设置里的色块也无从对齐。
@@ -59,7 +59,7 @@ function oklch([l, c, h]: Oklch): string {
 }
 
 /**
- * 色块该显示哪个颜色 —— 显示当前主题下点下去会得到的那个，
+ * 色块该显示哪个颜色：显示当前主题下点下去会得到的那个，
  * 不是品牌本色。否则设置里的色块和实际观感对不上。
  */
 export function presetSwatch(
@@ -98,9 +98,9 @@ export const states = {
  * 主题管理 composable。
  *
  * 提供：
- * - applyTheme(theme) — 应用主题到 DOM（切换 .dark class）
- * - applyColor(color) — 应用主题色（覆盖 --primary CSS 变量）
- * - realTheme / resolvedTheme — 当前主题状态
+ * - applyTheme(theme)：应用主题到 DOM（切换 .dark class）
+ * - applyColor(color)：应用主题色（覆盖 --primary CSS 变量）
+ * - realTheme / resolvedTheme：当前主题状态
  */
 export function useTheme() {
   const mql = window.matchMedia('(prefers-color-scheme: dark)');

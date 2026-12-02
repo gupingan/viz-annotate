@@ -165,7 +165,7 @@ export function firstMismatch(
  * expect 里出现的字段都要与当前值相等，少一条都不放行。
  *
  * 数字按容差比：坐标要穿一次模型的文本输出，小数点后十几位原样回来几乎不可能，
- * 逐位卡死等于逼它只敢比对 label_id，读后再写就退化成摆设。半像素以内不算改动 ——
+ * 逐位卡死等于逼它只敢比对 label_id，读后再写就退化成摆设。半像素以内不算改动。
  * 真人动一下框至少是一个像素。
  */
 export function matches(current: Annotation, expect: Record<string, unknown>): boolean {

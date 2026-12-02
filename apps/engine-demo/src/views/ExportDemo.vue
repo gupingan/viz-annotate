@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * ExportDemo — 图片与 JSON 导出/导入演示。
+ * ExportDemo：图片与 JSON 导出/导入演示。
  *
  * 目的：验证 canvas-engine 的多种导出能力。
  *
@@ -77,7 +77,7 @@ function switchTool(name: string) {
   engine.setActiveTool(name);
 }
 
-/** 画布就绪回调 — 初始化引擎、注册工具、添加预置形状 */
+/** 画布就绪回调：初始化引擎、注册工具、添加预置形状 */
 function onReady(el: HTMLDivElement) {
   engine.init(el);
   const s = engine.stage.value;

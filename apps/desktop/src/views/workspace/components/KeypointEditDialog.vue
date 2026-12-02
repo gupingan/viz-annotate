@@ -39,7 +39,7 @@ const localSkel = ref<[number, number][]>([]);
 /**
  * 与 localDefs 等长：每条草稿在打开对话框时 keypoint_defs 里的下标（新建的为 -1）。
  *
- * 草稿里的位置会因为删除/拖拽而变，但标注的 keypoints 认的是**原始**下标 ——
+ * 草稿里的位置会因为删除/拖拽而变，但标注的 keypoints 认的是原始下标。
  * 必须靠这个映射还原出「新第 i 项 ← 旧第几个」。旧下标没出现在里面的即被删除。
  */
 const origins = ref<number[]>([]);

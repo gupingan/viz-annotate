@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * MultiStageRenderer — 多 Stage 渲染容器组件。
+ * MultiStageRenderer：多 Stage 渲染容器组件。
  *
  * 提供根容器 div（相对定位，overflow:hidden），useMultiStageEngine 在其中
  * 创建并管理多个 Stage 子容器（绝对定位，通过 display 切换可见性）。

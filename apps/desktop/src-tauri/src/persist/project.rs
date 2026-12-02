@@ -245,7 +245,7 @@ pub fn write_record(path: &Path, mut record: AnnotationRecord) -> Result<(), App
 
 /// 把一批图的标注整份换掉，图片尺寸不动。
 ///
-/// 先把要改的记录全部读出来，有一条读不到就整批不动，免得只回滚了一半。
+/// 先把要改的记录全部读出来，有一条读不到就整批不动，否则只回滚了一半。
 /// 记录还没有、且要写的是空标注的图跳过：那张图本来就没有标注，
 /// 造一份空记录只是在 records/ 里多一个空壳。
 pub fn restore_records(

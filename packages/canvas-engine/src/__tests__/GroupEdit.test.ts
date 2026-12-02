@@ -25,7 +25,7 @@ function mockStage(layer: Layer) {
     getToolManager: () => ({ resizeHandleManager: {} }),
     /** SelectionManager.boxSelect 走 stage.hitTest，测试里命中结果由用例自己给 */
     hitTest: { boxSelect: () => [] as any[] },
-    /** 被 pushUndo 收下的命令，用来直接驱动 undo / redo */
+    /** 被 pushUndo 收下的命令，直接拿去驱动 undo / redo */
     pushed,
   };
   return stage as any;
@@ -394,7 +394,7 @@ describe('Group 选中单位（selectionUnit / handleSelect）', () => {
     editor.handleSelect(ctx, innerA, false);
     expect([...selection.selectedIds]).toEqual([String(outer._id)]);
 
-    // 点同层的形状 c —— 与点 A 内部必须一致
+    // 点同层的形状 c，与点 A 内部必须一致
     selection.clearSelection();
     editor.handleSelect(ctx, c, false);
     expect([...selection.selectedIds]).toEqual([String(outer._id)]);
@@ -503,7 +503,7 @@ describe('Group 编辑态的退出：点空白', () => {
 
     expect(selection.isEditingGroup).toBe(false);
     expect(selection.editingGroupId).toBeNull();
-    // 点外部也顺带清空选区 —— 与「Esc 保留选中整组」是两条不同的路径
+    // 点外部也顺带清空选区，与「Esc 保留选中整组」是两条不同的路径
     expect([...selection.selectedIds]).not.toEqual([String(group._id)]);
   });
 

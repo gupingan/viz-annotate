@@ -90,7 +90,7 @@ pub fn cloud_body(target: &SyncTarget) -> Result<String, AppError> {
 
 /// 项目在本机是否参与云同步。推送与拉取共用这一处判断。
 ///
-/// 两种情况放行：配置读不出来时（便于抢救单个文件），本地还没有该项目时（导入路径）。
+/// 两种情况放行：配置读不出来时（用于抢救单个文件），本地还没有该项目时（导入路径）。
 pub fn is_sync_enabled(projects_dir: &Path, project_id: &str) -> bool {
     read_project_config(&project_cfg_path(projects_dir, project_id))
         .map(|c| c.cloud_sync)

@@ -43,7 +43,7 @@ const shortcuts = computed(() => appStore.settings.shortcuts);
  * 企业规模下几百上千条标注，全量 DOM 会让每次重渲染都把所有行的渲染函数跑一遍
  * （行内还有几何告警）。虚拟化把「渲染多少行」和「有多少行」解耦。
  *
- * **`store` 必须在 `useVirtualRange` 之前声明**：它内部的 `watch(rows, …)` 在 setup
+ * `store` 必须在 `useVirtualRange` 之前声明：它内部的 `watch(rows, …)` 在 setup
  * 里会立刻读一次列表来取旧值，也就是当场求值这个 computed。
  */
 const listRef = ref<HTMLElement | null>(null);

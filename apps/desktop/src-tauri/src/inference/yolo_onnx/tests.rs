@@ -395,7 +395,7 @@ fn test_seg_output_parsing() {
 
 #[test]
 fn test_v8seg_model_seg_path() {
-    // yolov8n-seg: raw tensor [1,116,8400] — 验证分割路径正确跳过 mask 系数
+    // yolov8n-seg: raw tensor [1,116,8400]。验证分割路径正确跳过 mask 系数
     let Some((model_path, image_path)) = model_pair("onnx/yolov8n-seg.onnx", "bus.jpg") else {
         eprintln!("skip: test_models 不随仓库分发");
         return;

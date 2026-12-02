@@ -47,7 +47,7 @@ pub struct SyncStateEntry {
 
 /// 一份云端形态字节的哈希，十六进制。
 ///
-/// 只用来判断本机那份动没动过，不做安全用途。
+/// 只判断本机那份动没动过，不做安全用途。
 pub fn cloud_body_hash(body: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(body.as_bytes());

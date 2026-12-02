@@ -80,7 +80,7 @@ export class Line extends Shape<LineConfig> {
   /**
    * 获取折线在世界坐标系下的轴对齐包围盒。
    *
-   * 顶点是父级局部坐标，要过一遍绝对变换才是世界系 —— 与 Polygon 同一口径，
+   * 顶点是父级局部坐标，要过一遍绝对变换才是世界系。与 Polygon 同一口径，
    * 否则组合被拖走后包围盒和类名角标都停在原地。
    */
   getWorldAABB(): IRect {

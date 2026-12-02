@@ -71,7 +71,7 @@ export interface HoverChangeDetail {
  * 顶点选中状态变化详情。
  *
  * 画布上那个红色高亮的顶点是 `VertexEditor` 的内部状态，选中/取消时本来不发任何事件，
- * 上层拿不到。补这条交互事件它才可观察 —— 面板要「跳到画布选中的那个顶点」就得靠它。
+ * 上层拿不到。补这条交互事件它才可观察。面板要「跳到画布选中的那个顶点」就得靠它。
  */
 export interface VertexSelectDetail {
   /** 当前选中顶点的形状 ID（null = 无选中） */

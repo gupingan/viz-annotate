@@ -53,12 +53,12 @@ import ParamField from './ParamField.vue';
  *
  * 交互契约（三条，都写在代码里而不是靠约定）：
  *
- * - **参数为准，不反推**（规则 D）：{@link geom} 是编辑期间的真源，写回时
- *   `pointsFromGeom` 从参数重算控制点。只在**外部真的改了点位**时才反读一次，
+ * - 参数为准，不反推（规则 D）：{@link geom} 是编辑期间的真源，写回时
+ *   `pointsFromGeom` 从参数重算控制点。只在外部真的改了点位时才反读一次，
  *   用签名比对挡掉自己写回引起的回流。
- * - **一次用户意图 = 一步撤销**（规则 B）：`ParamField` 的实时改动带 `coalesceKey`，
+ * - 一次用户意图 = 一步撤销（规则 B）：`ParamField` 的实时改动带 `coalesceKey`，
  *   失焦 / Enter / Esc 发 `endEdit` 关掉合并窗口。
- * - **只读 / 可编辑视觉分区**（规则 A）：可编辑是输入框，只读是弱化色纯文本，
+ * - 只读 / 可编辑视觉分区（规则 A）：可编辑是输入框，只读是弱化色纯文本，
  *   控制点一律降级进折叠区，不再是一等公民。
  */
 
@@ -117,7 +117,7 @@ function handleLabelChange(labelId: string) {
 // 它是使用习惯不是项目属性。随工作台一起挂载/销毁（App.vue 的 router-view 按
 // fullPath 换 key），所以「重进项目 = 重新 setup = 回到默认」自然发生，不需要额外重置时机。
 //
-// **只有 rectangle / pose 外框有锚点**：轴对齐矩形的「左上角」在任何平移缩放下都是同一个角。
+// 只有 rectangle / pose 外框有锚点：轴对齐矩形的「左上角」在任何平移缩放下都是同一个角。
 // OBB 旋转后「左上」不唯一，只认中心点，见 {@link ObbShapeParams}。
 const rectAnchor = ref<RectAnchor>('topLeft');
 
@@ -135,7 +135,7 @@ type GeomState =
 
 const geom = ref<GeomState | null>(null);
 
-/** 把一条标注读成参数。**只在外部点位真的变了**时调用 */
+/** 把一条标注读成参数。只在外部点位真的变了时调用 */
 function geomFromAnnotation(ann: Annotation): GeomState | null {
   const pts = ann.points;
   switch (ann.annotationType) {
@@ -161,7 +161,7 @@ function geomFromAnnotation(ann: Annotation): GeomState | null {
   }
 }
 
-/** 从参数重算控制点。**写回永远走这里**，绝不从显示值反推 */
+/** 从参数重算控制点。写回永远走这里，绝不从显示值反推 */
 function pointsFromGeom(g: GeomState): Point[] {
   switch (g.kind) {
     case 'point':
@@ -202,7 +202,7 @@ const sizeInvalid = computed(() => {
   return out;
 });
 
-/** 全部尺寸合法才允许写回 —— 越界时就地标红，不静默钳制成别的几何 */
+/** 全部尺寸合法才允许写回。越界时就地标红，不静默钳制成别的几何 */
 const canWriteGeom = computed(() => {
   const g = geom.value;
   if (!g || g.kind === 'polygon') return false;
@@ -222,10 +222,10 @@ let lastWrittenSig = '';
 /**
  * 最近一次跳到的顶点下标，目标行据此高亮。
  *
- * **跳转必须有看得见的结果**：顶点不多时列表本来就装得下整个视口，滚动量会被夹成 0，
+ * 跳转必须有看得见的结果：顶点不多时列表本来就装得下整个视口，滚动量会被夹成 0，
  * 点了「跳转」看起来就是毫无反应。高亮让这个按钮在任何长度的列表上都回应用户。
  *
- * 声明在 `rebuild()` 之前 —— 它要清这个值，放后面就是 TDZ。
+ * 声明在 `rebuild()` 之前。它要清这个值，放后面就是 TDZ。
  */
 const jumpedIndex = ref<number | null>(null);
 
@@ -251,8 +251,8 @@ function rebuild(): void {
 /**
  * 一次编辑结束（失焦 / Enter / Esc）。
  *
- * 有尺寸越界时**直接回到上一个合法值**，不把非法值留在框里。留着的话用户会以为
- * 「输进去了」，按 Ctrl+Z 却发现数值没动 —— 非法值本来就因为 `canWriteGeom` 被挡在
+ * 有尺寸越界时直接回到上一个合法值，不把非法值留在框里。留着的话用户会以为
+ * 「输进去了」，按 Ctrl+Z 却发现数值没动。非法值本来就因为 `canWriteGeom` 被挡在
  * 几何外面，撤销自然无事发生。报红只发生在编辑过程中，提交时就地纠正。
  */
 function handleEndEdit(): void {
@@ -274,7 +274,7 @@ watch(
   () => rebuild(),
 );
 
-// 只有**外部**改动（画布拖动、撤销、别处写入）才重建：
+// 只有外部改动（画布拖动、撤销、别处写入）才重建：
 // 签名与我们上次写回的一致就说明是自己那一笔，不动它。
 watch(
   () => single.value?.points,
@@ -308,7 +308,7 @@ function changeLineAngle(value: number): void {
 }
 
 /**
- * 换矩形锚点 —— 只是换 (x, y) 的含义，**几何不变**，所以从控制点重新读一遍即可，不写回。
+ * 换矩形锚点：只是换 (x, y) 的含义，几何不变，所以从控制点重新读一遍即可，不写回。
  *
  * OBB 不走这里：旋转之后「左上/角点」不唯一，它只认中心点。
  */
@@ -348,7 +348,7 @@ function setJumpInput(v: number | undefined): void {
   jumpInput.value = typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
-/** 输入框是否正在编辑 —— 打字途中不能被画布选中顶掉 */
+/** 输入框是否正在编辑。打字途中不能被画布选中顶掉 */
 const jumpFocused = ref(false);
 
 /**
@@ -363,7 +363,7 @@ const jumpSyncTick = ref(0);
 /**
  * 画布上的红色选中点 ↔ 输入框：两者都表示「当前跳转目标」。
  *
- * 选中就把序号填进来，取消就清掉。**清掉是必须的** —— 只填不清的话，
+ * 选中就把序号填进来，取消就清掉。清掉是必须的：只填不清的话，
  * 多边形被取消选中再选回来时框里还留着上次的序号，Go 就一直亮着。
  */
 watch(
@@ -390,11 +390,11 @@ const {
 /**
  * 解析跳转目标（下标从 0 起，输入框里是 1 起的顶点序号）。
  *
- * 两个来源，**输入框优先**：
- * 1. 框里有合法数字 —— 按它跳；
- * 2. 框空着 —— 用画布上那个红色选中点。
+ * 两个来源，输入框优先：
+ * 1. 框里有合法数字：按它跳；
+ * 2. 框空着：用画布上那个红色选中点。
  *
- * 两者都没有就返回 null，「跳转」按钮据此禁用 —— 否则点下去要么什么都不做，
+ * 两者都没有就返回 null，「跳转」按钮据此禁用。否则点下去要么什么都不做，
  * 要么被 `Math.round('') === 0` 悄悄带到第一个顶点。
  */
 const jumpTarget = computed<number | null>(() => {
@@ -513,7 +513,7 @@ const mixedLabelId = computed(() => {
 
 // ── 展示 ───────────────────────────────────────────────────────────
 
-/** 显示 2 位小数；**提交保留原值精度** —— 格式化只作用于显示，不回写 */
+/** 显示 2 位小数；提交保留原值精度：格式化只作用于显示，不回写 */
 function fmt(v: number): string {
   return Number.isFinite(v) ? v.toFixed(2) : '—';
 }
@@ -673,7 +673,7 @@ function hoverRaw(idx: number): void {
           </span>
           <!--
             矩形锚点：只改 (x, y) 的含义，不改几何。
-            OBB 不给锚点 —— 旋转之后「左上」不唯一，只有中心点稳定。
+            OBB 不给锚点。旋转之后「左上」不唯一，只有中心点稳定。
           -->
           <Select
             v-if="geom.kind === 'rect'"
@@ -949,7 +949,7 @@ function hoverRaw(idx: number): void {
           </div>
         </div>
         <!--
-          这一层必须是**块级**容器，不能是 flex —— 两个占位 div 是空块，
+          这一层必须是**块级**容器，不能是 flex。两个占位 div 是空块，
           做 flex 子项会被 flex-shrink 压没，滚动条就只剩视口那么长，
           往下滚时 thumb 还会在两个位置之间来回跳。
         -->

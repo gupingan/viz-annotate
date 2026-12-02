@@ -52,7 +52,7 @@ export interface ToolContext {
  * 跑一件工具。
  *
  * 改动一律走 store 的命令层，撤销栈和画布才跟着走。`annotation_patch` 的
- * `expect` 逐字段比对当前值，对不上就拒 —— 改人工标过的标注之前必须先读，
+ * `expect` 逐字段比对当前值，对不上就拒。改人工标过的标注之前必须先读，
  * 这是唯一能强制住的地方。
  *
  * 删图、导出、预测、回滚是异步的，所以整件工具都在 async 里跑。
@@ -107,7 +107,7 @@ export async function runToolCall(
 /**
  * 这一件工具要动哪张图。
  *
- * 一次可以带好几张图，`image` 不写就只能是正在看的那张 —— 猜错就是改到别的图上。
+ * 一次可以带好几张图，`image` 不写就只能是正在看的那张。猜错就是改到别的图上。
  * 文件名对不上就报错，顺带让它去查准，而不是挑一条看起来像的动手。
  */
 function targetImage(store: ProjectStore, body: Record<string, unknown>): string {
@@ -137,7 +137,7 @@ function read(store: ProjectStore, input: unknown): ToolResult {
   const filename = targetImage(store, asObject(input, '入参'));
   const record = store.records.find(r => r.imageFilename === filename);
   // 选中只活在当前图：切图就把上一张的选中清掉了，画布也不留它的高亮。
-  // 所以只报当前图的，不跨图找 —— 跨图找只会把上一张的残留报成「还选着」
+  // 所以只报当前图的，不跨图找。跨图找只会把上一张的残留报成「还选着」
   const currentImage = store.images[store.currentImageIndex] ?? '';
   // 还没建过记录就是「一张标注都没有」，不是错误
   return {
@@ -357,7 +357,7 @@ async function labelRename(store: ProjectStore, input: unknown): Promise<ToolRes
   if (!name) throw new Error('name 不能为空');
   // renameLabel 会整份换掉 config，得等它落定再动关键点定义
   await store.renameLabel(id, name, color);
-  // 关键点定义整份另存 —— 只改一个字段也要整份给，不然骨架连线不知道照谁的
+  // 关键点定义整份另存：只改一个字段也要整份给，不然骨架连线不知道照谁的
   const defs = parseKeypointDefs(body.keypoint_defs, 'keypoint_defs');
   if (defs) {
     const skeleton = parseSkeleton(body.skeleton, defs) ?? found.skeleton;
@@ -385,7 +385,7 @@ function labelDelete(store: ProjectStore, input: unknown): ToolResult {
 
 // ==================== 图片 ====================
 
-/** 一次最多报这么多条，免得把上下文撑爆 */
+/** 一次最多报这么多条，再多会把上下文撑爆 */
 const IMAGE_LIST_CAP = 200;
 
 /**
@@ -447,7 +447,7 @@ function imageOpen(store: ProjectStore, input: unknown, ctx: ToolContext): ToolR
  * 删图片，连它名下的标注记录一起删。
  *
  * 必须点名，没有「全部」：删掉的图找不回来，回滚点也只记标注不记图片本身。
- * 先整批对完名字再动手 —— 一半删掉了才发现后面有一条不认识，比一次都不删更糟。
+ * 先整批对完名字再动手。一半删掉了才发现后面有一条不认识，比一次都不删更糟。
  */
 async function imageDelete(store: ProjectStore, input: unknown): Promise<ToolResult> {
   const body = asObject(input, '入参');
@@ -495,7 +495,7 @@ async function syncPush(store: ProjectStore): Promise<ToolResult> {
  * 导出标注包。
  *
  * `path` 给了就写那儿（绝对路径），不给就落在项目的 exports/ 下。
- * 已存在的文件一律不覆盖 —— 模型给错一个名字就抹掉别人的东西，赔不起。
+ * 已存在的文件一律不覆盖。模型给错一个名字就抹掉别人的东西，赔不起。
  */
 async function exportData(store: ProjectStore, input: unknown): Promise<ToolResult> {
   const body = asObject(input, '入参');
@@ -533,7 +533,7 @@ function predictRoute(config: Awaited<ReturnType<typeof tauri.loadPredictConfig>
  * 跑一遍辅助标注的推理，结果追加到图上。
  *
  * 只追加不覆盖：已有的人工标注原样留着。预测标出来的 `labelId` 是类别名，
- * 落盘前先解析成标签 id —— 边写边解析会让 redo 拿 uuid 当类别名再建一个。
+ * 落盘前先解析成标签 id。边写边解析会让 redo 拿 uuid 当类别名再建一个。
  */
 async function predictRun(store: ProjectStore, input: unknown): Promise<ToolResult> {
   const body = asObject(input, '入参');

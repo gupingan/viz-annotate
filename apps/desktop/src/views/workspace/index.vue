@@ -201,11 +201,11 @@ function _writeAnnotationPatch(annId: string, patch: Partial<Annotation>) {
 }
 
 /**
- * 标注增删落地：形状与 store 必须**同进退**。
+ * 标注增删落地：形状与 store 必须同进退。
  *
  * 移除是「先删记录、再摘形状」，而且只在记录真的删掉时才摘：store 对锁定的标注会拒删，
  * 形状就必须一起留住。反过来先摘形状就是「框没了、列表还在」，得重进项目才恢复。
- * 两边都幂等 —— 命令的 redo 会重放 execute，被拒的操作重放也不能造出重复行。
+ * 两边都幂等。命令的 redo 会重放 execute，被拒的操作重放也不能造出重复行。
  */
 const _annotationMembership: AnnotationMembershipWriter = {
   add: ann => {
@@ -224,7 +224,7 @@ const _annotationMembership: AnnotationMembershipWriter = {
 // ── 连续交互（拖拽数值、滚轮）的撤销合并 ──
 
 /**
- * 同一个合并键的连续改动合成**一步**撤销。
+ * 同一个合并键的连续改动合成一步撤销。
  *
  * 逐帧入栈会让 undo 一次只回退一格滚轮，等于没法用。这里只在第一步入栈，
  * 后续帧把新值累进那条命令的 after，undo 一次回到整段交互开始前。
@@ -242,7 +242,7 @@ function _endPatchCoalesce() {
 }
 
 /**
- * 改一个标注的字段 —— 面板写路径的统一入口。
+ * 改一个标注的字段，面板写路径的统一入口。
  *
  * 抓「改动前」→ 入栈 → 落地。命令的 undo 会把 before 写回去，
  * 与画布命令共用同一个栈，Ctrl+Z 因此能交替撤销面板和画布的改动。
@@ -332,11 +332,11 @@ function removeAnnotations(name: string, anns: Annotation[]) {
 /**
  * 整批写入某个文档的标注列表（AI 预测回填）。
  *
- * 预测期间用户可能已切图，改动落在**当时那张图**上，撤销栈也归它：
+ * 预测期间用户可能已切图，改动落在当时那张图上，撤销栈也归它：
  * `managerAt` 取那张图的栈，不切当前栈、不接管 stage。
  *
- * 写入语义是**整份替换**（不是追加）：redo 就是再跑一次 execute，
- * 追加会把列表越写越长。labelId 必须在入参里就解析好 —— 命令存的是快照，
+ * 写入语义是整份替换（不是追加）：redo 就是再跑一次 execute，
+ * 追加会把列表越写越长。labelId 必须在入参里就解析好。命令存的是快照，
  * 让写入函数边写边解析的话，redo 会拿 uuid 当类别名，再造一个 uuid 命名的标签。
  */
 function writeRecordAnnotations(
@@ -510,7 +510,7 @@ async function handlePredictRun(config: PredictConfig, images: string[]) {
 /**
  * 图片预取：让浏览器提前把邻近几张取回来（文件 IO 与解码都在浏览器里做）。
  * 由 loadImage 在每张图片加载完成后主动调用 preloadNeighbors()，
- * 不使用 watch —— 避免与 goToImage 的 index 变更产生重复入队。
+ * 不使用 watch，避免与 goToImage 的 index 变更产生重复入队。
  */
 const preload = useImagePreload(
   computed(() => store.currentImageIndex),
@@ -530,13 +530,13 @@ const loading = ref(false);
 /**
  * 工具栏坐标读数，单位是画布世界坐标 = 图片像素坐标。
  *
- * `null` 表示指针不在画布上 —— 与其留着最后一帧的旧坐标让人误读，
+ * `null` 表示指针不在画布上。与其留着最后一帧的旧坐标让人误读，
  * 不如让工具栏显示破折号。
  */
 const mousePos = ref<{ x: number; y: number } | null>(null);
 
 /**
- * 图片加载计数器 —— 解决快速翻图时的竞态问题。
+ * 图片加载计数器，解决快速翻图时的竞态问题。
  *
  * 问题：用户快速按下 A/D 键，loadImage(6) 还在取图，
  * loadImage(7) 就开始了。loadImage(6) 完成后会用旧数据
@@ -591,9 +591,9 @@ const fixedDrawSettings = ref<{
  * 各工具字段名不一致，且都是 `ToolConfig = Record<string, unknown>` + `!= null` 守卫，
  * 拼错的键会被静默忽略，所以这里逐工具显式构造：
  * - fixed_rect / fixed_obb：width、height、anchor
- * - fixed_obb 额外吃 `angle`，**单位是度**（FixedOBBTool.setConfig 内部 ×π/180 存成弧度，
- *   而字段 `this.angle` 是弧度 —— 应用侧必须一直持有度，回读 tool.angle 再喂进去会累积漂移）
- * - line_obb：**只吃 height**。它的长度由拖拽距离决定（_calcCorners 里 hw = d/2，
+ * - fixed_obb 额外吃 `angle`，单位是度（FixedOBBTool.setConfig 内部 ×π/180 存成弧度，
+ *   而字段 `this.angle` 是弧度。应用侧必须一直持有度，回读 tool.angle 再喂进去会累积漂移）
+ * - line_obb：只吃 height。它的长度由拖拽距离决定（_calcCorners 里 hw = d/2，
  *   rectWidth 字段从未被读取），也没有 anchor 分支，所以 width/anchor 传了也是死键。
  *   Ref 控件在 Toolbar 侧同样对 line_obb 隐藏。
  */
@@ -650,7 +650,7 @@ function _poseConfigOfLabel(label: LabelDef | undefined) {
 }
 
 /**
- * pose 工具该用哪套关键点配置：**正在编辑的 pose 用它自己 label 的**，
+ * pose 工具该用哪套关键点配置：正在编辑的 pose 用它自己 label 的，
  * 否则用当前激活标签的。两者可能不是同一个 label（选中的 pose 标注与激活标签无关），
  * 用错了会导致关键点个数/颜色/骨架与面板对不上。
  */
@@ -662,7 +662,7 @@ function _poseToolConfig() {
 }
 
 /**
- * 某条 pose **自己**的关键点配置 —— 骨架线按它画。
+ * 某条 pose 自己的关键点配置，骨架线按它画。
  *
  * 不能复用 `_poseToolConfig`：那套跟着「正在编辑谁 / 激活标签」变，
  * 拿它画所有 pose 会让人一换标签，全画布的骨架线一起消失。
@@ -689,7 +689,7 @@ const placing = ref(false);
  * 把放置状态与关键点配置一起推给工具。
  *
  * PoseRectTool 的 phase / editGroup 是普通属性不是响应式，配置也是构造时的快照，
- * 只能在状态变化时推过去 —— 面板的「放置中」和画布的放置状态靠这一个入口对齐。
+ * 只能在状态变化时推过去。面板的「放置中」和画布的放置状态靠这一个入口对齐。
  */
 function refreshPosePlacing() {
   placing.value = !!poseTool && poseTool.phase === 'keypoints' && !!poseTool.editGroup;
@@ -700,7 +700,7 @@ function refreshPosePlacing() {
 }
 
 // 标签的关键点定义/骨架被编辑后要跟着换：工具配置要更新，画布上已有的形状
-// 也要把新的名字/颜色推下去 —— 否则改了要重进项目才生效。
+// 也要把新的名字/颜色推下去。否则改了要重进项目才生效。
 watch(
   () => [store.activeLabelId, store.config?.labels],
   () => {
@@ -755,11 +755,11 @@ function _refreshLabelDrivenShapes() {
 registerDefaultTypes();
 
 /**
- * 快捷键归属 —— 同一个动作不允许在两份状态上各做一遍。
+ * 快捷键归属：同一个动作不允许在两份状态上各做一遍。
  *
  * InputManager 和 window 各挂着一份 keydown，两边都不 stopPropagation。
  * 真正的问题是「一次按键、两份状态」：Ctrl+C 曾经同时写 store.clipboard 和引擎的
- * ClipboardManager，粘贴时画布上多出幽灵标注。所以按**状态归属**划分：
+ * ClipboardManager，粘贴时画布上多出幽灵标注。所以按状态归属划分：
  * store 持有的动作一律 disable 掉引擎那份，画布持有的动作才交给引擎；
  * 用户能改的键再从设置流回引擎的 combo。
  *
@@ -790,7 +790,7 @@ const engine = useCanvasEngine({
 /**
  * 撤销/重做栈，以图片为粒度隔离。
  *
- * **全应用只有一个撤销系统**：引擎的 Command + UndoRedoManager。
+ * 全应用只有一个撤销系统：引擎的 Command + UndoRedoManager。
  * 画布改动由工具自己入栈（AddShapeCommand / MoveShapeCommand…），
  * 面板改动在下面包成业务命令进同一个栈。每张图一份栈，切图时
  * `useUndoStack` 同时接管 `stage.undoManager`，画布命令因此也落到当前这张图上。
@@ -822,7 +822,7 @@ watch(
   },
 );
 
-// 类名角标字号与锚点尺寸是舞台级配置，渲染/命中时才读 —— 改完立即重绘，不必重开项目
+// 类名角标字号与锚点尺寸是舞台级配置，渲染/命中时才读。改完立即重绘，不必重开项目
 watch(
   () => appStore.settings.workspace.drawing.labelFontSize,
   v => {
@@ -892,7 +892,7 @@ watch(() => appStore.settings.workspace.drawing.snap, applySnap, { deep: true })
  * 标尺配置。
  *
  * 关掉时传 undefined，CanvasRenderer 会连标尺带一起不渲染；
- * 开着时刻度间距走 'auto'，按当前缩放挑好读的档位 —— 固定间距在大图上会挤成一片。
+ * 开着时刻度间距走 'auto'，按当前缩放挑好读的档位。固定间距在大图上会挤成一片。
  *
  * 颜色一律走主题变量而不是设置项：底色取画布底色（--canvas-backdrop），
  * 标尺才像画布的一部分；文字/轮廓/刻度线跟着前景和边框色随深浅主题翻转。
@@ -997,7 +997,7 @@ function handleContainerReady(el: HTMLDivElement) {
   engine.registerTool('pose', poseTool);
 
   // ── 叠加层：网格 / 骨架线 / 悬浮光晕 ──
-  // 一律走 addPostRender，不碰 Stage.postRender：那是**单槽位**，网格和骨架线
+  // 一律走 addPostRender，不碰 Stage.postRender：那是单槽位，网格和骨架线
   // 各赋一次就互相覆盖（现象正是「骨架线莫名其妙没了」）。列表式注册各画各的。
   offOverlays.forEach(off => off());
   offOverlays = [];
@@ -1090,7 +1090,7 @@ function handleContainerReady(el: HTMLDivElement) {
         for (const sid of shapeIds) {
           const shape = _findShapeById(sid);
           if (!shape) continue;
-          // 已经有 id 说明这条标注在 store 里活着（同一形状被重复通知）—— 不要再加一条幽灵记录
+          // 已经有 id 说明这条标注在 store 里活着（同一形状被重复通知）。不要再加一条幽灵记录
           const known = shape.getAttr('annotationId') as string | undefined;
           if (known && store.currentAnnotations.some(a => a.id === known)) continue;
           const annId = known ?? crypto.randomUUID();
@@ -1108,7 +1108,7 @@ function handleContainerReady(el: HTMLDivElement) {
         break;
       }
       case 'shapeRemove': {
-        // 事件在删除前发出，形状还在场景图里 —— 计划按它当前的样子算
+        // 事件在删除前发出，形状还在场景图里。计划按它当前的样子算
         _applyRemoval(eventData.detail.shapeIds ?? []);
         break;
       }
@@ -1137,12 +1137,12 @@ function handleContainerReady(el: HTMLDivElement) {
       }
       case 'vertexAdd':
       case 'vertexRemove': {
-        // 顶点双击插入 / Delete 删除走的是这两个事件，不是 shapeChange ——
+        // 顶点双击插入 / Delete 删除走的是这两个事件，不是 shapeChange。
         // 漏掉它们会导致顶点编辑只在画布上生效，切图或重载后被 store 里的旧 points 覆盖。
         const sid = (eventData.detail as { shapeId: string }).shapeId;
         const shape = _findShapeById(sid);
         if (!shape) break;
-        // 事件节点可能是 pose 组，也可能是组里的关键点 —— 后者不带 annotationId
+        // 事件节点可能是 pose 组，也可能是组里的关键点，后者不带 annotationId
         const target = eventTargets(shape)[0];
         if (!target) break;
         const ann = _shapeToAnnotation(target.shape);
@@ -1159,12 +1159,12 @@ function handleContainerReady(el: HTMLDivElement) {
       }
       case 'undo':
       case 'redo': {
-        // 撤销/重做的同步由 _runUndoRedo 统一负责 —— 它必须在命令执行**之前**抓场景快照，
+        // 撤销/重做的同步由 _runUndoRedo 统一负责。它必须在命令执行之前抓场景快照，
         // 才能用差集分清「这次动过的」与「本来就没形状的」。这里不做第二次同步。
         break;
       }
       case 'group': {
-        // 组合关系要落盘。先给引擎的 Group 盖 groupId，再按场景图重算各标注的 groupId ——
+        // 组合关系要落盘。先给引擎的 Group 盖 groupId，再按场景图重算各标注的 groupId。
         // GroupCommand / UngroupCommand 都复用同一个 Group 对象，这个 attr 因此能穿过
         // undo/redo，重做回组合时 groupId 会原样回来，不会每次换一个新 ID。
         const detail = eventData.detail as { groupId?: string } | undefined;
@@ -1225,7 +1225,7 @@ function _annotationIdsInScene(): Set<string> {
 /**
  * 场景里每条标注的当前值，按 id 索引。
  *
- * 业务字段取节点上的 payload（见 `setAnnotationMeta`），几何从节点现读 ——
+ * 业务字段取节点上的 payload（见 `setAnnotationMeta`），几何从节点现读。
  * 所以「删掉再撤销回来」的标注连 locked / hidden / fromPredict 一起原样回来。
  * `groupId` 由场景结构现算（`groupPathOf`）：组合 / 解组 / 它们的撤销重做都靠它。
  */
@@ -1247,9 +1247,9 @@ function _currentRecord() {
 }
 
 /**
- * 把场景写回 store，**不动 membership**。
+ * 把场景写回 store，不动 membership。
  *
- * 组合 / 解组走这条：它们只改分组关系，不增删标注。没有形状的记录一概不动 ——
+ * 组合 / 解组走这条：它们只改分组关系，不增删标注。没有形状的记录一概不动。
  * 那些是几何非法、转不成形状的，与本次操作无关，动它们就是静默毁数据。
  */
 function _writeSceneToStore() {
@@ -1263,10 +1263,10 @@ function _writeSceneToStore() {
 /**
  * 跑一次撤销/重做，并把场景同步回 store。
  *
- * 必须在命令执行**之前**抓场景快照：引擎命令只改场景、不动 store，
+ * 必须在命令执行之前抓场景快照：引擎命令只改场景、不动 store，
  * 事后才知道「哪些 id 被动过」就只剩推断一条路。
  *
- * membership 按**差集**处理，而不是「引擎里没形状就删」—— 那种推断会把
+ * membership 按差集处理，而不是「引擎里没形状就删」。那种推断会把
  * 「本来就没建出形状」的记录连同 id 一起抹掉，一次 Ctrl+Z 就永久丢数据，
  * 是历史上数据损坏的高发点。差集只认这一次真正加进 / 移出场景的那些 id。
  *
@@ -1312,11 +1312,11 @@ function _runUndoRedo(action: () => boolean) {
  * store 选中 → 画布选中（面板点选时画布要跟着亮）。
  *
  * 判定标准（详见 Group 选中的不变量）：
- * 1. **一致**：列表高亮的标注集必须等于画布选中所覆盖的标注集。
- * 2. **整体优先**：选中集恰好是某个组的全部成员 → 就是那个组（一个框、一次拖动、一次删除）。
- * 3. **不改写意图**：画布已经能表达这批标注就不动 —— 编辑态里框选两个子形状后
+ * 1. 一致：列表高亮的标注集必须等于画布选中所覆盖的标注集。
+ * 2. 整体优先：选中集恰好是某个组的全部成员 → 就是那个组（一个框、一次拖动、一次删除）。
+ * 3. 不改写意图：画布已经能表达这批标注就不动。编辑态里框选两个子形状后
  *    仍然停在这一层，不会被「归并成整组」踢出去。
- * 4. **要更细粒度** → 编辑边界取能装下它们的最深组，这样每一层都够得着。
+ * 4. 要更细粒度 → 编辑边界取能装下它们的最深组，这样每一层都够得着。
  *
  * 与下面的 selectionChange 反向同步成对；两边都先比对再写，才不会互相触发打转。
  */
@@ -1330,7 +1330,7 @@ function _syncSelectionToEngine(ids: ReadonlySet<string>) {
     [...ids].filter(id => !store.currentAnnotations.find(a => a.id === id)?.locked),
   );
 
-  // 3. 画布已经在表达这批标注 → 收手。按**标注**比而不是按节点比：
+  // 3. 画布已经在表达这批标注 → 收手。按标注比而不是按节点比：
   //    「编辑 A、选中 a1+a2」与「选中 A」覆盖的是同一批标注，但用户的意思不同，
   //    后者是列表上浮得到的，前者是编辑态里框选得到的，都不能被对方顶掉。
   if (
@@ -1390,9 +1390,9 @@ watch(
 );
 
 // 撤销栈也只认画布那条路。Agent 动过手就按前后差异登记一条反操作。
-// 撤销是**按图分栈**的：命令落进它写入的那张图的栈，不然就成了「在 A 图上撤掉 B 图的改动」。
+// 撤销是按图分栈的：命令落进它写入的那张图的栈，不然就成了「在 A 图上撤掉 B 图的改动」。
 // 一张图一条整份替换命令，一轮里同一张图的几件工具合成一步。
-// 画布这边按 id 精确同步，不整份重画 —— 整份重画会把这张图的撤销栈一起作废。
+// 画布这边按 id 精确同步，不整份重画。整份重画会把这张图的撤销栈一起作废。
 watch(
   () => agentStore.lastEdit,
   edits => {
@@ -1438,11 +1438,11 @@ function _findShapeByAnnotationId(annId: string): any {
 
 /** 从引擎场景图中移除某个标注对应的形状（面板删除标注时用） */
 /**
- * 节点被删掉后同步 store —— 删除语义的唯一落地点。
+ * 节点被删掉后同步 store，删除语义的唯一落地点。
  *
  * 计划由 {@link removalPlan} 给：pose 的关键点只空掉自己那个槽位，其余删整条。
  * 锁定的标注不删：引擎已经把节点摘了，这里按 store 重建回来，否则看着删掉了、
- * 切图或重载又复活。真正会改 store 才入撤销栈 —— 锁住的删除不该占用一步撤销。
+ * 切图或重载又复活。真正会改 store 才入撤销栈。锁住的删除不该占用一步撤销。
  */
 function _applyRemoval(shapeIds: string[]) {
   // 删除的可撤销性由引擎的 RemoveShapeCommand 负责，这里只把结果投影到 store
@@ -1465,7 +1465,7 @@ function _applyRemoval(shapeIds: string[]) {
       const ann = store.currentAnnotations.find(a => a.id === annId);
       if (ann?.locked) {
         // 理论上到不了这里：deleteSelected 会跳过自身只读、以及含只读成员的单位
-        // （见 PointerMode）。真到了也必须**留住记录** —— 形状没了还能靠下次全量
+        // （见 PointerMode）。真到了也必须留住记录。形状没了还能靠下次全量
         // 同步重建，记录没了就是永久丢数据。
         console.warn('[workspace] 只读标注出现在删除计划里，已保留记录:', annId);
         continue;
@@ -1480,7 +1480,7 @@ function _removeShapeFromEngine(annId: string) {
   if (!shape) return;
   let parent = shape.parent;
   shape.remove();
-  // 组里最后一个成员被摘掉时，空组一路退场 —— 否则场景里会留下一个看不见的容器，
+  // 组里最后一个成员被摘掉时，空组一路退场。否则场景里会留下一个看不见的容器，
   // 嵌套组还会留下空外壳。要往上走：内层组空了被移除后，外层组可能也跟着空了。
   while (isUserGroup(parent) && parent.getChildren().length === 0) {
     const next = parent.parent;
@@ -1494,7 +1494,7 @@ function _removeShapeFromEngine(annId: string) {
  *
  * `currentAnnotations.find` 与 `layer.walk` 都是线性的，逐条同步就把一次刷新放大成
  * O(M·N)；建一次表（O(N+S)）后每条降到 O(1)。表是建表时刻的快照，所以同一批里一个
- * 标注只同步一次 —— 走了重建分支的话，表里留的是刚被摘掉的旧节点。
+ * 标注只同步一次。走了重建分支的话，表里留的是刚被摘掉的旧节点。
  */
 interface LabelSyncIndex {
   anns: Map<string, Annotation>;
@@ -1512,7 +1512,7 @@ function _buildLabelSyncIndex(): LabelSyncIndex {
 
 /**
  * 把单条 store 标注重建为引擎形状（存在则替换）。
- * 面板改点数/坐标/关键点后调用 —— 否则 store 与画布分叉，
+ * 面板改点数/坐标/关键点后调用。否则 store 与画布分叉，
  * 下一次 undo 合并时会用画布上的旧几何覆盖面板里刚改的值。
  * 直接 layer.add/remove，不经过工具，因此不会触发 shapeAdd/shapeChange 事件（无回环）。
  *
@@ -1531,7 +1531,7 @@ function _syncAnnotationToEngine(annId: string, index?: LabelSyncIndex) {
     const labels = store.config?.labels ?? [];
     const existing = index ? index.nodes.get(annId) : _findShapeByAnnotationId(annId);
 
-    // 优先**就地更新**：撤销栈里的命令持有这个节点（MoveShapeCommand 存的就是它的顶点），
+    // 优先就地更新：撤销栈里的命令持有这个节点（MoveShapeCommand 存的就是它的顶点），
     // 换掉它之后那些命令就全指向死节点，之后的 undo 一步步落空。
     // 只有类型变了、或形状不在标注该在的组里（挪组要走 attachShapes）才退回重建。
     if (
@@ -1564,7 +1564,7 @@ function _syncAnnotationToEngine(annId: string, index?: LabelSyncIndex) {
 /**
  * 画出当前悬浮关键点的光晕。
  *
- * 只在 postRender 叠加一层，不改节点本身 —— 改 radius/描边会写进场景，
+ * 只在 postRender 叠加一层，不改节点本身。改 radius/描边会写进场景，
  * 撤销合并时会被当成几何变更写回 store。
  */
 function _drawKeypointGlow(ctx: CanvasRenderingContext2D, scale: number) {
@@ -1590,7 +1590,7 @@ function _drawKeypointGlow(ctx: CanvasRenderingContext2D, scale: number) {
  *
  * 与关键点光晕同一条路：只在 postRender 叠加，不碰节点本身，
  * 否则改 radius/描边会被写进场景，撤销合并时当成几何变更回写 store。
- * 坐标直接取 store 的 `points[idx]` —— 顶点的业务真相就在那里，
+ * 坐标直接取 store 的 `points[idx]`。顶点的业务真相就在那里，
  * 不必再去场景图里认哪个节点是哪个角。
  */
 function _drawPointGlow(ctx: CanvasRenderingContext2D, scale: number) {
@@ -1638,9 +1638,9 @@ function _shapeToAnnotation(shape: any): Annotation | null {
  * 调用时机：loadImage 完成后，img 已就绪。
  */
 /**
- * 切走的图把形状**寄存**在这里（按文件名），切回来原样挂回。
+ * 切走的图把形状寄存在这里（按文件名），切回来原样挂回。
  *
- * 撤销栈里的命令持有形状对象 —— `MoveShapeCommand` 存的就是那条 Shape 的点，
+ * 撤销栈里的命令持有形状对象：`MoveShapeCommand` 存的就是那条 Shape 的点，
  * `AddShapeCommand` 存的是那条 Shape 本身。切图时把形状销毁，等于把那张图的
  * 撤销历史同时作废：切回去按 Ctrl+Z，命令改的是一批已经摘下来的节点，什么都不发生。
  * 寄存而不是销毁，命令手上的对象就一直是活的。
@@ -1659,7 +1659,7 @@ function _loadImageToEngine(img: HTMLImageElement, filename: string) {
   const s = engine.stage.value;
   if (!s || !engineShapeLayer) return;
 
-  // 上一张图的形状寄存起来 —— 就算一张都没有也要留个空位，
+  // 上一张图的形状寄存起来。就算一张都没有也要留个空位，
   // 否则切回来会走重建，那张图的撤销栈照样作废
   const oldShapes = engineShapeLayer.getChildren().filter((c: any) => c.name?.() !== 'background');
   if (engineShapesOf !== null) parkedShapes.set(engineShapesOf, oldShapes);
@@ -1694,10 +1694,10 @@ function _loadImageToEngine(img: HTMLImageElement, filename: string) {
 /**
  * 修复历史数据：迁移期被误存为 polygon 的 OBB。
  *
- * 背景：旧桥接用 `instanceof Polygon` 分派，而 OBB 继承 Polygon，导致 OBB 在**创建那一刻**
+ * 背景：旧桥接用 `instanceof Polygon` 分派，而 OBB 继承 Polygon，导致 OBB 在创建那一刻
  * 就被写成 annotationType:'polygon'，重进项目按 polygon 还原成普通多边形、失去旋转 handle。
  *
- * 只在 task === 'obb' 时提升 —— 该任务的工具槽位只有 ['obb']（见 TASK_TOOLS），
+ * 只在 task === 'obb' 时提升。该任务的工具槽位只有 ['obb']（见 TASK_TOOLS），
  * 没有多边形工具，因此 4 点 polygon 必然是退化的 OBB，判定无歧义。
  * segment 任务以 polygon 为主工具、other 任务两种工具并存，都存在真四边形，一律不动。
  *
@@ -1733,16 +1733,16 @@ function _promoteLegacyObb(): boolean {
 /**
  * 画布侧的关键点 hover：在 Stage 上挂一个 mousemove，按距离算最近的关键点。
  *
- * 不走命中测试 —— 命中只在指针正好压在点上才成立，而且目标解析跟当前工具走；
+ * 不走命中测试。命中只在指针正好压在点上才成立，而且目标解析跟当前工具走；
  * 自己按距离判，指针工具选中 pose、pose 工具进编辑态两种情况下行为一致，
  * 命中圈还能做成屏幕恒定大小（除以 viewport scale）。
  * 只认「面板正在展示的那条姿态」，扫到别的 pose 的点不会让列表乱跳。
  *
- * **热路径成本契约**（hover 是全应用最高频的交互）：
+ * 热路径成本契约（hover 是全应用最高频的交互）：
  *  - 不做延时防抖。hover 要的就是即时反馈，延时只让高亮慢半拍，一点计算都省不下来。
  *  - 一帧最多一次解析：InputManager 的 _processMove 已经按 rAF 合并了 mousemove，
  *    这里不再叠一层（多一层就多一帧延迟）。
- *  - 几何走缓存，不在每帧全场景 walk 找 pose 组 —— 那是这里唯一新增的每帧成本。
+ *  - 几何走缓存，不在每帧全场景 walk 找 pose 组，那是这里唯一新增的每帧成本。
  *    只缓存节点引用不缓存坐标：拖动 pose 时坐标会变，节点的 getAbsolutePosition() 才准。
  *  - 重绘本身不是新增成本：指针/pose 工具的 mousemove 本来每帧就会 requestRender()。
  */
@@ -1769,11 +1769,11 @@ function _keypointHoverCache(annId: string): KpHoverCache | null {
 }
 
 /**
- * 关键点联动两个方向的门槛**不一样**：
+ * 关键点联动两个方向的门槛不一样：
  *
- *  - 画布 → 列表：只在**编辑态**。选中矩形只是「看看」，鼠标扫过骨骼点是被动暴露，
+ *  - 画布 → 列表：只在编辑态。选中矩形只是「看看」，鼠标扫过骨骼点是被动暴露，
  *    不该抢注意力，也不该让列表自己跳。逐点作业时（编辑态）才需要这种对照。
- *  - 列表 → 画布：**选中即可**。用户已经明确指着某一行了，点亮对应的点就是他要的反馈，
+ *  - 列表 → 画布：选中即可。用户已经明确指着某一行了，点亮对应的点就是他要的反馈，
  *    是主动意图，不存在抢注意力的问题。
  */
 function _kpCanvasHoverEnabled(annId: string): boolean {
@@ -1811,7 +1811,7 @@ function _resolveHoveredKeypoint(world: { x: number; y: number } | null) {
 /**
  * 画布 mousemove 的唯一入口：顺带喂工具栏坐标读数和关键点悬浮。
  *
- * 合成一个处理器而不是各挂各的 —— 引擎每次移动只发一个事件，
+ * 合成一个处理器而不是各挂各的。引擎每次移动只发一个事件，
  * 拆成两个监听就要各自解析一遍 worldPos，还得各自记得 off 掉。
  */
 function onCanvasPointerMove(e: any) {
@@ -1840,9 +1840,9 @@ let offOverlays: Array<() => void> = [];
 /**
  * 把 store 的标注列表整体投影到引擎：补出缺形状的，摘掉多出来的。
  *
- * **必须是双向的**。整表写入（预测回填、粘贴）之后画布上会残留上一版的形状，
+ * 必须是双向的。整表写入（预测回填、粘贴）之后画布上会残留上一版的形状，
  * 只加不删的话，紧接着的 `_reconcileAfterUndoRedo` 会按「引擎里多出来的 = redo 新建」
- * 把它们捡回 store —— 表现就是「预测之后怎么撤都撤不掉」。
+ * 把它们捡回 store，表现就是「预测之后怎么撤都撤不掉」。
  */
 function _syncAnnotationsToEngine() {
   // 先取一次：闭包里再读 module 级 let，类型收窄会丢
@@ -1904,7 +1904,7 @@ watch(
 
 /**
  * Phase 3.1：Toolbar 改动预设 → 实时推给引擎里的固定工具实例。
- * deep 是必需的 —— updateFixedSettings 走的是 Object.assign 原地改字段。
+ * deep 是必需的：updateFixedSettings 走的是 Object.assign 原地改字段。
  */
 watch(fixedDrawSettings, pushFixedToolConfig, { deep: true });
 
@@ -1927,7 +1927,7 @@ watch(
 // ===================== 图片加载流水线 =====================
 
 /**
- * 加载项目入口 —— onMounted 时调用。
+ * 加载项目入口，onMounted 时调用。
  *
  * 流程：store.loadProject → 初始化 canvas 尺寸 → 加载首张图片。
  * loadProject 内部会按文件名恢复上次浏览的位置（找不到才退回索引），
@@ -1964,15 +1964,15 @@ async function loadProject() {
 }
 
 /**
- * 加载第 index 张图到画布 —— 所有图片导航的最终入口。
+ * 加载第 index 张图到画布，所有图片导航的最终入口。
  *
  * 三条触发路径：
  * 1. loadProject → loadImage(恢复上次位置)
  * 2. handleKeyDown(A/D) → goToPrev/NextImage → loadImage
  * 3. selectImage(列表点击) → loadImage
  *
- * 数据流：`convertFileSrc` 让浏览器**直接从磁盘取图** → engine setBackgroundImage → draw；
- * 拿不到才退回 IPC 传字节（见 `_loadImage`）。走 asset 协议时整条路径上没有 IPC 搬字节 ——
+ * 数据流：`convertFileSrc` 让浏览器直接从磁盘取图 → engine setBackgroundImage → draw；
+ * 拿不到才退回 IPC 传字节（见 `_loadImage`）。走 asset 协议时整条路径上没有 IPC 搬字节。
  * 那一段实测占了加载的三分之二。
  *
  * 竞态防护：loadId 计数器在每个异步点之后检查 `thisLoad !== loadId`，
@@ -1989,7 +1989,7 @@ async function loadImage(index: number) {
 /**
  * 让浏览器取图并解码。
  *
- * 失败返回 null 而不是抛错 —— asset 协议没生效时，调用方好退回 IPC 传字节的老路。
+ * 失败返回 null 而不是抛错。asset 协议没生效时，调用方好退回 IPC 传字节的老路。
  */
 function decodeImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise(resolve => {
@@ -2009,7 +2009,7 @@ async function _loadImage(index: number) {
   const fullPath = store.config.imageDir + '/' + filename;
   const thisLoad = ++loadId;
   try {
-    // 优先让浏览器直接从磁盘取（asset 协议）：**没有 IPC 搬字节那一段**。
+    // 优先让浏览器直接从磁盘取（asset 协议）：没有 IPC 搬字节那一段。
     // 实测那条 IPC 占了整条路径的三分之二（348ms / 529ms），是「切图慢」的主因。
     let loaded = await diag.runAsync('loadImage.decode', () =>
       decodeImage(convertFileSrc(fullPath)),
@@ -2077,7 +2077,7 @@ function _exitUnselectableEditGroup() {
 }
 
 /**
- * 快捷键调度器 —— 将键盘事件分发到对应的业务操作。
+ * 快捷键调度器：将键盘事件分发到对应的业务操作。
  *
  * 设计要点：
  * - 使用 matchShortcut() 做匹配，支持用户自定义快捷键（settings.json）
@@ -2191,7 +2191,7 @@ function handleKeyDown(e: KeyboardEvent) {
   if (matchShortcut(e, shortcuts.delete)) {
     // 删除语义统一在引擎：删的是画布上选中的节点，shapeRemove → removalPlan 决定
     // 「删零件」还是「删整条」（pose 的关键点只空槽位，bbox/整条才删标注）。
-    // 业务层不抢 —— 抢了就只剩「按标注 id 删」一条语义，删一个关键点会丢掉整条 pose。
+    // 业务层不抢。抢了就只剩「按标注 id 删」一条语义，删一个关键点会丢掉整条 pose。
     //
     // 这里只兜引擎够不着的一类：store 里选中、画布上却没有对应形状的标注
     // （几何非法转不成形状、同步缺口期留下的脏记录）。有形状的一律交给引擎。
@@ -2226,7 +2226,7 @@ function handleKeyDown(e: KeyboardEvent) {
   if (matchShortcut(e, shortcuts.escape)) {
     // 画布那半（取消绘制、退出组编辑）走引擎的 cancel，键位同步见上面的归属表。
     // 这里只清 store 的选中集合：与引擎清的是同一份逻辑状态，两边幂等，
-    // 但都不能少 —— 引擎碰不到 store 里没有对应形状的脏 id。
+    // 但都不能少。引擎碰不到 store 里没有对应形状的脏 id。
     _exitUnselectableEditGroup();
     store.clearSelection();
     return;
@@ -2312,12 +2312,12 @@ const hoveredPoint = ref<HoveredPoint | null>(null);
 /**
  * 画布上选中的顶点（那个红色高亮点），详情面板「跳转」用它当目标。
  *
- * 和 {@link hoveredPoint} 相反，这条是**画布 → 面板**。之所以允许：它不是 hover，
- * 不会随鼠标移动回传，也不会自动滚动列表 —— 只在用户点「跳转」时才被读一次，
+ * 和 {@link hoveredPoint} 相反，这条是画布 → 面板。之所以允许：它不是 hover，
+ * 不会随鼠标移动回传，也不会自动滚动列表。只在用户点「跳转」时才被读一次，
  * 没有「列表自己乱跳」的反馈回路。
  *
  * 引擎侧的 `vertexSelect` 交互事件负责把它送出来（此前这个状态只活在
- * `VertexEditor` 的字段里，外面看不见）。**保留 shapeId 是必须的**：换选中对象后
+ * `VertexEditor` 的字段里，外面看不见）。保留 shapeId 是必须的：换选中对象后
  * 引擎里的选中点可能还挂在上一条标注上，直接用下标会跳到别的多边形的顶点去。
  */
 const vertexSelection = ref<{ shapeId: string; vertexIndex: number } | null>(null);
@@ -2348,7 +2348,7 @@ watch(
 );
 
 /**
- * 写入悬浮状态并**立即重绘**。
+ * 写入悬浮状态并立即重绘。
  *
  * hoveredKp 只是个 ref，画布不会因为 ref 变化自己重画；
  * 漏了这一次 draw() 就会出现「列表高亮了、画布光晕不动」，
@@ -2362,7 +2362,7 @@ function setHoveredKp(next: HoveredKp | null) {
 }
 
 /**
- * 喂给关键点面板 —— **只回传画布来的悬浮**。
+ * 喂给关键点面板：只回传画布来的悬浮。
  *
  * 列表行自己的高亮本来 CSS 的 :hover 就够了，再回传一次会形成反馈回路：
  * 行 hover → 回传 → watch 触发 scrollIntoView → 列表滚动 → 鼠标落到别的行 → 再 hover → 再滚，
@@ -2383,7 +2383,7 @@ function setHoveredKpFromPanel(idx: number) {
 }
 
 /**
- * 组的业务身份 —— 重建会把节点整批换掉，只有这个对得上。
+ * 组的业务身份。重建会把节点整批换掉，只有这个对得上。
  * pose 组是整条标注（annotationId），用户组靠自己的 groupId（组合/解组、撤销都复用它）。
  */
 function _groupKeyOf(node: any): string | null {
@@ -2439,7 +2439,7 @@ function _poseGroupOf(ann: Annotation | null | undefined): any {
   return node && poseTool?.isPoseGroup(node) ? node : null;
 }
 
-/** 切换指定关键点的可见性 (0→1→2→0) —— visibility 是三态，不能当布尔翻 */
+/** 切换指定关键点的可见性 (0→1→2→0)。visibility 是三态，不能当布尔翻 */
 function toggleKeypointVisibility(kpIndex: number) {
   const ann = store.selectedPoseAnnotation;
   if (!ann?.keypoints?.[kpIndex]) return;
@@ -2450,7 +2450,7 @@ function toggleKeypointVisibility(kpIndex: number) {
 }
 
 /**
- * 从面板更新关键点坐标 —— 滚动调数值会连发，用合并键收成一步撤销。
+ * 从面板更新关键点坐标。滚动调数值会连发，用合并键收成一步撤销。
  */
 function updateKeypointsCoords(keypoints: (KeypointInstance | null)[]) {
   const ann = store.selectedPoseAnnotation;
@@ -2502,7 +2502,7 @@ function cancelKeypointPlacement() {
 
 // ===================== 生命周期 =====================
 
-// 赶在子组件挂载前清掉上一个项目的浏览状态 —— 图片列表在它自己的 setup 里就读 store，
+// 赶在子组件挂载前清掉上一个项目的浏览状态。图片列表在它自己的 setup 里就读 store，
 // 而 loadProject 要到下面的 onMounted 才跑，中间那段窗口里它看到的是上一个项目。
 // 不清的话「滚到上次那张」会照着旧列表算行号，重进项目就再也不跟了。
 store.resetBrowseState();
@@ -2510,11 +2510,11 @@ store.resetBrowseState();
 onMounted(loadProject);
 
 /**
- * 全局键盘监听 —— 捕获阶段绑定在 window 上而非 canvas 上，
+ * 全局键盘监听：捕获阶段绑定在 window 上而非 canvas 上，
  * 确保用户焦点在任意面板时快捷键仍然生效。
  * 过滤掉 input/textarea/select 中的按键，避免干扰表单输入。
  *
- * 用捕获阶段是为了**抢在引擎那份 window 监听之前**决定要不要派发：
+ * 用捕获阶段：要在引擎那份 window 监听之前决定要不要派发，
  * 引擎的 InputManager 也挂在 window，晚一步就来不及让它停手。
  * 捕获阶段只做判定、不 stopPropagation，弹窗自己监听的 Escape 照样收得到。
  */
@@ -2530,7 +2530,7 @@ function overlayOwnsKeyboard(target: EventTarget | null): boolean {
 }
 
 /**
- * 快捷键一览浮层的按键处理 —— 它是「键盘开、键盘关」的浮层，得自己收 Alt 和 Esc。
+ * 快捷键一览浮层的按键处理。它是「键盘开、键盘关」的浮层，得自己收 Alt 和 Esc。
  *
  * - Alt 切换：开着时也能关（走 handleKeyDown 的话会被 overlay 让位规则挡在外面）
  * - Esc 关闭：在这里收掉，不给 handleKeyDown 的 escape 分支机会去吞按键清 store 选中
@@ -2581,7 +2581,7 @@ function globalKeyDown(e: KeyboardEvent) {
 
   // 快捷键一览自己管 Alt / Esc，必须排在 overlay 让位规则之前：
   // 1. 它开着时 overlayOwnsKeyboard 为真，后面整个 handleKeyDown 都不跑，Alt 就关不掉它；
-  // 2. 它的 Esc 也不能落到 handleKeyDown 的 escape 分支 —— 那里会静默丢弃按键去清 store 选中，
+  // 2. 它的 Esc 也不能落到 handleKeyDown 的 escape 分支。那里会静默丢弃按键去清 store 选中，
   //    而 dialog 的 role 是 Portal 异步挂载的，快速连按 Alt 后存在「状态已开、DOM 还没挂上」
   //    的窗口，这时的 Esc 被吃掉，就成了「要按两次 Esc」。
   const overlay = overlayOwnsKeyboard(el);
@@ -2625,7 +2625,7 @@ onUnmounted(() => {
 // ===================== 导出 =====================
 
 /**
- * 导出标注数据 —— 支持 YOLO / COCO / VOC / CSV / JSON 五种格式。
+ * 导出标注数据：支持 YOLO / COCO / VOC / CSV / JSON 五种格式。
  * 导出由 Rust 后端完成（打包成 zip），前端只负责弹窗选择路径和触发。
  */
 async function handleExport() {
@@ -2814,7 +2814,7 @@ function handleCopy() {
 /**
  * 粘贴剪贴板里的标注（面板按钮与 Ctrl+V 共用）。
  *
- * 粘贴是批量动作，用户对它的心智就是一步撤销 —— 按新增条数各记一条命令，
+ * 粘贴是批量动作，用户对它的心智就是一步撤销。按新增条数各记一条命令，
  * 比整份列表快照省，也比「一步一条」更符合预期。
  */
 function handlePasteAnnotations() {
@@ -2837,7 +2837,7 @@ function handlePasteAnnotations() {
 }
 
 /**
- * 删除选中标签（面板按钮）—— 按**行**删标注，与 Delete 键「删画布上选中的节点」是两件事：
+ * 删除选中标签（面板按钮）：按行删标注，与 Delete 键「删画布上选中的节点」是两件事：
  * 编辑态里选中关键点时，面板高亮的是那条 pose，按钮删的就是整条 pose。
  */
 function handleDeleteSelected() {
@@ -2883,7 +2883,7 @@ function selectLabel(id: string) {
 }
 
 /**
- * 标签循环切换 —— 支持首尾循环。
+ * 标签循环切换，支持首尾循环。
  * idx <= 0 时跳到末尾，实现环形导航。
  */
 function selectPrevLabel() {
@@ -2924,7 +2924,7 @@ function selectImage(index: number) {
 /**
  * 更新标注坐标（面板写回）。
  *
- * @param coalesceKey 合并键：拖 stepper 会连发，同一个键合成**一步**撤销；
+ * @param coalesceKey 合并键：拖 stepper 会连发，同一个键合成一步撤销；
  *   面板在失焦/Enter/Esc 时发 `endEdit` 关掉合并窗口，所以下一次编辑一定是新的一步。
  */
 function handleUpdatePoints(id: string, points: { x: number; y: number }[], coalesceKey?: string) {
@@ -2955,7 +2955,7 @@ function handleDeletePoint(id: string, pointIndex: number) {
   patchAnnotation('delete-point', id, { points: newPts });
 }
 
-/** 标注点击选中 —— 支持 Ctrl 多选和 Shift 范围选。*/
+/** 标注点击选中：支持 Ctrl 多选和 Shift 范围选。*/
 function handleAnnotationClick(id: string, e: MouseEvent) {
   store.selectAnnotation(id, e.ctrlKey || e.metaKey, e.shiftKey);
   engine.stage.value?.batchDraw();
@@ -3103,9 +3103,9 @@ function toggleRightPanel() {
 /**
  * 关键路径计时。只做观测，不改任何行为。
  *
- * 阈值按**回归**定，不按正常开销定：切图整条路 ~40ms 里有 ~35ms 是浏览器解 JPEG
+ * 阈值按回归定，不按正常开销定：切图整条路 ~40ms 里有 ~35ms 是浏览器解 JPEG
  * （几千像素大图的固有开销，降采样会毁掉标注坐标，省不掉也不该省），
- * 所以线画在 150ms —— 再出现当年 IPC 搬字节那种几百毫秒的回归，这里照样会叫；
+ * 所以线画在 150ms：再出现当年 IPC 搬字节那种几百毫秒的回归，这里照样会叫；
  * 而正常切图不会再刷屏。prod 完全静音，只记数。
  */
 const diag = new PathTimer(import.meta.env.DEV ? { slowMs: 150 } : {});
@@ -3127,7 +3127,7 @@ function _parkedShapeCount(): number {
 /**
  * 采一次样。
  *
- * 分项用**估算**（见 diagnostics 的常数），JS 堆用 `performance.memory` 的真值 ——
+ * 分项用估算（见 diagnostics 的常数），JS 堆用 `performance.memory` 的真值。
  * 堆回答「总共多少」，估算回答「谁占的」。
  */
 function collectDiagnostics(): DiagnosticsSnapshot {

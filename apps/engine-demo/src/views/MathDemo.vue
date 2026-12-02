@@ -91,7 +91,7 @@ const lineB = new Vector2(250, 420);
 // ---------------------------------------------------------------------------
 
 /**
- * 主渲染函数 —— 绘制全部演示内容到 canvas 2D context。
+ * 主渲染函数：绘制全部演示内容到 canvas 2D context。
  * 分为三大区域：
  * 1. Matrix3 旋转 + 缩放演示（矩形变换前后对比）
  * 2. Vector2 向量运算演示（向量、中点、垂直分量）
@@ -319,7 +319,7 @@ function drawAxisIndicator(ctx: CanvasRenderingContext2D, ox: number, oy: number
 // ---------------------------------------------------------------------------
 
 /**
- * 画布点击事件处理器 —— 执行多重命中测试。
+ * 画布点击事件处理器：执行多重命中测试。
  * 按优先级依次检测：
  * 1. 旋转后的矩形（hitTestPolygon + Matrix3 变换后的角点）
  * 2. OBB 多边形（倾斜四边形）
@@ -368,7 +368,7 @@ function handleCanvasClick(e: MouseEvent) {
 // ---------------------------------------------------------------------------
 
 /**
- * CanvasRenderer 就绪回调 —— 将 DOM 容器传给引擎完成初始化
+ * CanvasRenderer 就绪回调：将 DOM 容器传给引擎完成初始化
  * @param container - CanvasRenderer 挂载的 DOM 容器元素
  */
 function handleCanvasReady(container: HTMLDivElement) {

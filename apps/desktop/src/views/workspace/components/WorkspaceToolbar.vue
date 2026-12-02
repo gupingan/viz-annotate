@@ -121,7 +121,7 @@ const hasOverflow = computed(() => overflowTools.value.length > 0);
  *
  * 不能把面板塞进下拉菜单里：DropdownMenu 的 modal 默认 true，模态时会给
  * `document.body` 设 `pointer-events:none`，而 HoverCard 面板是独立 portal、
- * 拿不到 auto —— 会渲染出来但点不动，设置就彻底不可达了。
+ * 拿不到 auto。会渲染出来但点不动，设置就彻底不可达了。
  *
  * 不会来回抖动：容器变窄 → 补入口 → 容器更窄 → 按钮更不可能回到可见区（单调）。
  */
@@ -245,12 +245,12 @@ watch(
             <!--
               溢出菜单里的可配置工具同样 hover 弹出预设面板，与 toolbar 上的按钮共用一套 HoverCard。
               面板叠在模态 DropdownMenu 之上，有三条独立机制要同时满足（缺一条就点不进去）：
-              1. pointer-events —— DismissableLayer 按「layer 下标 ≥ 最高模态层下标」判定，
+              1. pointer-events：DismissableLayer 按「layer 下标 ≥ 最高模态层下标」判定，
                  面板在菜单之后注册，拿到 auto；interactive 把这一点固定住，防止面板自己
                  内嵌的模态浮层（例如 Select）反过来把面板冻住；
-              2. dismiss —— isLayerExist 按 document 顺序判定「是否算层内」，面板晚于菜单，
+              2. dismiss：isLayerExist 按 document 顺序判定「是否算层内」，面板晚于菜单，
                  在面板里 pointerdown / focusin 都不会让菜单关闭；
-              3. focus —— 模态菜单的 FocusScope 是 trapped 的，会把焦点夺回菜单项，
+              3. focus：模态菜单的 FocusScope 是 trapped 的，会把焦点夺回菜单项，
                  由下面的 FocusScope 占栈位去 pause 它（见该处注释）。
               面板是 portal，不受菜单自身 overflow-x-hidden 裁剪。
               锚点是被 hover 的那一项（HoverCardTrigger 即 PopperAnchor），align=start 让面板
@@ -287,7 +287,7 @@ watch(
                       FocusScope 是修「输入框点不进去」的关键，不是装饰。
                       模态 DropdownMenu 的 FocusScope 是 trapped 的，它挂着 document 级
                       focusin/focusout：焦点一落到菜单容器之外，就 focus(lastFocusedElementRef)
-                      把焦点夺回菜单项 —— 输入框拿不到焦点，按键还会被菜单当作快捷键/typeahead 处理。
+                      把焦点夺回菜单项。输入框拿不到焦点，按键还会被菜单当作快捷键/typeahead 处理。
                       FocusScope/stack.js 的栈是全局单例，这里挂一个（不 trapped、不 loop）
                       就会在挂载时 pause() 栈顶的菜单 scope，那两个处理器直接 return。
                       @mount-auto-focus.prevent：面板只是 hover 出来的，不能夺取焦点。

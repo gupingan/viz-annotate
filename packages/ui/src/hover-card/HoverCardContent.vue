@@ -24,7 +24,7 @@ const props = withDefaults(
        *
        * 这里用 `!important` 把面板的 pointer-events 钉回 auto。之所以不能用内联 style：
        * DismissableLayer 每次重渲染都会重写内联声明，只有样式表里的 important 才压得住。
-       * 另一半修法在调用方 —— 二级浮层要传 `:disable-outside-pointer-events="false"`，
+       * 另一半修法在调用方：二级浮层要传 `:disable-outside-pointer-events="false"`，
        * 否则被冻住的是整个应用，而不仅仅是本面板。
        */
       interactive?: boolean;
@@ -46,7 +46,7 @@ const forwardedProps = useForwardProps(delegatedProps);
  */
 const { forwardRef, currentElement } = useForwardExpose();
 
-// ── 认出「点击 / 聚焦落在本面板里」，交给 HoverCard 根决定要不要钉住 ──
+// ── 认出「点击 / 聚焦落在本面板里」，交给 HoverCard 根决定要不要保持打开 ──
 
 const hold = useHoverCardHold();
 

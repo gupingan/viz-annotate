@@ -27,7 +27,7 @@ pub struct ObbDetection {
 /// `[cx, cy, w, h, cls_prob_0..cls_prob_{nc-1}, angle]`
 /// - `cx, cy, w, h`：已解码的 letterbox 坐标（DFL + dist2rbox 输出）
 /// - `cls_prob`：已 sigmoid 的类别概率 [0, 1]
-/// - `angle`：自动检测——已解码弧度 [-pi/4, 3pi/4]（YOLOv8/v11）或 raw logit（YOLO26）
+/// - `angle`：自动检测。已解码弧度 [-pi/4, 3pi/4]（YOLOv8/v11）或 raw logit（YOLO26）
 ///
 /// Post-NMS 布局: `[cx, cy, w, h, angle, conf, class_id]`（已处理）
 pub fn yolo_obb_postprocess(

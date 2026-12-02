@@ -185,7 +185,7 @@ pub fn run(project_id: &str, output_zip: &str) -> Result<String, AppError> {
                 }
                 "polygon" | "obb" => {
                     if ann.points.len() >= 3 {
-                        // 不 clamp — COCO segmentation 支持越界坐标
+                        // 不 clamp。COCO segmentation 支持越界坐标
                         let seg: Vec<f64> =
                             ann.points.iter().flat_map(|p| vec![p.x, p.y]).collect();
                         vec![seg]
@@ -207,7 +207,7 @@ pub fn run(project_id: &str, output_zip: &str) -> Result<String, AppError> {
             };
 
             // Pose 关键点：COCO 格式 [x1,y1,v1,x2,y2,v2,...]
-            // 未放置的槽位按 COCO 惯例写 0,0,0（不是省略 —— 省略会让后面的坐标顶到别人的位置上）
+            // 未放置的槽位按 COCO 惯例写 0,0,0（不是省略，省略会让后面的坐标顶到别人的位置上）
             let (keypoints_flat, num_keypoints) = if ann.annotation_type == "pose" {
                 if let Some(ref kps) = ann.keypoints {
                     let flat: Vec<f64> = kps

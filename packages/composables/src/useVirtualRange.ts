@@ -26,8 +26,8 @@ export const virtualRowAttrs: Record<string, string> = { [VIRTUAL_ROW_ATTR]: '' 
 /**
  * 算渲染窗口 `[first, last)`。
  *
- * 抽成纯函数是为了能被单测钉住：虚拟列表最常见的 bug 就是边界差一
- * ——「滚到底少一行」「往上滚露白」，这类问题肉眼很难每次都发现。
+ * 抽成纯函数供单测覆盖。虚拟列表最常见的 bug 就是边界差一，
+ * 「滚到底少一行」「往上滚露白」，这类问题肉眼很难每次都发现。
  *
  * @returns `first` 起始下标（含），`last` 结束下标（不含）
  */
@@ -47,7 +47,7 @@ export function virtualWindow(
 /**
  * 把第 index 行尽量放在视口中间所需的 scrollTop。
  *
- * 抽成纯函数是为了能被单测钉住：虚拟列表定位错一行就是「高亮在框外面」，
+ * 抽成纯函数供单测覆盖。虚拟列表定位错一行就是「高亮在框外面」，
  * 肉眼很难每次都发现。
  *
  * @returns 夹在 `[0, scrollHeight - viewportHeight]` 内的 scrollTop
@@ -68,18 +68,18 @@ export function virtualScrollTop(
 /**
  * 计算虚拟窗口：只把视口里那一小截渲染出来，DOM 行数与总条数无关。
  *
- * 1000 行真实 DOM 在企业规模下是硬卡点 —— 每行都要过一次渲染函数，行内的几何校验
+ * 1000 行真实 DOM 在企业规模下是硬卡点。每行都要过一次渲染函数，行内的几何校验
  * 也跟着每帧算。虚拟化把「渲染多少行」和「有多少行」解耦：滚动多少条都只画这么几行。
  *
  * 要求行高固定。行高不一致时滚动会跳，那种列表要换成按需测量的方案。
  * 行高不写死在业务里，而是量第一个渲染出来的行（标着 {@link virtualRowAttrs} 的那个）。
  *
  * 滚动容器必须是块级容器，不要加 `flex`：`padTop` / `padBottom` 两个占位 div
- * 是空块，一旦成为 flex 子项就会被 `flex-shrink` 压没 —— 滚动条只剩视口那么长，
+ * 是空块，一旦成为 flex 子项就会被 `flex-shrink` 压没。滚动条只剩视口那么长，
  * 往下滚时 thumb 还会在两个位置之间来回跳。
  *
  * @param scroller 滚动容器（通常是面板里那个 `overflow-y-auto` 的 div）
- * @param items   完整列表。它会在 setup 里被立刻求值一次 —— 内部的
+ * @param items   完整列表。它会在 setup 里被立刻求值一次。内部的
  *   `watch(rows, …)` 要读旧值，所以传进来的 computed 必须当场就能算，
  *   不能依赖尚未声明的绑定（会直接 TDZ 崩）。
  */
@@ -202,7 +202,7 @@ export function useVirtualRange<T>(
   });
 
   /**
-   * 滚动容器可能比 composable 晚出现 —— 面板折叠时 body 是 `v-if` 的，
+   * 滚动容器可能比 composable 晚出现。面板折叠时 body 是 `v-if` 的，
    * 展开之前 `scroller` 一直是 null。只在 `onMounted` 观察一次的话，
    * 展开后就再也没人量行高，`scrollToIndex` 也就永远不会落地。
    */
@@ -217,7 +217,7 @@ export function useVirtualRange<T>(
   );
 
   // 列表从空到有内容时补量一次行高（量到就停，不会和 refresh 打架）。
-  // flush post —— 量 offsetHeight 要读真实 DOM，pre-flush 那会儿行还没画出来。
+  // flush post：量 offsetHeight 要读真实 DOM，pre-flush 那会儿行还没画出来。
   watch(
     rows,
     () => {

@@ -38,7 +38,7 @@ pub trait VersionedConfig: Serialize + DeserializeOwned {
     /// 补缺：默认实例里有、raw 没有的字段填上。
     /// 默认空实现，全量 `#[serde(default)]` 的类型不需要。
     ///
-    /// 必须收 `raw` —— 它要在 `adopt` 里改的就是同一份 JSON。
+    /// 必须收 `raw`。它要在 `adopt` 里改的就是同一份 JSON。
     fn fill_defaults(_raw: &mut serde_json::Value) {}
 
     /// 语义迁移，raw 从 `from` 升级到 `from+1`。
@@ -48,7 +48,7 @@ pub trait VersionedConfig: Serialize + DeserializeOwned {
 /// 统一入口。老配置升上来，新配置砍掉不认识的字段（serde 反序列化天然丢未知键，
 /// 把任何来源的字节归一化到本客户端 schema（补缺 → 逐级迁移 → 丢未知字段 → 盖戳）
 pub fn adopt<T: VersionedConfig>(mut raw: serde_json::Value) -> Result<T, AppError> {
-    // 1. 先读版本 —— 必须在补缺之前：fill_defaults 若注入 version=CURRENT，
+    // 1. 先读版本。必须在补缺之前：fill_defaults 若注入 version=CURRENT，
     // 顺序反了会把老文件当成最新版、静默跳过迁移
     let mut v = T::read_version(&raw);
     // 2. 补缺
@@ -102,7 +102,7 @@ mod tests {
         renamed_old: Option<String>,
         renamed_new: Option<String>,
         /// v2 才有的字段。老文件没有它，靠 serde(default) 补缺。
-        /// 测试顺带钉住一条规则：缺省值不能写成 CURRENT ——
+        /// 这条测试同时覆盖一条规则：缺省值不能写成 CURRENT。
         /// `Fake::default()` 的 version 是 0，但 `adopt` 出口永远 set_version(CURRENT)。
         #[serde(default)]
         brand_new: String,
@@ -181,7 +181,7 @@ mod tests {
         assert_eq!(out.version, 2, "版本号必须被盖回客户端的 CURRENT");
         assert_eq!(out.name, "新文件");
         assert_eq!(out.brand_new, "有值", "认识的字段要保留");
-        // 反序列化成 Fake 后 future_* 天然不存在，编译器保证——
+        // 反序列化成 Fake 后 future_* 天然不存在，编译器保证。
         // 这里断言的是「没有 panic、没有 Err」，即向前兼容是被静默收窄而不是报错
     }
 
@@ -197,12 +197,12 @@ mod tests {
     /// 测试 4（排序陷阱回归）：fill_defaults 注入 version=CURRENT 时，
     /// 迁移仍必须按 raw 原本的版本（0）执行。
     ///
-    /// adopt 里「先 read_version 再 fill_defaults」的顺序就是这条测试钉住的：
+    /// adopt 里「先 read_version 再 fill_defaults」的顺序由这条测试锁住：
     /// 顺序反了，老文件会被注入的 CURRENT 骗过，迁移静默跳过、改名丢失。
     #[test]
     fn version_is_read_before_fill_defaults() {
         // 一个 fill_defaults 会把 version 注入成 CURRENT(=2) 的实现。
-        // serde 的空壳 derive 是为了满足 trait 的 supertrait 约束，
+        // serde 的空壳 derive 满足 trait 的 supertrait 约束，
         // 测试只用到它的 read_version / fill_defaults。
         #[derive(Serialize, Deserialize)]
         struct Poison;
@@ -218,7 +218,7 @@ mod tests {
         }
 
         // 直接对管道做行为断言：迁移以注入前的版本号(0)为准执行。
-        // 这是 adopt 内部顺序的行为复演——顺序反了 rename 就不会发生。
+        // 这是 adopt 内部顺序的行为复演。顺序反了 rename 就不会发生。
         let mut raw = json!({ "renamed_old": "差点丢了" });
         let v0 = Poison::read_version(&raw);
         assert_eq!(v0, 0, "注入前必须读到 0");
@@ -253,7 +253,7 @@ mod tests {
     }
 
     /// 附赠：merge_missing_fields 只补缺、不覆盖，递归进对象。
-    /// 这是 AppSettings fill_defaults 依赖的行为，搬进 versioned.rs 后钉住。
+    /// 这是 AppSettings fill_defaults 依赖的行为，搬进 versioned.rs 后一并覆盖。
     #[test]
     fn merge_missing_fields_fills_but_never_overwrites() {
         let mut old = json!({ "a": 1, "nested": { "x": "keep" } });

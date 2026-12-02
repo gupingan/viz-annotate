@@ -257,7 +257,7 @@ function pointToSegmentProjectionInline(p: Vector2, a: Vector2, b: Vector2): Vec
 // ---------------------------------------------------------------------------
 
 /**
- * 主渲染函数 —— 绘制 BVH 可视化、多边形、最近边指示、鼠标十字线和统计信息。
+ * 主渲染函数：绘制 BVH 可视化、多边形、最近边指示、鼠标十字线和统计信息。
  * 通过使用缓存的 Path2D 和 BVH 节点列表实现高效重绘。
  * 在鼠标移动（rAF 节流）、设置变化、边数变化时调用。
  */
@@ -414,7 +414,7 @@ function drawAxis(ctx: CanvasRenderingContext2D, ox: number, oy: number) {
 let rafId = 0;
 
 /**
- * 鼠标移动事件处理器 —— 更新鼠标坐标并通过 rAF 节流触发重绘。
+ * 鼠标移动事件处理器：更新鼠标坐标并通过 rAF 节流触发重绘。
  * 使用 rAF 确保每帧最多绘制一次，避免高频 mousemove 导致性能问题。
  * @param e - 鼠标移动事件
  */
@@ -432,7 +432,7 @@ function handleMouseMove(e: MouseEvent) {
 }
 
 /**
- * CanvasRenderer 就绪回调 —— 将 DOM 容器传给引擎完成初始化
+ * CanvasRenderer 就绪回调：将 DOM 容器传给引擎完成初始化
  * @param container - CanvasRenderer 挂载的 DOM 容器元素
  */
 function handleCanvasReady(container: HTMLDivElement) {

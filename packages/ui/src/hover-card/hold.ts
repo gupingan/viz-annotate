@@ -14,15 +14,15 @@ import { inject, provide } from 'vue';
 export interface HoverCardHold {
   /** 面板根元素的标记值，落到 data-hover-card-panel 上，拿不到 DOM 引用时的回退值 */
   id: string;
-  /** 面板被 pointerdown / focusin 命中后调用，进入钉住状态 */
+  /** 面板被 pointerdown / focusin 命中后调用，进入常驻状态 */
   markTouched(): void;
-  /** 硬关闭：外部点击、Escape。不受钉住影响 */
+  /** 硬关闭：外部点击、Escape。不受常驻状态影响 */
   dismiss(): void;
 }
 
 const HOLD_KEY: InjectionKey<HoverCardHold> = Symbol('HoverCardHold');
 
-/** 同时只留一个面板：hover 到别的工具按钮时，上一个（尤其是钉住的）要立刻退场 */
+/** 同时只留一个面板：hover 到别的工具按钮时，上一个（尤其是常驻的）要立刻退场 */
 const openPanels = new Set<() => void>();
 
 let panelUid = 0;

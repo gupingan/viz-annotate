@@ -25,7 +25,7 @@ pub const TOOL_LABEL_RENAME: &str = "label_rename";
 pub const TOOL_LABEL_DELETE: &str = "label_delete";
 /// 删图片，连它的标注记录一起
 pub const TOOL_IMAGE_DELETE: &str = "image_delete";
-/// 列出项目里的图片，用来把文件名问准
+/// 列出项目里的图片，文件名以这份为准
 pub const TOOL_IMAGE_LIST: &str = "image_list";
 /// 切到某张图，工作区跟着换
 pub const TOOL_IMAGE_OPEN: &str = "image_open";

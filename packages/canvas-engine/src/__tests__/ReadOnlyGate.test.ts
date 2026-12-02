@@ -7,7 +7,7 @@ import { PointerMode } from '../interaction/PointerMode';
 import type { ToolContext } from '../interaction/types';
 
 /**
- * 「画布只读」的准入规则 —— 业务层把 `locked` 投影成 `listening(false)`。
+ * 「画布只读」的准入规则：业务层把 `locked` 投影成 `listening(false)`。
  *
  * 背景 bug（用户报告）：画框 → 面板加锁 → 按 Delete，画布上形状没了、列表里却还在。
  * 根因是删除的准入没和命中检测共用同一个口径：形状一旦进了选中集，

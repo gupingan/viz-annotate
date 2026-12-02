@@ -64,7 +64,7 @@ pub fn resolve_onnx_path(path: &PathBuf) -> Result<PathBuf, AppError> {
     if path.is_file() {
         return Ok(path.clone());
     }
-    // path 可能是目录，或者文件不存在——尝试按目录查找
+    // path 可能是目录，或者文件不存在。尝试按目录查找
     find_onnx_file(path)
 }
 

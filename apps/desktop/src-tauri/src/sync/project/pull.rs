@@ -353,7 +353,7 @@ mod tests {
         dir
     }
 
-    /// 内存远端。用它跑拉取，是为了钉住编排层不依赖任何具体传输实现。
+    /// 内存远端。拉取跑在它上面，编排层因此不依赖任何具体传输实现。
     #[derive(Default)]
     struct FakeStore {
         files: HashMap<String, String>,
@@ -586,7 +586,7 @@ mod tests {
         assert!(!dir.join("demo").exists(), "不该留下空的项目目录");
     }
 
-    /// 云端的一条记录，宽度用来区分是哪一版
+    /// 云端的一条记录，宽度区分是哪一版
     fn one_record(files: &mut HashMap<String, String>, width: u32) {
         files.insert(
             "projects/demo/records/a.jpg.json".to_string(),

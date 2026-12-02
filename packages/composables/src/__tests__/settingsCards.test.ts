@@ -8,7 +8,7 @@ import { sections } from '../useSettingsSections';
 /**
  * 侧栏注册的卡片与各 Section 组件里实际摆出来的卡片必须一一对应。
  *
- * 注册了没摆出来，点侧栏就什么都不会发生 —— `scrollTo` 拿不到元素直接返回；
+ * 注册了没摆出来，点侧栏就什么都不会发生：`scrollTo` 拿不到元素直接返回；
  * 反过来摆了没注册，滚动高亮也找不到它。另一头的卡片写在 apps/desktop 的
  * `views/settings/components/*Section.vue` 里，那边只能按 `card-id` 属性读。
  */

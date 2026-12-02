@@ -90,14 +90,14 @@ const { rows, padTop, padBottom, onScroll, refresh, scrollToIndex, rowAttrs } = 
 );
 
 /**
- * 缩略图懒加载 —— **后台批量生成，命令立即返回**。
+ * 缩略图懒加载：后台批量生成，命令立即返回。
  *
  * 生成一张要解码整张原图（4000×4000 = 1600 万像素），是重活。所以这一层只负责
  * 「把要看的文件名按优先级报给后端」，真正的生成在 Rust 的线程池里跑，
- * 结果用事件推回来 —— 界面随时可交互，不会被缩略图拖成「未响应」。
+ * 结果用事件推回来，界面随时可交互，不会被缩略图拖成「未响应」。
  *
  * `requested` 负责去重：一次生成期间再次进入视口的文件不再重排。
- * 旧实现失败后还会重新入队，滚几次就能把同一张图排上好几遍 —— 那是「越滚越卡」的直接来源。
+ * 旧实现失败后还会重新入队，滚几次就能把同一张图排上好几遍，那是「越滚越卡」的直接来源。
  */
 const thumbs = ref<Map<string, string>>(new Map());
 /** 已经报给后端的文件（含正在生成的），去重用 */
@@ -185,7 +185,7 @@ function imageItemsRefFn(filename: string) {
  * 滚动容器的挂载回调（模板里 `:ref="bindListRef"`）。
  *
  * 面板折叠时 BasePanel 的 body 是 `v-if` 的，容器比 composable 晚出现。
- * 用 ref **回调**而不是静态 ref，出现的那一刻就能补一次量高/定位 ——
+ * 用 ref 回调而不是静态 ref，出现的那一刻就能补一次量高/定位。
  * 这条路是 DOM 直接通知的，不依赖 watch 什么时候被触发。
  */
 function bindListRef(el: unknown) {
@@ -194,7 +194,7 @@ function bindListRef(el: unknown) {
 }
 
 /**
- * 当前图片在**过滤后**列表里的行号；被过滤掉就是 -1。
+ * 当前图片在过滤后列表里的行号；被过滤掉就是 -1。
  */
 const currentRowPos = computed(() => {
   const idx = store.currentImageIndex;
@@ -214,7 +214,7 @@ const followPending = ref(false);
 function followCurrentRow() {
   const pos = currentRowPos.value;
   if (pos < 0) {
-    // 只有「列表还没加载完」才等下一次；被过滤掉了就放弃 ——
+    // 只有「列表还没加载完」才等下一次；被过滤掉了就放弃。
     // 过滤条件是用户自己设的，不该隔一会儿又跳过去打断他
     if (store.images.length > 0) followPending.value = false;
     return;
@@ -224,10 +224,10 @@ function followCurrentRow() {
 }
 
 /**
- * 只在**明确请求**时跟随：进项目、快捷键翻图。
+ * 只在明确请求时跟随：进项目、快捷键翻图。
  *
  * 之前是 currentIndex 一变就滚，于是外部删掉前面几张图、行号整体位移时，
- * 视口会被硬拽到当前图那儿 —— 用户本来就在看着某一行，不该被打断。
+ * 视口会被硬拽到当前图那儿。用户本来就在看着某一行，不该被打断。
  */
 watch(
   () => store.listFollowRequest,
@@ -247,7 +247,7 @@ watch(currentRowPos, () => {
  * 「定位到当前图片」按钮。
  *
  * 走的是同一条跟随路径（`requestListFollow`），不另起一套滚动逻辑。
- * 当前图被筛选条件藏起来时给个说法 —— 按钮点了像没反应，比不工作还让人困惑。
+ * 当前图被筛选条件藏起来时给个说法。按钮点了像没反应，比不工作还让人困惑。
  */
 function handleLocateCurrent() {
   if (currentRowPos.value < 0) {
@@ -364,7 +364,7 @@ async function handleOpenInExplorer(filename: string) {
 /**
  * 行点击。
  *
- * 普通点击永远只换当前图，多选时也不动勾选 —— 否则一路点过去会把攒起来的勾选冲掉。
+ * 普通点击永远只换当前图，多选时也不动勾选。否则一路点过去会把攒起来的勾选冲掉。
  * Ctrl 与 Shift 才动勾选，没进过多选就顺带进。
  */
 function handleRowClick(index: number, e: MouseEvent) {
@@ -415,7 +415,7 @@ async function handleDeleteSelected() {
     <!--
       缩略图生成进度：无文字、纤细、通栏，贴在标题栏下方。
       轨道透明，所以底色天然与面板一致；平时只剩一条 3px 占位，不产生布局跳动。
-      走满后填充条收回，面板回到「什么都没有」的样子 —— 沉浸式。
+      走满后填充条收回，面板回到「什么都没有」的样子，沉浸式。
     -->
     <template #progress>
       <div

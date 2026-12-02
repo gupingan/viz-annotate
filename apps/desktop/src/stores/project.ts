@@ -42,7 +42,7 @@ function randomColor(): string {
 /**
  * 上次浏览位置的恢复方式。
  *
- * 分开是为了让 UI 能如实告诉用户「上次那张图已经不在了」——
+ * 分开存，UI 才能如实告诉用户「上次那张图已经不在了」。
  * 静默落到另一张图上，用户只会以为是自己记错了。
  */
 export type ImageRestoreKind = 'name' | 'index' | 'start';
@@ -96,7 +96,7 @@ export const useProjectStore = defineStore('project', () => {
    * 图片列表的跟随请求：递增一次 = 「把当前图滚进视野」。
    *
    * 只在进项目和快捷键翻图时发。手动点列表里的行时那行本来就在眼前，
-   * 外部增删图片让行号整体位移时更不该把视口拽走 —— 那两次都会无谓地跳一下。
+   * 外部增删图片让行号整体位移时更不该把视口拽走。那两次都会无谓地跳一下。
    */
   const listFollowRequest = ref(0);
 
@@ -147,7 +147,7 @@ export const useProjectStore = defineStore('project', () => {
   /**
    * 选中的 pose 标注。
    *
-   * 仅在 `task === 'pose'` 且选中的确实是 pose 类型时才有值 ——
+   * 仅在 `task === 'pose'` 且选中的确实是 pose 类型时才有值。
    * 关键点面板靠它决定「显示谁」，两个条件缺一不可。
    */
   const selectedPoseAnnotation = computed(() => {
@@ -216,7 +216,7 @@ export const useProjectStore = defineStore('project', () => {
    * 换项目前同步清空浏览状态。
    *
    * 必须赶在子组件挂载之前调用：图片列表在它自己的 `setup` 里就会读 store，
-   * 而 `loadProject` 要到父组件的 `onMounted` 才跑 —— 中间那段窗口里它看到的是
+   * 而 `loadProject` 要到父组件的 `onMounted` 才跑。中间那段窗口里它看到的是
    * 上一个项目的图片。于是「滚到上次那张」会照着旧列表算出一个行号，把跟随
    * 请求白白消费掉还滚错了地方：重进项目就不跟了，第一次进程序才准。
    */
@@ -265,7 +265,7 @@ export const useProjectStore = defineStore('project', () => {
         activeDrawTool.value = config.value.lastActiveDrawTool;
       }
 
-      // 恢复上次浏览的图片 —— 先按文件名找。
+      // 恢复上次浏览的图片，先按文件名找。
       // 索引只在图片列表一成不变时才对得上：外部删掉前面任何一张，它就错位到
       // 另一张图上，而且因为还在范围内，连「越界回退」都不会触发。
       const lastImage = config.value.lastActiveImage;
@@ -304,14 +304,14 @@ export const useProjectStore = defineStore('project', () => {
   //
   // 任何要让 Rust 侧读写记录的命令（导出、改名/删除标签、重读记录）之前，
   // 必须先 {@link flushPendingSaves}。否则那边读到的是旧数据，更糟的是我们这份旧记录
-  // 会把它在磁盘上的改动盖掉 —— 例如删除标签时，把本该一起删掉的标注又写回去。
+  // 会把它在磁盘上的改动盖掉。例如删除标签时，把本该一起删掉的标注又写回去。
   const pendingSaves = new Map<string, AnnotationRecord>();
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   /** 连续改动的合并窗口。拖拽中每帧都会进，窗口一到落一次盘 */
   const SAVE_DEBOUNCE_MS = 200;
 
   /**
-   * 调试注入的临时标注 id。它们只活在内存里，落盘前一律剔掉 ——
+   * 调试注入的临时标注 id。它们只活在内存里，落盘前一律剔掉。
    * 否则随便一次加锁就会把几百条假数据写进真实的项目文件。
    */
   const ephemeralIds = new Set<string>();
@@ -456,7 +456,7 @@ export const useProjectStore = defineStore('project', () => {
   async function renameLabel(labelId: string, newName: string, newColor: string) {
     if (!config.value) return;
     // rename_label 只写 cfg.json，记录里也不带标签名，落盘不是它的前提；
-    // 留着是为了让改名与合并窗口里的标注改动赶同一次推送 —— Rust 侧只标脏，
+    // 留着让改名与合并窗口里的标注改动赶同一次推送。Rust 侧只标脏，
     // 真正排推送的那条计时器在这条 flush 里
     await flushPendingSaves();
     config.value = await tauri.renameLabel(config.value.id, labelId, newName, newColor);
@@ -466,7 +466,7 @@ export const useProjectStore = defineStore('project', () => {
    * 换一个标签的关键点定义与骨架连线。
    *
    * 只动 config，不碰标注记录：改的是「以后关键点按什么顺序落」，
-   * 已经落下的坐标不跟着重排 —— 重排等于替用户改数据。
+   * 已经落下的坐标不跟着重排。重排等于替用户改数据。
    */
   function updateLabelPoseDefs(
     labelId: string,
@@ -511,7 +511,7 @@ export const useProjectStore = defineStore('project', () => {
   /**
    * 根据标签 ID 获取标签颜色。
    *
-   * 查不到时给画布角标同款的默认色，面板和 `shapeConfig` 工厂共用一个口径 ——
+   * 查不到时给画布角标同款的默认色，面板和 `shapeConfig` 工厂共用一个口径。
    * 两处各写一个 fallback 迟早会岔开。
    */
   function getLabelColor(labelId: string): string {
@@ -538,7 +538,7 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
-  /** 按图片文件名逐个落盘 —— saveRecords() 只落当前图片，跨图片的批量改动要靠它 */
+  /** 按图片文件名逐个落盘。saveRecords() 只落当前图片，跨图片的批量改动要靠它 */
   function saveRecordsFor(filenames: Iterable<string>) {
     if (!config.value) return;
     for (const filename of filenames) {
@@ -551,7 +551,7 @@ export const useProjectStore = defineStore('project', () => {
    * 整体替换某个 label 的 keypointDefs / skeleton，并按 origins 把标注里的 keypoints 重排。
    *
    * `keypoints[i]` 对齐 `keypointDefs[i]`（见 types/annotation.ts）：删一个、换个顺序，
-   * 标注不同步的话坐标就整体错位到别的关节上 —— 删定义丢数据就是这么来的。
+   * 标注不同步的话坐标就整体错位到别的关节上。删定义丢数据就是这么来的。
    * 重排产出与新 defs 等长，没对应的槽位是 `null` 空洞，不压缩。
    *
    * @param origins 新列表第 i 项来自旧列表第几个；新建的填 -1。
@@ -570,7 +570,7 @@ export const useProjectStore = defineStore('project', () => {
     }
 
     // 闸门：origins 必须是「新第 i 项 ← 旧第几个」，长度要与新 defs 一致，取值要在旧 defs 范围内。
-    // 对不上就整笔作废（定义也不改）—— 宁可这个操作没生效，也不能按错的映射把
+    // 对不上就整笔作废（定义也不改）：宁可这个操作没生效，也不能按错的映射把
     // keypoints 改成只剩一条、位置还挂在别的关节上。
     const sane =
       origins.length === keypointDefs.length &&
@@ -679,7 +679,7 @@ export const useProjectStore = defineStore('project', () => {
   /**
    * 整份替换某张图的标注列表并持久化。
    *
-   * 预测回填、批量导入、以及它们的撤销/重做共用这一条 —— 语义必须是替换，
+   * 预测回填、批量导入、以及它们的撤销/重做共用这一条。语义必须是替换，
    * 追加会让 undo/redo 越写越长。目标图可能不是当前正在看的那张，
    * 所以按文件名保存，而不是 saveRecords()。
    *

@@ -16,7 +16,7 @@ describe('贴顶发言', () => {
   it('读长发言的回复时仍算这一轮，不因它滚出视口就跳走', () => {
     expect(currentTurnIndex(rows, 300)).toBe(4);
     expect(currentTurnIndex(rows, 940)).toBe(4);
-    // 长发言整条已在视口上方，但还在读它的回复 —— 仍是这一轮
+    // 长发言整条已在视口上方，但还在读它的回复，仍是这一轮
     expect(currentTurnIndex(rows, 970)).toBe(4);
   });
 

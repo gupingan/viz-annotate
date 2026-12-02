@@ -1,13 +1,13 @@
 import type { Annotation } from '@viz-annotate/types';
 
 /**
- * diagnostics.ts — 业务应用的内存与性能采样
+ * diagnostics.ts：业务应用的内存与性能采样
  *
  * 纯计算 + 纯格式化，不碰业务状态：宿主把已有的数据递进来，这里只负责数清楚、
  * 算明白、打好读。所以它能被单测覆盖，也不会因为诊断代码本身引入 bug。
  *
  * 为什么要「估算分项」而不只看 JS 堆：堆只有一个总数，回答不了「到底是标注记录占的、
- * 还是画布形状占的」。两边一起看 —— 堆是真值，估算给的是占比。
+ * 还是画布形状占的」。两边一起看：堆是真值，估算给的是占比。
  *
  * 估算常数取的是 V8 的量级（普通对象 + 隐藏类、双精度数字槽、数组头 + 元素槽），
  * 够比大小，不是精确的堆核算；要精确值得用 DevTools 的 Memory 快照。
@@ -34,7 +34,7 @@ const BYTES_KEYPOINT = BYTES_OBJECT + 3 * BYTES_NUMBER;
  * 比裸标注记录重得多，这正是「场景图投影」比「记录本身」贵的原因。
  */
 const BYTES_SHAPE = 320;
-/** 一条撤销命令（不含它持有的形状 —— 那些算在形状里） */
+/** 一条撤销命令（不含它持有的形状，那些算在形状里） */
 const BYTES_COMMAND = 128;
 
 function bytesOfString(value: string | undefined): number {
@@ -179,7 +179,7 @@ export interface PathTimerOptions {
   /**
    * 单次超过这个毫秒数就告警一次。
    *
-   * 不给就不告警。库不该替应用决定往控制台写什么 —— 阈值多大才算「慢」
+   * 不给就不告警。库不该替应用决定往控制台写什么。阈值多大才算「慢」
    * 是业务说了算的（见 workspace 里为什么画在 150ms）。
    */
   slowMs?: number;
@@ -190,7 +190,7 @@ export interface PathTimerOptions {
 /**
  * 关键路径计时。
  *
- * 只记「跑了多少次、共多久、最久多久」—— 够回答「哪条路径慢」。
+ * 只记「跑了多少次、共多久、最久多久」，够回答「哪条路径慢」。
  * 不做直方图/分位数：那要维护成本，却很少真被用到。
  *
  * 单次超过 {@link PathTimerOptions.slowMs} 会告警一次，慢路径不必盯着报表才看得见。
@@ -277,7 +277,7 @@ function pad(text: string, width: number): string {
 /**
  * 把采样打成一张对齐的表。
  *
- * 首行给 JS 堆的真值，下面是分项估算 —— 先看总账，再看谁占的。
+ * 首行给 JS 堆的真值，下面是分项估算。先看总账，再看谁占的。
  */
 export function formatDiagnostics(
   s: DiagnosticsSnapshot,

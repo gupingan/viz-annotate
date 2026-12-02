@@ -286,7 +286,7 @@ impl From<&AppSettings> for AppSettingsRemote {
 
 /// `AgentModel` 的云端形态。
 ///
-/// 模型表整条上云，含密钥 —— 密钥跟着配置走，可撤销。
+/// 模型表整条上云，含密钥。密钥跟着配置走，可撤销。
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
@@ -320,7 +320,7 @@ impl From<&AgentModel> for AgentModelRemote {
     }
 }
 
-/// 缺字段时按本地默认值补，不能读出 0 —— 云端那份可能出自少一个字段的老客户端。
+/// 缺字段时按本地默认值补，不能读出 0。云端那份可能出自少一个字段的老客户端。
 impl Default for AgentModelRemote {
     fn default() -> Self {
         Self::from(&AgentModel::default())
@@ -430,7 +430,7 @@ impl AppSettingsRemote {
                 l.providers.clone(),
                 l.sync_settings,
             ),
-            // 本机没有那份：路径与凭据给默认值，参与开关要打开 —— 拉下来了就说明
+            // 本机没有那份：路径与凭据给默认值，参与开关要打开。拉下来了就说明
             // 这台机器要同步，关着它下次就再也拉不进来
             None => (
                 AppSettings::default().data_dir,

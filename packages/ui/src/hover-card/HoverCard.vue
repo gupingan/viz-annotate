@@ -21,7 +21,7 @@ const open = useVModel(props, 'open', emits, {
 });
 
 /**
- * 面板一旦被点击或聚焦过就钉住：此后不再因指针移出 / trigger 的 blur 而关，
+ * 面板一旦被点击或聚焦过就常驻：此后不再因指针移出 / trigger 的 blur 而关，
  * 只有外部点击或 Esc（都走 dismiss()）才关。纯 hover 预览时保持 false，移出即关。
  */
 const touched = ref(false);
@@ -39,7 +39,7 @@ provideHoverCardHold({
 
 function handleOpenChange(value: boolean) {
   // 关闭请求来自宽限区指针离开、trigger 的 blur、滚动等；外部点击与 Esc 由
-  // HoverCardContent 转成 dismiss()，不走这里，所以钉住时可以放心全部拦下。
+  // HoverCardContent 转成 dismiss()，不走这里，所以常驻时可以放心全部拦下。
   if (!value && touched.value) return;
   open.value = value;
 }

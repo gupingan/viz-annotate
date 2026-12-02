@@ -68,7 +68,7 @@ describe('顶点类形状的父级局部坐标 vs 世界坐标', () => {
     const after = shape.getResizeStrategy().getHandles(shape);
 
     expect(before[0]).toMatchObject({ pos: 'p0', x: 100, y: 50 });
-    // 组挪了，锚点必须跟着挪 —— 这正是回归的那一步
+    // 组挪了，锚点必须跟着挪。这正是回归的那一步
     expect(after[0]!.x).toBeCloseTo(300);
     expect(after[0]!.y).toBeCloseTo(200);
   });

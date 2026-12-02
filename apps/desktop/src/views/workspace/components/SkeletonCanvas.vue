@@ -81,7 +81,7 @@ function n2w(nx: number, ny: number) {
  * 摆位补全后的定义。
  *
  * 没有坐标的点全落在 (0.5, 0.5)，一坨连不出形状，也没法拖（拖一个等于拖全部）。
- * 只在这一层补，不动 props —— 用户拖过之后才真的有坐标。
+ * 只在这一层补，不动 props。用户拖过之后才真的有坐标。
  */
 const placed = computed(() => withSlotPositions(props.modelValue));
 
@@ -318,7 +318,7 @@ function onWheel(e: WheelEvent) {
 // ---- 工具栏 ----
 
 /**
- * 镜头缓动。只给两个工具栏按钮用，滚轮与中键平移都会立刻取消它 ——
+ * 镜头缓动。只给两个工具栏按钮用，滚轮与中键平移都会立刻取消它。
  * 手势期间插值会与用户争用同一个 `panX/panY`。
  */
 const VIEW_DURATION = 200;

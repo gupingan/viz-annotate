@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * MultiStageDemo — 多 Stage 管理演示。
+ * MultiStageDemo：多 Stage 管理演示。
  *
  * 展示 useMultiStageEngine 的核心能力：
  * - 每张图片拥有独立 Stage（UndoRedo / Selection / Viewport 完全隔离）

@@ -97,7 +97,7 @@ export interface UseCanvasEngineReturn {
 // ---------------------------------------------------------------------------
 
 /**
- * Vue 桥接层 — 将 canvas-engine 核心能力接入 Vue 响应式系统。
+ * Vue 桥接层：将 canvas-engine 核心能力接入 Vue 响应式系统。
  *
  * 使用方式：
  * ```ts
@@ -134,7 +134,7 @@ export function useCanvasEngine(options: UseCanvasEngineOptions = {}): UseCanvas
    *
    * `ViewportController` 是普通类、不是响应式对象，模板里读 `getState().scale`
    * 只会追踪到 `viewport` 这个 shallowRef（init 之后再也不变），
-   * 于是滚轮缩放改了 scale 也不会重渲染 —— 得等别的 ref 变化才顺带刷出来，
+   * 于是滚轮缩放改了 scale 也不会重渲染：得等别的 ref 变化才顺带刷出来，
    * 表现就是缩放率读数卡住、鼠标一动才跳。
    *
    * `ViewportController.onChange` 是单槽回调，这里由 useCanvasEngine 接管；

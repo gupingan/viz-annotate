@@ -37,7 +37,7 @@ export interface ShortcutAction {
   /**
    * 命中后是否调用 e.preventDefault()（默认 true）。
    *
-   * 静默丢弃按键的代价是别的监听器看不到默认行为了 —— 典型是 Escape：
+   * 静默丢弃按键的代价是别的监听器看不到默认行为了。典型是 Escape：
    * reka-ui 的 DismissableLayer 关弹窗前会检查 defaultPrevented，
    * 被引擎静默丢弃的 Escape 会让所有弹窗都关不掉。这类动作要显式关掉。
    */

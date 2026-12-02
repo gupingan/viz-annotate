@@ -104,7 +104,7 @@ function labelBoxOf(fills: Fill[]): Bounds {
   return fills.at(-1)!.bounds;
 }
 
-/** 形状挂在伪造的 Stage 下，用来驱动选中提升与自定义字号 */
+/** 形状挂在伪造的 Stage 下，用于选中提升与自定义字号 */
 function hangOnFakeStage(shape: { parent: unknown }, selected: boolean, fontSize = 12): void {
   shape.parent = {
     parent: null,
@@ -262,7 +262,7 @@ describe('名称角标：字号校准', () => {
   });
 
   it('细长形状不被挤没角标：高度趋零时按长边兜底', () => {
-    // 水平线的包围盒高度是 0，几何平均也是 0 —— 不兜底就没有角标了
+    // 水平线的包围盒高度是 0，几何平均也是 0。不给下限就没有角标了
     const line = new Line({
       points: [
         { x: 0, y: 0 },
@@ -309,7 +309,7 @@ describe('名称角标：截断与悬浮全名', () => {
   });
 
   it('窄形状走最小宽度兜底：不截成一个省略号，总还留得出几个字', () => {
-    // 1.2×30 = 36 塞不下几个字，兜底给到 4 个字宽 56
+    // 1.2×30 = 36 塞不下几个字，下限给到 4 个字宽 56
     const { ctx, texts, fills } = createCtx();
     namedRect('international').renderScene(ctx, 1, VP);
 

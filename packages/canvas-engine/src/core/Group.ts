@@ -114,7 +114,7 @@ export function isInsideGroup(node: unknown, groupId: string): boolean {
  * 节点在当前编辑态下的「选中单位」。
  *
  * 不是最近的 Group，而是最外层的那个：组 A 与形状 b 再组成 G 之后，
- * 点 A 内部也应当选中整个 G —— 否则同一层的成员点起来粒度不一致
+ * 点 A 内部也应当选中整个 G，否则同一层的成员点起来粒度不一致
  * （点 b 选整组，点 A 内部却只选 A）。
  *
  * 编辑态下以被编辑的组为界：单位是它的直接子节点。所以 G 内嵌套的组 A
@@ -138,7 +138,7 @@ export function selectionUnitOf(node: Node, editingGroupId?: string | null): Nod
  * 把子形状从 group 提升到 parent（解组、撤销一次组合）。
  *
  * 子形状的 `x()` / `points()` 是组内局部坐标，Group 自己的变换写在 group 的 transform 上。
- * 直接 `parent.add(child)` 会把局部坐标当成 parent 的坐标 —— 组被拖过之后再解组，
+ * 直接 `parent.add(child)` 会把局部坐标当成 parent 的坐标。组被拖过之后再解组，
  * 子形状会跳回拖动前的位置。所以先把 group 相对 parent 的变换烘焙进子形状。
  */
 export function liftChildrenFromGroup(group: Group, parent: Container, children: Shape[]): void {

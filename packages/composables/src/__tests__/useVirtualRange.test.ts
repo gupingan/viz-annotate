@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { virtualWindow, virtualScrollTop } from '../useVirtualRange';
 
 /**
- * 虚拟窗口的边界 —— 这类组件最常见的 bug 就是差一：
+ * 虚拟窗口的边界。这类组件最常见的 bug 就是差一：
  * 「滚到底少一行」「往上滚露白」，肉眼很难每次都发现，所以钉成用例。
  */
 

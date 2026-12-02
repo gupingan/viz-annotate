@@ -378,7 +378,7 @@ export class Stage extends Container {
   /**
    * 获取背景层（`setBackgroundImage` 自动创建，固定在最底层）。
    *
-   * 调用方要挑「形状该放哪一层」时必须跳过它 —— 背景层只放 BackgroundImage，
+   * 调用方要挑「形状该放哪一层」时必须跳过它：背景层只放 BackgroundImage，
    * 往里放形状会让业务层重建形状层时清不掉，撤销后残留在画布上。
    */
   getBackgroundLayer(): Layer | null {

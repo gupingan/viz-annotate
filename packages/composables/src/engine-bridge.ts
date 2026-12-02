@@ -1,5 +1,5 @@
 /**
- * engine-bridge.ts — Annotation ↔ 引擎场景图 双向转换函数
+ * engine-bridge.ts：Annotation ↔ 引擎场景图 双向转换函数
  *
  * Phase 0 核心：
  * - annotationToShape：Annotation → Shape/Group（加载标注时）
@@ -55,7 +55,7 @@ export function annotationToShape(ann: Annotation, labels: LabelDef[]): Shape | 
  * - `hidden` → `visible(false)`：Container 的 renderScene / renderHit 都在入口跳过不可见节点，
  *   一个开关同时解决「看不见」和「点不中」，不必再单独关 listening。
  * - `locked` → `listening(false)`：画布点不中，就进不了选中集，自然拖不动也缩不了。
- *   语义是画布只读 —— 面板侧仍可选中查看、改标签和坐标，那些是 store 操作。
+ *   语义是画布只读：面板侧仍可选中查看、改标签和坐标，那些是 store 操作。
  *
  * 只管这两个标记；要连业务字段一起刷新用 {@link applyAnnotationMeta}。
  *
@@ -73,12 +73,12 @@ export function applyAnnotationFlags(shape: Shape | Group, ann: Annotation): voi
 const ANNOTATION_META = 'annotationMeta';
 
 /**
- * 形状身上携带的业务字段 —— 几何与分组除外。
+ * 形状身上携带的业务字段，几何与分组除外。
  *
- * - `points` / `keypoints` 永远从节点现读，这里不放副本，免得有人读到过期数据；
+ * - `points` / `keypoints` 永远从节点现读，这里不放副本，否则读到的可能是过期数据；
  * - `groupId` 由场景结构现算（见 `groupPathOf`），组合/解组就会变，不能缓存。
  *
- * 其余字段随节点走。反向同步因此不必再从渲染形态猜业务语义 ——
+ * 其余字段随节点走。反向同步因此不必再从渲染形态猜业务语义：
  * 「OBB 被 instanceof Polygon 降级成 polygon」「往返一次把面板加的锁冲掉」这两类事故，
  * 根源都是在猜。往 {@link Annotation} 新增业务字段即可自动带上，不用改转换器。
  */
@@ -152,7 +152,7 @@ export function applyAnnotationMeta(shape: Shape | Group, ann: Annotation): void
  * 把标注的几何与样式落到已有形状上，不换节点。
  *
  * 与 {@link annotationToShape} 成一对：那条新建节点，这条就地更新。
- * 为什么必须就地 —— 撤销栈里的命令持有形状对象（`MoveShapeCommand` 存的就是那条
+ * 为什么必须就地：撤销栈里的命令持有形状对象（`MoveShapeCommand` 存的就是那条
  * Shape 的顶点，`AddShapeCommand` 存的是那条 Shape 本身）。面板同步一旦拆掉重建，
  * 栈里那些命令就全指向已被摘下来的节点，之后的 undo 一步步落空：现象是
  * 「画框 → 拖动 → 面板改标签 → 撤销」只回得去标签，框的位置再也回不来。
@@ -255,7 +255,7 @@ function _annotationToShapeInner(
 /**
  * 把引擎节点读回一条 Annotation：业务字段取 payload，几何从节点现读。
  *
- * 与 {@link annotationToShape} 成一对。不再从渲染形态反推业务 —— 类型、标签、锁定、
+ * 与 {@link annotationToShape} 成一对。不再从渲染形态反推业务：类型、标签、锁定、
  * 隐藏、预测标记都由 {@link setAnnotationMeta} 事先挂在节点上，这里只负责
  * 坐标换算（世界坐标）和 pose 关键点按 `keypointIndex` 归位。
  *
@@ -294,7 +294,7 @@ interface ShapeGeometry {
  * 链式分派必须把 OBB 排在前面，漏排一次就会把旋转框降级成 polygon（历史上真出过）。
  * 查表按精确类名取值，没有顺序契约。
  *
- * `fixed_rect` / `fixed_obb` / `line_obb` 是工具变体，落盘统一归到 rectangle / obb ——
+ * `fixed_rect` / `fixed_obb` / `line_obb` 是工具变体，落盘统一归到 rectangle / obb。
  * Rust 导出只匹配字面量 "polygon" | "obb"，写工具名会被 YOLO/COCO 静默丢弃。
  */
 const ANNOTATION_TYPE_BY_CLASS: Record<string, Annotation['annotationType']> = {
@@ -432,7 +432,7 @@ function _bootstrapMeta(
 /**
  * 标注类型要与几何自洽：obb 定义上恒为 4 点，点数不对就不能写 obb。
  *
- * 撒谎的类型比类型不准更糟 —— `annotationToShape` 对点数 != 4 的 obb 返回 null，
+ * 撒谎的类型比类型不准更糟：`annotationToShape` 对点数 != 4 的 obb 返回 null，
  * 那条标注下次加载就在画布上凭空消失，且再也选不中去修。
  */
 function _constrainType(
@@ -460,7 +460,7 @@ function isGroupNode(node: unknown): boolean {
 
 /**
  * 用户组合：Group 自身不带 annotationId，组内每个子形状各自是一条标注。
- * 与 pose 组相对 —— pose 组带 annotationId，整组就是一条标注，不是「组合」。
+ * 与 pose 组相对：pose 组带 annotationId，整组就是一条标注，不是「组合」。
  */
 export function isUserGroup(node: unknown): boolean {
   return (
@@ -483,7 +483,7 @@ export function userGroupOf(node: { parent?: unknown } | null | undefined): Grou
  *
  * 路径 = 从最外层组到最内层组的 id 链：`ggg/aaa` 表示「组 aaa 装在组 ggg 里」。
  * id 由 crypto.randomUUID() 产生，不含 `/`，分隔不会与 id 撞车。
- * 只有一层组合时路径就是那个 id 本身 —— 早期落盘的 groupId 原样有效，无需迁移。
+ * 只有一层组合时路径就是那个 id 本身，早期落盘的 groupId 原样有效，无需迁移。
  */
 export const GROUP_PATH_SEP = '/';
 
@@ -491,7 +491,7 @@ export const GROUP_PATH_SEP = '/';
  * 节点所属的分组路径（最外层组 → 最内层组）；未分组返回 undefined。
  *
  * 是整条链而不是最近的那个组：组 A 再被组合进组 G 之后，A 里的形状路径是 `G/A`。
- * 只记最近一层的话，落盘后重载时 A 会从 G 里掉出来变成顶层组 —— 嵌套组合就存不住。
+ * 只记最近一层的话，落盘后重载时 A 会从 G 里掉出来变成顶层组，嵌套组合就存不住。
  *
  * 写回 store 时按场景图现算（见 workspace 的 _reconcileAfterUndoRedo），
  * 所以组合/解组/undo/redo 全部自动一致，不必各写一份同步。
@@ -513,7 +513,7 @@ export function groupPathOf(node: { parent?: unknown } | null | undefined): stri
  * 收集一个节点上可归属到标注的 (形状, 标注id) 对。
  *
  * - 普通形状：只有自身（带 annotationId）
- * - Pose Group：Group 自身带 annotationId，子 Rect/Point 不带 —— 整组就是一条标注，不下探
+ * - Pose Group：Group 自身带 annotationId，子 Rect/Point 不带，整组就是一条标注，不下探
  * - 用户 Group：自身没有 annotationId，子孙形状各自持有，要递归到底
  *
  * 递归到底不是可选的：用户组可以嵌套（组里还有组），只看直接子节点的话，
@@ -539,7 +539,7 @@ export function annotationTargets(node: unknown): { shape: any; annId: string }[
 /**
  * 事件节点归属的标注（向上找宿主）。
  *
- * pose 的 bbox / 关键点自己不带 annotationId —— 整组才是那一条标注，
+ * pose 的 bbox / 关键点自己不带 annotationId，整组才是那一条标注，
  * 所以它们既不在 {@link annotationTargets} 的子树结果里，也不该当成独立标注。
  */
 export function annotationOwnerOf(node: unknown): { shape: any; annId: string } | null {
@@ -553,7 +553,7 @@ export function annotationOwnerOf(node: unknown): { shape: any; annId: string } 
 /**
  * 事件节点要写回的标注：子树里有就用它，没有就归到宿主那条。
  *
- * 直接用 annotationTargets 会在 pose 子节点上返回空 —— 拖动关键点只改了画布、
+ * 直接用 annotationTargets 会在 pose 子节点上返回空。拖动关键点只改了画布、
  * store 里还是旧坐标，undo 看起来「恢复」了其实只是按 store 重建，redo 自然无从恢复。
  * 宿主是整条 pose，所以写回要用宿主形状，bbox 与 keypoints 才一起落盘。
  *
@@ -590,11 +590,11 @@ export function removalPlan(node: unknown): RemovalPlan | null {
 }
 
 /**
- * 成员集恰好等于 ids 的最外层节点 —— 用户想选中的那个东西。
+ * 成员集恰好等于 ids 的最外层节点，用户想选中的那个东西。
  *
  * 选中一个组的全部成员时它就是那个组（整体拖动、整体删除）；只选中其中一条时
  * 它就是那条标注本身。取最外层：G = {A, b}、A = {a1, a2} 时，{a1, a2} 命中 A
- * 而不是 a1 + a2 两个散节点 —— 组要作为一个单位被选中才谈得上整体拖动。
+ * 而不是 a1 + a2 两个散节点。组要作为一个单位被选中才谈得上整体拖动。
  *
  * 找不到（成员集对不上，例如同时选中了两个不同组里的一条）返回 null，
  * 由调用方退化成按选中单位归并。
@@ -619,7 +619,7 @@ export function exactSelectionNode(ids: ReadonlySet<string>, layer: unknown): an
 }
 
 /**
- * 能同时装下这些形状的最深用户组 —— 下钻到单条标注时的编辑边界。
+ * 能同时装下这些形状的最深用户组：下钻到单条标注时的编辑边界。
  *
  * 选中 a1（在 A 里）就要把 A 作为编辑边界，a1 才能成为选中单位；
  * 边界取最外层的话，selectionUnitOf 只会把 a1 折回整组。
@@ -717,7 +717,7 @@ export function remapKeypoints(
  * 不覆盖（正常场景一个 id 只有一个节点，重复只可能是脏数据）。
  *
  * pose 组带 annotationId、子 Rect/Point 不带，所以命中的是组本身；用户组自身不带，
- * 下探到子形状 —— 与 `annotationTargets` 的口径一致。
+ * 下探到子形状，与 `annotationTargets` 的口径一致。
  *
  * 表是建表时刻的快照：批内若某条走了重建分支，表里仍是那个被摘掉的旧节点。
  * 所以同一批里一个 id 只允许同步一次。
@@ -743,7 +743,7 @@ export function buildAnnotationNodeIndex(root: Container | null | undefined): Ma
  * 互逆，两边口径必须一致。
  */
 export function attachShapes(container: Container, shapes: (Shape | Group)[]): void {
-  // 现有用户组按「自己的路径」建索引，递归到底 —— 嵌套组也在里面
+  // 现有用户组按「自己的路径」建索引，递归到底，嵌套组也在里面
   const groups = new Map<string, Group>();
   const indexGroups = (parent: Container, prefix: string) => {
     for (const child of parent.getChildren()) {
@@ -842,7 +842,7 @@ function _shiftBy(o: { dx: number; dy: number }, node: Shape | Group): void {
 /**
  * 把同类型节点的几何与描边搬进目标，保留目标的身份（id / colorKey / 父节点 / attrs）。
  *
- * 口径与 {@link _shiftBy} 一致：有顶点的形状只搬顶点，其余搬 x/y ——
+ * 口径与 {@link _shiftBy} 一致：有顶点的形状只搬顶点，其余搬 x/y。
  * Polygon / OBB 的 x() y() 是派生量，写了也不生效，反而会把顶点弄乱。
  * 搬的都是「标注表达得了」的那部分；表达不了的（如矩形圆角）会被重置，
  * 与 `annotationToShape` 重建出来的结果保持一致。
@@ -880,7 +880,7 @@ function _adoptNodeState(target: Shape, source: Shape): void {
 /**
  * pose 组就地同步：bbox 的 Rect 复用原节点，关键点按 `keypointIndex` 归位。
  *
- * 整组替换是不行的 —— `KeypointCommand` 持的是单个 Point，槽位还在就必须复用同一个节点。
+ * 整组替换是不行的：`KeypointCommand` 持的是单个 Point，槽位还在就必须复用同一个节点。
  * 认 `keypointIndex` 而不是子节点顺序：remove-undo 会把点加回末尾，顺序不是依据。
  *
  * @returns 双方都不是「bbox + 关键点」结构时返回 false，调用方退回重建
@@ -918,7 +918,7 @@ function _adoptPoseGroup(target: Group, source: Group): boolean {
 }
 
 function _annotationToRect(ann: Annotation, color: string): Rect | null {
-  // 用下标取再判空，而不是 `const [p1, p2] = ann.points` —— 解构不会被长度判断收窄
+  // 用下标取再判空，而不是 `const [p1, p2] = ann.points`。解构不会被长度判断收窄
   const p1 = ann.points[0];
   const p2 = ann.points[1];
   if (!p1 || !p2) return null;
@@ -1056,7 +1056,7 @@ function _annotationToPoseGroup(ann: Annotation, label?: LabelDef): Group | null
  * Annotation → OBB：4 个角点原样重建，索引序 TL→TR→BR→BL（图片像素坐标）。
  *
  * 引擎 OBB 的朝向完全存在 `_points` 里（OBB 没有 rotation 字段，PointerMode 旋转时
- * 直接改点），所以这里不需要任何角度/弧度换算——点序就是朝向。
+ * 直接改点），所以这里不需要任何角度/弧度换算，点序就是朝向。
  * 点数不足 4 时返回 null，交由调用方决定（merge 式回写会保留 store 原记录，不会删数据）。
  */
 function _annotationToObb(ann: Annotation, color: string): OBB | null {
@@ -1082,7 +1082,7 @@ function _annotationToObb(ann: Annotation, color: string): OBB | null {
  * YOLO/COCO 只匹配字面量 "polygon" | "obb"（yolo.rs:134 / coco.rs:185），
  * 其余字面量落入 `_ => {}` 被静默丢弃，会改变导出结果。
  *
- * 点数不是 4 时降级成 polygon —— 宁可给出类型不符的多边形，也不能写出一个
+ * 点数不是 4 时降级成 polygon：宁可给出类型不符的多边形，也不能写出一个
  * 点数非法的 'obb'（会让详情面板的 obbFromPoints 合成出错误的旋转矩形）。
  */
 // ── Circle ──

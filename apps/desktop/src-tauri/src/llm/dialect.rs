@@ -14,8 +14,8 @@ use crate::models::{AppError, DIALECT_ANTHROPIC, DIALECT_OPENAI};
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
 
 /// 官方端点。`base_url` 留空时用它们
-fn default_base(provider: &str) -> &'static str {
-    match provider {
+fn default_base(dialect: &str) -> &'static str {
+    match dialect {
         DIALECT_ANTHROPIC => "https://api.anthropic.com",
         _ => "https://api.openai.com",
     }
@@ -24,10 +24,10 @@ fn default_base(provider: &str) -> &'static str {
 /// 服务根地址：补齐空缺、去掉结尾的 `/` 与 `/v1`。
 ///
 /// 用户填进来的地址两种习惯都有，含不含 `/v1` 都要能落到这里，
-/// 免得拼出 `/v1/v1/messages` 这种。
-pub fn normalize_base(base_url: &str, provider: &str) -> String {
+/// 否则会拼出 `/v1/v1/messages` 这种。
+pub fn normalize_base(base_url: &str, dialect: &str) -> String {
     let raw = if base_url.trim().is_empty() {
-        default_base(provider)
+        default_base(dialect)
     } else {
         base_url.trim()
     };
@@ -45,9 +45,9 @@ pub struct Wire {
 }
 
 /// 把方言无关的请求组装成线上格式。
-pub fn build(provider: &str, req: &ChatRequest) -> Result<Wire, AppError> {
-    let base = normalize_base(&req.base_url, provider);
-    match provider {
+pub fn build(dialect: &str, req: &ChatRequest) -> Result<Wire, AppError> {
+    let base = normalize_base(&req.base_url, dialect);
+    match dialect {
         DIALECT_ANTHROPIC => Ok(Wire {
             url: format!("{base}/v1/messages"),
             headers: vec![
@@ -111,8 +111,8 @@ pub fn build(provider: &str, req: &ChatRequest) -> Result<Wire, AppError> {
 }
 
 /// 解响应体。解不出来就报错，不猜。
-pub fn parse(provider: &str, body: &Value) -> Result<ChatReply, AppError> {
-    match provider {
+pub fn parse(dialect: &str, body: &Value) -> Result<ChatReply, AppError> {
+    match dialect {
         DIALECT_ANTHROPIC => parse_anthropic(body),
         DIALECT_OPENAI => parse_openai(body),
         other => Err(AppError::with(

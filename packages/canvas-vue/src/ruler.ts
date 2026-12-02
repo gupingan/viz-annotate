@@ -1,5 +1,5 @@
 /**
- * ruler.ts — 标尺与鼠标指示线的共享类型、坐标计算与指针追踪。
+ * ruler.ts：标尺与鼠标指示线的共享类型、坐标计算与指针追踪。
  *
  * 标尺是 DOM 叠加层，不参与场景图：刻度位置由 viewport 把世界坐标换算成屏幕坐标。
  * 鼠标指示线只画在标尺带上，用色刻意区别于常规刻度线与刻度值。
@@ -194,7 +194,7 @@ export type ChipAlign = 'start' | 'center' | 'end';
  * 指示线在水平方向上的气泡锚定。
  *
  * 平时居中贴在指示线上；快贴到左右边缘时改成从指示线往外长，
- * 免得气泡被容器的 overflow 裁掉半截。
+ * 否则气泡会被容器的 overflow 裁掉半截。
  */
 export function chipAlign(pos: number, extent: number): ChipAlign {
   if (pos < CHIP_FLIP_EDGE) return 'start';
@@ -215,7 +215,7 @@ export interface RulerPointer {
 /**
  * 追踪指针是否落在画布上，以及落在画布的哪个位置。
  *
- * 标尺带和容器之外一律返回 null，指示线随之隐藏 —— 指示线只服务「鼠标在画布上」这一件事。
+ * 标尺带和容器之外一律返回 null，指示线随之隐藏：指示线只服务「鼠标在画布上」这一件事。
  * 位置用 rAF 合帧，鼠标抖动不会把每一下都推给 Vue 重渲染。
  *
  * @param el 容器元素（画布在其中，标尺叠加层在其之上）

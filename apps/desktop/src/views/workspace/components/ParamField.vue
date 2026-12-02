@@ -7,11 +7,11 @@ import { Label, NumberField } from '@viz-annotate/ui';
  *
  * 三件事在这里统一，各字段不再各写一遍：
  *
- * 1. **一次用户意图 = 一步撤销**：拖 stepper 会连发 `change`，父级拿 `coalesceKey`
+ * 1. 一次用户意图 = 一步撤销：拖 stepper 会连发 `change`，父级拿 `coalesceKey`
  *    合并成一步；失焦 / Enter / Esc 才发 `commit`，父级到此关掉合并窗口。
- * 2. **焦点保护**：正在输入时不同步外部值。否则画布上拖一下形状、或者撤销一次，
+ * 2. 焦点保护：正在输入时不同步外部值。否则画布上拖一下形状、或者撤销一次，
  *    光标所在的数字就被顶掉（旧面板 `editPoints` 镜像的已知缺陷）。
- * 3. **Esc 恢复**：取消这次编辑，回到进入编辑时的值。
+ * 3. Esc 恢复：取消这次编辑，回到进入编辑时的值。
  */
 const props = withDefaults(
   defineProps<{
@@ -37,8 +37,8 @@ const emit = defineEmits<{
 /**
  * 显示用的两位小数。
  *
- * **显示 2 位、提交保留原值精度**：形状里存的是参数对象的全精度值，
- * 只影响输入框里的字样。把草稿也取成同样的两位，是让「显示的就是比较基准」——
+ * 显示 2 位、提交保留原值精度：形状里存的是参数对象的全精度值，
+ * 只影响输入框里的字样。把草稿也取成同样的两位，是让「显示的就是比较基准」。
  * 否则失焦时 reka 把显示文本再解析一遍送回来，会把 12.345 悄悄写成 12.35。
  */
 function roundForDisplay(v: number): number {
@@ -49,9 +49,9 @@ function roundForDisplay(v: number): number {
  * 重挂一次 NumberField。
  *
  * reka 的 NumberFieldInput 自己维护一份 input 文本，并用 `inputEl.value = ...`
- * 直写 DOM 绕过 Vue 的 `:value` 绑定 —— 外部改值时两边一旦不同步，
+ * 直写 DOM 绕过 Vue 的 `:value` 绑定。外部改值时两边一旦不同步，
  * 输入框里就会出现拼接出来的脏文本（观察到过「472.38」变成「472.38472.38」）。
- * 换 key 重挂让它带着正确文本重新挂载。**只在不聚焦时递增**，打字途中不会被打断。
+ * 换 key 重挂让它带着正确文本重新挂载。只在不聚焦时递增，打字途中不会被打断。
  */
 const syncTick = ref(0);
 function remount(): void {
@@ -77,9 +77,9 @@ watch(
 /**
  * 实时改动。
  *
- * **非有限值一律丢掉**：reka 的 NumberField 在解析失败时会 emit `undefined`
+ * 非有限值一律丢掉：reka 的 NumberField 在解析失败时会 emit `undefined`
  * （`applyInputValue` 里 `isNaN(parsed) ? void 0 : ...`），放行就会把 `undefined`
- * 灌进参数对象，再被 `roundForDisplay` 显示成 0 —— 也就是「输入框突然变红 0.00」。
+ * 灌进参数对象，再被 `roundForDisplay` 显示成 0，也就是「输入框突然变红 0.00」。
  */
 function handleChange(v: number) {
   if (!Number.isFinite(v)) return;
@@ -92,7 +92,7 @@ function handleChange(v: number) {
 /**
  * 焦点离开本字段。
  *
- * 焦点只是在字段内部挪动（点 stepper 加减按钮）时**不算结束** ——
+ * 焦点只是在字段内部挪动（点 stepper 加减按钮）时不算结束。
  * 那样每点一次加号就关一次合并窗口，三下变成三步撤销，正好违背「一次意图一步撤销」。
  */
 function handleBlur(e: FocusEvent) {

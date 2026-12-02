@@ -121,7 +121,7 @@ export class InputManager {
   /**
    * 绑定 DOM 事件监听器到场景画布。
    * 开始接收 PointerEvent、WheelEvent 和键盘事件，并将事件路由到场景图和 ToolManager。
-   * 重复调用安全——自动先 unbind 再重新绑定。
+   * 重复调用安全：自动先 unbind 再重新绑定。
    */
   bind(): void {
     if (this._bound) this.unbind();

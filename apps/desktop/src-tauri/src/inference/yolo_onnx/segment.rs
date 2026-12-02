@@ -188,7 +188,7 @@ pub fn yolo_seg_postprocess(
             })
             .collect();
 
-        // NMS（class-aware, max_det=300 — 与 ultralytics agnostic=False 一致）
+        // NMS（class-aware, max_det=300，与 ultralytics agnostic=False 一致）
         dets.sort_by(|a, b| b.confidence.partial_cmp(&a.confidence).unwrap());
         let max_det = 300usize;
         let mut keep = Vec::with_capacity(max_det);

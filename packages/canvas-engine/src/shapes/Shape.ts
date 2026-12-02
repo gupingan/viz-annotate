@@ -334,11 +334,11 @@ export abstract class Shape<TConfig extends ShapeConfig = ShapeConfig> extends N
    * 客户端矩形左上角的常驻类名角标。
    *
    * 字号按屏幕像素算：正常恒定基准字号 {@link LABEL_FONT_SIZE}，形状小到托不住时按典型边长
-   * 收缩，再小就整个不画 —— 屏幕上读不清的角标只是噪声。这样小图和大图的默认视图观感一致
+   * 收缩，再小就整个不画。屏幕上读不清的角标只是噪声。这样小图和大图的默认视图观感一致
    * （字号不再被 fit 缩放比带着跑），缩小视图又不会糊成一片。
    *
    * 几何写在世界坐标里，绘制走屏幕空间，文字按整设备像素栅格化，任何缩放比下都不发虚。
-   * 场景层画装饰，命中层用 colorKey 铺同一块 —— 画在哪就点得到哪，角标也是形状的点击区。
+   * 场景层画装饰，命中层用 colorKey 铺同一块。画在哪就点得到哪，角标也是形状的点击区。
    */
   private _renderLabel(
     ctx: CanvasRenderingContext2D,
@@ -475,7 +475,7 @@ export abstract class Shape<TConfig extends ShapeConfig = ShapeConfig> extends N
    * 再小就整个不画。典型边长取宽高的几何平均；细长形状高度趋零会把它压成 0，
    * 再取长边的一半作为下限，短的水平线和扁框才不会没有角标。
    *
-   * 标记类形状覆盖它 —— 见 Point。
+   * 标记类形状覆盖它，见 Point。
    */
   protected _labelSize(screenW: number, screenH: number, base: number): number {
     const typical = Math.max(Math.sqrt(screenW * screenH), Math.max(screenW, screenH) * 0.5);
@@ -498,7 +498,7 @@ export abstract class Shape<TConfig extends ShapeConfig = ShapeConfig> extends N
    * 向上找 Stage。
    *
    * 角标字号和选中态都是舞台级配置，不该复制进每个形状；这里按结构认而不是 instanceof，
-   * 免得 Shape 与 Stage 互相 import 成环。
+   * 否则 Shape 与 Stage 互相 import 成环。
    */
   private _labelStage(): LabelStage | null {
     let n: unknown = this.parent;
@@ -667,7 +667,7 @@ export abstract class Shape<TConfig extends ShapeConfig = ShapeConfig> extends N
 const LABEL_FONT_SIZE = 12;
 /** 角标字号上限：不超过形状典型边长的 45%，小形状的角标跟着缩 */
 const LABEL_SIZE_RATIO = 0.45;
-/** 小于这个屏幕字号就不画角标 —— 读不清的角标只是噪声 */
+/** 小于这个屏幕字号就不画角标。读不清的角标只是噪声 */
 export const LABEL_MIN_FONT_SIZE = 7;
 /** 角标宽度封顶（形状宽度的倍数），长类名截断加省略号 */
 const LABEL_MAX_WIDTH_RATIO = 1.2;

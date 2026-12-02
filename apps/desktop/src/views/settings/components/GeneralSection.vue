@@ -35,7 +35,7 @@ const colorOptions = Object.entries(COLOR_PRESETS) as [
 ][];
 
 /**
- * 色块显示的是**当前主题下点下去会得到的**颜色。
+ * 色块显示的是当前主题下点下去会得到的颜色。
  * 显示品牌本色的话，亮色档的实际观感会比色块深一截，看着就像「点错了」。
  */
 const isDark = computed(() => {

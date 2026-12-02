@@ -1,7 +1,7 @@
 //! Agent 的数据模型：`config/agent.json` 的配置，以及本机的会话记录。
 //!
 //! 两者刻意分开：配置要换台机器还能用、要同步；会话只在本机，
-//! 一个字节都不上云 —— 它随对话长，云上放不下。
+//! 一个字节都不上云。它随对话长，云上放不下。
 use serde::{Deserialize, Serialize};
 
 use super::error::AppMessage;
@@ -84,7 +84,7 @@ impl Default for AgentModel {
 /// 权限开关。L0 只读类永远放行，不在此列。
 ///
 /// 开关的含义是「免确认」：关着就每次问，开着才直接做。
-/// 逐条控制，没有总开关 —— 一开全开等于没控。
+/// 逐条控制，没有总开关。一开全开等于没控。
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
@@ -183,7 +183,7 @@ impl VersionedConfig for AgentConfig {
 
     fn migrate_step(from: u32, raw: &mut serde_json::Value) {
         if from == 1 {
-            // v1 -> v2：provider 这个键名同时被同步配置用来指云端厂商，
+            // v1 -> v2：provider 这个键名在同步配置里指云端厂商，
             // 这里存的是接口方言，改名 dialect
             if let Some(models) = raw.get_mut("models").and_then(|m| m.as_array_mut()) {
                 for m in models {

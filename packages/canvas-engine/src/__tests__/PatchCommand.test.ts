@@ -9,10 +9,10 @@ import { UndoRedoManager } from '../interaction/UndoRedoManager';
  * 引擎内置命令写死在形状上；业务要撤销引擎不认识的改动（标注字段、面板编辑）时
  * 继承 {@link PatchCommand} 即可，不必手写 execute/undo。
  * 这里锁住它的前后状态语义、连续交互的 captureAfter 用法，
- * 以及 UndoRedoManager.onChange —— 宿主做响应式投影就靠它。
+ * 以及 UndoRedoManager.onChange，宿主做响应式投影就靠它。
  */
 
-/** 最小实现：把状态写进一个普通对象，用来观察 apply 收到了什么 */
+/** 最小实现：把状态写进一个普通对象，观察 apply 收到了什么 */
 class SetState extends PatchCommand<Record<string, unknown>> {
   readonly applied: Record<string, unknown>[] = [];
 

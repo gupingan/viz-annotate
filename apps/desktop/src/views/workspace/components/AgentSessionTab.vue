@@ -222,7 +222,7 @@ function onThreadScroll() {
   const el = threadRef.value;
   if (!el) return;
   atBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-  // 只看自己的发言，工具行和对方的话不算。顶栏显示**正在读的那一轮**：
+  // 只看自己的发言，工具行和对方的话不算。顶栏显示正在读的那一轮：
   // 一轮从自己的一条发言起，到下一条之前，所以读它的回复时仍算这一轮。
   // 容器自带 relative，offsetTop 才是容器内坐标；少了它，减 scrollTop 会留下
   // 一个头部高度的常数偏差，长发言恰好和下一条来回跳。
@@ -252,7 +252,7 @@ const topLine = computed(() => {
   return { who: t('agent.session.you'), text: m.text, images: m.images };
 });
 
-/** 打开一张图 —— 换算成下标交给工作区，跟在图片列表面板里点它同一条路 */
+/** 打开一张图。换算成下标交给工作区，跟在图片列表面板里点它同一条路 */
 function openImage(name: string) {
   const index = store.images.indexOf(name);
   if (index >= 0) emit('openImage', index);
@@ -476,7 +476,7 @@ async function send() {
   if (!text) return;
   const images = [...sendImages.value];
   draft.value = '';
-  // 发完就让出焦点。光标还留在说话框里的话，Ctrl+Z 落进它而不是画布 ——
+  // 发完就让出焦点。光标还留在说话框里的话，Ctrl+Z 落进它而不是画布。
   // 而它这时候是空的，按了什么都不会发生
   draftRef.value?.inputEl?.blur();
   // 发了话就是想看它，先回到底部，别因为正在往上翻就不跟
@@ -500,7 +500,7 @@ function stop() {
 /**
  * 回滚到这条发言之前。
  *
- * `revertChanges` 开着就免确认，关着先问一次 —— 与其余权限开关同一个含义。
+ * `revertChanges` 开着就免确认，关着先问一次，与其余权限开关同一个含义。
  */
 async function revert(at: string) {
   if (!agent.config?.permissions.revertChanges) {

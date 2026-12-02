@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * RulerOverlay — 标尺叠加层。
+ * RulerOverlay：标尺叠加层。
  *
  * 绝对定位铺满容器，不参与场景图：左上角方块、顶部水平标尺、左侧垂直标尺，
  * 以及跟随鼠标的指示线与刻度值气泡。
@@ -244,7 +244,7 @@ function tickLine() {
   user-select: none;
 }
 
-/* 标尺本体要吃掉指针事件 —— 不挡的话点标尺会穿到画布上，
+/* 标尺本体要吃掉指针事件：不挡的话点标尺会穿到画布上，
    把压在标尺底下的形状点中甚至拖走 */
 .ruler-corner,
 .ruler-band {

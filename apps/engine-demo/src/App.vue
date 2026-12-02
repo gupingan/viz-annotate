@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * App — canvas-demo 根组件。
+ * App：canvas-demo 根组件。
  */
 import { RouterView, RouterLink } from 'vue-router';
 </script>

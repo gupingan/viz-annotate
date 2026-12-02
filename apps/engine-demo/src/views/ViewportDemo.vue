@@ -53,7 +53,7 @@ let isPanning = false;
 let panLastPos: Vector2 = Vector2.ZERO;
 
 /**
- * 构建场景并绑定事件 —— 创建 Stage、Layer 和多种 Shape，绑定引擎事件：
+ * 构建场景并绑定事件，创建 Stage、Layer 和多种 Shape，绑定引擎事件：
  * - 各 shape 的 click 事件 → 显示被点击形状的 name 与世界坐标
  * - Stage 的 mousemove 事件 → 实时显示鼠标世界坐标与屏幕坐标
  * - Stage 的 wheel 事件 → 以鼠标位置为中心缩放视口
@@ -197,7 +197,7 @@ function buildScene(container: HTMLDivElement) {
  */
 
 /**
- * 全局 pointermove 处理器 —— 执行中键/右键拖拽平移。
+ * 全局 pointermove 处理器：执行中键/右键拖拽平移。
  * 将鼠标坐标转换为 canvas 坐标，计算位移增量，调用 vp.pan() 更新视口偏移。
  * @param e - PointerEvent（document 级别监听）
  */
@@ -216,7 +216,7 @@ function handleGlobalPointerMove(e: PointerEvent) {
 }
 
 /**
- * 全局 pointerup 处理器 —— 结束平移操作
+ * 全局 pointerup 处理器：结束平移操作
  */
 function handleGlobalPointerUp() {
   isPanning = false;
@@ -232,7 +232,7 @@ function updateStats() {
 }
 
 /**
- * 「适应画布」按钮处理器 —— 将视口调整到适合显示指定矩形区域（0,0,800,600）
+ * 「适应画布」按钮处理器：将视口调整到适合显示指定矩形区域（0,0,800,600）
  */
 function handleFit() {
   if (!stage) return;
@@ -246,7 +246,7 @@ function handleFit() {
 }
 
 /**
- * 「重置 (1:1)」按钮处理器 —— 将视口重置为中心点 (400,300)、缩放 1x 的初始状态
+ * 「重置 (1:1)」按钮处理器：将视口重置为中心点 (400,300)、缩放 1x 的初始状态
  */
 function handleReset() {
   if (!stage) return;
@@ -260,7 +260,7 @@ function handleReset() {
 }
 
 /**
- * 「放大 +」按钮处理器 —— 以画布中心为基准放大 1.25 倍
+ * 「放大 +」按钮处理器：以画布中心为基准放大 1.25 倍
  */
 function handleZoomIn() {
   if (!stage) return;
@@ -270,7 +270,7 @@ function handleZoomIn() {
 }
 
 /**
- * 「缩小 -」按钮处理器 —— 以画布中心为基准缩小 0.8 倍
+ * 「缩小 -」按钮处理器：以画布中心为基准缩小 0.8 倍
  */
 function handleZoomOut() {
   if (!stage) return;
