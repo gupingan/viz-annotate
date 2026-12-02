@@ -253,7 +253,7 @@ mod tests {
     }
 
     /// 附赠：merge_missing_fields 只补缺、不覆盖，递归进对象。
-    /// 这是 AppSettings fill_defaults 依赖的行为，搬进 versioned.rs 后一并覆盖。
+    /// 这是 AppSettings fill_defaults 依赖的行为，搬进 versioned.rs 后同样覆盖。
     #[test]
     fn merge_missing_fields_fills_but_never_overwrites() {
         let mut old = json!({ "a": 1, "nested": { "x": "keep" } });

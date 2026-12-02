@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-12-02T08:21:22Z",
+  "updated_at": "2026-12-02T08:44:20Z",
   "files": {
     ".changeset/config.json": {
       "sha256": "ea7faf0a08a3d5a96bceadc511459dbe891a8b5fa5c6288f87d8765c444d73c2",
@@ -647,9 +647,9 @@
       "normalized_sha256": "872cfdb07bc9322eadd3825951856d1f2686d354b5921df4be1b33806d767d2c"
     },
     "apps/desktop/src-tauri/src/versioned.rs": {
-      "sha256": "340311207c9cda145e05a7743ec636c409f1297c947b06e32b82a6f1c7d7bd9e",
+      "sha256": "cb6754ae78fb044fec2d4af703f2ef327f55c52f8776d4c62c7aeb69cecee77e",
       "size": 11666,
-      "normalized_sha256": "340311207c9cda145e05a7743ec636c409f1297c947b06e32b82a6f1c7d7bd9e"
+      "normalized_sha256": "cb6754ae78fb044fec2d4af703f2ef327f55c52f8776d4c62c7aeb69cecee77e"
     },
     "apps/desktop/src-tauri/tauri.conf.json": {
       "sha256": "c7d63c95d2bb514e200d58239c17d09f73c2e7df3f1b533e2b8a714e79504f9c",
