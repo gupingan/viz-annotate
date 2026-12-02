@@ -54,7 +54,7 @@
 - **同屏动画控制在几十个以内**；首屏不做全量 stagger。
 - **系统开了减弱动态效果就全停**（`prefers-reduced-motion`，用 `0.01ms` 而不是 `0`，
   否则 `transitionend` 不触发，靠它收尾的组件会卡在离场态）。
-- 动画类名串必须留在 `apps/desktop/src` 或 `packages/ui/src` 下 —— Tailwind 的 content
+- 动画类名串必须留在 `apps/desktop/src` 或 `packages/ui/src` 下。Tailwind 的 content
   glob 只扫这两处，写在别的包里那些类根本不会被生成。
 - `ease-[cubic-bezier(...)]` 会被判成 ambiguous 而一个类都不生成，曲线一律走配置里的命名档。
 

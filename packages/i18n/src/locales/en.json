@@ -611,7 +611,7 @@
       "corner": "Corner",
       "rawCorners": "Raw corners",
       "rawPoints": "Raw control points",
-      "rawPointsHint": "Read-only. Edit through the parameters above — direct corner edits would break the shape constraint.",
+      "rawPointsHint": "Read-only. Change the numbers in the parameters above. Editing raw points breaks the shape constraint.",
       "keypoints": "Keypoints",
       "keypointsHint": "Keypoint editing lives in the Keypoints panel.",
       "multiSelected": "Selected {count}",

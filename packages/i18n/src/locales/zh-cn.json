@@ -266,7 +266,7 @@
       "cloudSync": "参与云同步",
       "cloudSyncHint": "打开后这台机器才会推送和拉取这个项目。只对本机生效。",
       "syncPredict": "同步预测配置",
-      "syncPredictHint": "把 predict.json 一并同步，里面含 API 密钥。仅在开启云同步后生效。",
+      "syncPredictHint": "同时同步 predict.json，里面含 API 密钥。仅在开启云同步后生效。",
       "nameRequired": "项目名称不能为空",
       "folderRequired": "项目图片目录不能为空",
       "createdAt": "创建时间",
@@ -428,7 +428,7 @@
       "concurrency": "并发请求数",
       "concurrencyHint": "一次同步同时发多少个请求。服务端限流就调小。",
       "pauseMinutes": "限流暂停时长",
-      "pauseMinutesHint": "被限流后自动推送安静这么久，免得把封禁拖长。手动推拉从不受限。",
+      "pauseMinutesHint": "被限流后自动推送安静这么久，避免把封禁拖长。手动推拉从不受限。",
       "test": "连接测试",
       "testBtn": "测试连接",
       "testing": "正在连接…",
@@ -611,7 +611,7 @@
       "corner": "角点",
       "rawCorners": "原始角点",
       "rawPoints": "原始控制点",
-      "rawPointsHint": "只读。请通过上方的参数编辑 —— 直接改角点会破坏形状约束。",
+      "rawPointsHint": "只读。改数值请用上方参数，直接编辑角点会破坏形状约束。",
       "keypoints": "关键点",
       "keypointsHint": "关键点的编辑在「关键点」面板。",
       "multiSelected": "已选 {count} 条",
@@ -756,7 +756,7 @@
       },
       "editLabels": {
         "label": "增删改标签",
-        "hint": "加、改名、改色、删标签。删标签可以顺手带走它名下的标注。"
+        "hint": "加、改名、改色、删标签。删标签时可以同时删掉它名下的标注。"
       }
     },
     "revertSteps": {
@@ -804,10 +804,10 @@
       "deleteTitle": "删除会话",
       "deleteConfirm": "会话记录只在本机，删掉就没了。",
       "revert": "撤销",
-      "revertHint": "撤销这一步，之后的几步一并撤掉",
+      "revertHint": "撤销这一步，之后的几步同时撤掉",
       "busySwitch": "这一轮还在跑，先等它结束或点停止",
       "revertTitle": "撤销这一步",
-      "revertConfirm": "会把这一步动过的图改回去，之后的几个回滚点一并丢掉。",
+      "revertConfirm": "会把这一步动过的图改回去，之后的几个回滚点同时丢掉。",
       "you": "你",
       "sayPh": "说点什么，回车发送",
       "send": "发送",

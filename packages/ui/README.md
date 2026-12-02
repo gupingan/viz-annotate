@@ -1392,7 +1392,7 @@ function handleError() {
 </template>
 ```
 
-> **注意：** reka-ui 的 Switch 使用 `data-state="checked"` / `data-state="unchecked"` 属性标识状态，不是 `data-checked` / `data-unchecked`。在自定义样式时应使用 `data-[state=checked]:...` 变体。
+> reka-ui 的 Switch 用 `data-state="checked"` / `data-state="unchecked"` 属性标识状态，不是 `data-checked` / `data-unchecked`。自定义样式要用 `data-[state=checked]:...` 变体。
 
 ---
 
@@ -1871,7 +1871,7 @@ function handleError() {
 
 组件内部采用单向受控模式（`:model-value` + `@update:model-value`）与子原语通信，避免 `v-model` 双向绑定导致的重复更新问题。颜色值始终维护为合法 hex 字符串，`parseColor` 内含错误边界，非法值会回退至 `#000000`，不会导致渲染异常。
 
-> **注意：** `ColorSwatchPickerRoot` 是复合容器，必须使用 `v-model` 才能正确初始化色块渲染，因此预设色板部分保留了 `v-model` 绑定。
+> `ColorSwatchPickerRoot` 是复合容器，只有用 `v-model` 才能正确初始化色块渲染，所以预设色板部分保留了 `v-model` 绑定。
 
 ### 样式说明
 

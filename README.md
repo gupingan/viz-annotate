@@ -39,7 +39,7 @@
 对话式改标注：说「给第二张图加一个 person 框」「把选中的那条标签换成 bus」，助手直接落盘。
 
 - **14 件工具**：读写标注、增删改标签、列图与切图、删图、跑预测、导出、云同步、撤回滚点；面板的「工具」页签列全每件的名字、说明与所需权限，内容取自发给模型的那一份
-- **权限逐条控制**：只读永远放行；增删改标注、增删改标签、回滚、删图、推同步各自独立开关，关着就问人——一次问一批（选中五条改标签是五条调用，只弹一次），同一条消息里同类改动不重复问，没有一开全开的总开关
+- **权限逐条控制**：只读永远放行；增删改标注、增删改标签、回滚、删图、推同步各自独立开关，关着就问人，一次问一批（选中五条改标签是五条调用，只弹一次），同一条消息里同类改动不重复问，没有一开全开的总开关
 - **读后再写**：改人工标过的标注前必须先 `annotation_read`，`expect` 逐字段比对当前值，对不上就拒
 - **多图明确归属**：动标注的工具都带 `image`，文件名逐字符对齐，`a.b.jpg` 与 `a_b.jpg` 不会认错
 - **可回滚点**挂在用户发言上，按图分栈；助手自己改坏了能一键退回动手之前
@@ -252,10 +252,10 @@ git push -u origin public
 - `packages/ui` 基于 reka-ui
 - 格式化使用 Prettier 3 + `prettier-plugin-tailwindcss`
 - 换行符统一为 LF，`.gitattributes` 已配置
-- 跨语言的字段命名统一 camelCase：所有过 IPC / 落盘 / 上云的结构体都带 `#[serde(rename_all = "camelCase")]`，TS 侧逐字对齐，`wireNames.test.ts` 会解析 Rust 结构体与 TS 接口做比对，命令参数名也一并校验
+- 跨语言的字段命名统一 camelCase：所有过 IPC / 落盘 / 上云的结构体都带 `#[serde(rename_all = "camelCase")]`，TS 侧逐字对齐，`wireNames.test.ts` 会解析 Rust 结构体与 TS 接口做比对，命令参数名同样校验
 - **例外是两个对外协议**：Python SDK（`viz_sdk.submit()` 的 `label_name`，由 `PredictResult` 上的 serde alias 接住）与 Agent 工具 schema（`llm/tools.rs` 里的 `annotation_type`、`label_id` 等，由 `annotationInput.ts` 的 `WIRE_TO_FIELD` 映射到驼峰字段）
 - **不保留老拼写兼容**：`cfg.json` / `records/*.json` / `predict.json` 只认 camelCase，改名之前落盘的文件读不进来。开发期数据已一次性转好
-- **改名单靠迁移步骤兜**：后面几轮改名都写了 `migrate_step`，本机老文件读进来时自动升级——`agent.json` 的 `models[].provider` → `dialect`（v1→v2）、`predict.json` 的 `provider` → `backend`（v2→v3）、`settings.json` 的 `auxiliary.lineWidth` → `crosshairWidth`（v3→v4）。上云那份不走迁移，改名之前推上去的要在新版重推一次
+- **改名单靠迁移步骤兜**：后面几轮改名都写了 `migrate_step`，本机老文件读进来时自动升级：`agent.json` 的 `models[].provider` → `dialect`（v1→v2）、`predict.json` 的 `provider` → `backend`（v2→v3）、`settings.json` 的 `auxiliary.lineWidth` → `crosshairWidth`（v3→v4）。上云那份不走迁移，改名之前推上去的要在新版重推一次
 
 ## 许可证
 
