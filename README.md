@@ -163,17 +163,17 @@ cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml   # 后端
 
 | 范围                     |  用例数 |
 | ------------------------ | ------: |
-| Rust（`src-tauri`）      |     232 |
-| `packages/canvas-engine` |     336 |
+| Rust（`src-tauri`）      |     235 |
+| `packages/canvas-engine` |     337 |
 | `packages/composables`   |     159 |
 | `packages/ui`            |      35 |
 | `packages/utils`         |      33 |
-| `apps/desktop`           |     137 |
+| `apps/desktop`           |     140 |
 | `packages/canvas-vue`    |      17 |
 | `packages/i18n`          |       4 |
-| **前端合计**             | **721** |
+| **前端合计**             | **725** |
 
-`apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs` 里的 6 条端到端用例需要本地模型与样图，位于未随仓库分发的 `test_models/`；目录不存在时这些用例自动跳过，其余 226 条照常运行。
+`apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs` 里的 6 条端到端用例需要本地模型与样图，位于未随仓库分发的 `test_models/`；目录不存在时这些用例自动跳过，其余 229 条照常运行。
 
 CI（[.github/workflows/ci.yml](.github/workflows/ci.yml)）跑同样的两组检查：Node 20 / 22 矩阵做类型检查、构建与前端测试，Rust job 单独跑后端测试。
 
@@ -253,8 +253,9 @@ git push -u origin public
 - 格式化使用 Prettier 3 + `prettier-plugin-tailwindcss`
 - 换行符统一为 LF，`.gitattributes` 已配置
 - 跨语言的字段命名统一 camelCase：所有过 IPC / 落盘 / 上云的结构体都带 `#[serde(rename_all = "camelCase")]`，TS 侧逐字对齐，`wireNames.test.ts` 会解析 Rust 结构体与 TS 接口做比对，命令参数名也一并校验
-- **例外是两个对外协议**：Python SDK（`viz_sdk.submit()` 的 `label_name`，由 `PredictResult` 上的 serde alias 接住）与 Agent 工具 schema（`llm/tools.rs` 里的 `annotation_type`、`label_id` 等，由 `agentTools.ts` 的 `PATCHABLE` 映射到驼峰字段）
-- **不保留老拼写兼容**：`cfg.json` / `records/*.json` / `predict.json` 只认 camelCase，改名之前落盘的文件读不进来。开发期数据已一次性转好；云端同理，改名之前推上去的副本要在新版里重推一次
+- **例外是两个对外协议**：Python SDK（`viz_sdk.submit()` 的 `label_name`，由 `PredictResult` 上的 serde alias 接住）与 Agent 工具 schema（`llm/tools.rs` 里的 `annotation_type`、`label_id` 等，由 `annotationInput.ts` 的 `WIRE_TO_FIELD` 映射到驼峰字段）
+- **不保留老拼写兼容**：`cfg.json` / `records/*.json` / `predict.json` 只认 camelCase，改名之前落盘的文件读不进来。开发期数据已一次性转好
+- **改名单靠迁移步骤兜**：后面几轮改名都写了 `migrate_step`，本机老文件读进来时自动升级——`agent.json` 的 `models[].provider` → `dialect`（v1→v2）、`predict.json` 的 `provider` → `backend`（v2→v3）、`settings.json` 的 `auxiliary.lineWidth` → `crosshairWidth`（v3→v4）。上云那份不走迁移，改名之前推上去的要在新版重推一次
 
 ## 许可证
 

@@ -661,9 +661,13 @@ function insertSdkTemplate() {
                   }}</Label>
                   <Select
                     :model-value="ulSelectedProjectId"
+                    :disabled="ulProjects.length === 0"
                     @update:model-value="(v: any) => loadUlModels(v)"
                   >
-                    <SelectTrigger class="h-8 w-full text-xs">
+                    <SelectTrigger
+                      class="h-8 w-full text-xs"
+                      :title="ulProjects.length ? undefined : t('predict.ulLoadProjectsHint')"
+                    >
                       <SelectValue :placeholder="t('predict.ulSelectProject')" />
                     </SelectTrigger>
                     <SelectContent>
@@ -681,9 +685,13 @@ function insertSdkTemplate() {
                   }}</Label>
                   <Select
                     :model-value="config.ultralyticsApi.modelId"
+                    :disabled="ulModels.length === 0"
                     @update:model-value="(v: any) => selectUlModel(v)"
                   >
-                    <SelectTrigger class="h-8 w-full text-xs">
+                    <SelectTrigger
+                      class="h-8 w-full text-xs"
+                      :title="ulModels.length ? undefined : t('predict.ulSelectModelHint')"
+                    >
                       <SelectValue :placeholder="t('predict.ulSelectModel')" />
                     </SelectTrigger>
                     <SelectContent>

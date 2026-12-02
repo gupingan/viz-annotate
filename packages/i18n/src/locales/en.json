@@ -894,6 +894,8 @@
     "ulLoadProjects": "Load Projects",
     "ulSelectProject": "Select Project",
     "ulSelectModel": "Select Model",
+    "ulLoadProjectsHint": "Enter an API key and load projects first",
+    "ulSelectModelHint": "Pick a project first, or it has no models",
     "ulModePlatform": "Platform",
     "ulModeDedicated": "Dedicated",
     "ulEndpointUrl": "Endpoint URL",

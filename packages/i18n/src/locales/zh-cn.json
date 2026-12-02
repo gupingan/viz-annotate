@@ -894,6 +894,8 @@
     "ulLoadProjects": "加载项目",
     "ulSelectProject": "选择项目",
     "ulSelectModel": "选择模型",
+    "ulLoadProjectsHint": "先填 API 密钥并加载项目",
+    "ulSelectModelHint": "先选项目，或该项目没有可用模型",
     "ulModePlatform": "平台",
     "ulModeDedicated": "自部署",
     "ulEndpointUrl": "端点 URL",

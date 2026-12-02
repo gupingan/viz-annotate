@@ -378,6 +378,14 @@ const historyOpen = ref(false);
 const renamingId = ref<string | null>(null);
 const renameDraft = ref('');
 
+/**
+ * 会话行底色。当前会话那一行要压过 DropdownMenuItem 自带的 focus:bg-hover，
+ * 两个 focus 变体权重相同、靠样式表顺序决胜不稳，所以提权。
+ */
+function sessionRowClass(id: string): string {
+  return id === agent.activeSessionId ? 'bg-primary/10 focus:!bg-primary/15' : '';
+}
+
 /** 每次都建一个空会话，标题等第一句话由模型起 */
 async function create() {
   try {
@@ -578,7 +586,7 @@ watch(
             v-for="s in agent.sessions"
             :key="s.id"
             class="group/item gap-1"
-            :class="s.id === agent.activeSessionId ? 'bg-primary/10' : ''"
+            :class="sessionRowClass(s.id)"
             @select="onRowSelect($event, s.id)"
           >
             <!-- 就地改名。按键停在输入框里，菜单的 typeahead 不参与 -->
