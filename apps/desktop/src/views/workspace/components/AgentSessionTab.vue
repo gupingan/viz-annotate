@@ -692,7 +692,7 @@ watch(
         <span class="clamp-lines min-w-0 flex-1 text-[11px]">{{ topLine.text }}</span>
       </div>
       <!-- 随行的图摆右下角，多的收进浮动清单。点名字直接打开那张图 -->
-      <div v-if="topLine.images.length" class="flex justify-end" @click.stop>
+      <div v-if="topLine.images.length" class="flex min-w-0 justify-end" @click.stop>
         <MessageImageChips :images="topLine.images" @open="openImage" />
       </div>
     </div>
@@ -812,7 +812,7 @@ watch(
                 </button>
               </div>
               <!-- 带图清单贴气泡右下角，用框和正文分开。点名字直接打开那张图 -->
-              <div v-if="m.images.length" class="mt-1.5 flex justify-end">
+              <div v-if="m.images.length" class="mt-1.5 flex min-w-0 justify-end">
                 <MessageImageChips :images="m.images" @open="openImage" />
               </div>
             </template>

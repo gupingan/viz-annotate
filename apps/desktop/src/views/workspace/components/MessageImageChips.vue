@@ -25,7 +25,7 @@ const overflow = computed(() => props.images.length - shown.value.length);
 </script>
 
 <template>
-  <div class="flex items-center gap-1">
+  <div class="flex min-w-0 items-center gap-1">
     <button
       v-for="name in shown"
       :key="name"
