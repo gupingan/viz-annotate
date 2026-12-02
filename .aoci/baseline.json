@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-12-02T09:29:34Z",
+  "updated_at": "2026-12-02T14:10:36Z",
   "files": {
     ".changeset/config.json": {
       "sha256": "ea7faf0a08a3d5a96bceadc511459dbe891a8b5fa5c6288f87d8765c444d73c2",
@@ -1365,9 +1365,9 @@
       "normalized_sha256": "7234d37af959b054e15efbf3a86e61064bf2a02ff852f781862b25f7dc6c8e83"
     },
     "apps/desktop/src/vue-attrs.d.ts": {
-      "sha256": "a537ff6d0e05c1e3f41c29bf700509cea6fff2760aa49cf57665528b31a2bfd7",
-      "size": 1680,
-      "normalized_sha256": "a537ff6d0e05c1e3f41c29bf700509cea6fff2760aa49cf57665528b31a2bfd7"
+      "sha256": "d9e1e74b613e4fa166bddfc28f4d9052fa68cc2dcd111798c8c9db5d981315d8",
+      "size": 1612,
+      "normalized_sha256": "d9e1e74b613e4fa166bddfc28f4d9052fa68cc2dcd111798c8c9db5d981315d8"
     },
     "apps/desktop/tailwind.config.js": {
       "sha256": "92e26c49002748f13d26083c073887abe33a7135a8e3a78e1a7c632ef6e8c37c",
@@ -1513,9 +1513,9 @@
       "normalized_sha256": "a6713df7f337339722559887ba7982f0530068a52bc242c21af14cf92f0d1ca0"
     },
     "apps/engine-demo/src/views/ZIndexDemo.vue": {
-      "sha256": "a5b508186ea531aa5123bf21777c9ffdd9f9bf62eb49a2d3fb551a47f6ebeda0",
-      "size": 8913,
-      "normalized_sha256": "a5b508186ea531aa5123bf21777c9ffdd9f9bf62eb49a2d3fb551a47f6ebeda0"
+      "sha256": "8a7620f794e70235591eb29c095e18c33cb179058b25d442654979a0c52e4a45",
+      "size": 8877,
+      "normalized_sha256": "8a7620f794e70235591eb29c095e18c33cb179058b25d442654979a0c52e4a45"
     },
     "apps/engine-demo/tailwind.config.js": {
       "sha256": "caf0f709e1015f2fcae2d7093ff38034bd6d8436d56f44a739988a1217d22ab9",
@@ -1722,9 +1722,9 @@
     },
     "packages/canvas-engine/src/__tests__/HandleWorldCoords.test.ts": {
       "role": "observe",
-      "sha256": "d7ccb8f301b77bfd9b19b797e318ec302277e98c32fa7eeb3d9d767be795cfef",
+      "sha256": "9e74bca45307613a0a9b710043a71c0b66d21f12d6088c5d76f2737678e8d473",
       "size": 4084,
-      "normalized_sha256": "d7ccb8f301b77bfd9b19b797e318ec302277e98c32fa7eeb3d9d767be795cfef"
+      "normalized_sha256": "9e74bca45307613a0a9b710043a71c0b66d21f12d6088c5d76f2737678e8d473"
     },
     "packages/canvas-engine/src/__tests__/HitTestManager.test.ts": {
       "role": "observe",
@@ -2221,9 +2221,9 @@
       "normalized_sha256": "bb17a8b09aba94d401288adf8376f09346eee3bdef82c06ee847df4b959bb8a8"
     },
     "packages/canvas-engine/src/shapes/Point.ts": {
-      "sha256": "eea9deb714932c5a8ffd68f6a2187366b0816e60f30678e8d15cd1407483688b",
-      "size": 3678,
-      "normalized_sha256": "eea9deb714932c5a8ffd68f6a2187366b0816e60f30678e8d15cd1407483688b"
+      "sha256": "2073ff15fa5165beb70363d35ec4354677dd0e22508d0050135e5be89048cc7c",
+      "size": 3663,
+      "normalized_sha256": "2073ff15fa5165beb70363d35ec4354677dd0e22508d0050135e5be89048cc7c"
     },
     "packages/canvas-engine/src/shapes/Polygon.ts": {
       "sha256": "1acade2fce1595d986ffe9c3e29e63d1d188ea32fb070cf3360d28cd6abc9660",
@@ -2380,9 +2380,9 @@
     },
     "packages/composables/src/__tests__/clonePlain.test.ts": {
       "role": "observe",
-      "sha256": "2c875ec73ac5a9b207f361e2486b8eb6d1251741f38da84eeb379505524b14e4",
-      "size": 1352,
-      "normalized_sha256": "2c875ec73ac5a9b207f361e2486b8eb6d1251741f38da84eeb379505524b14e4"
+      "sha256": "fd320eb06f9d025bf5d55e9ef45bca3d51644c8579ad5d94f4110b4082026651",
+      "size": 1305,
+      "normalized_sha256": "fd320eb06f9d025bf5d55e9ef45bca3d51644c8579ad5d94f4110b4082026651"
     },
     "packages/composables/src/__tests__/debugData.test.ts": {
       "role": "observe",
@@ -2553,9 +2553,9 @@
     },
     "packages/i18n/src/__tests__/errorCodes.test.ts": {
       "role": "observe",
-      "sha256": "95450b824feb74a0aada71f4df4f4058db65c66594236b10812546b866adba32",
-      "size": 8991,
-      "normalized_sha256": "95450b824feb74a0aada71f4df4f4058db65c66594236b10812546b866adba32"
+      "sha256": "2c69c1a8986266d43f08827e5b3b3426a23ac5b485cce8b6292d8dc5f089e933",
+      "size": 8986,
+      "normalized_sha256": "2c69c1a8986266d43f08827e5b3b3426a23ac5b485cce8b6292d8dc5f089e933"
     },
     "packages/i18n/src/index.ts": {
       "role": "index",
