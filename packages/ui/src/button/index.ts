@@ -11,11 +11,15 @@ export { default as Button } from './Button.vue';
  * - 图标按钮再叠 0.96 缩放，方按钮没有文字基线可参照，只靠下沉读不出来。
  *
  * 两档都用 `:not([aria-haspopup])` 排除菜单触发器：它按下去是开面板，不是提交动作。
+ *
+ * 曲线只在按下的那一下用弹簧：`transition-all` 的一条 timing-function 管所有属性，
+ * 弹簧曲线会越过目标色再回落，悬停时底色就闪一下（实测 150ms 内 lightness 冲到
+ * 0.296 再落回 0.27）。位移和缩放要回弹，颜色不要。
  */
 const PRESS_SCALE = 'active:[&:not([aria-haspopup])]:scale-[0.96]';
 
 export const buttonVariants = cva(
-  'focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 focus-visible:ring-3 aria-invalid:ring-3 group/button inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-lg border border-transparent bg-clip-padding text-sm font-medium outline-none transition-all duration-150 ease-spring disabled:pointer-events-none disabled:opacity-50 active:[&:not([aria-haspopup])]:translate-y-px [&_svg:not([class*=size-])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0',
+  'focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 focus-visible:ring-3 aria-invalid:ring-3 group/button inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-lg border border-transparent bg-clip-padding text-sm font-medium outline-none transition-all duration-150 ease-standard active:ease-spring disabled:pointer-events-none disabled:opacity-50 active:[&:not([aria-haspopup])]:translate-y-px [&_svg:not([class*=size-])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0',
   {
     variants: {
       variant: {
