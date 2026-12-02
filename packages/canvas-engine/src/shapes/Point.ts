@@ -78,7 +78,7 @@ export class Point extends Shape<PointConfig> {
     }
   }
 
-  /** 命中区域比视觉大 2px，方便点选（不受 visibility 影响） */
+  /** 命中区域比视觉半径大 2px，与 visibility 无关 */
   protected _hitFunc(ctx: CanvasRenderingContext2D): void {
     ctx.beginPath();
     ctx.arc(0, 0, this._radius + 2, 0, Math.PI * 2);

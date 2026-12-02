@@ -35,7 +35,7 @@ const shapeList = ref<{ id: string; name: string; index: number; color: string }
 const selectedIds = ref<string[]>([]);
 
 /**
- * 预置形状定义（故意重叠排列，方便观察层级变化效果）。
+ * 预置形状定义，位置刻意重叠。
  * index 0 = Red（最底层），index 4 = Purple（最顶层）。
  */
 const shapes = [

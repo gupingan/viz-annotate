@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { clonePlain } from '../clonePlain';
 
 /**
- * 拷贝 store 里的东西时踩过的坑：`structuredClone` 拿到 Vue 的响应式代理
- * 会抛 `DataCloneError`，`toRaw` 又只脱最外层。这里两种输入都覆盖。
+ * `structuredClone` 直接吃 Vue 的响应式代理会抛 `DataCloneError`，`toRaw`
+ * 又只脱最外层。两种输入都覆盖。
  */
 describe('clonePlain', () => {
   it('把响应式代理复制成纯数据，嵌套也不留代理', () => {

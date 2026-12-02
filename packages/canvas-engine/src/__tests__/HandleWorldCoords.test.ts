@@ -14,7 +14,7 @@ import { Line } from '../shapes/Line';
  * 根因：顶点存在 `_points` 里，是父级局部坐标；而命中检测、手柄绘制、鼠标比对
  * 全在世界坐标。父级（用户组合）被平移过之后两者不等，直接拿 `points()` 去比
  * 就会算出旧位置。`Shape.DEFAULT_RESIZE_STRATEGY` 用的是 `getAbsolutePosition()`，
- * 所以 Rect 一类没这个问题，只有顶点类形状踩坑。
+ * 所以 Rect 一类没这个问题，只有顶点类形状会偏。
  */
 describe('顶点类形状的父级局部坐标 vs 世界坐标', () => {
   /** 造一个「组内、组已被平移」的形状 */
