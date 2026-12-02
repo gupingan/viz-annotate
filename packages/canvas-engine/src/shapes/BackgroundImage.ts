@@ -49,7 +49,7 @@ export class BackgroundImage extends Shape {
     // 不参与命中测试
   }
 
-  getClientRect(): IRect {
+  getWorldAABB(): IRect {
     return { x: 0, y: 0, width: this._natW, height: this._natH };
   }
 }

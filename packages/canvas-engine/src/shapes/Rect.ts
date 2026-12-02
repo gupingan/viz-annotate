@@ -72,7 +72,7 @@ export class Rect extends Shape<RectConfig> {
   }
 
   /** 获取矩形在世界坐标系下的轴对齐包围盒（考虑缩放） */
-  getClientRect(): IRect {
+  getWorldAABB(): IRect {
     const absPos = this.getAbsolutePosition();
     return {
       x: absPos.x,

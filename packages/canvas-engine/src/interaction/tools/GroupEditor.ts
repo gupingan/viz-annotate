@@ -256,7 +256,7 @@ export class GroupEditor {
     shapeSnapshots: Map<string, ShapeSnapshot>,
     oldRect: { x: number; y: number; w: number; h: number },
   ): void {
-    const newRect = group.getClientRect();
+    const newRect = group.getWorldAABB();
     const oldW = oldRect.w || 1;
     const oldH = oldRect.h || 1;
     const sx = newRect.width / oldW;
@@ -306,7 +306,7 @@ export class GroupEditor {
     group: Shape,
     info: { scale: number },
   ): void {
-    const rect = group.getClientRect();
+    const rect = group.getWorldAABB();
     const pad = 6 / info.scale;
     const lw = 1.5 / info.scale;
 

@@ -43,7 +43,7 @@ export class AlignmentManager {
       return;
     }
 
-    const boxes = shapes.map(s => s.getClientRect());
+    const boxes = shapes.map(s => s.getWorldAABB());
     const total = AlignmentManager._unionRect(boxes);
     const commands: MoveShapeCommand[] = [];
 
@@ -101,7 +101,7 @@ export class AlignmentManager {
     const sizeKey = isH ? 'width' : 'height';
 
     // 按当前位置排序
-    const indexed = shapes.map((s, i) => ({ shape: s, box: s.getClientRect(), origIdx: i }));
+    const indexed = shapes.map((s, i) => ({ shape: s, box: s.getWorldAABB(), origIdx: i }));
     indexed.sort((a, b) => a.box[key] - b.box[key]);
 
     const first = indexed[0]!.box;

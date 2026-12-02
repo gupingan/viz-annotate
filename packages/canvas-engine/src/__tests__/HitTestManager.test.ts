@@ -32,7 +32,7 @@ function mockShape(
       return true;
     },
     parent: opts.parent ?? null,
-    getClientRect: () => ({ x, y, width: w, height: h }),
+    getWorldAABB: () => ({ x, y, width: w, height: h }),
     getAbsolutePosition: () => ({ x, y }),
     className: 'Rect',
     colorKeyNumber: 1,

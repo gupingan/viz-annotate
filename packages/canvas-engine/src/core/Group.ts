@@ -47,7 +47,7 @@ export class Group extends Container {
   }
 
   /** 合并所有子节点的边界，得到 Group 的轴对齐包围盒 */
-  getClientRect(): IRect {
+  getWorldAABB(): IRect {
     const children = this.getChildren();
     if (children.length === 0) {
       const p = this.getAbsolutePosition();
@@ -59,7 +59,7 @@ export class Group extends Container {
       maxX = -Infinity,
       maxY = -Infinity;
     for (const child of children) {
-      const r = child.getClientRect();
+      const r = child.getWorldAABB();
       if (!r) continue;
       minX = Math.min(minX, r.x);
       minY = Math.min(minY, r.y);

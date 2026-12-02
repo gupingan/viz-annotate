@@ -121,7 +121,7 @@ export class Text extends Shape<TextConfig> {
   // ---------------------------------------------------------------------------
 
   /** 获取文本在世界坐标系下的轴对齐包围盒（含 padding） */
-  getClientRect(): IRect {
+  getWorldAABB(): IRect {
     const absPos = this.getAbsolutePosition();
     const w = this._measuredW + this._padding * 2;
     const h = this._measuredH + this._padding * 2;

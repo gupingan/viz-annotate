@@ -31,7 +31,7 @@ shape.setAbsolutePosition(pos: Vector2): this
 ### 查询
 
 ```ts
-shape.getClientRect(): IRect         // AABB 包围盒
+shape.getWorldAABB(): IRect         // AABB 包围盒
 shape.getResizeStrategy(): ResizeStrategy
 shape.name(): string
 shape.id(): string

@@ -20,16 +20,6 @@ export interface IRect {
   height: number;
 }
 
-/** 有向包围盒（OBB） */
-export interface IOBB {
-  cx: number;
-  cy: number;
-  width: number;
-  height: number;
-  /** 旋转角度（弧度） */
-  angle: number;
-}
-
 // ---------------------------------------------------------------------------
 // 视口/变换
 // ---------------------------------------------------------------------------

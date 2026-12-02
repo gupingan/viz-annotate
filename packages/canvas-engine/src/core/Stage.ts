@@ -784,10 +784,9 @@ export class Stage extends Container {
   // ---------------------------------------------------------------------------
 
   /**
-   * 获取 Stage 的客户端矩形区域（始终从原点开始，宽高为画布尺寸）。
-   * @returns 包含 x, y, width, height 的矩形对象
+   * 画布矩形：始终从原点起，宽高为画布尺寸。节点的世界包围盒见 Node.getWorldAABB。
    */
-  getClientRect(): IRect {
+  getCanvasRect(): IRect {
     return { x: 0, y: 0, width: this._width, height: this._height };
   }
 

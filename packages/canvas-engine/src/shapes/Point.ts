@@ -87,7 +87,7 @@ export class Point extends Shape<PointConfig> {
     ctx.fill();
   }
 
-  getClientRect(): IRect {
+  getWorldAABB(): IRect {
     const absPos = this.getAbsolutePosition();
     const r = this._radius;
     return { x: absPos.x - r, y: absPos.y - r, width: r * 2, height: r * 2 };

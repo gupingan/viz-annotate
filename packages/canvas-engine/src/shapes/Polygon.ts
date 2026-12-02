@@ -91,7 +91,7 @@ export class Polygon extends Shape<PolygonConfig> {
    * 顶点是父级局部坐标，要过一遍绝对变换才是世界系 —— 组合被拖走后不换算，
    * 包围盒、类名角标、框选都会停在组移动前的位置。
    */
-  getClientRect(): IRect {
+  getWorldAABB(): IRect {
     if (this._points.length === 0) {
       const p = this.getAbsolutePosition();
       return { x: p.x, y: p.y, width: 0, height: 0 };

@@ -476,7 +476,7 @@ export class PointerMode {
   private _tryLineBboxHit(ctx: ToolContext, worldPos: Vector2): boolean {
     for (const shape of this.getSelectedShapes(ctx)) {
       if (shape.className === 'Line') {
-        const rect = shape.getClientRect();
+        const rect = shape.getWorldAABB();
         if (
           worldPos.x >= rect.x &&
           worldPos.x <= rect.x + rect.width &&
@@ -737,7 +737,7 @@ export class PointerMode {
     info: { scale: number },
     _hs: number,
   ): void {
-    const rect = shape.getClientRect();
+    const rect = shape.getWorldAABB();
     const lw = 1.5 / info.scale;
 
     if (shape.className === 'Group') {
@@ -863,7 +863,7 @@ export class PointerMode {
     if (!shape.showTooltip() && !labelNeedsName) return;
 
     const label = shape.name();
-    const rect = shape.getClientRect();
+    const rect = shape.getWorldAABB();
     const cx = rect.x + rect.width / 2;
     const cy = rect.y;
 

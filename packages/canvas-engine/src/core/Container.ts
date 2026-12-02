@@ -340,7 +340,7 @@ export abstract class Container extends Node {
    * 获取容器的客户端矩形区域，合并所有子节点的 AABB。
    * @returns 包含 x, y, width, height 的矩形对象
    */
-  getClientRect(): IRect {
+  getWorldAABB(): IRect {
     if (this.children.length === 0) {
       return { x: 0, y: 0, width: 0, height: 0 };
     }
@@ -349,7 +349,7 @@ export abstract class Container extends Node {
       maxX = -Infinity,
       maxY = -Infinity;
     for (const child of this.children) {
-      const r = child.getClientRect();
+      const r = child.getWorldAABB();
       if (r.width === 0 && r.height === 0) continue;
       if (r.x < minX) minX = r.x;
       if (r.y < minY) minY = r.y;

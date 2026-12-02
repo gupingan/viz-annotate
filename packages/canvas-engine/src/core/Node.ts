@@ -510,7 +510,7 @@ export abstract class Node {
    * 返回的是未旋转的框，Point 不乘 scale，BackgroundImage 不含自身偏移。
    * 消费方：框选、吸附、对齐、名称角标定位。
    */
-  abstract getClientRect(): { x: number; y: number; width: number; height: number };
+  abstract getWorldAABB(): { x: number; y: number; width: number; height: number };
 
   // ---------------------------------------------------------------------------
   // 渲染（子类实现）

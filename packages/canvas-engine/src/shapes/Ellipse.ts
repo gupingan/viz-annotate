@@ -51,7 +51,7 @@ export class Ellipse extends Shape<EllipseConfig> {
   }
 
   /** 获取椭圆在世界坐标系下的轴对齐包围盒（考虑缩放） */
-  getClientRect(): IRect {
+  getWorldAABB(): IRect {
     const absPos = this.getAbsolutePosition();
     const rx = this._radiusX * Math.abs(this.scaleX());
     const ry = this._radiusY * Math.abs(this.scaleY());

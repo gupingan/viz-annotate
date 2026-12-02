@@ -827,7 +827,7 @@ export class ToolManager {
         let hasShape = false;
         this._stage.walk((node: any) => {
           if (!node.className || node.className === 'Layer' || node.className === 'Stage') return;
-          const r = node.getClientRect?.();
+          const r = node.getWorldAABB?.();
           if (!r) return;
           hasShape = true;
           if (r.x < minX) minX = r.x;

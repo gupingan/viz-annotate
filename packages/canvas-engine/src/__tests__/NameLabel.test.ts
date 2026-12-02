@@ -404,7 +404,7 @@ describe('名称角标：位置', () => {
     const b = createCtx();
     poly.renderHit(b.ctx, 1, VP);
     // 多边形世界 AABB = (40,-10) 起 40×30 → 角标贴在它左上角上方
-    expect(poly.getClientRect()).toEqual({ x: 40, y: -10, width: 40, height: 30 });
+    expect(poly.getWorldAABB()).toEqual({ x: 40, y: -10, width: 40, height: 30 });
     expect(labelBoxOf(b.fills)).toEqual({ x: 40, y: -34, w: 40, h: 20 });
   });
 });

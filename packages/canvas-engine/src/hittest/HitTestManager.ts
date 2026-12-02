@@ -66,7 +66,7 @@ export class HitTestManager {
     for (const shape of shapes) {
       // 隐藏的点不中，只读的（locked）也不该被框进选中集
       if (!shape.visible() || !shape.isInteractive()) continue;
-      const clientRect = shape.getClientRect();
+      const clientRect = shape.getWorldAABB();
       if (this._rectsIntersect(worldRect, clientRect)) {
         result.push(shape);
       }

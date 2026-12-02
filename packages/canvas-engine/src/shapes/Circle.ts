@@ -47,7 +47,7 @@ export class Circle extends Shape<CircleConfig> {
   }
 
   /** 获取圆形在世界坐标系下的轴对齐包围盒（考虑缩放） */
-  getClientRect(): IRect {
+  getWorldAABB(): IRect {
     const absPos = this.getAbsolutePosition();
     const r = this._radius * Math.max(Math.abs(this.scaleX()), Math.abs(this.scaleY()));
     return {

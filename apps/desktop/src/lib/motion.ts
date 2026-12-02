@@ -28,14 +28,6 @@ export const MOTION_FADE = {
   leaveToClass: 'opacity-0',
 } as const;
 
-/** 浮层与列表条目：淡入 + 上浮 4px，离开只淡 */
-export const MOTION_RISE = {
-  enterActiveClass: 'transition-[opacity,transform] duration-base ease-standard',
-  enterFromClass: 'translate-y-1 opacity-0',
-  leaveActiveClass: 'transition-[opacity,transform] duration-fast ease-exit',
-  leaveToClass: 'opacity-0',
-} as const;
-
 /**
  * 左右侧列显隐。
  *

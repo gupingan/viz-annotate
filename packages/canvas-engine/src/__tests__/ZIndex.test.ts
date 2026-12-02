@@ -8,7 +8,7 @@ class TestContainer extends Container {
   get className(): string {
     return 'TestContainer';
   }
-  getClientRect(): IRect {
+  getWorldAABB(): IRect {
     return { x: 0, y: 0, width: 0, height: 0 };
   }
 }
@@ -18,7 +18,7 @@ class TestNode extends Node {
   get className(): string {
     return 'TestNode';
   }
-  getClientRect(): IRect {
+  getWorldAABB(): IRect {
     return { x: 0, y: 0, width: 0, height: 0 };
   }
   renderScene(): void {}

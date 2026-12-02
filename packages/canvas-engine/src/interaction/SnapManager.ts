@@ -129,7 +129,7 @@ export class SnapManager {
     if (this._edgeSnap) {
       for (const shape of shapes) {
         if (excludeIds?.has(String((shape as any)._id))) continue;
-        const box = shape.getClientRect();
+        const box = shape.getWorldAABB();
         if (box.width === 0 && box.height === 0) continue;
 
         // x 方向：左、中、右

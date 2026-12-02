@@ -83,7 +83,7 @@ export class Line extends Shape<LineConfig> {
    * 顶点是父级局部坐标，要过一遍绝对变换才是世界系 —— 与 Polygon 同一口径，
    * 否则组合被拖走后包围盒和类名角标都停在原地。
    */
-  getClientRect(): IRect {
+  getWorldAABB(): IRect {
     if (this._points.length === 0) {
       const p = this.getAbsolutePosition();
       return { x: p.x, y: p.y, width: 0, height: 0 };

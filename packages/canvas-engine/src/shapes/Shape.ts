@@ -19,7 +19,7 @@ import type {
  * 1. 样式属性（fill, stroke, strokeWidth, dash, lineCap, lineJoin）
  * 2. 颜色编码 key（用于 HitCanvas 命中检测）
  * 3. 渲染管线（transform + opacity + 样式 → 子类 _sceneFunc / _hitFunc）
- * 4. 子类只需实现 _sceneFunc(ctx) 和 getClientRect()
+ * 4. 子类只需实现 _sceneFunc(ctx) 和 getWorldAABB()
  */
 export abstract class Shape<TConfig extends ShapeConfig = ShapeConfig> extends Node {
   // ---------------------------------------------------------------------------
@@ -418,7 +418,7 @@ export abstract class Shape<TConfig extends ShapeConfig = ShapeConfig> extends N
     const full = this.name();
     if (!this._showLabel || !full) return null;
 
-    const rect = this.getClientRect();
+    const rect = this.getWorldAABB();
     const vs = viewport.scale;
     const screenW = rect.width * vs;
     const screenH = rect.height * vs;

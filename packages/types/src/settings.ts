@@ -88,8 +88,6 @@ export interface DrawingSettings {
   labelFontSize: number;
 }
 
-/** 面板可放置的四个角落区域 */
-export type PanelZone = 'left' | 'right';
 export type PanelKey = 'images' | 'labels' | 'annotations' | 'detail' | 'keypoints' | 'kp_config';
 
 /** 侧区宽度配置（像素） */
