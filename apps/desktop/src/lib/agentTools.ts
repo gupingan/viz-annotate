@@ -8,6 +8,7 @@ import { withSlotPositions } from '@/lib/keypointLayout';
 import {
   annotationToWire,
   asArray,
+  assertPointsMatch,
   asCoord,
   asObject,
   firstMismatch,
@@ -15,6 +16,7 @@ import {
   parseKeypoints,
   PATCHABLE_FIELDS,
   parsePoints,
+  TOOL_ANNOTATION_TYPES,
   WIRE_TO_FIELD,
   type ToolChange,
 } from '@/lib/annotationInput';
@@ -190,7 +192,7 @@ function add(store: ProjectStore, input: unknown): ToolResult {
     const before = clonePlain(annotationsOf(store, filename));
     for (const annotation of items) store.addAnnotationAt(filename, annotation);
     changes.push(changeOf(store, filename, before));
-    said.push(`${filename} 上加了 ${items.length} 条：${items.map(a => a.id).join(', ')}`);
+    said.push(`${filename} 上加了 ${items.length} 条：${items.map(describeAdded).join(', ')}`);
   }
   return {
     ok: true,
@@ -215,10 +217,24 @@ function parseAddItem(raw: unknown, knownLabels: Set<string>): Annotation {
   };
   const keypoints = parseKeypoints(item.keypoints);
   if (keypoints) annotation.keypoints = keypoints;
+  assertPointsMatch(annotation.annotationType, annotation.points);
   return annotation;
 }
 
 
+
+/**
+ * 落盘的 id 之外再报一句几何。
+ *
+ * 0~1 归一化当成像素交过来、两点重合这类错，光看 id 看不出来，模型也就没机会察觉。
+ */
+function describeAdded(annotation: Annotation): string {
+  const [a, b] = annotation.points;
+  const box =
+    a && b ? `，bbox (${a.x}, ${a.y}) 到 (${b.x}, ${b.y})` : `，${annotation.points.length} 个点`;
+  const placed = annotation.keypoints?.filter(Boolean).length ?? 0;
+  return `${annotation.id}${box}${placed ? `，${placed} 个关键点` : ''}`;
+}
 
 function patch(store: ProjectStore, input: unknown): ToolResult {
   const body = asObject(input, '入参');
@@ -261,6 +277,13 @@ function patch(store: ProjectStore, input: unknown): ToolResult {
   if ('labelId' in updates) {
     const known = new Set(store.labels.map(l => l.id));
     if (!known.has(updates.labelId!)) throw new Error(`label_id 不认识：${updates.labelId}`);
+  }
+  // 只在这次动了类型或点的时候判：改个锁定、隐藏不该被历史遗留的坏几何拦住
+  if ('annotationType' in updates || 'points' in updates) {
+    assertPointsMatch(
+      updates.annotationType ?? current.annotationType,
+      updates.points ?? current.points,
+    );
   }
   store.updateAnnotationAt(filename, id, updates);
   return {

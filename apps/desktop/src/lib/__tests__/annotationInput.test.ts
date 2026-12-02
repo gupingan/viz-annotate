@@ -3,6 +3,7 @@ import type { Annotation } from '@viz-annotate/types';
 import {
   annotationToWire,
   asCoord,
+  assertPointsMatch,
   firstMismatch,
   matches,
   mergeChanges,
@@ -181,5 +182,45 @@ describe('mergeChanges', () => {
 
   it('没动过就返回空', () => {
     expect(mergeChanges([])).toEqual([]);
+  });
+});
+
+describe('assertPointsMatch', () => {
+  it('pose 与 rectangle 少了对角两点就拒，只给 keypoints 会留下没框的标注', () => {
+    expect(() => assertPointsMatch('pose', [])).toThrow(/对角两点/);
+    expect(() => assertPointsMatch('pose', [{ x: 1, y: 2 }])).toThrow(/对角两点/);
+    expect(() => assertPointsMatch('rectangle', [{ x: 1, y: 2 }])).toThrow(/对角两点/);
+    expect(() => assertPointsMatch('pose', [{ x: 1, y: 2 }, { x: 9, y: 9 }])).not.toThrow();
+  });
+
+  it('每种类型按自己的点数判', () => {
+    const p = (n: number) => Array.from({ length: n }, (_, i) => ({ x: i, y: i }));
+    expect(() => assertPointsMatch('point', p(1))).not.toThrow();
+    expect(() => assertPointsMatch('point', p(2))).toThrow(/一个点/);
+    expect(() => assertPointsMatch('line', p(2))).not.toThrow();
+    expect(() => assertPointsMatch('obb', p(4))).not.toThrow();
+    expect(() => assertPointsMatch('obb', p(2))).toThrow(/四个角点/);
+    expect(() => assertPointsMatch('polygon', p(3))).not.toThrow();
+    expect(() => assertPointsMatch('polygon', p(2))).toThrow(/三个顶点/);
+  });
+
+  it('表外的类型不判：工具建不出来的那些不该拦住已有标注的改动', () => {
+    expect(() => assertPointsMatch('circle', [])).not.toThrow();
+    expect(() => assertPointsMatch('', [{ x: 1, y: 1 }])).not.toThrow();
+  });
+
+  it('两点重合或同横同纵也拒：围不出面积的框等于没有标注', () => {
+    expect(() => assertPointsMatch('pose', [{ x: 5, y: 5 }, { x: 5, y: 5 }])).toThrow(/面积/);
+    expect(() => assertPointsMatch('pose', [{ x: 5, y: 5 }, { x: 5, y: 40 }])).toThrow(/面积/);
+    expect(() => assertPointsMatch('pose', [{ x: 5, y: 5 }, { x: 60, y: 70 }])).not.toThrow();
+    // 0~1 归一化当成像素交过来时两点多半重合，这条就是把它拦下来的地方
+    expect(() => assertPointsMatch('pose', [{ x: 0.4, y: 0.4 }, { x: 0.4, y: 0.4 }])).toThrow(
+      /原图像素/,
+    );
+  });
+
+  it('裸数组的点要说清正确写法，光讲「要是一个对象」修不动', () => {
+    expect(() => parsePoints([[1, 2]], 'points')).toThrow(/\[x, y\]/);
+    expect(() => parseKeypoints([[1, 2, 2]])).toThrow(/\[x, y\]/);
   });
 });

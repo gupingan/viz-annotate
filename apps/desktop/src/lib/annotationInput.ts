@@ -43,6 +43,14 @@ function asArray(value: unknown, what: string): unknown[] {
   return value;
 }
 
+/** 点必须是 `{"x":..,"y":..}`。回错时要一并说出正确写法，`[x,y]` 是最常见的猜法 */
+function asXY(value: unknown, what: string): Record<string, unknown> {
+  if (Array.isArray(value)) {
+    throw new Error(`${what} 要是 {"x": 数字, "y": 数字}，不是 [x, y]`);
+  }
+  return asObject(value, what);
+}
+
 /**
  * 一个坐标。
  *
@@ -63,7 +71,7 @@ export function asCoord(value: unknown): number {
  */
 export function parsePoints(value: unknown, what: string): Point[] {
   return asArray(value, what).map(raw => {
-    const pt = asObject(raw, `${what}[]`);
+    const pt = asXY(raw, `${what}[]`);
     const x = asCoord(pt.x);
     const y = asCoord(pt.y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) {
@@ -83,7 +91,7 @@ export function parseKeypoints(value: unknown): Annotation['keypoints'] {
   if (!Array.isArray(value)) return undefined;
   return value.map(entry => {
     if (entry === null || entry === undefined) return null;
-    const point = asObject(entry, 'keypoints[]');
+    const point = asXY(entry, 'keypoints[]');
     const x = asCoord(point.x);
     const y = asCoord(point.y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) {
@@ -91,6 +99,49 @@ export function parseKeypoints(value: unknown): Annotation['keypoints'] {
     }
     return { x, y, visibility: visibilityOf(point.visibility) };
   });
+}
+
+/**
+ * 每种标注类型的控制点个数，同时也是工具 schema 允许的类型表。
+ *
+ * `pose` 的框和 `rectangle` 一样是对角两点，关键点只是零件：少了这两点就只有一堆点、
+ * 没有 bbox，导出与「先画框再放点」的手工流程都对不上。add 与 patch 都照这张表判。
+ * `box` 那两类还要两点围得出面积，围不出就没有那条标注。
+ */
+const POINT_RULES: Record<string, { min: number; max: number; label: string; box?: boolean }> = {
+  rectangle: { min: 2, max: 2, label: '对角两点', box: true },
+  pose: { min: 2, max: 2, label: '对角两点', box: true },
+  point: { min: 1, max: 1, label: '一个点' },
+  line: { min: 2, max: 2, label: '两端点' },
+  obb: { min: 4, max: 4, label: '四个角点' },
+  polygon: { min: 3, max: Number.POSITIVE_INFINITY, label: '至少三个顶点' },
+};
+
+/** 工具能建的那几种类型，报错时点名用 */
+export const TOOL_ANNOTATION_TYPES = Object.keys(POINT_RULES);
+
+/**
+ * 类型与控制点是否配得上，不配就抛。
+ *
+ * 表外的类型（circle、fixed_obb 这些工具建不出来的）不判，免得把已有标注的正常
+ * 改动挡在门外。
+ */
+export function assertPointsMatch(type: string, points: Point[]): void {
+  const rule = POINT_RULES[type];
+  if (!rule) return;
+  if (points.length < rule.min || points.length > rule.max) {
+    throw new Error(
+      `${type} 的 points 要${rule.label}，现在 ${points.length} 个。类型与点数照 ${TOOL_ANNOTATION_TYPES.join('/')} 的约定给`,
+    );
+  }
+  if (rule.box) {
+    const [a, b] = [points[0]!, points[1]!];
+    if (a.x === b.x || a.y === b.y) {
+      throw new Error(
+        `${type} 的对角两点围不出面积：(${a.x}, ${a.y}) 与 (${b.x}, ${b.y})。横竖都要有跨度，坐标用原图像素，不是 0~1`,
+      );
+    }
+  }
 }
 
 /** 0=不可见 1=遮挡 2=可见。模型给的越界值夹进这个范围 */

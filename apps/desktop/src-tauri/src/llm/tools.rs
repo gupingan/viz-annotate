@@ -108,10 +108,14 @@ fn annotation_schema() -> serde_json::Value {
             "annotation_type": {
                 "type": "string",
                 "enum": ["rectangle", "polygon", "point", "line", "obb", "pose"],
-                "description": "rectangle 与 pose 给对角两点，polygon 给顶点列表，point 给单点，line 给两端点，obb 给四个角点",
+                "description": "rectangle 与 pose 给对角两点，polygon 给顶点列表，point 给单点，line 给两端点，obb 给四个角点。pose 的这两点就是它的 bbox，只给 keypoints 会留下一条没有框的标注；两点横竖都要有跨度，坐标是原图像素不是 0~1",
             },
             "label_id": {"type": "string", "description": "标签 ID，先读项目配置拿到"},
-            "points": {"type": "array", "items": point_schema()},
+            "points": {
+                "type": "array",
+                "items": point_schema(),
+                "description": "每一项都是 {\"x\": 数字, \"y\": 数字} 对象，不是 [x, y]",
+            },
             "keypoints": {
                 "type": "array",
                 "description": "只有 pose 要。按该标签关键点定义的顺序，没放的槽位填 null",
