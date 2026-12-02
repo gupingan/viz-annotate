@@ -417,7 +417,7 @@ describe('agent store：一轮对话的归属', () => {
     const model = {
       id: 'm1',
       name: '本地千问',
-      provider: 'openai',
+      dialect: 'openai',
       model: 'qwen',
       baseUrl: '',
       apiKey: 'sk-keep',

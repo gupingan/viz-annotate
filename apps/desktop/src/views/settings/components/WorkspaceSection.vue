@@ -53,7 +53,7 @@ function onNumber(
  * 都从这里取。改了界面上下限，校验同步跟着变。
  */
 const RANGES = {
-  auxiliaryWidth: { min: 0.5, max: 4, step: 0.5 },
+  crosshairWidth: { min: 0.5, max: 4, step: 0.5 },
   snapGridSize: { min: 10, max: 200, step: 10 },
   lineWidth: { min: 0.5, max: 10, step: 0.5 },
   handleSize: { min: 4, max: 12, step: 1 },
@@ -281,14 +281,14 @@ function onIndicatorColorReset() {
       <BaseSettingRow :label="t('settings.workspace.auxiliary.width')" actions>
         <template #actions>
           <NumberField
-            v-bind="RANGES.auxiliaryWidth"
-            :model-value="appStore.settings.workspace.drawing.auxiliary.lineWidth"
+            v-bind="RANGES.crosshairWidth"
+            :model-value="appStore.settings.workspace.drawing.auxiliary.crosshairWidth"
             unit="px"
             class="w-[120px]"
             @update:model-value="
               (v: number | undefined) =>
-                onNumber(v, RANGES.auxiliaryWidth, n => {
-                  appStore.settings.workspace.drawing.auxiliary.lineWidth = n;
+                onNumber(v, RANGES.crosshairWidth, n => {
+                  appStore.settings.workspace.drawing.auxiliary.crosshairWidth = n;
                 })
             "
           />

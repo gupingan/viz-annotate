@@ -8,16 +8,16 @@ use super::error::AppMessage;
 use super::project::{Annotation, LabelDef};
 use crate::versioned::VersionedConfig;
 /// agent.json 的 schema 版本
-pub const CURRENT_AGENT_CONFIG_VERSION: u32 = 1;
+pub const CURRENT_AGENT_CONFIG_VERSION: u32 = 2;
 
 /// 会话记录的 schema 版本
 pub const CURRENT_SESSION_VERSION: u32 = 1;
 
 /// 接口方言：Anthropic 的 Messages。
-pub const PROVIDER_ANTHROPIC: &str = "anthropic";
+pub const DIALECT_ANTHROPIC: &str = "anthropic";
 /// 接口方言：OpenAI 的 Chat Completions。Ollama、vLLM 这类本地端点也走它，
 /// 靠 `base_url` 指过去，不另开第三种方言。
-pub const PROVIDER_OPENAI: &str = "openai";
+pub const DIALECT_OPENAI: &str = "openai";
 
 fn auto_push_on() -> bool {
     true
@@ -40,8 +40,8 @@ pub struct AgentModel {
     pub id: String,
     /// 列表里显示的名字
     pub name: String,
-    /// 接口方言，取 [`PROVIDER_ANTHROPIC`] 或 [`PROVIDER_OPENAI`]
-    pub provider: String,
+    /// 接口方言，取 [`DIALECT_ANTHROPIC`] 或 [`DIALECT_OPENAI`]
+    pub dialect: String,
     /// 模型 ID
     pub model: String,
     /// 自部署端点，留空走官方端点
@@ -66,7 +66,7 @@ impl Default for AgentModel {
         Self {
             id: String::new(),
             name: String::new(),
-            provider: PROVIDER_ANTHROPIC.to_string(),
+            dialect: DIALECT_ANTHROPIC.to_string(),
             model: String::new(),
             base_url: String::new(),
             api_key: String::new(),
@@ -179,6 +179,22 @@ impl VersionedConfig for AgentConfig {
     const LABEL: &str = crate::persist::AGENT_CONFIG_FILE;
     fn set_version(&mut self, v: u32) {
         self.version = v;
+    }
+
+    fn migrate_step(from: u32, raw: &mut serde_json::Value) {
+        if from == 1 {
+            // v1 -> v2：provider 这个键名同时被同步配置用来指云端厂商，
+            // 这里存的是接口方言，改名 dialect
+            if let Some(models) = raw.get_mut("models").and_then(|m| m.as_array_mut()) {
+                for m in models {
+                    if let Some(obj) = m.as_object_mut() {
+                        if let Some(v) = obj.remove("provider") {
+                            obj.insert("dialect".into(), v);
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -454,9 +470,22 @@ mod tests {
         assert!(cfg.auto_push_agent);
         assert!(!cfg.sync_agent);
         assert_eq!(cfg.models.len(), 1);
-        assert_eq!(cfg.models[0].provider, PROVIDER_ANTHROPIC);
+        assert_eq!(cfg.models[0].dialect, DIALECT_ANTHROPIC);
         assert_eq!(cfg.models[0].max_tokens, 8192);
         assert_eq!(cfg.models[0].effort, "", "缺字段读成空，交给端点默认");
+    }
+
+    /// v1 的 models[].provider 升级到 v2 变成 dialect，值不丢
+    #[test]
+    fn v1_provider_key_becomes_dialect() {
+        let cfg: AgentConfig = crate::versioned::adopt(serde_json::json!({
+            "version": 1,
+            "models": [{ "id": "a", "name": "A", "provider": "openai" }]
+        }))
+        .unwrap();
+
+        assert_eq!(cfg.version, CURRENT_AGENT_CONFIG_VERSION);
+        assert_eq!(cfg.models[0].dialect, DIALECT_OPENAI);
     }
 
     /// 会话同样走 adopt，缺字段补默认值

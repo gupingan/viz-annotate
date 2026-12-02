@@ -37,7 +37,7 @@ pub struct ConflictItem {
     /// 它对应的原文件相对路径
     pub original_path: String,
     /// 副本产生时间，秒级时间戳
-    pub created_at: i64,
+    pub created_at_sec: i64,
     /// 留下副本的是哪台同步方式。旧格式的副本没这一段
     pub provider: Option<String>,
     /// 副本对应的对象
@@ -71,7 +71,7 @@ pub fn list_conflicts(project_dir: &Path) -> Result<Vec<ConflictItem>, AppError>
     if records.is_dir() {
         collect(&records, RECORDS_DIR, &mut out)?;
     }
-    out.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    out.sort_by(|a, b| b.created_at_sec.cmp(&a.created_at_sec));
     Ok(out)
 }
 
@@ -82,7 +82,7 @@ fn collect(dir: &Path, prefix: &str, out: &mut Vec<ConflictItem>) -> Result<(), 
         let Some(ConflictName {
             original,
             provider,
-            created_at,
+            created_at_sec,
         }) = split_conflict_name(&name)
         else {
             continue;
@@ -98,7 +98,7 @@ fn collect(dir: &Path, prefix: &str, out: &mut Vec<ConflictItem>) -> Result<(), 
         out.push(ConflictItem {
             relative_path: join(&name),
             original_path: join(&original),
-            created_at,
+            created_at_sec,
             provider,
             kind,
             image_filename,

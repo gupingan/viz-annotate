@@ -84,7 +84,7 @@ pub(crate) struct ConflictName {
     /// 留下副本的是哪台连接。旧格式没这一段
     pub provider: Option<String>,
     /// 产生时间，秒级时间戳
-    pub created_at: i64,
+    pub created_at_sec: i64,
 }
 
 /// 把 `a.jpg.json.conflict-nutstore-1719` 拆开。
@@ -103,7 +103,7 @@ pub(crate) fn split_conflict_name(name: &str) -> Option<ConflictName> {
     Some(ConflictName {
         original: original.to_string(),
         provider,
-        created_at: ts.parse().ok()?,
+        created_at_sec: ts.parse().ok()?,
     })
 }
 
@@ -246,12 +246,12 @@ mod tests {
         let tagged = split_conflict_name("a.jpg.json.conflict-nutstore-1719").unwrap();
         assert_eq!(tagged.original, "a.jpg.json");
         assert_eq!(tagged.provider.as_deref(), Some("nutstore"));
-        assert_eq!(tagged.created_at, 1719);
+        assert_eq!(tagged.created_at_sec, 1719);
 
         let legacy = split_conflict_name("a.jpg.json.conflict-1719").unwrap();
         assert_eq!(legacy.original, "a.jpg.json");
         assert_eq!(legacy.provider, None);
-        assert_eq!(legacy.created_at, 1719);
+        assert_eq!(legacy.created_at_sec, 1719);
     }
 
     /// 写下去的名字必须拆得回来，原名里带点也不例外

@@ -5,7 +5,7 @@ import type { LabelDef } from './project';
 /**
  * 一条模型配置。
  *
- * `provider` 是接口方言：`anthropic` 走 Messages，`openai` 走 Chat Completions。
+ * `dialect` 是接口方言：`anthropic` 走 Messages，`openai` 走 Chat Completions。
  * Ollama、vLLM 这类本地端点也走 `openai`，靠 `baseUrl` 指过去。
  */
 export interface AgentModel {
@@ -13,7 +13,7 @@ export interface AgentModel {
   id: string;
   /** 列表里显示的名字 */
   name: string;
-  provider: string;
+  dialect: string;
   /** 模型 ID，原样存原样发 */
   model: string;
   /** 自部署端点，留空走官方端点 */
@@ -40,9 +40,9 @@ export interface AgentModel {
 }
 
 /** 接口方言：Anthropic Messages。只有它有 thinking 开关，没有力度档位 */
-export const PROVIDER_ANTHROPIC = 'anthropic';
+export const DIALECT_ANTHROPIC = 'anthropic';
 /** 接口方言：OpenAI Chat Completions，自部署端点也走它，有 reasoning_effort */
-export const PROVIDER_OPENAI = 'openai';
+export const DIALECT_OPENAI = 'openai';
 
 /** 可选的推理力度，顺序即界面上的档序 */
 export const AGENT_EFFORTS = [
@@ -266,5 +266,5 @@ export interface AgentSyncReport {
 export interface AgentConflict {
   name: string;
   provider: string | null;
-  createdAt: number;
+  createdAtSec: number;
 }

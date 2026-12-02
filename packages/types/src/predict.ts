@@ -1,4 +1,4 @@
-/** 推理结果（所有 provider 统一输出格式） */
+/** 推理结果（所有 backend 统一输出格式） */
 export interface PredictResult {
   /**
    * 检测到的类别名。
@@ -8,9 +8,9 @@ export interface PredictResult {
    */
   labelName: string;
   confidence: number;
-  /** 边界框 `[x1, y1, x2, y2]`（像素坐标），所有 provider 均会填充 */
+  /** 边界框 `[x1, y1, x2, y2]`（像素坐标），所有 backend 均会填充 */
   bbox: [number, number, number, number];
-  /** 分割多边形顶点坐标（像素坐标），仅 segment 任务的 polygon-capable provider 填充 */
+  /** 分割多边形顶点坐标（像素坐标），仅 segment 任务的 polygon-capable backend 填充 */
   polygon?: [number, number][];
   /** 旋转边界框 `[cx, cy, w, h, angle]`（像素坐标 + 弧度），预留 OBB 任务 */
   obb?: number[];
@@ -73,7 +73,7 @@ export interface PredictConfig {
   /** 配置文件 schema 版本。0 = 版本化之前的老文件；由 Rust 侧维护，前端只读不写 */
   version?: number;
   /** 推理接口类型 */
-  provider: 'yolo-onnx' | 'ultralytics-api' | 'python-script';
+  backend: 'yolo-onnx' | 'ultralytics-api' | 'python-script';
   /** 三种接口共用的阈值与类别表 */
   common: PredictCommon;
   /** 本地 ONNX 参数 */

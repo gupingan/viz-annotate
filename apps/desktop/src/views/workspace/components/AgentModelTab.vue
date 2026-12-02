@@ -39,10 +39,10 @@ const agent = useAgentStore();
 const toast = useToast();
 const { confirm } = useConfirm();
 
-/** provider 是接口方言，不是厂商 */
-const providers = [
-  { value: 'anthropic', labelKey: 'agent.provider.anthropic' },
-  { value: 'openai', labelKey: 'agent.provider.openai' },
+/** 接口方言，不是厂商 */
+const dialects = [
+  { value: 'anthropic', labelKey: 'agent.dialect.anthropic' },
+  { value: 'openai', labelKey: 'agent.dialect.openai' },
 ];
 
 const editingId = ref<string | null>(null);
@@ -53,7 +53,7 @@ function blank(): AgentModel {
   return {
     id: '',
     name: '',
-    provider: 'anthropic',
+    dialect: 'anthropic',
     model: '',
     baseUrl: '',
     apiKey: '',
@@ -73,7 +73,7 @@ function copy(model: AgentModel): AgentModel {
 const fields = (m: AgentModel) =>
   JSON.stringify([
     m.name,
-    m.provider,
+    m.dialect,
     m.model,
     m.baseUrl,
     m.apiKey,
@@ -214,7 +214,7 @@ async function remove() {
             @click="pickFromList(m.id)"
           >
             <span class="min-w-0 flex-1 truncate">{{ m.name }}</span>
-            <span class="shrink-0 text-[10px] text-muted-foreground">{{ m.provider }}</span>
+            <span class="shrink-0 text-[10px] text-muted-foreground">{{ m.dialect }}</span>
             <Badge
               v-if="agent.config.activeModel === m.id"
               variant="secondary"
@@ -250,21 +250,21 @@ async function remove() {
       </div>
 
       <div class="flex flex-col gap-1">
-        <Label class="text-[11px]">{{ t('agent.model.provider') }}</Label>
-        <Select v-model="draft.provider">
+        <Label class="text-[11px]">{{ t('agent.model.dialect') }}</Label>
+        <Select v-model="draft.dialect">
           <SelectTrigger class="h-7 w-full text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
-              <SelectItem v-for="p in providers" :key="p.value" :value="p.value">
+              <SelectItem v-for="p in dialects" :key="p.value" :value="p.value">
                 {{ t(p.labelKey) }}
               </SelectItem>
             </SelectGroup>
           </SelectContent>
         </Select>
         <p class="m-0 text-[10px] leading-snug text-muted-foreground">
-          {{ t('agent.model.providerHint') }}
+          {{ t('agent.model.dialectHint') }}
         </p>
       </div>
 
@@ -307,7 +307,7 @@ async function remove() {
       <!-- 力度按方言给：anthropic 只有开关，openai 兼容端点才有档位 -->
       <div class="py-0.5">
         <AgentReasoningControl
-          :provider="draft.provider"
+          :dialect="draft.dialect"
           :effort="draft.effort"
           :thinking="draft.thinking"
           @update:effort="v => (draft.effort = v)"

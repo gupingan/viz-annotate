@@ -34,7 +34,7 @@ export interface SyncConflictItem {
   /** 对应的原文件相对路径 */
   originalPath: string;
   /** 副本产生时间，秒级时间戳 */
-  createdAt: number;
+  createdAtSec: number;
   /** 留下副本的是哪台同步方式。旧格式的副本为 null */
   provider: string | null;
   /** 副本对应的对象 */
@@ -82,7 +82,7 @@ export interface SettingsConflict {
   /** 留下副本的是哪台同步方式。旧格式的副本为 null */
   provider: string | null;
   /** 副本产生时间，秒级时间戳 */
-  createdAt: number;
+  createdAtSec: number;
 }
 
 /** 同名文件怎么处理 */

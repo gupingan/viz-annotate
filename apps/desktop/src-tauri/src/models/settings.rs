@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use crate::versioned::{VersionedConfig, merge_missing_fields};
 
 /// settings.json 的 schema 版本
-pub const CURRENT_SETTINGS_VERSION: u32 = 3;
+pub const CURRENT_SETTINGS_VERSION: u32 = 4;
 
 // ======================== 工作区 — 画布绘制 ========================
 
@@ -24,7 +24,7 @@ pub struct AuxiliarySettings {
     /// 准星颜色（CSS rgba 字符串）
     pub color: String,
     /// 准星线宽（像素）
-    pub line_width: f32,
+    pub crosshair_width: f32,
     /// 准星线样式（`"solid"` | `"dashed"` | `"dotted"`）
     pub line_style: String,
     /// 交叉线与中心的间隔距离
@@ -36,7 +36,7 @@ impl Default for AuxiliarySettings {
         Self {
             enabled: true,
             color: "rgba(250,204,21,0.9)".to_string(),
-            line_width: 1.0,
+            crosshair_width: 1.0,
             line_style: "dashed".to_string(),
             gap: 16.0,
         }
@@ -575,6 +575,19 @@ impl VersionedConfig for AppSettings {
                 }
             }
         }
+        if from == 3 {
+            // v3 -> v4：准星线宽改名 crosshairWidth，与画笔线宽 lineWidth 分开
+            if let Some(aux) = raw
+                .get_mut("workspace")
+                .and_then(|w| w.get_mut("drawing"))
+                .and_then(|d| d.get_mut("auxiliary"))
+                .and_then(|a| a.as_object_mut())
+            {
+                if let Some(v) = aux.remove("lineWidth") {
+                    aux.insert("crosshairWidth".into(), v);
+                }
+            }
+        }
     }
 }
 
@@ -635,6 +648,20 @@ mod tests {
         let s: AppSettings = adopt(custom).unwrap();
         assert_eq!(s.providers.webdav.username, "nas");
         assert_eq!(s.providers.nutstore.username, "");
+    }
+
+    /// v3 的 auxiliary.lineWidth 升到 v4 变成 crosshairWidth，值不丢
+    #[test]
+    fn v3_auxiliary_line_width_renames() {
+        let s: AppSettings = adopt(serde_json::json!({
+            "version": 3,
+            "workspace": { "drawing": { "auxiliary": { "lineWidth": 2.5 } } }
+        }))
+        .unwrap();
+
+        assert_eq!(s.version, CURRENT_SETTINGS_VERSION);
+        assert_eq!(s.workspace.drawing.auxiliary.crosshair_width, 2.5);
+        assert_eq!(s.workspace.drawing.line_width, 2.0, "画笔线宽不受影响");
     }
 
     #[test]

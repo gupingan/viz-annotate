@@ -20,6 +20,16 @@ const emit = defineEmits<{
 const searchQuery = ref('');
 const inputRef = ref<HTMLInputElement | null>(null);
 const selectedIndex = ref(0);
+const rowEls = ref<HTMLElement[]>([]);
+
+/** 键盘移动后把选中行带进可视区；鼠标悬停不滚，否则指针底下的行会自己跑 */
+function revealPicked() {
+  void nextTick(() => rowEls.value[selectedIndex.value]?.scrollIntoView({ block: 'nearest' }));
+}
+
+function setRow(el: unknown, index: number) {
+  if (el instanceof HTMLElement) rowEls.value[index] = el;
+}
 
 const filteredLabels = computed(() => {
   const query = searchQuery.value.toLowerCase().trim();
@@ -29,15 +39,18 @@ const filteredLabels = computed(() => {
 
 watch(searchQuery, () => {
   selectedIndex.value = 0;
+  rowEls.value = [];
 });
 
 function handleKeyDown(e: KeyboardEvent) {
   if (e.key === 'ArrowDown') {
     e.preventDefault();
     selectedIndex.value = Math.min(selectedIndex.value + 1, filteredLabels.value.length - 1);
+    revealPicked();
   } else if (e.key === 'ArrowUp') {
     e.preventDefault();
     selectedIndex.value = Math.max(selectedIndex.value - 1, 0);
+    revealPicked();
   } else if (e.key === 'Enter') {
     e.preventDefault();
     selectLabel(filteredLabels.value[selectedIndex.value]);
@@ -52,6 +65,19 @@ function selectLabel(label: LabelDef | undefined) {
     emit('select', label.id);
     emit('close');
   }
+}
+
+/**
+ * 选中行与当前标签行各自一种底色，两者同时命中时只留一种。
+ * 选中用 bg-hover：--muted 与 --card 都指向 --surface，bg-muted 在这块面板上看不出来。
+ */
+function rowClass(label: LabelDef, index: number): string {
+  const picked = index === selectedIndex.value;
+  const active = label.id === props.activeLabelId;
+  if (picked && active) return 'bg-primary/15';
+  if (picked) return 'bg-hover';
+  if (active) return 'bg-primary/10';
+  return 'hover:bg-hover';
 }
 
 onMounted(() => {
@@ -81,11 +107,9 @@ onMounted(() => {
         <div
           v-for="(label, index) in filteredLabels"
           :key="label.id"
+          :ref="el => setRow(el, index)"
           class="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 transition-all"
-          :class="{
-            'bg-muted': index === selectedIndex,
-            'bg-primary/10': label.id === activeLabelId,
-          }"
+          :class="rowClass(label, index)"
           @click="selectLabel(label)"
           @mouseenter="selectedIndex = index"
         >

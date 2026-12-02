@@ -1,4 +1,4 @@
-//! 辅助标注推理命令。推理逻辑在 `inference/`，此层只做参数转换、State 管理和按 provider 分发。
+//! 辅助标注推理命令。推理逻辑在 `inference/`，此层只做参数转换、State 管理和按 backend 分发。
 use ort::session::Session;
 use std::path::PathBuf;
 use tauri::State;
@@ -116,7 +116,7 @@ fn ensure_model_loaded(
 
 /// 配置化推理（支持阈值和标签映射）。
 ///
-/// 根据 `config.provider` 分发：
+/// 根据 `config.backend` 分发：
 /// - `yolo-onnx` → 本地 ONNX 推理（task_type=segment 时走分割后处理）
 #[tauri::command]
 pub async fn run_predict_with_config(
@@ -127,7 +127,7 @@ pub async fn run_predict_with_config(
     state: State<'_, InferenceState>,
 ) -> Result<Vec<PredictResult>, AppError> {
     // ---- python-script：执行 Python 脚本 ----
-    if config.provider == "python-script" {
+    if config.backend == "python-script" {
         let mut results = {
             let cfg = config.clone();
             let img = image_path.clone();
@@ -154,7 +154,7 @@ pub async fn run_predict_with_config(
     }
 
     // ---- ultralytics-api：Ultralytics Cloud API 推理 ----
-    if config.provider == "ultralytics-api" {
+    if config.backend == "ultralytics-api" {
         let api_key = config.ultralytics_api.api_key.trim();
         let model_id = if config.ultralytics_api.mode == "dedicated" {
             config.ultralytics_api.endpoint_url.trim()

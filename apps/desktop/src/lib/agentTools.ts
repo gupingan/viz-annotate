@@ -517,7 +517,7 @@ async function exportData(store: ProjectStore, input: unknown): Promise<ToolResu
  * 预测是花钱花时间的事，跑完不说是哪条路、哪个模型，用户没法判断结果可不可信。
  */
 function predictRoute(config: Awaited<ReturnType<typeof tauri.loadPredictConfig>>): string {
-  switch (config.provider) {
+  switch (config.backend) {
     case 'yolo-onnx':
       return `yolo-onnx，模型 ${config.yoloOnnx.modelPath || '（还没配）'}`;
     case 'ultralytics-api':
@@ -525,7 +525,7 @@ function predictRoute(config: Awaited<ReturnType<typeof tauri.loadPredictConfig>
     case 'python-script':
       return `python-script，脚本 ${config.pythonScript.scriptPath || '（还没配）'}`;
     default:
-      return String(config.provider);
+      return String(config.backend);
   }
 }
 

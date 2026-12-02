@@ -146,7 +146,7 @@ impl Accumulator {
             return None;
         }
         let value: Value = serde_json::from_str(payload).ok()?;
-        if self.provider == crate::models::PROVIDER_ANTHROPIC {
+        if self.provider == crate::models::DIALECT_ANTHROPIC {
             self.feed_anthropic(&value)
         } else {
             self.feed_openai(&value)
@@ -252,7 +252,7 @@ mod tests {
     /// anthropic 的文字是 text_delta，工具入参是一段段 JSON 拼起来的
     #[test]
     fn accumulates_anthropic_text_and_tool_input() {
-        let mut a = acc(crate::models::PROVIDER_ANTHROPIC);
+        let mut a = acc(crate::models::DIALECT_ANTHROPIC);
         for line in [
             r#"data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"t1","name":"annotation_add"}}"#,
             r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"a\":"}}"#,
@@ -272,7 +272,7 @@ mod tests {
     /// openai 的文字与工具分片各自到，最后统一拼回
     #[test]
     fn accumulates_openai_text_and_tool_calls() {
-        let mut a = acc(crate::models::PROVIDER_OPENAI);
+        let mut a = acc(crate::models::DIALECT_OPENAI);
         let mut got = Vec::new();
         for line in [
             r#"data: {"choices":[{"delta":{"content":"你"}}]}"#,
@@ -295,7 +295,7 @@ mod tests {
     /// 不认的行丢掉，不作废整次回答
     #[test]
     fn ignores_lines_it_does_not_know() {
-        let mut a = acc(crate::models::PROVIDER_ANTHROPIC);
+        let mut a = acc(crate::models::DIALECT_ANTHROPIC);
         assert_eq!(a.feed("event: ping"), None);
         assert_eq!(a.feed("data: {not json"), None);
         assert_eq!(a.feed(r#"data: {"type":"message_stop"}"#), None);

@@ -158,7 +158,7 @@ async function reloadConflicts() {
       tauri.syncListSettingsConflicts(),
       tauri.syncListAgentConflicts(),
     ]);
-    conflicts.value = [...settings, ...agent].sort((a, b) => b.createdAt - a.createdAt);
+    conflicts.value = [...settings, ...agent].sort((a, b) => b.createdAtSec - a.createdAtSec);
     // 换了一份数据，勾选态按旧 key 留着会指向别的副本
     selectedCopies.value = [];
   } catch (e) {
@@ -631,7 +631,7 @@ onMounted(() => {
             <div class="flex min-w-0 flex-col">
               <span class="truncate font-mono text-xs" :title="item.name">{{ item.name }}</span>
               <span class="text-[11px] text-muted-foreground">
-                {{ providerLabel(item.provider) }} · {{ formatDate(item.createdAt) }}
+                {{ providerLabel(item.provider) }} · {{ formatDate(item.createdAtSec) }}
               </span>
             </div>
           </template>

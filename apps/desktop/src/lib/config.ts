@@ -12,7 +12,7 @@ export const defaultSettings: AppSettings = {
   showRecentProjects: true,
   workspace: {
     drawing: {
-      auxiliary: { enabled: true, color: '', lineWidth: 0, lineStyle: 'solid' as const, gap: 16 },
+      auxiliary: { enabled: true, color: '', crosshairWidth: 0, lineStyle: 'solid' as const, gap: 16 },
       ruler: { enabled: false, indicator: { enabled: true, color: '' } },
       snap: { enabled: false, gridSnap: false, edgeSnap: false, gridSize: 50 },
       lineWidth: 0,

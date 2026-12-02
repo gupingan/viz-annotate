@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::versioned::VersionedConfig;
 
 /// predict.json 的 schema 版本
-pub const CURRENT_PREDICT_CONFIG_VERSION: u32 = 2;
+pub const CURRENT_PREDICT_CONFIG_VERSION: u32 = 3;
 
 // ======================== 通用参数 ========================
 
@@ -121,7 +121,7 @@ impl Default for PythonScriptConfig {
 /// 辅助标注配置（持久化到 `predict.json`）。
 ///
 /// 顶层只留「用哪个接口」，参数按接口分组，打开文件一眼能看出归属。
-/// 支持的 provider：
+/// 支持的 backend：
 /// - `"yolo-onnx"` — 本地 ONNX 模型推理
 /// - `"ultralytics-api"` — Ultralytics Cloud REST API
 /// - `"python-script"` — 用户自定义 Python 脚本
@@ -133,7 +133,7 @@ pub struct PredictConfig {
     #[serde(default)]
     pub version: u32,
     /// 推理接口类型
-    pub provider: String,
+    pub backend: String,
     /// 三种接口共用的阈值与类别表
     pub common: PredictCommon,
     /// 本地 ONNX 参数
@@ -148,7 +148,7 @@ impl Default for PredictConfig {
     fn default() -> Self {
         Self {
             version: 0,
-            provider: "yolo-onnx".to_string(),
+            backend: "yolo-onnx".to_string(),
             common: PredictCommon::default(),
             yolo_onnx: YoloOnnxConfig::default(),
             ultralytics_api: UltralyticsApiConfig::default(),
@@ -164,6 +164,16 @@ impl VersionedConfig for PredictConfig {
         self.version = v;
     }
     fn migrate_step(from: u32, raw: &mut serde_json::Value) {
+        if from == 2 {
+            // v2 -> v3：provider 改名 backend。同一个词在同步配置里指云端厂商，
+            // 这里指本地用哪个推理接口
+            if let Some(obj) = raw.as_object_mut() {
+                if let Some(v) = obj.remove("provider") {
+                    obj.insert("backend".into(), v);
+                }
+            }
+            return;
+        }
         if from != 1 {
             return;
         }
@@ -271,14 +281,14 @@ mod tests {
 
     /// predict.json 按接口分组，顶层只留「用哪个接口」和分组本身
     #[test]
-    fn predict_config_serialises_in_provider_groups() {
+    fn predict_config_serialises_in_backend_groups() {
         let json = serde_json::to_value(PredictConfig::default()).unwrap();
         // serde_json 的 Map 是有序表，比集合不比顺序
         let mut keys: Vec<_> = json.as_object().unwrap().keys().cloned().collect();
         keys.sort();
         let mut expected = [
             "version",
-            "provider",
+            "backend",
             "common",
             "yoloOnnx",
             "ultralyticsApi",
@@ -345,7 +355,7 @@ mod migrate_tests {
         let cfg: PredictConfig = crate::versioned::adopt(v1).unwrap();
 
         assert_eq!(cfg.version, CURRENT_PREDICT_CONFIG_VERSION);
-        assert_eq!(cfg.provider, "python-script");
+        assert_eq!(cfg.backend, "python-script");
         assert_eq!(cfg.common.conf_threshold, 0.4);
         assert_eq!(cfg.common.iou_threshold, 0.6);
         assert_eq!(cfg.common.seg_simplify, 0.25);
@@ -389,7 +399,20 @@ mod migrate_tests {
             "model_path": r"D:\models\m.onnx"
         });
         let cfg: PredictConfig = crate::versioned::adopt(v1).unwrap();
-        assert_eq!(cfg.provider, "yolo-onnx");
+        assert_eq!(cfg.backend, "yolo-onnx");
         assert_eq!(cfg.yolo_onnx.model_path, r"D:\models\m.onnx");
+    }
+
+    /// v2 的 provider 键升到 v3 改名 backend，值不丢
+    #[test]
+    fn v2_provider_key_becomes_backend() {
+        let cfg: PredictConfig = crate::versioned::adopt(serde_json::json!({
+            "version": 2,
+            "provider": "ultralytics-api"
+        }))
+        .unwrap();
+
+        assert_eq!(cfg.version, CURRENT_PREDICT_CONFIG_VERSION);
+        assert_eq!(cfg.backend, "ultralytics-api");
     }
 }

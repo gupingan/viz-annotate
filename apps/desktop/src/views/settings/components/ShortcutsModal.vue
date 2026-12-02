@@ -133,6 +133,17 @@ function startRecord(key: ShortcutKey) {
   recordingKey.value = key;
 }
 
+/** 重置即结束录制：留在录制态时下一次按键会把刚恢复的默认值再改掉 */
+function resetKey(key: ShortcutKey) {
+  recordingKey.value = null;
+  emit('reset', key);
+}
+
+function resetAll() {
+  recordingKey.value = null;
+  emit('resetAll');
+}
+
 // 录制态是弹窗内的临时状态：不按键就关掉，重开还停在「按任意键」会让人以为没绑上
 watch(
   () => props.visible,
@@ -254,7 +265,7 @@ function handleKeyDown(e: KeyboardEvent) {
                   variant="outline"
                   size="sm"
                   class="h-7 text-xs"
-                  @click="emit('reset', key)"
+                  @click="resetKey(key)"
                   >{{ t('common.reset') }}</Button
                 >
               </div>
@@ -270,11 +281,11 @@ function handleKeyDown(e: KeyboardEvent) {
       </div>
 
       <DialogFooter class="flex-row justify-between">
-        <span class="text-xs text-muted-foreground" :class="{ 'animate-pulse': recordingKey }">{{
+        <span class="text-xs text-muted-foreground leading-8" :class="{ 'animate-pulse': recordingKey }">{{
           t('settings.shortcuts.recordHint')
         }}</span>
         <div class="flex gap-2">
-          <Button variant="outline" @click="emit('resetAll')">{{
+          <Button variant="outline" @click="resetAll">{{
             t('settings.shortcuts.resetAll')
           }}</Button>
           <Button @click="emit('close')">{{ t('common.done') }}</Button>

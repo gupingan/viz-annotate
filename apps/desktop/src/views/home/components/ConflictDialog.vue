@@ -152,7 +152,7 @@ function formatDate(ts: number): string {
                 <span class="truncate font-mono text-xs">{{ displayName(item) }}</span>
                 <span class="text-[11px] text-muted-foreground">
                   {{ providerLabel(item.provider) }} ·
-                  {{ t('home.conflicts.createdAt', { date: formatDate(item.createdAt) }) }}
+                  {{ t('home.conflicts.createdAt', { date: formatDate(item.createdAtSec) }) }}
                 </span>
               </div>
               <div class="flex shrink-0 items-center gap-1.5">

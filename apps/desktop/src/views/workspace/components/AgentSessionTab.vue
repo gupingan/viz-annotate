@@ -17,6 +17,7 @@ import {
   ContextMenuTrigger,
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -404,6 +405,15 @@ function choose(id: string) {
   void select(id);
 }
 
+/** 行选中即切会话。改名态和忙碌态拦下默认行为，弹层留着 */
+function onRowSelect(e: Event, id: string) {
+  if (renamingId.value === id || agent.busy) {
+    e.preventDefault();
+    return;
+  }
+  choose(id);
+}
+
 function startRename(id: string, title: string) {
   renamingId.value = id;
   renameDraft.value = title;
@@ -526,6 +536,14 @@ watch(
 
 watch(projectId, () => void reload());
 onMounted(() => void reload());
+
+// 面板是 v-show，隐藏时不再挂载一次，会话列表要在重新露出时补读
+watch(
+  () => agent.panelVisible,
+  visible => {
+    if (visible) void reload();
+  },
+);
 </script>
 
 <template>
@@ -556,19 +574,20 @@ onMounted(() => void reload());
           >
             {{ t('agent.session.empty') }}
           </p>
-          <div
+          <DropdownMenuItem
             v-for="s in agent.sessions"
             :key="s.id"
-            class="group/item flex items-center gap-1 rounded-md px-1.5 py-1"
-            :class="
-              s.id === agent.activeSessionId ? 'bg-primary/10' : 'hover:bg-muted'
-            "
+            class="group/item gap-1"
+            :class="s.id === agent.activeSessionId ? 'bg-primary/10' : ''"
+            @select="onRowSelect($event, s.id)"
           >
-            <!-- 就地改名 -->
+            <!-- 就地改名。按键停在输入框里，菜单的 typeahead 不参与 -->
             <template v-if="renamingId === s.id">
               <Input
                 v-model="renameDraft"
                 class="h-6 flex-1 text-xs"
+                @pointerdown.stop
+                @keydown.stop
                 @keydown.enter="commitRenameOnEnter($event, s.id)"
                 @keydown.esc.stop="cancelRename"
               />
@@ -576,7 +595,9 @@ onMounted(() => void reload());
                 size="sm"
                 variant="ghost"
                 class="h-6 px-1.5 text-[11px]"
-                @click="commitRename(s.id)"
+                @pointerdown.stop
+                @pointerup.stop
+                @click.stop="commitRename(s.id)"
               >
                 {{ t('common.ok') }}
               </Button>
@@ -584,18 +605,18 @@ onMounted(() => void reload());
                 size="sm"
                 variant="ghost"
                 class="h-6 px-1.5 text-[11px]"
-                @click="cancelRename"
+                @pointerdown.stop
+                @pointerup.stop
+                @click.stop="cancelRename"
               >
                 {{ t('common.cancel') }}
               </Button>
             </template>
             <template v-else>
-              <button
-                type="button"
-                class="min-w-0 flex-1 text-left disabled:cursor-not-allowed disabled:opacity-50"
-                :disabled="agent.busy"
+              <div
+                class="min-w-0 flex-1"
+                :class="agent.busy ? 'opacity-50' : ''"
                 :title="agent.busy ? t('agent.session.busySwitch') : undefined"
-                @click="choose(s.id)"
               >
                 <p class="m-0 truncate text-xs" :title="s.title || t('agent.session.untitled')">
                   {{ s.title || t('agent.session.untitled') }}
@@ -604,33 +625,37 @@ onMounted(() => void reload());
                   {{ formatDate(s.updatedAt) }} ·
                   {{ t('agent.session.counts', { m: s.messageCount, s: s.snapshotCount }) }}
                 </p>
-              </button>
+              </div>
               <Button
                 size="sm"
                 variant="ghost"
-                class="h-6 w-6 shrink-0 p-0 text-muted-foreground opacity-0 group-hover/item:enabled:opacity-100 group-focus/item:enabled:opacity-100 disabled:pointer-events-auto disabled:cursor-not-allowed"
+                class="h-6 w-6 shrink-0 p-0 text-muted-foreground opacity-0 group-hover/item:enabled:opacity-100 group-focus-within/item:enabled:opacity-100 disabled:pointer-events-auto disabled:cursor-not-allowed"
                 :disabled="agent.busy"
                 :title="agent.busy ? t('agent.session.busySwitch') : t('agent.session.rename')"
-                @click="startRename(s.id, s.title)"
+                @pointerdown.stop
+                @pointerup.stop
+                @click.stop="startRename(s.id, s.title)"
               >
                 <Icon name="pencil" :size="11" />
               </Button>
               <Button
                 size="sm"
                 variant="ghost"
-                class="h-6 w-6 shrink-0 p-0 text-muted-foreground opacity-0 group-hover/item:enabled:opacity-100 group-focus/item:enabled:opacity-100 disabled:pointer-events-auto disabled:cursor-not-allowed"
+                class="h-6 w-6 shrink-0 p-0 text-muted-foreground opacity-0 group-hover/item:enabled:opacity-100 group-focus-within/item:enabled:opacity-100 disabled:pointer-events-auto disabled:cursor-not-allowed"
                 :disabled="agent.busy && s.id === agent.activeSessionId"
                 :title="
                   agent.busy && s.id === agent.activeSessionId
                     ? t('agent.session.busySwitch')
                     : t('common.delete')
                 "
-                @click="remove(s.id)"
+                @pointerdown.stop
+                @pointerup.stop
+                @click.stop="remove(s.id)"
               >
                 <Icon name="trash" :size="11" />
               </Button>
             </template>
-          </div>
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 

@@ -30,11 +30,16 @@ export interface ShortcutConfig {
   trustSelected: string; // 信任选中的辅助标注，默认 't'
 }
 
-/** 十字辅助线样式配置（字段名与引擎 AuxiliaryConfig 对齐，可直接传入 setConfig） */
+/**
+ * 十字辅助线样式配置。
+ *
+ * 线宽叫 crosshairWidth，与画笔画宽 DrawingSettings.lineWidth 分开；交给引擎时由
+ * auxiliaryForEngine 映射回 AuxiliaryConfig.lineWidth。
+ */
 export interface AuxiliarySettings {
   enabled: boolean;
   color: string;
-  lineWidth: number;
+  crosshairWidth: number;
   lineStyle: 'solid' | 'dashed' | 'dotted';
   gap: number;
 }

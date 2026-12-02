@@ -1,6 +1,6 @@
 //! 两条方言的组包与解包。
 //!
-//! [`PROVIDER_ANTHROPIC`] 走 Messages，[`PROVIDER_OPENAI`] 走 Chat Completions。
+//! [`DIALECT_ANTHROPIC`] 走 Messages，[`DIALECT_OPENAI`] 走 Chat Completions。
 //! 分歧只在消息怎么排：Anthropic 把工具调用塞进 assistant 的内容里、工具结果塞进
 //! user 的内容里；OpenAI 给工具调用一个 `tool_calls` 数组、工具结果各自一条
 //! `role: "tool"`。块这一层是共同的。
@@ -8,7 +8,7 @@
 use serde_json::{Value, json};
 
 use crate::llm::wire::{Block, ChatReply, ChatRequest, Role, ToolCall, Turn};
-use crate::models::{AppError, PROVIDER_ANTHROPIC, PROVIDER_OPENAI};
+use crate::models::{AppError, DIALECT_ANTHROPIC, DIALECT_OPENAI};
 
 /// Anthropic 的接口版本号。固定值，跟着 Messages 的契约走
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
@@ -16,7 +16,7 @@ pub const ANTHROPIC_VERSION: &str = "2023-06-01";
 /// 官方端点。`base_url` 留空时用它们
 fn default_base(provider: &str) -> &'static str {
     match provider {
-        PROVIDER_ANTHROPIC => "https://api.anthropic.com",
+        DIALECT_ANTHROPIC => "https://api.anthropic.com",
         _ => "https://api.openai.com",
     }
 }
@@ -48,7 +48,7 @@ pub struct Wire {
 pub fn build(provider: &str, req: &ChatRequest) -> Result<Wire, AppError> {
     let base = normalize_base(&req.base_url, provider);
     match provider {
-        PROVIDER_ANTHROPIC => Ok(Wire {
+        DIALECT_ANTHROPIC => Ok(Wire {
             url: format!("{base}/v1/messages"),
             headers: vec![
                 ("x-api-key".into(), req.api_key.clone()),
@@ -74,7 +74,7 @@ pub fn build(provider: &str, req: &ChatRequest) -> Result<Wire, AppError> {
                 body
             },
         }),
-        PROVIDER_OPENAI => {
+        DIALECT_OPENAI => {
             let mut body = json!({
                 "model": req.model,
                 "max_tokens": req.max_tokens,
@@ -113,8 +113,8 @@ pub fn build(provider: &str, req: &ChatRequest) -> Result<Wire, AppError> {
 /// 解响应体。解不出来就报错，不猜。
 pub fn parse(provider: &str, body: &Value) -> Result<ChatReply, AppError> {
     match provider {
-        PROVIDER_ANTHROPIC => parse_anthropic(body),
-        PROVIDER_OPENAI => parse_openai(body),
+        DIALECT_ANTHROPIC => parse_anthropic(body),
+        DIALECT_OPENAI => parse_openai(body),
         other => Err(AppError::with(
             "agent.unknownDialect",
             serde_json::json!({ "name": other }),
@@ -335,19 +335,19 @@ mod tests {
     #[test]
     fn normalizes_the_base_url() {
         assert_eq!(
-            normalize_base("", PROVIDER_OPENAI),
+            normalize_base("", DIALECT_OPENAI),
             "https://api.openai.com"
         );
         assert_eq!(
-            normalize_base("http://x:11434/v1", PROVIDER_OPENAI),
+            normalize_base("http://x:11434/v1", DIALECT_OPENAI),
             "http://x:11434"
         );
         assert_eq!(
-            normalize_base("http://x:11434/", PROVIDER_OPENAI),
+            normalize_base("http://x:11434/", DIALECT_OPENAI),
             "http://x:11434"
         );
         assert_eq!(
-            normalize_base("https://api.anthropic.com/v1", PROVIDER_ANTHROPIC),
+            normalize_base("https://api.anthropic.com/v1", DIALECT_ANTHROPIC),
             "https://api.anthropic.com"
         );
     }
@@ -356,7 +356,7 @@ mod tests {
     #[test]
     fn anthropic_merges_adjacent_turns_of_one_role() {
         let wire = build(
-            PROVIDER_ANTHROPIC,
+            DIALECT_ANTHROPIC,
             &request(vec![
                 Turn {
                     role: Role::User,
@@ -389,7 +389,7 @@ mod tests {
     #[test]
     fn openai_sends_each_tool_result_as_its_own_message() {
         let wire = build(
-            PROVIDER_OPENAI,
+            DIALECT_OPENAI,
             &request(vec![
                 Turn {
                     role: Role::User,
@@ -433,17 +433,17 @@ mod tests {
         }]);
         req.effort = "high".into();
 
-        let wire = build(PROVIDER_OPENAI, &req).unwrap();
+        let wire = build(DIALECT_OPENAI, &req).unwrap();
         assert_eq!(wire.body["reasoning_effort"], "high");
 
-        let anthropic = build(PROVIDER_ANTHROPIC, &req).unwrap();
+        let anthropic = build(DIALECT_ANTHROPIC, &req).unwrap();
         assert!(
             anthropic.body.get("reasoning_effort").is_none(),
             "anthropic 没这个参数，带上只会被拒"
         );
 
         req.effort = String::new();
-        let quiet = build(PROVIDER_OPENAI, &req).unwrap();
+        let quiet = build(DIALECT_OPENAI, &req).unwrap();
         assert!(
             quiet.body.get("reasoning_effort").is_none(),
             "空值表示不表态，交给端点默认"
@@ -454,7 +454,7 @@ mod tests {
     #[test]
     fn both_dialects_parse_back_to_one_shape() {
         let a = parse(
-            PROVIDER_ANTHROPIC,
+            DIALECT_ANTHROPIC,
             &json!({"content": [
                 {"type": "text", "text": "好"},
                 {"type": "tool_use", "id": "t1", "name": "n", "input": {"x": 1}},
@@ -466,7 +466,7 @@ mod tests {
         assert_eq!(a.tool_calls[0].input["x"], 1);
 
         let b = parse(
-            PROVIDER_OPENAI,
+            DIALECT_OPENAI,
             &json!({"choices": [{"message": {
                 "content": "好",
                 "tool_calls": [{"id": "t1", "function": {"name": "n", "arguments": "{\"x\":1}"}}],

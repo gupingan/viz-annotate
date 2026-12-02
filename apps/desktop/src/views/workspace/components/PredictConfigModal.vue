@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 推理配置弹窗，按 provider 分 YOLO ONNX、Ultralytics API、Python 脚本三套表单。 */
+/** 推理配置弹窗，按 backend 分 YOLO ONNX、Ultralytics API、Python 脚本三套表单。 */
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { InfoIcon, PlusIcon, XIcon, Loader2Icon, ListChecksIcon, SearchIcon } from '@lucide/vue';
@@ -204,7 +204,7 @@ function selectUlModel(modelId: string) {
 
 function defaultConfig(): PredictConfig {
   return {
-    provider: 'yolo-onnx',
+    backend: 'yolo-onnx',
     common: {
       confThreshold: 0.25,
       iouThreshold: 0.45,
@@ -231,7 +231,7 @@ function defaultConfig(): PredictConfig {
   };
 }
 
-const providerOptions = [
+const backendOptions = [
   { value: 'yolo-onnx', label: 'YOLO ONNX' },
   { value: 'ultralytics-api', label: 'Ultralytics API' },
   { value: 'python-script', label: 'Python Script' },
@@ -517,13 +517,13 @@ function insertSdkTemplate() {
           <!-- 推理提供者 -->
           <div class="flex flex-col gap-1.5">
             <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
-              t('predict.provider')
+              t('predict.backend')
             }}</Label>
-            <Select v-model="config.provider">
+            <Select v-model="config.backend">
               <SelectTrigger class="h-8 text-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  <SelectItem v-for="opt in providerOptions" :key="opt.value" :value="opt.value">{{
+                  <SelectItem v-for="opt in backendOptions" :key="opt.value" :value="opt.value">{{
                     opt.label
                   }}</SelectItem>
                 </SelectGroup>
@@ -532,7 +532,7 @@ function insertSdkTemplate() {
           </div>
 
           <!-- YOLO ONNX 分支 -->
-          <template v-if="config.provider === 'yolo-onnx'">
+          <template v-if="config.backend === 'yolo-onnx'">
             <div class="flex flex-col gap-1.5">
               <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
                 t('predict.modelPath')
@@ -597,7 +597,7 @@ function insertSdkTemplate() {
           </template>
 
           <!-- 视觉 API 分支 -->
-          <template v-if="config.provider === 'ultralytics-api'">
+          <template v-if="config.backend === 'ultralytics-api'">
             <!-- 模式切换：平台 / 自部署 -->
             <div class="flex flex-col gap-1.5">
               <Label class="text-xs uppercase tracking-wider text-secondary-foreground">Mode</Label>
@@ -776,7 +776,7 @@ function insertSdkTemplate() {
           </template>
 
           <!-- Python 脚本分支 -->
-          <template v-if="config.provider === 'python-script'">
+          <template v-if="config.backend === 'python-script'">
             <div class="flex flex-col gap-1.5">
               <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
                 t('predict.pythonExecutable')
@@ -876,7 +876,7 @@ function insertSdkTemplate() {
           <div
             v-if="
               props.task === 'segment' &&
-              (config.provider === 'yolo-onnx' || config.provider === 'ultralytics-api')
+              (config.backend === 'yolo-onnx' || config.backend === 'ultralytics-api')
             "
             class="flex flex-col gap-1.5"
           >
@@ -900,7 +900,7 @@ function insertSdkTemplate() {
             <span class="text-[11px] text-muted-foreground">{{ t('predict.classNamesHint') }}</span>
             <div class="flex gap-2">
               <Button
-                v-if="config.provider === 'yolo-onnx'"
+                v-if="config.backend === 'yolo-onnx'"
                 variant="outline"
                 size="sm"
                 :disabled="loadingClasses || !config.yoloOnnx.modelPath"

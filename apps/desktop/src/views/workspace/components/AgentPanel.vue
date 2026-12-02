@@ -154,7 +154,7 @@ const tabs = computed(() => [
                 :class="agent.config?.activeModel === m.id ? 'opacity-100' : 'opacity-0'"
               />
               <span class="min-w-0 flex-1 truncate" :title="m.name">{{ m.name }}</span>
-              <span class="shrink-0 text-[10px] text-muted-foreground">{{ m.provider }}</span>
+              <span class="shrink-0 text-[10px] text-muted-foreground">{{ m.dialect }}</span>
             </DropdownMenuItem>
             <!-- 换完模型可直接改「想多久」，不必绕到模型页再保存一次 -->
             <template v-if="agent.activeModel">
@@ -162,7 +162,7 @@ const tabs = computed(() => [
               <div class="px-2 py-1.5" @click.stop>
                 <AgentReasoningControl
                   compact
-                  :provider="agent.activeModel.provider"
+                  :dialect="agent.activeModel.dialect"
                   :effort="agent.activeModel.effort"
                   :thinking="agent.activeModel.thinking"
                   @update:effort="v => patchActive({ effort: v })"

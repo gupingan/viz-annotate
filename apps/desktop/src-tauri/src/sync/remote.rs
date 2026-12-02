@@ -176,7 +176,7 @@ pub struct PythonScriptRemote {
 #[serde(rename_all = "camelCase")]
 pub struct PredictConfigRemote {
     pub version: u32,
-    pub provider: String,
+    pub backend: String,
     pub common: PredictCommonRemote,
     pub yolo_onnx: YoloOnnxRemote,
     pub ultralytics_api: UltralyticsApiRemote,
@@ -187,7 +187,7 @@ impl From<&PredictConfig> for PredictConfigRemote {
     fn from(c: &PredictConfig) -> Self {
         Self {
             version: c.version,
-            provider: c.provider.clone(),
+            backend: c.backend.clone(),
             common: PredictCommonRemote {
                 conf_threshold: c.common.conf_threshold,
                 iou_threshold: c.common.iou_threshold,
@@ -225,7 +225,7 @@ impl PredictConfigRemote {
         };
         PredictConfig {
             version: self.version,
-            provider: self.provider,
+            backend: self.backend,
             common: PredictCommon {
                 conf_threshold: self.common.conf_threshold,
                 iou_threshold: self.common.iou_threshold,
@@ -293,7 +293,7 @@ impl From<&AppSettings> for AppSettingsRemote {
 pub struct AgentModelRemote {
     pub id: String,
     pub name: String,
-    pub provider: String,
+    pub dialect: String,
     pub model: String,
     pub base_url: String,
     pub api_key: String,
@@ -308,7 +308,7 @@ impl From<&AgentModel> for AgentModelRemote {
         Self {
             id: m.id.clone(),
             name: m.name.clone(),
-            provider: m.provider.clone(),
+            dialect: m.dialect.clone(),
             model: m.model.clone(),
             base_url: m.base_url.clone(),
             api_key: m.api_key.clone(),
@@ -408,7 +408,7 @@ impl From<AgentModelRemote> for AgentModel {
         Self {
             id: m.id,
             name: m.name,
-            provider: m.provider,
+            dialect: m.dialect,
             model: m.model,
             base_url: m.base_url,
             api_key: m.api_key,

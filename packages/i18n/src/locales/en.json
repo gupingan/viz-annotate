@@ -727,7 +727,7 @@
       "tools": "Tools",
       "log": "Log"
     },
-    "provider": {
+    "dialect": {
       "anthropic": "Anthropic (Messages)",
       "openai": "OpenAI-compatible (Chat Completions)"
     },
@@ -776,8 +776,8 @@
       "namePh": "e.g. Local Qwen",
       "nameRequired": "Display name is required",
       "modelRequired": "A model ID is required; requests fail without one",
-      "provider": "Wire dialect",
-      "providerHint": "Decides how the request is shaped, not the vendor. Self-hosted endpoints always use OpenAI-compatible.",
+      "dialect": "Wire dialect",
+      "dialectHint": "Decides how the request is shaped, not the vendor. Self-hosted endpoints always use OpenAI-compatible.",
       "modelId": "Model ID",
       "modelIdPh": "Stored and sent verbatim",
       "baseUrl": "Request URL",
@@ -875,7 +875,7 @@
     "title": "Assisted Annotation Config",
     "predictBtn": "Predict",
     "saveError": "Failed to save config: {error}",
-    "provider": "Inference Provider",
+    "backend": "Inference Provider",
     "modelPath": "Model File Path",
     "modelPathPlaceholder": "model.onnx or /path/to/model.onnx",
     "inputSize": "Input Size",

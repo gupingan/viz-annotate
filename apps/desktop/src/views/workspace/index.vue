@@ -851,9 +851,11 @@ watch(
  * 交出去之前补上预设。
  */
 function auxiliaryForEngine(): AuxiliaryConfig {
+  const a = appStore.settings.workspace.drawing.auxiliary;
   return {
-    ...appStore.settings.workspace.drawing.auxiliary,
-    color: appStore.settings.workspace.drawing.auxiliary.color || DEFAULT_AUXILIARY.color,
+    ...a,
+    lineWidth: a.crosshairWidth,
+    color: a.color || DEFAULT_AUXILIARY.color,
     contexts: ['idle', 'drawing', 'hover-shape'],
   };
 }
@@ -3508,7 +3510,7 @@ onUnmounted(() => {
       </Transition>
 
       <!-- Agent 面板：盖在右侧区上，不参与布局 -->
-      <AgentPanel v-if="agentStore.panelVisible" @open-image="selectImage" />
+      <AgentPanel v-show="agentStore.panelVisible" @open-image="selectImage" />
     </div>
 
     <!-- Bottom toolbar -->

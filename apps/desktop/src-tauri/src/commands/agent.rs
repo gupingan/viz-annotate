@@ -345,7 +345,7 @@ async fn run_turn(
 
     let pusher = app.clone();
     let started = std::time::Instant::now();
-    let reply = crate::llm::send(&model.provider, &request, 120, cancel, move |delta| {
+    let reply = crate::llm::send(&model.dialect, &request, 120, cancel, move |delta| {
         let _ = tauri::Emitter::emit(&pusher, crate::commands::agent::AGENT_DELTA_EVENT, delta);
     })
     .await?;
@@ -463,7 +463,7 @@ pub async fn agent_suggest_title(
     // 与对话共用一个中断位：停止键按下去，起名那次也一起收摊。
     // 不在这里复位，复位由下一轮对话开头做，否则会把刚按下的停止冲掉
     let cancel = std::sync::Arc::clone(&runtime.cancel);
-    match crate::llm::send(&model.provider, &request, 30, &cancel, |_| {}).await {
+    match crate::llm::send(&model.dialect, &request, 30, &cancel, |_| {}).await {
         Ok(reply) => Ok(reply
             .text
             .trim()

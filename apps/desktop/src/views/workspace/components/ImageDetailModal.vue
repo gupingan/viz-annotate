@@ -209,7 +209,7 @@ function formatDate(ts: number): string {
           >
             <template #row="{ item }">
               <span class="truncate text-[11px] text-muted-foreground">
-                {{ providerLabel(item.provider) }} · {{ formatDate(item.createdAt) }}
+                {{ providerLabel(item.provider) }} · {{ formatDate(item.createdAtSec) }}
               </span>
             </template>
             <template #actions="{ item }">

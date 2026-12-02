@@ -727,7 +727,7 @@
       "tools": "工具",
       "log": "日志"
     },
-    "provider": {
+    "dialect": {
       "anthropic": "Anthropic（Messages）",
       "openai": "OpenAI 兼容（Chat Completions）"
     },
@@ -776,8 +776,8 @@
       "namePh": "比如 本地 Qwen",
       "nameRequired": "显示名不能为空",
       "modelRequired": "模型 ID 不能为空，缺了每次请求都会被接口拒",
-      "provider": "接口方言",
-      "providerHint": "决定请求怎么组包，不是厂商名。自部署端点一律选 OpenAI 兼容。",
+      "dialect": "接口方言",
+      "dialectHint": "决定请求怎么组包，不是厂商名。自部署端点一律选 OpenAI 兼容。",
       "modelId": "模型 ID",
       "modelIdPh": "原样填，原样发",
       "baseUrl": "请求地址",
@@ -875,7 +875,7 @@
     "title": "辅助标注配置",
     "predictBtn": "预测",
     "saveError": "保存配置失败：{error}",
-    "provider": "推理提供者",
+    "backend": "推理提供者",
     "modelPath": "模型文件路径",
     "modelPathPlaceholder": "model.onnx 或 /path/to/model.onnx",
     "inputSize": "输入尺寸",

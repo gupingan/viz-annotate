@@ -47,7 +47,7 @@ pub struct AgentConflict {
     /// 留下副本的是哪台同步方式。旧格式的副本没这一段
     pub provider: Option<String>,
     /// 副本产生时间，秒级时间戳
-    pub created_at: i64,
+    pub created_at_sec: i64,
 }
 
 /// 删掉云端的 agent.json，本机那份与副本都不动。目标不存在视为成功。
@@ -212,7 +212,7 @@ pub fn list_conflicts(config_dir: &Path) -> Result<Vec<AgentConflict>, AppError>
         let Some(ConflictName {
             original,
             provider,
-            created_at,
+            created_at_sec,
         }) = split_conflict_name(&name)
         else {
             continue;
@@ -224,10 +224,10 @@ pub fn list_conflicts(config_dir: &Path) -> Result<Vec<AgentConflict>, AppError>
         out.push(AgentConflict {
             name,
             provider,
-            created_at,
+            created_at_sec,
         });
     }
-    out.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    out.sort_by(|a, b| b.created_at_sec.cmp(&a.created_at_sec));
     Ok(out)
 }
 

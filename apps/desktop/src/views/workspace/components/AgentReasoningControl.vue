@@ -8,10 +8,10 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Label } from '@viz-annotate/ui';
-import { AGENT_EFFORTS, PROVIDER_ANTHROPIC } from '@viz-annotate/types';
+import { AGENT_EFFORTS, DIALECT_ANTHROPIC } from '@viz-annotate/types';
 
 const props = defineProps<{
-  provider: string;
+  dialect: string;
   effort: string;
   thinking: boolean;
   /** 头部下拉空间窄，只留按钮；模型页多一行说明 */
@@ -24,7 +24,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const isAnthropic = computed(() => props.provider === PROVIDER_ANTHROPIC);
+const isAnthropic = computed(() => props.dialect === DIALECT_ANTHROPIC);
 const options = computed(() =>
   isAnthropic.value
     ? [
