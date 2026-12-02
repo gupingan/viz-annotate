@@ -445,7 +445,7 @@ stage.on('sceneChange', (e) => {
 
 ## 自动检测新建形状
 
-ToolManager 在 mouseDown 前采集场景图形状 ID，mouseUp 后对比——差集即为新创建的形状，自动推入 `AddShapeCommand` 到撤销栈。工具无需显式调用。
+ToolManager 在 mouseDown 前采集场景图形状 ID，mouseUp 后对比，差集即为新创建的形状，自动推入 `AddShapeCommand` 到撤销栈。工具无需显式调用。
 
 ---
 
