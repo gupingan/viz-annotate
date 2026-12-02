@@ -49,7 +49,7 @@ describe('pickBefore：挑出补丁涉及的字段', () => {
     });
   });
 
-  it('patch 没碰的字段不进 before（否则 undo 会顺手改掉它们）', () => {
+  it('patch 没碰的字段不进 before（否则 undo 会连带改掉它们）', () => {
     const source = ann({ labelId: 'l1', locked: true });
     expect(pickBefore(source, { labelId: 'l2' })).toEqual({ labelId: 'l1' });
     expect('locked' in pickBefore(source, { labelId: 'l2' })).toBe(false);

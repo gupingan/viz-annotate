@@ -159,7 +159,7 @@ describe('ToolManager：Esc 退出 Group 编辑态', () => {
     tm.keyManager.handleKeyDown(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape' }));
   }
 
-  it('coupled：Esc 后整组仍选中，不被顺手清空', () => {
+  it('coupled：Esc 后整组仍选中，不被连带清空', () => {
     const { selection, tm, gid } = editingGroupFixture();
     expect(selection.isEditingGroup).toBe(true);
 
