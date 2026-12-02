@@ -136,7 +136,7 @@ fn pose_defs_props() -> serde_json::Value {
         "keypoint_defs": {
             "type": "array",
             "description": "只有 pose 任务要。顺序即标注时 keypoints 的下标顺序。\
-                            每个点都要给 x 与 y，照实物形状摆出来 —— 预览画布靠它连出骨架长什么样",
+                            每个点都要给 x 与 y，照实物形状摆出来，预览画布靠它连出骨架长什么样",
             "items": {
                 "type": "object",
                 "properties": {

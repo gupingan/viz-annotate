@@ -465,7 +465,7 @@ async function imageDelete(store: ProjectStore, input: unknown): Promise<ToolRes
   store.touchAnnotations();
   return {
     ok: true,
-    output: `删了 ${removed.length} 张图，标注记录一并删了：${removed.join('、')}`,
+    output: `删了 ${removed.length} 张图，同时删掉它们的标注记录：${removed.join('、')}`,
   };
 }
 

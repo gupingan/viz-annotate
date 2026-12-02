@@ -411,7 +411,7 @@ const SDK_DOCS = `viz_sdk — Python Detection/Segmentation/OBB/Pose SDK
     {"label_name": "person", "bbox": [...], "keypoints": [[x,y,v], ...]}
     v: 0=不可见, 1=遮挡, 2=可见
 
-注意：
+约定：
   - 所有坐标均为像素坐标
   - confidence 可选（默认 1.0）
   - polygon 和 bbox 可同时提供，polygon 优先
