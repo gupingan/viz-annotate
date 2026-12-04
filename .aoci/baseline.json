@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-12-04T11:47:01Z",
+  "updated_at": "2026-12-04T13:13:37Z",
   "files": {
     ".changeset/button-hover-no-color-overshoot.md": {
       "sha256": "809fd65bd78345a7d14faf2cb05bd82660f9d492cc9ea3ae9d07634a30e351f4",
@@ -114,15 +114,20 @@
       "size": 4225,
       "normalized_sha256": "ba59b4974372de42baa9dd8343125307c2faf0b23d55c12b0c49af10e3dbd9a9"
     },
+    "README.en.md": {
+      "sha256": "97fad0bc103958db9c32353dcb1628381f1fcc70894a672e4c708396106d49f3",
+      "size": 16991,
+      "normalized_sha256": "97fad0bc103958db9c32353dcb1628381f1fcc70894a672e4c708396106d49f3"
+    },
     "README.md": {
-      "sha256": "c67e553944dee7c8c1f103928409d08b2f0f849b5aeb247a7b167a4d35991fb3",
-      "size": 14510,
-      "normalized_sha256": "c67e553944dee7c8c1f103928409d08b2f0f849b5aeb247a7b167a4d35991fb3"
+      "sha256": "8db43eacda164a118fb9e593268ba2a801c6132eb06d8e3bec0f7c06b29e4bed",
+      "size": 15372,
+      "normalized_sha256": "8db43eacda164a118fb9e593268ba2a801c6132eb06d8e3bec0f7c06b29e4bed"
     },
     "aoci.code.txt": {
-      "sha256": "65d4efe2f7849e2e2223ad642754c0190f94445fd3c008f91dfd83ef86d9dead",
-      "size": 296988,
-      "normalized_sha256": "65d4efe2f7849e2e2223ad642754c0190f94445fd3c008f91dfd83ef86d9dead"
+      "sha256": "b6cb74e447235ad3e29e7b46e4f9f8e79723e2734d0ce436f279a72edb25e633",
+      "size": 297955,
+      "normalized_sha256": "b6cb74e447235ad3e29e7b46e4f9f8e79723e2734d0ce436f279a72edb25e633"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -1431,15 +1436,14 @@
       "normalized_sha256": "e32657baf631d7c5f4dc67b4b2ee0ec8e7d5b3c41860e09cddce7c0377cd80bc"
     },
     "apps/engine-demo/src/App.vue": {
-      "sha256": "8d2b0b7d615266d7deb36f33ead29cff1623f39e047952bff0026c8cf3d429e2",
-      "size": 3859,
-      "normalized_sha256": "8d2b0b7d615266d7deb36f33ead29cff1623f39e047952bff0026c8cf3d429e2"
+      "sha256": "650c0e5e36da999ef6114edfb6f6e7d615eb776523a8cb074819b49b33448edc",
+      "size": 4066,
+      "normalized_sha256": "650c0e5e36da999ef6114edfb6f6e7d615eb776523a8cb074819b49b33448edc"
     },
     "apps/engine-demo/src/main.ts": {
-      "role": "index",
-      "sha256": "ebec830ef483732b74a5adbb0f94fa8749433406906bb6329c7a97d7a24ce09e",
-      "size": 2370,
-      "normalized_sha256": "ebec830ef483732b74a5adbb0f94fa8749433406906bb6329c7a97d7a24ce09e"
+      "sha256": "c40fa47251e77ed3ba19c5c1a5adfbfce0d0123ba48bbf8bd2037c544e5d553a",
+      "size": 2482,
+      "normalized_sha256": "c40fa47251e77ed3ba19c5c1a5adfbfce0d0123ba48bbf8bd2037c544e5d553a"
     },
     "apps/engine-demo/src/styles/tailwind.css": {
       "role": "index",
@@ -1451,6 +1455,11 @@
       "sha256": "354680c566e252c5e7a7208afdcfd48af72a65c5ee5f495f7db6e49f916f0091",
       "size": 11007,
       "normalized_sha256": "354680c566e252c5e7a7208afdcfd48af72a65c5ee5f495f7db6e49f916f0091"
+    },
+    "apps/engine-demo/src/views/BenchDemo.vue": {
+      "sha256": "7a0cce4eaf7be8f18f03cf332236bee3dbfd2f84ea9f8cf66b38ac7e465dea07",
+      "size": 7398,
+      "normalized_sha256": "7a0cce4eaf7be8f18f03cf332236bee3dbfd2f84ea9f8cf66b38ac7e465dea07"
     },
     "apps/engine-demo/src/views/CustomToolDemo.vue": {
       "sha256": "9ae92efdddc433fbc36d8b1634d284a78a5dbec573a2ab027db41f81833e1755",
