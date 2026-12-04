@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-12-04T05:37:39Z",
+  "updated_at": "2026-12-04T11:47:01Z",
   "files": {
     ".changeset/button-hover-no-color-overshoot.md": {
       "sha256": "809fd65bd78345a7d14faf2cb05bd82660f9d492cc9ea3ae9d07634a30e351f4",
@@ -120,9 +120,9 @@
       "normalized_sha256": "c67e553944dee7c8c1f103928409d08b2f0f849b5aeb247a7b167a4d35991fb3"
     },
     "aoci.code.txt": {
-      "sha256": "1fd1f47a9c267bdcda35c5fb8888d5baea80e99b77c3544a98b9e69610dcdbb2",
-      "size": 296881,
-      "normalized_sha256": "1fd1f47a9c267bdcda35c5fb8888d5baea80e99b77c3544a98b9e69610dcdbb2"
+      "sha256": "65d4efe2f7849e2e2223ad642754c0190f94445fd3c008f91dfd83ef86d9dead",
+      "size": 296988,
+      "normalized_sha256": "65d4efe2f7849e2e2223ad642754c0190f94445fd3c008f91dfd83ef86d9dead"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -2294,9 +2294,9 @@
       "normalized_sha256": "188e9a80cc0ffe22704ec7101d5efed5011efbd4ea5efcfd365af33f7da3fb06"
     },
     "packages/canvas-engine/vite.config.ts": {
-      "sha256": "50120030600bbf87f3068e3e0975a95ca8ed417760b08949038220685625151a",
-      "size": 570,
-      "normalized_sha256": "50120030600bbf87f3068e3e0975a95ca8ed417760b08949038220685625151a"
+      "sha256": "77866a3bd899f9f553e4bccfe762bf49b949d9c9e91bad1bb49d19f8a7c7b0c4",
+      "size": 733,
+      "normalized_sha256": "77866a3bd899f9f553e4bccfe762bf49b949d9c9e91bad1bb49d19f8a7c7b0c4"
     },
     "packages/canvas-vue/README.md": {
       "sha256": "41cbfbfdf57a903a26518ce3b9f265db4755d7e3f392119117842a5058ff833a",
