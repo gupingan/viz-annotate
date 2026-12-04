@@ -38,6 +38,15 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # ort-sys 会把解包出来的 onnxruntime 动态库软链到 OUT_DIR。Windows 上非管理员
+      # 建符号链接需要开发者模式，否则退回 fs::copy，而归档里的链接项会让拷贝报
+      # Os { code: 3, kind: NotFound }。runner 有管理员权限，直接打开这个开关。
+      - name: Allow unprivileged symlinks
+        shell: cmd
+        run: >-
+          reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock"
+          /t REG_DWORD /f /v "AllowDevelopmentWithoutDevLicense" /d "1"
+
       # beforeBuildCommand 会跑根 pnpm build，workspace 包与前端产物一起出
       - name: Build installers
         run: pnpm tauri:build
