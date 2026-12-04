@@ -34,7 +34,6 @@ export abstract class Node {
   private _listening: boolean = true;
   private _name: string = '';
   private _idAttr: string = '';
-  private _draggable: boolean = false;
   private _customAttrs: Map<string, unknown> = new Map();
 
   /** 批量 z-index 操作标志：为 true 时 zIndex 方法不触发事件，由外层统一触发。目前无调用方置位 */
@@ -81,7 +80,6 @@ export abstract class Node {
     if (config.listening !== undefined) this._listening = config.listening;
     if (config.name !== undefined) this._name = config.name;
     if (config.id !== undefined) this._idAttr = config.id;
-    if (config.draggable !== undefined) this._draggable = config.draggable;
   }
 
   // ---------------------------------------------------------------------------
@@ -235,15 +233,6 @@ export abstract class Node {
   /** 设置自定义属性（返回 this 支持链式调用） */
   setAttr(key: string, value: unknown): this {
     this._customAttrs.set(key, value);
-    return this;
-  }
-
-  /** 默认 false。引擎和宿主都没有读取方，交互层不看它；toJSON 也不落盘 */
-  draggable(): boolean;
-  draggable(val: boolean): this;
-  draggable(val?: boolean): boolean | this {
-    if (val === undefined) return this._draggable;
-    this._draggable = val;
     return this;
   }
 

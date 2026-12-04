@@ -43,7 +43,6 @@ layer.add(
     fill: 'rgba(137, 180, 250, 0.6)',
     stroke: '#89b4fa',
     strokeWidth: 2,
-    draggable: true,
   }),
 );
 stage.add(layer);

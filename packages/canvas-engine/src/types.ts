@@ -52,7 +52,6 @@ export interface NodeConfig {
   listening?: boolean;
   name?: string;
   id?: string;
-  draggable?: boolean;
 }
 
 /** 容器配置（继承 Node 配置） */

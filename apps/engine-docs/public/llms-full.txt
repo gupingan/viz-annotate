@@ -114,7 +114,6 @@ node.opacity(0.8);
 // 可见性与交互
 node.visible(false);      // 隐藏
 node.listening(false);    // 不响应事件
-node.draggable(true);     // 可拖拽
 node.name('my-shape');    // 命名（用于查询）
 
 // 层级调整

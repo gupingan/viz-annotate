@@ -16,7 +16,6 @@ import type {
   StageConfig,
   SizeValue,
   IRect,
-  CanvasEvent,
   GroupConfig,
   PointerModeConfig,
   PostRenderFn,
