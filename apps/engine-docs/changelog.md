@@ -53,9 +53,20 @@
 - **RulerConfig**：可选标尺配置（size/step/background/fontSize/color 等）
 - **provide/inject**：自动 provide `canvas-viewport` 和 `canvas-stage`
 
+### ui 组件库
+
+#### 变更
+
+- **按钮的悬停曲线**：`buttonVariants` 基线原本是 `transition-all ... ease-spring`，一条
+  timing-function 管所有属性，弹簧曲线越过终点再落回，透明跳到 `bg-hover` 的过程中明度先
+  冲到 0.296 才回 0.27，看着像闪一下。基线换成 `ease-standard`，弹簧只留在 `active:`，
+  按下的位移与缩放仍要回弹，颜色不再过冲
+- **`ToggleGroup`** 不再把 `spacing` 透传给 reka-ui 根节点，该属性原本会作为未知属性落在
+  DOM 上。组内条目仍通过 provide 拿到间距
+
 ### 文档站
 
 - VitePress 文档站（`apps/engine-docs`），15 个页面
 - 自定义 Indigo 主题配色
 - `llms.txt` / `llms-full.txt` 大模型文档入口
-- 13 个 Demo 页面（基础、工具、多边形、交互、标点、OBB、位姿、分类、分组、自定义工具、布局、导出、事件）
+- 14 个 Demo 页面（基础、工具、多边形、交互、标点、OBB、位姿、分类、分组、自定义工具、布局、导出、事件、性能基准）
