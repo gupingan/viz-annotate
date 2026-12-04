@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-12-04T16:05:16Z",
+  "updated_at": "2026-12-04T16:29:26Z",
   "files": {
     ".changeset/README.md": {
       "sha256": "b63d126ac7a47b3822ad750e799d8f2a5df042476d8c7212e4142f9178b19229",
@@ -118,19 +118,19 @@
       "normalized_sha256": "ba59b4974372de42baa9dd8343125307c2faf0b23d55c12b0c49af10e3dbd9a9"
     },
     "README.en.md": {
-      "sha256": "a48161ce9743170ee9a95ff130b62a307f7152d520fc9ce3cb9afc92dc59071f",
-      "size": 17342,
-      "normalized_sha256": "a48161ce9743170ee9a95ff130b62a307f7152d520fc9ce3cb9afc92dc59071f"
+      "sha256": "2b2a703ddfaad574b635f8bb409d493b0a8365c02bf75c5cf34b8018a49b1fdb",
+      "size": 17731,
+      "normalized_sha256": "2b2a703ddfaad574b635f8bb409d493b0a8365c02bf75c5cf34b8018a49b1fdb"
     },
     "README.md": {
-      "sha256": "5912d57e1bf5089755c5fede1f2d8e1a2d831a8961a26e073aa55109126df6a8",
-      "size": 15720,
-      "normalized_sha256": "5912d57e1bf5089755c5fede1f2d8e1a2d831a8961a26e073aa55109126df6a8"
+      "sha256": "95e82d767fc82bf3a9d1e6bdc024131bd1378ef6c32b43bcd58035859ecca724",
+      "size": 16109,
+      "normalized_sha256": "95e82d767fc82bf3a9d1e6bdc024131bd1378ef6c32b43bcd58035859ecca724"
     },
     "aoci.code.txt": {
-      "sha256": "77cc2a7a9fdbfb6406d8a8dcf7f8e87113a915d2d3756e542c4eac4e19eb300f",
-      "size": 297059,
-      "normalized_sha256": "77cc2a7a9fdbfb6406d8a8dcf7f8e87113a915d2d3756e542c4eac4e19eb300f"
+      "sha256": "17cd4a8151cb9f79cbf9134b41ac277dbfa458c3c6213cfec17d4daae387a981",
+      "size": 297073,
+      "normalized_sha256": "17cd4a8151cb9f79cbf9134b41ac277dbfa458c3c6213cfec17d4daae387a981"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -1696,9 +1696,9 @@
       "normalized_sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
     },
     "packages/canvas-engine/README.md": {
-      "sha256": "ace3a43a55d867b38dcce97588ab6b7f1ccd816f6432d5ae2e74b30bdabedd3c",
-      "size": 6661,
-      "normalized_sha256": "ace3a43a55d867b38dcce97588ab6b7f1ccd816f6432d5ae2e74b30bdabedd3c"
+      "sha256": "b7f7972baafc1117220fd5aa27d20429956a6781104e17b6e5d773db368c7334",
+      "size": 6871,
+      "normalized_sha256": "b7f7972baafc1117220fd5aa27d20429956a6781104e17b6e5d773db368c7334"
     },
     "packages/canvas-engine/package.json": {
       "sha256": "f77c2c0e2fbf99f5e5a16ba1b4975bc334f8cc77f8e630ef2e4acd81d9e1932c",
@@ -2331,9 +2331,9 @@
       "normalized_sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
     },
     "packages/canvas-vue/README.md": {
-      "sha256": "41cbfbfdf57a903a26518ce3b9f265db4755d7e3f392119117842a5058ff833a",
-      "size": 8783,
-      "normalized_sha256": "41cbfbfdf57a903a26518ce3b9f265db4755d7e3f392119117842a5058ff833a"
+      "sha256": "4590b6200967fa01264aa23c1e113284e378a319dd4bdbd447288f5a46e61e22",
+      "size": 8987,
+      "normalized_sha256": "4590b6200967fa01264aa23c1e113284e378a319dd4bdbd447288f5a46e61e22"
     },
     "packages/canvas-vue/package.json": {
       "sha256": "f762a9eb80c90d5a8448e92b804cdacb64746b7f5416590a7b62b5b55ef60ab7",
