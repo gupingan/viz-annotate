@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-12-02T17:33:47Z",
+  "updated_at": "2026-12-04T05:20:00Z",
   "files": {
     ".changeset/button-hover-no-color-overshoot.md": {
       "sha256": "809fd65bd78345a7d14faf2cb05bd82660f9d492cc9ea3ae9d07634a30e351f4",
@@ -120,9 +120,9 @@
       "normalized_sha256": "c67e553944dee7c8c1f103928409d08b2f0f849b5aeb247a7b167a4d35991fb3"
     },
     "aoci.code.txt": {
-      "sha256": "7250c132f95b8aa881d5b385cf9158645bb8a1d33be1e42b9f01049b94039976",
-      "size": 296685,
-      "normalized_sha256": "7250c132f95b8aa881d5b385cf9158645bb8a1d33be1e42b9f01049b94039976"
+      "sha256": "0bc03a04c3794d5eee1ca6e6063140ab24bc7f9f369b8ba8ab8c59b4f31b8d26",
+      "size": 296822,
+      "normalized_sha256": "0bc03a04c3794d5eee1ca6e6063140ab24bc7f9f369b8ba8ab8c59b4f31b8d26"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -1199,9 +1199,9 @@
       "normalized_sha256": "a42a6f8ffee3559a1d2d45527df3e26ca83724cce23ffefb873bf414462c7092"
     },
     "apps/desktop/src/views/settings/components/WorkspaceSection.vue": {
-      "sha256": "8ff10bf5c2da5bd33efbbc44c964499f5e27e6827221eaee155bb278928ad7e1",
-      "size": 18057,
-      "normalized_sha256": "8ff10bf5c2da5bd33efbbc44c964499f5e27e6827221eaee155bb278928ad7e1"
+      "sha256": "44d24bccf8740b05eeeb9543e8cfcabdf262cdc869fb0e7844eb5f9acfde36fb",
+      "size": 18162,
+      "normalized_sha256": "44d24bccf8740b05eeeb9543e8cfcabdf262cdc869fb0e7844eb5f9acfde36fb"
     },
     "apps/desktop/src/views/settings/components/sync-providers/WebDavForm.vue": {
       "sha256": "08d78369cb6638d7f03816d0f69ffeff674fb62d5b83e988cb8b382d037224b5",
@@ -2427,9 +2427,9 @@
     },
     "packages/composables/src/__tests__/settingsSearch.test.ts": {
       "role": "observe",
-      "sha256": "828c088fbb72d376f9417a88fed87c81545541a289c4fb64655d73b5f9d72b0b",
-      "size": 3603,
-      "normalized_sha256": "828c088fbb72d376f9417a88fed87c81545541a289c4fb64655d73b5f9d72b0b"
+      "sha256": "743330bcd32e4c9033982443e7359ae9371e26f1b7a1d0cb86932da1d636a028",
+      "size": 3577,
+      "normalized_sha256": "743330bcd32e4c9033982443e7359ae9371e26f1b7a1d0cb86932da1d636a028"
     },
     "packages/composables/src/__tests__/usePanelResize.test.ts": {
       "role": "observe",
@@ -2517,9 +2517,9 @@
       "normalized_sha256": "1a56e3ee13ec23faea5f37fb40782f2deac8ab2df8a37fab0c9c58324325130d"
     },
     "packages/composables/src/useSettingsSections.ts": {
-      "sha256": "c05af574a0b3797783ee92bf2a3e21ba897ccbf3b3fd2fff62a72003166026d0",
-      "size": 10275,
-      "normalized_sha256": "c05af574a0b3797783ee92bf2a3e21ba897ccbf3b3fd2fff62a72003166026d0"
+      "sha256": "06fea8d4b7cb44b9f4b96a55eb5dffac4645e7c64ffb2a7a351e6a3d797bd16c",
+      "size": 10417,
+      "normalized_sha256": "06fea8d4b7cb44b9f4b96a55eb5dffac4645e7c64ffb2a7a351e6a3d797bd16c"
     },
     "packages/composables/src/useTaskLock.ts": {
       "sha256": "80250db92dcd3c395293a6d885c910bbe223c53170e2f8b9435601b85418f811",
@@ -2569,14 +2569,14 @@
       "normalized_sha256": "6bd930aa15514a74b941e0fef1b001c4151b65e661caf2ffa88ffbe1bc96877f"
     },
     "packages/i18n/src/locales/en.json": {
-      "sha256": "1866f528444060df06ff2a8df6b2123352f4bf4da88297610afe47f9284d253f",
-      "size": 50149,
-      "normalized_sha256": "1866f528444060df06ff2a8df6b2123352f4bf4da88297610afe47f9284d253f"
+      "sha256": "4dded593c9861bd39f61464efee0efb4289518d52516bb3a3a864c7ee53f10aa",
+      "size": 50173,
+      "normalized_sha256": "4dded593c9861bd39f61464efee0efb4289518d52516bb3a3a864c7ee53f10aa"
     },
     "packages/i18n/src/locales/zh-cn.json": {
-      "sha256": "5c1ac385183d68f986dbc09481fc43ec738729c67722d50290357a8e789c5340",
-      "size": 48659,
-      "normalized_sha256": "5c1ac385183d68f986dbc09481fc43ec738729c67722d50290357a8e789c5340"
+      "sha256": "3338eb4b52ee6e545e3b14daec03cd0eb5651ad4ce0caaa0f4f0802323926350",
+      "size": 48682,
+      "normalized_sha256": "3338eb4b52ee6e545e3b14daec03cd0eb5651ad4ce0caaa0f4f0802323926350"
     },
     "packages/i18n/tsconfig.json": {
       "sha256": "615d970f5b03bd58522968b2005203e01ec85c3d775487f82b9bfcb0b4ce49d8",
