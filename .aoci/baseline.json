@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-12-04T13:13:37Z",
+  "updated_at": "2026-12-04T15:05:23Z",
   "files": {
     ".changeset/button-hover-no-color-overshoot.md": {
       "sha256": "809fd65bd78345a7d14faf2cb05bd82660f9d492cc9ea3ae9d07634a30e351f4",
@@ -115,19 +115,19 @@
       "normalized_sha256": "ba59b4974372de42baa9dd8343125307c2faf0b23d55c12b0c49af10e3dbd9a9"
     },
     "README.en.md": {
-      "sha256": "97fad0bc103958db9c32353dcb1628381f1fcc70894a672e4c708396106d49f3",
-      "size": 16991,
-      "normalized_sha256": "97fad0bc103958db9c32353dcb1628381f1fcc70894a672e4c708396106d49f3"
+      "sha256": "a48161ce9743170ee9a95ff130b62a307f7152d520fc9ce3cb9afc92dc59071f",
+      "size": 17342,
+      "normalized_sha256": "a48161ce9743170ee9a95ff130b62a307f7152d520fc9ce3cb9afc92dc59071f"
     },
     "README.md": {
-      "sha256": "8db43eacda164a118fb9e593268ba2a801c6132eb06d8e3bec0f7c06b29e4bed",
-      "size": 15372,
-      "normalized_sha256": "8db43eacda164a118fb9e593268ba2a801c6132eb06d8e3bec0f7c06b29e4bed"
+      "sha256": "5912d57e1bf5089755c5fede1f2d8e1a2d831a8961a26e073aa55109126df6a8",
+      "size": 15720,
+      "normalized_sha256": "5912d57e1bf5089755c5fede1f2d8e1a2d831a8961a26e073aa55109126df6a8"
     },
     "aoci.code.txt": {
-      "sha256": "b6cb74e447235ad3e29e7b46e4f9f8e79723e2734d0ce436f279a72edb25e633",
-      "size": 297955,
-      "normalized_sha256": "b6cb74e447235ad3e29e7b46e4f9f8e79723e2734d0ce436f279a72edb25e633"
+      "sha256": "812c538b9daa7b5ea9baa998df8b29bd9efdc4bbfc934067ea1531e5c7655442",
+      "size": 297957,
+      "normalized_sha256": "812c538b9daa7b5ea9baa998df8b29bd9efdc4bbfc934067ea1531e5c7655442"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -397,9 +397,9 @@
       "normalized_sha256": "b76967d4552b89db45b7b9b1ebc829c7135ef7d910dd48bee7fed00461213a2f"
     },
     "apps/desktop/src-tauri/src/models/agent.rs": {
-      "sha256": "9828b48f4f3ec525184f0dd511e0e9e0b153814a6b8dcc25149fcca56b47b586",
-      "size": 18044,
-      "normalized_sha256": "9828b48f4f3ec525184f0dd511e0e9e0b153814a6b8dcc25149fcca56b47b586"
+      "sha256": "ef2756b03f7d656b16cc1c21a3248db54d07fea9fefddcd27dc2dc2df04b64b1",
+      "size": 16946,
+      "normalized_sha256": "ef2756b03f7d656b16cc1c21a3248db54d07fea9fefddcd27dc2dc2df04b64b1"
     },
     "apps/desktop/src-tauri/src/models/error.rs": {
       "sha256": "7b94dcfbc4592ea31d88782a29d735fc5a6198811e8253f6018e165101ffbfc5",
@@ -412,19 +412,19 @@
       "normalized_sha256": "01de787665f95f020c92aff0f25b20954ded9889cda87e805fa08ae406652118"
     },
     "apps/desktop/src-tauri/src/models/predict.rs": {
-      "sha256": "a53692adbc8ef7660212a66d375e9ac35008369f53574255f7f37682e6f95d87",
-      "size": 14545,
-      "normalized_sha256": "a53692adbc8ef7660212a66d375e9ac35008369f53574255f7f37682e6f95d87"
+      "sha256": "da95e4d3c4c4d87a7e19c249e9523d926a9edf3ec1a3d181386c4ef1ff76fa1d",
+      "size": 8181,
+      "normalized_sha256": "da95e4d3c4c4d87a7e19c249e9523d926a9edf3ec1a3d181386c4ef1ff76fa1d"
     },
     "apps/desktop/src-tauri/src/models/project.rs": {
-      "sha256": "2989fb35e6c389e3bfa45905d0a665f81e0313698e1e458fe9a53c5829302a86",
-      "size": 16979,
-      "normalized_sha256": "2989fb35e6c389e3bfa45905d0a665f81e0313698e1e458fe9a53c5829302a86"
+      "sha256": "70aadb03dc20f3e0073c136e2bca03ecb5d2638a38d6e07a276e1e247c8ca2a8",
+      "size": 16576,
+      "normalized_sha256": "70aadb03dc20f3e0073c136e2bca03ecb5d2638a38d6e07a276e1e247c8ca2a8"
     },
     "apps/desktop/src-tauri/src/models/settings.rs": {
-      "sha256": "bd9366f679c67ad621882f617cf842108ed2c08124a5bc80c5ba672a21e4147b",
-      "size": 21878,
-      "normalized_sha256": "bd9366f679c67ad621882f617cf842108ed2c08124a5bc80c5ba672a21e4147b"
+      "sha256": "f96d9ca0058874777dc92119ffbda9180dcf07c3d8ada22c6c9a0cfddf31135a",
+      "size": 17157,
+      "normalized_sha256": "f96d9ca0058874777dc92119ffbda9180dcf07c3d8ada22c6c9a0cfddf31135a"
     },
     "apps/desktop/src-tauri/src/persist/agent.rs": {
       "sha256": "a0d50c7727404317491121aafbb0875895d681d6bb70bfc3feef0578074b1c1e",
@@ -657,9 +657,9 @@
       "normalized_sha256": "872cfdb07bc9322eadd3825951856d1f2686d354b5921df4be1b33806d767d2c"
     },
     "apps/desktop/src-tauri/src/versioned.rs": {
-      "sha256": "cb6754ae78fb044fec2d4af703f2ef327f55c52f8776d4c62c7aeb69cecee77e",
-      "size": 11666,
-      "normalized_sha256": "cb6754ae78fb044fec2d4af703f2ef327f55c52f8776d4c62c7aeb69cecee77e"
+      "sha256": "43c72b4a21d419d146b364beb6960b1338bd549477636e01330c5a0b7a337865",
+      "size": 11886,
+      "normalized_sha256": "43c72b4a21d419d146b364beb6960b1338bd549477636e01330c5a0b7a337865"
     },
     "apps/desktop/src-tauri/tauri.conf.json": {
       "sha256": "c7d63c95d2bb514e200d58239c17d09f73c2e7df3f1b533e2b8a714e79504f9c",
@@ -1615,9 +1615,9 @@
       "normalized_sha256": "401c173761c8d53b633a5374c3320b00e3851db6011daffdd410fe9dbd98c979"
     },
     "apps/engine-docs/guide/scene-graph.md": {
-      "sha256": "b190145e7118710180833cf888fcf8c9158f09951159d93b4198f52070ca17ce",
-      "size": 4184,
-      "normalized_sha256": "b190145e7118710180833cf888fcf8c9158f09951159d93b4198f52070ca17ce"
+      "sha256": "103a2d8e75116b13f0cefef7f06476ee37ece1fcebdccff0f424473661c9394f",
+      "size": 4149,
+      "normalized_sha256": "103a2d8e75116b13f0cefef7f06476ee37ece1fcebdccff0f424473661c9394f"
     },
     "apps/engine-docs/guide/serialization.md": {
       "sha256": "4b347970a7f37571f4bd898b4c25fec976ea6e6c77e39ccdaef6cab86918502b",
@@ -1656,9 +1656,9 @@
       "normalized_sha256": "5607506eb9f5a7b839ec645406830714989b8248165f2a1c4df39aabecd8703a"
     },
     "apps/engine-docs/public/llms-full.txt": {
-      "sha256": "4190aceb84c398cd9e044fdd66ad5ee4e866832fedb946d008d97184096ab65f",
-      "size": 29037,
-      "normalized_sha256": "4190aceb84c398cd9e044fdd66ad5ee4e866832fedb946d008d97184096ab65f"
+      "sha256": "beeecc0de4b91fc272c557b2425c430df603e8c5ac341e75cdb0a0811daf7f89",
+      "size": 28998,
+      "normalized_sha256": "beeecc0de4b91fc272c557b2425c430df603e8c5ac341e75cdb0a0811daf7f89"
     },
     "apps/engine-docs/public/llms.txt": {
       "role": "index",
@@ -1683,9 +1683,9 @@
       "normalized_sha256": "5d54a8987dbcc8292a562deac3ed1d2fdbab08031d7806d87dca6d4e2fa26e9c"
     },
     "packages/canvas-engine/README.md": {
-      "sha256": "73bc7e91bad8c61b09c2a5739bf2882033b65c5bf61e46f2eb02a94f117b38c5",
-      "size": 6682,
-      "normalized_sha256": "73bc7e91bad8c61b09c2a5739bf2882033b65c5bf61e46f2eb02a94f117b38c5"
+      "sha256": "ace3a43a55d867b38dcce97588ab6b7f1ccd816f6432d5ae2e74b30bdabedd3c",
+      "size": 6661,
+      "normalized_sha256": "ace3a43a55d867b38dcce97588ab6b7f1ccd816f6432d5ae2e74b30bdabedd3c"
     },
     "packages/canvas-engine/package.json": {
       "sha256": "d68e1a32cfb11a152ecde71872800e62d6c5b147cb8711ffd2ba49538b303eb9",
@@ -1885,14 +1885,14 @@
       "normalized_sha256": "e58b0e0c541c793894ceea90919609f9e4018beb4b1dc098681d43dc7ae16c0e"
     },
     "packages/canvas-engine/src/core/Node.ts": {
-      "sha256": "261f707e03f0d9c7fcd64e1b4e979c1cc39ed2a1fde04f4f4b8d195c968b61f9",
-      "size": 18810,
-      "normalized_sha256": "261f707e03f0d9c7fcd64e1b4e979c1cc39ed2a1fde04f4f4b8d195c968b61f9"
+      "sha256": "9c30c76189ee65056108ac0b89faca9dc88aab6e353f5220fbec9ffdf8490f01",
+      "size": 18392,
+      "normalized_sha256": "9c30c76189ee65056108ac0b89faca9dc88aab6e353f5220fbec9ffdf8490f01"
     },
     "packages/canvas-engine/src/core/Stage.ts": {
-      "sha256": "c997d870f8c3fda8c6d42000d17c332ec53e1271c129e9493f5eceff9e1c422e",
-      "size": 27147,
-      "normalized_sha256": "c997d870f8c3fda8c6d42000d17c332ec53e1271c129e9493f5eceff9e1c422e"
+      "sha256": "58d557716e147baf77009d825afc1e51a7e85be0dc0ac58da792ef4625e403ea",
+      "size": 27132,
+      "normalized_sha256": "58d557716e147baf77009d825afc1e51a7e85be0dc0ac58da792ef4625e403ea"
     },
     "packages/canvas-engine/src/core/index.ts": {
       "role": "index",
@@ -2272,9 +2272,9 @@
       "normalized_sha256": "531d29d7d7f37fc8ea3c0aca0f52f87d977e498abc0c738fc34cbdc80718b1b9"
     },
     "packages/canvas-engine/src/types.ts": {
-      "sha256": "bc36c3d15c21f8757c56d366439d8a545275788b23003da52b2cc396fc81febe",
-      "size": 10309,
-      "normalized_sha256": "bc36c3d15c21f8757c56d366439d8a545275788b23003da52b2cc396fc81febe"
+      "sha256": "256e416c80755bfb62b15a2e1dddd41ff7d825312c3aae0657f9eb6b4984a06b",
+      "size": 10286,
+      "normalized_sha256": "256e416c80755bfb62b15a2e1dddd41ff7d825312c3aae0657f9eb6b4984a06b"
     },
     "packages/canvas-engine/src/utils/Color.ts": {
       "sha256": "942799c30790f4529e69fdbc7e9e8d9761f4f61bbb94e2153e655efa85597edc",
