@@ -1,0 +1,72 @@
+name: Build Desktop App
+
+# 打 tag 时构建 Windows 安装包并挂到对应 Release。
+# tauri.conf.json 的 bundle.targets 是 "all"，Windows 上出 NSIS 的 .exe 与 MSI。
+# 未做代码签名，首次运行会有 SmartScreen 提示，README 里已写明。
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-app-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      - run: pnpm install --frozen-lockfile
+
+      # beforeBuildCommand 会跑根 pnpm build，workspace 包与前端产物一起出
+      - name: Build installers
+        run: pnpm tauri:build
+
+      - name: Collect bundles
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          cp apps/desktop/src-tauri/target/release/bundle/nsis/*.exe artifacts/ 2>/dev/null || true
+          cp apps/desktop/src-tauri/target/release/bundle/msi/*.msi artifacts/ 2>/dev/null || true
+          ls -la artifacts
+
+      # 手动触发时没有 tag，只把产物留在本次运行里下载
+      - name: Upload as run artifacts
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: artifacts/*
+
+      - name: Attach to Release
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: artifacts/*
+          fail_on_unmatched_files: false
+          body: |
+            Windows 安装包，由 CI 在 `windows-latest` 上构建。
+
+            **未做代码签名**：首次运行 Windows 可能弹 SmartScreen「未知发布者」，
+            点「仍要运行」即可。需要企业内分发请自行签名。

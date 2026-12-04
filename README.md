@@ -79,7 +79,7 @@ sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicat
 
 ### 开发与构建
 
-暂未提供预编译安装包，请从源码构建。
+Windows 安装包（`.exe` / `.msi`）在 [Releases](https://github.com/gupingan/viz-annotate/releases) 下载，由 CI 构建。安装包未做代码签名，首次运行 Windows 可能提示「未知发布者」。也可以从源码构建：
 
 ```sh
 pnpm install        # 安装依赖

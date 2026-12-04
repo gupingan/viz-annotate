@@ -79,7 +79,7 @@ sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicat
 
 ### Develop and build
 
-No prebuilt binaries are published yet; build from source.
+Windows installers (`.exe` / `.msi`) are attached to [Releases](https://github.com/gupingan/viz-annotate/releases) and built by CI. They are unsigned, so Windows may show an "unknown publisher" prompt on first run. To build from source instead:
 
 ```sh
 pnpm install        # install dependencies

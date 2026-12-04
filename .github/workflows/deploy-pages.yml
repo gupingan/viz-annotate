@@ -1,0 +1,80 @@
+name: Deploy Pages
+
+# 文档站与演示站必须走同一条 workflow、同一个产物。
+# actions/deploy-pages 每次部署都会用上传的 artifact 整体替换站点，
+# 两条 workflow 各发各的就会互相覆盖：demo 的产物落在站点根，
+# 于是 /viz-annotate/ 变成 demo 首页、/viz-annotate/demo/assets/* 全 404。
+# 正确做法是把两份构建结果拼成一棵 site/ 树再上传。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/engine-demo/**'
+      - 'apps/engine-docs/**'
+      - 'packages/canvas-engine/src/**'
+      - 'packages/canvas-vue/src/**'
+      - 'packages/types/**'
+      - 'packages/ui/**'
+      - 'packages/utils/**'
+      - '.github/workflows/deploy-pages.yml'
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # 文档站的 base 写死在 .vitepress/config.ts，产物直接就是站点根
+      - name: Build docs
+        run: pnpm docs:build
+
+      # 演示站挂在子路径，base 由构建时注入
+      - name: Build demo
+        run: pnpm --filter @viz-annotate/engine-demo build
+        env:
+          BASE_URL: /viz-annotate/demo/
+
+      - name: Assemble site
+        run: |
+          mkdir -p site/demo
+          cp -r apps/engine-docs/.vitepress/dist/. site/
+          cp -r apps/engine-demo/dist/. site/demo/
+          ls site | head
+          test -f site/index.html
+          test -f site/demo/index.html
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
