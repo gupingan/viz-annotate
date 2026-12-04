@@ -177,6 +177,20 @@ Six end-to-end cases in `apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the same two suites: a Node 20 / 22 matrix for type checking, builds and frontend tests, plus a separate Rust job for the backend.
 
+## Performance
+
+These numbers come from the demo site's `/bench` page (`pnpm engine-demo` → Bench in the nav → measure → copy Markdown). Shapes fill a 1160×640 viewport, `pixelRatio` is pinned to 1, and coordinates come from a fixed-sequence generator. Measured on Windows with Chrome 158, 20 logical cores.
+
+| Shapes | Mean frame | P95 frame | Mean pick | Mean box-select |
+| -----: | ---------: | --------: | --------: | --------------: |
+|    200 |    0.93 ms |   1.60 ms |   0.006 ms |        0.037 ms |
+|   1000 |    2.68 ms |   3.20 ms |   0.009 ms |        0.041 ms |
+|   3000 |    8.72 ms |   9.90 ms |   0.019 ms |        0.134 ms |
+
+- One frame includes both the scene canvas and the hit canvas, and scales roughly linearly with shape count; 3000 shapes still fit inside the 16.7 ms budget for 60 fps
+- Picking is one O(1) pixel read plus a scene-graph walk matching `colorKeyNumber`; at 3000 nodes it costs 0.019 ms, so the walk is nowhere near the bottleneck
+- Box selection compares `getWorldAABB()` per shape: 0.13 ms at 3000 shapes
+
 ## Python SDK
 
 `apps/desktop/src-tauri/assets/viz_sdk.py` ships with the application; user scripts `import` it to talk to the backend:

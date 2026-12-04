@@ -177,6 +177,21 @@ cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml   # 后端
 
 CI（[.github/workflows/ci.yml](.github/workflows/ci.yml)）跑同样的两组检查：Node 20 / 22 矩阵做类型检查、构建与前端测试，Rust job 单独跑后端测试。
 
+## 性能
+
+数字来自演示站的 `/bench` 页（`pnpm engine-demo` → 导航 Bench → 开始测量 → 复制 Markdown）。
+形状铺满 1160×640 视口，`pixelRatio` 钉在 1，坐标由定种子序列生成，测量机是 Windows + Chrome 158（20 核）。
+
+| 形状数 | 帧时长均值 | 帧时长 P95 | 拾取均值 | 框选均值 |
+| -----: | ---------: | ---------: | -------: | -------: |
+|    200 |    0.93 ms |    1.60 ms | 0.006 ms |  0.037 ms |
+|   1000 |    2.68 ms |    3.20 ms | 0.009 ms |  0.041 ms |
+|   3000 |    8.72 ms |    9.90 ms | 0.019 ms |  0.134 ms |
+
+- 一次帧时长含场景画布与命中画布两次重绘，随形状数近似线性；3000 个形状仍在 60fps 的 16.7ms 预算内
+- 拾取是一次 O(1) 像素读加一趟场景图遍历（按 `colorKeyNumber` 找形状），3000 节点下 0.019ms，遍历还远不构成瓶颈
+- 框选逐个比对 `getWorldAABB()`，3000 形状 0.13ms
+
 ## Python SDK
 
 `apps/desktop/src-tauri/assets/viz_sdk.py` 随应用打包，用户脚本 `import` 它与后端通信：
