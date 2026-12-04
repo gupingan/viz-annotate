@@ -38,16 +38,9 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # ort-sys 的 copy-dylibs 会把解包出的 onnxruntime 放进 target/release 以及它的
-      # examples/ 与 deps/ 子目录（build/dynamic_link.rs 从 OUT_DIR 往上数三级再拼两个
-      # 子目录）。全新 runner 上 target/release/examples 不存在，Windows 因此回
-      # ERROR_PATH_NOT_FOUND(3) 而不是 FILE_NOT_FOUND(2)：缺的是目录不是文件。
-      - name: Precreate cargo output directories
-        shell: bash
-        run: |
-          mkdir -p apps/desktop/src-tauri/target/release/examples
-          mkdir -p apps/desktop/src-tauri/target/release/deps
-
+      # 不预建目录、也不开开发者模式：那两次尝试都没命中真因。
+      # ort-sys 的 copy-dylibs 已在 Cargo.toml 里关掉，会 panic 的拷库代码不再参与编译；
+      # 预编译包走静态链接，运行时不需要 onnxruntime.dll。
       # beforeBuildCommand 会跑根 pnpm build，workspace 包与前端产物一起出
       - name: Build installers
         run: pnpm tauri:build

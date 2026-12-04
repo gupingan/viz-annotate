@@ -31,7 +31,19 @@ walkdir = "2"
 image = { version = "0.25" }
 base64 = "0.22"
 dirs = "5"
-ort = "=2.0.0-rc.12"
+# copy-dylibs 关掉：它只把解包出的 onnxruntime 动态库拷到 target 的子目录，
+# 而 ort-sys 那段代码假定目标目录已存在，在干净的 CI target 上直接 panic。
+# 预编译包走的是静态链接（rustc-link-lib=static=onnxruntime），运行时不需要那个 DLL，
+# 仓库里也没有任何代码或 bundle resources 引用它。
+# 其余默认特性原样保留：std, ndarray, tracing, download-binaries, tls-native, api-24。
+ort = { version = "=2.0.0-rc.12", default-features = false, features = [
+    "std",
+    "ndarray",
+    "tracing",
+    "download-binaries",
+    "tls-native",
+    "api-24",
+] }
 ndarray = "0.16"
 reqwest = { version = "0.12", features = ["json", "multipart", "rustls-tls", "stream"], default-features = false }
 quick-xml = "0.36"
