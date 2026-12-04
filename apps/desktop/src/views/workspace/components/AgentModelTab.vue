@@ -198,7 +198,7 @@ async function remove() {
             class="h-7 w-7 border p-0"
             :title="t('agent.model.list')"
           >
-            <Icon name="clock" :size="13" />
+            <Icon name="list" :size="13" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-[240px]">

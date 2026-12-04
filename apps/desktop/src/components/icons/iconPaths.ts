@@ -19,6 +19,7 @@ export type IconName =
   | 'spinner'
   | 'check'
   | 'clock'
+  | 'list'
   | 'undo'
   | 'x-circle'
   | 'drag-handle'
@@ -87,6 +88,8 @@ export const iconPaths: Record<IconName, string> = {
   spinner: '<circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 019.95 9"/>',
 
   clock: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 13.8"/>',
+  list:
+    '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
   undo: '<polyline points="2 5 2 11 8 11"/><path d="M4.2 15a8.5 8.5 0 1 0 2-8.9L2 11"/>',
   check: '<polyline points="20 6 9 17 4 12"/>',
 
