@@ -135,7 +135,7 @@ python-sdk-template.ts[LC4T]: F:Exports the default inline Python prediction scr
 
 ===D:/AppItems/Webfront/viz-annotate/apps/desktop/src/components/icons/===
 Icon.vue[CU5T]: F:Renders a named 24px outline icon from iconPaths, with size and rotation props applied to the svg | R:code:apps/desktop/src/components/icons/iconPaths.ts,code:apps/desktop/src/components/icons/index.ts | A:name,size,rotate | S:Path markup is injected with v-html, so a typo in a path string renders nothing instead of failing
-iconPaths.ts[CU6S]: F:Maps each IconName to its inline SVG path markup for the 24px outline icon set used across the desktop UI | R:code:apps/desktop/src/components/icons/Icon.vue,code:apps/desktop/src/components/icons/index.ts | A:iconPaths,IconName | S:IconName and the record are declared separately, so adding a union member without a matching path key fails at the map site
+iconPaths.ts[CU6S]: F:Maps each IconName to its inline SVG path markup for the 24px outline icon set used across the desktop UI | R:code:apps/desktop/src/components/icons/Icon.vue,code:apps/desktop/src/components/icons/index.ts | A:iconPaths,IconName | S:IconName and the record are declared apart, so a union member without a path key fails at the map. Icon.vue paints with round line caps: a dot needs a zero-length line (x to x+0.01).
 index.ts[CU3T]: F:Re-exports the Icon component, the IconName type, and the iconPaths record | R:code:apps/desktop/src/components/icons/Icon.vue,code:apps/desktop/src/components/icons/iconPaths.ts | A:Icon,IconName,iconPaths | S:New icons still need re-exporting from this barrel
 
 ===D:/AppItems/Webfront/viz-annotate/apps/desktop/src/components/shared/===

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-12-04T05:20:00Z",
+  "updated_at": "2026-12-04T05:37:39Z",
   "files": {
     ".changeset/button-hover-no-color-overshoot.md": {
       "sha256": "809fd65bd78345a7d14faf2cb05bd82660f9d492cc9ea3ae9d07634a30e351f4",
@@ -120,9 +120,9 @@
       "normalized_sha256": "c67e553944dee7c8c1f103928409d08b2f0f849b5aeb247a7b167a4d35991fb3"
     },
     "aoci.code.txt": {
-      "sha256": "0bc03a04c3794d5eee1ca6e6063140ab24bc7f9f369b8ba8ab8c59b4f31b8d26",
-      "size": 296822,
-      "normalized_sha256": "0bc03a04c3794d5eee1ca6e6063140ab24bc7f9f369b8ba8ab8c59b4f31b8d26"
+      "sha256": "1fd1f47a9c267bdcda35c5fb8888d5baea80e99b77c3544a98b9e69610dcdbb2",
+      "size": 296881,
+      "normalized_sha256": "1fd1f47a9c267bdcda35c5fb8888d5baea80e99b77c3544a98b9e69610dcdbb2"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -826,9 +826,9 @@
       "normalized_sha256": "e36a312301a3d94bf9cb09448164fffd35c8a4e82faf6d123bb319b489da21ca"
     },
     "apps/desktop/src/components/icons/iconPaths.ts": {
-      "sha256": "bcc1bfd325916009bd3c43e696339977c3c2da787e743f7352cec9c14fab501e",
-      "size": 6088,
-      "normalized_sha256": "bcc1bfd325916009bd3c43e696339977c3c2da787e743f7352cec9c14fab501e"
+      "sha256": "2623b9b0f2446b106fb41d0e0f078a0a3da4bb8871caacbeb3ddaff9c019bc3a",
+      "size": 6345,
+      "normalized_sha256": "2623b9b0f2446b106fb41d0e0f078a0a3da4bb8871caacbeb3ddaff9c019bc3a"
     },
     "apps/desktop/src/components/icons/index.ts": {
       "role": "index",
@@ -1224,9 +1224,9 @@
       "normalized_sha256": "8b8f22036d6cb4a3b58342e8e0c7169406db13cb97a59f12db19d35bc561a753"
     },
     "apps/desktop/src/views/workspace/components/AgentModelTab.vue": {
-      "sha256": "f9339e1ddeb6682f4feb24b9889a3eb81a769cb5cc9aa388e800df0503dd2a39",
-      "size": 11222,
-      "normalized_sha256": "f9339e1ddeb6682f4feb24b9889a3eb81a769cb5cc9aa388e800df0503dd2a39"
+      "sha256": "5c7e5dc03b59faad1ddb226b0e49c253c603782da7039142271054ee3df672b0",
+      "size": 11221,
+      "normalized_sha256": "5c7e5dc03b59faad1ddb226b0e49c253c603782da7039142271054ee3df672b0"
     },
     "apps/desktop/src/views/workspace/components/AgentPanel.vue": {
       "sha256": "a716696ae1b9d3c2fa00210613836f0ca47ef444cfdabfe44a1ff5cbc3123b47",
