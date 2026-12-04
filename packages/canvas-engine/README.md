@@ -1,5 +1,8 @@
 # @viz-annotate/canvas-engine
 
+[![npm](https://img.shields.io/npm/v/@viz-annotate/canvas-engine)](https://www.npmjs.com/package/@viz-annotate/canvas-engine)
+[![license: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+
 A high-performance, framework-agnostic 2D canvas engine for building annotation tools.
 
 ## Features

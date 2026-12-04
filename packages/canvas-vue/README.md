@@ -1,5 +1,8 @@
 # @viz-annotate/canvas-vue
 
+[![npm](https://img.shields.io/npm/v/@viz-annotate/canvas-vue)](https://www.npmjs.com/package/@viz-annotate/canvas-vue)
+[![license: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+
 Vue 3 bridge for `@viz-annotate/canvas-engine`. Provides composables and components for integrating the canvas engine into Vue applications.
 
 ## Features

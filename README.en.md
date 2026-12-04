@@ -1,5 +1,9 @@
 # viz-annotate
 
+[![CI](https://github.com/gupingan/viz-annotate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gupingan/viz-annotate/actions/workflows/ci.yml)
+[![npm: canvas-engine](https://img.shields.io/npm/v/@viz-annotate/canvas-engine)](https://www.npmjs.com/package/@viz-annotate/canvas-engine)
+[![license: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+
 [English](README.en.md) · [简体中文](README.md)
 
 A cross-platform desktop image annotation tool built on **Tauri v2 + Vue 3 + TypeScript + Rust**.
