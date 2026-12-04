@@ -1,5 +1,7 @@
 # viz-annotate
 
+[English](README.en.md) · 简体中文
+
 跨平台桌面图像标注工具，基于 **Tauri v2 + Vue 3 + TypeScript + Rust**。
 
 支持矩形、多边形、点、线段、圆、椭圆、OBB 与姿态关键点等十类标注对象，导出 YOLO / COCO / VOC / CSV / JSON，内置三种 AI 辅助标注后端与一个对话式标注 Agent，并通过 WebDAV 做多设备云同步。
@@ -9,7 +11,7 @@
 ### 标注
 
 - 十种标注对象：`rectangle` / `polygon` / `point` / `line` / `circle` / `ellipse` / `obb` / `fixed_obb` / `line_obb` / `pose`
-- 十一种绘图工具，含定宽矩形、定宽 OBB、定长 OBB 等按约束落点的变体
+- 十四种内置工具，其中十二种负责落形状，含定宽矩形、定宽 OBB、定长 OBB 等按约束落点的变体
 - 五种任务类型：目标检测、实例分割、姿态估计、旋转目标检测、自由模式
 - 分组与嵌套组合、单对象锁定与隐藏
 - 无限撤销重做、对齐吸附、标尺与准星、可自定义快捷键
@@ -101,8 +103,7 @@ viz-annotate/
 │   ├── types/              # 共享 TS 类型
 │   ├── utils/              # 工具函数
 │   └── i18n/               # 国际化
-├── sdk_examples/           # Python SDK 示例
-└── scripts/                # 发布脚本
+└── sdk_examples/           # Python SDK 示例
 ```
 
 ## 数据流
@@ -145,7 +146,6 @@ pnpm tauri:icon       # 由 icon.png 重新生成各平台图标
 
 pnpm build            # 全仓库构建
 pnpm type-check       # 类型检查
-pnpm lint             # Lint
 pnpm test             # 全部测试
 pnpm format           # Prettier 格式化
 pnpm format:check     # 检查格式化
@@ -211,14 +211,9 @@ WebDAV 密码明文保存在本机 `settings.json`，不加密。这是有意的
 
 ## 开源发布
 
-公开分支只带源码与文档，内部开发资产与本机配置不随分支发布：
-
-```sh
-bash scripts/make-public-branch.sh   # 默认切出 public 分支
-git push -u origin public
-```
-
-脚本会剔除内部开发资产（仓库认知索引、开发约定文档、MCP 配置）与发布脚本本身，并把它们追加进 `.gitignore`。推之前照脚本末尾列出的检查命令确认干净。
+公开分支只带源码与文档：仓库认知索引、开发约定文档、MCP 配置与发布脚本留在内部开发线，
+不随公开分支发布。做法是从主线切出一条只含前者的分支再推，分支名用 `main`——
+`.changeset/config.json` 的 `baseBranch` 与 `.github/workflows/` 下四条流水线都指着它。
 
 ## 设计模式
 
