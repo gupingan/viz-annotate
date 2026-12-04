@@ -116,6 +116,13 @@ import { RouterView, RouterLink } from 'vue-router';
         >
           Pose
         </RouterLink>
+        <RouterLink
+          to="/bench"
+          class="rounded px-2 py-1 transition-colors hover:bg-hover"
+          active-class="bg-active text-primary"
+        >
+          Bench
+        </RouterLink>
       </nav>
     </header>
 

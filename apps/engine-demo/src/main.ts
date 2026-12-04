@@ -84,6 +84,11 @@ const router = createRouter({
       name: 'pose',
       component: () => import('./views/PoseDemo.vue'),
     },
+    {
+      path: '/bench',
+      name: 'bench',
+      component: () => import('./views/BenchDemo.vue'),
+    },
   ],
 });
 
