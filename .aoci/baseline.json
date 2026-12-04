@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-12-04T15:32:50Z",
+  "updated_at": "2026-12-04T16:05:16Z",
   "files": {
     ".changeset/README.md": {
       "sha256": "b63d126ac7a47b3822ad750e799d8f2a5df042476d8c7212e4142f9178b19229",
@@ -55,26 +55,24 @@
       "normalized_sha256": "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c"
     },
     ".github/workflows/ci.yml": {
-      "sha256": "03dfd6fe6e84343946d9c4f5a5ccf8716b4e7c6408511955768f2aee4554a855",
-      "size": 1377,
-      "normalized_sha256": "03dfd6fe6e84343946d9c4f5a5ccf8716b4e7c6408511955768f2aee4554a855"
+      "sha256": "a0abe1a0fc517a9d6e56aa9cf5a5b1edb07f1f1c6ebe1375555acbf537922162",
+      "size": 1342,
+      "normalized_sha256": "a0abe1a0fc517a9d6e56aa9cf5a5b1edb07f1f1c6ebe1375555acbf537922162"
     },
     ".github/workflows/deploy-demo.yml": {
-      "role": "index",
-      "sha256": "246f1fc24c4efb187c4a115ae4202382b12e3b835c5d66e373fe87a19afc8985",
-      "size": 1229,
-      "normalized_sha256": "246f1fc24c4efb187c4a115ae4202382b12e3b835c5d66e373fe87a19afc8985"
+      "sha256": "fe84ffa474f75e3e6e90ccc5be2947b4bb8c737f1424e76ac8a0d63e2f6dace2",
+      "size": 1194,
+      "normalized_sha256": "fe84ffa474f75e3e6e90ccc5be2947b4bb8c737f1424e76ac8a0d63e2f6dace2"
     },
     ".github/workflows/deploy-docs.yml": {
-      "role": "index",
-      "sha256": "99f4ae8e28553310ed39fc96a2e0c0f72dc751769c9eedf3f368ee78f9a6497b",
-      "size": 1110,
-      "normalized_sha256": "99f4ae8e28553310ed39fc96a2e0c0f72dc751769c9eedf3f368ee78f9a6497b"
+      "sha256": "fad76043e347bb409530a2837f4137aa814713238c95848b231086e7594499a0",
+      "size": 1075,
+      "normalized_sha256": "fad76043e347bb409530a2837f4137aa814713238c95848b231086e7594499a0"
     },
     ".github/workflows/release.yml": {
-      "sha256": "809903d7615503e20f6ed6dfe7ec7860f37b391ffb971c95b01ec41d9e0e6616",
-      "size": 1112,
-      "normalized_sha256": "809903d7615503e20f6ed6dfe7ec7860f37b391ffb971c95b01ec41d9e0e6616"
+      "sha256": "4349feac4936a316223250f7c746ddec0feb43c0393abf810a517403f68fca37",
+      "size": 1077,
+      "normalized_sha256": "4349feac4936a316223250f7c746ddec0feb43c0393abf810a517403f68fca37"
     },
     ".gitignore": {
       "sha256": "75a72ad87a1a071e6dc62233ad8aeb448fcbb995be65365aadb20fef97582857",
@@ -130,9 +128,9 @@
       "normalized_sha256": "5912d57e1bf5089755c5fede1f2d8e1a2d831a8961a26e073aa55109126df6a8"
     },
     "aoci.code.txt": {
-      "sha256": "3e3753e3797ac2c39d615cfa207cf99d83d485621e1c1b992a7ab6790f756f32",
-      "size": 296785,
-      "normalized_sha256": "3e3753e3797ac2c39d615cfa207cf99d83d485621e1c1b992a7ab6790f756f32"
+      "sha256": "77cc2a7a9fdbfb6406d8a8dcf7f8e87113a915d2d3756e542c4eac4e19eb300f",
+      "size": 297059,
+      "normalized_sha256": "77cc2a7a9fdbfb6406d8a8dcf7f8e87113a915d2d3756e542c4eac4e19eb300f"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -250,9 +248,9 @@
       "normalized_sha256": "c3b25206a3f15272983eceaf9a9c3f6333ad5faec82f070e3c5d02cdc2a8a4df"
     },
     "apps/desktop/src-tauri/src/commands/settings.rs": {
-      "sha256": "3a3af66c07bb2aba5d03d8c9c09722dd667e0c0e73a9d6dabcee3fc79038eb2e",
-      "size": 4746,
-      "normalized_sha256": "3a3af66c07bb2aba5d03d8c9c09722dd667e0c0e73a9d6dabcee3fc79038eb2e"
+      "sha256": "5dcb4cdbd8637419ce3c485541c0101b3b26f325aea13799c0ea646dca48a031",
+      "size": 4871,
+      "normalized_sha256": "5dcb4cdbd8637419ce3c485541c0101b3b26f325aea13799c0ea646dca48a031"
     },
     "apps/desktop/src-tauri/src/commands/sync.rs": {
       "sha256": "70d97868fcec43120a635ecf4d1831fb76da28402050ff61a20b861cdc72573d",
