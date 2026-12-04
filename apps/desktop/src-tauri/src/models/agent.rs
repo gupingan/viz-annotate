@@ -8,7 +8,7 @@ use super::error::AppMessage;
 use super::project::{Annotation, LabelDef};
 use crate::versioned::VersionedConfig;
 /// agent.json 的 schema 版本
-pub const CURRENT_AGENT_CONFIG_VERSION: u32 = 2;
+pub const CURRENT_AGENT_CONFIG_VERSION: u32 = 1;
 
 /// 会话记录的 schema 版本
 pub const CURRENT_SESSION_VERSION: u32 = 1;
@@ -179,22 +179,6 @@ impl VersionedConfig for AgentConfig {
     const LABEL: &str = crate::persist::AGENT_CONFIG_FILE;
     fn set_version(&mut self, v: u32) {
         self.version = v;
-    }
-
-    fn migrate_step(from: u32, raw: &mut serde_json::Value) {
-        if from == 1 {
-            // v1 -> v2：provider 这个键名在同步配置里指云端厂商，
-            // 这里存的是接口方言，改名 dialect
-            if let Some(models) = raw.get_mut("models").and_then(|m| m.as_array_mut()) {
-                for m in models {
-                    if let Some(obj) = m.as_object_mut() {
-                        if let Some(v) = obj.remove("provider") {
-                            obj.insert("dialect".into(), v);
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -473,19 +457,6 @@ mod tests {
         assert_eq!(cfg.models[0].dialect, DIALECT_ANTHROPIC);
         assert_eq!(cfg.models[0].max_tokens, 8192);
         assert_eq!(cfg.models[0].effort, "", "缺字段读成空，交给端点默认");
-    }
-
-    /// v1 的 models[].provider 升级到 v2 变成 dialect，值不丢
-    #[test]
-    fn v1_provider_key_becomes_dialect() {
-        let cfg: AgentConfig = crate::versioned::adopt(serde_json::json!({
-            "version": 1,
-            "models": [{ "id": "a", "name": "A", "provider": "openai" }]
-        }))
-        .unwrap();
-
-        assert_eq!(cfg.version, CURRENT_AGENT_CONFIG_VERSION);
-        assert_eq!(cfg.models[0].dialect, DIALECT_OPENAI);
     }
 
     /// 会话同样走 adopt，缺字段补默认值

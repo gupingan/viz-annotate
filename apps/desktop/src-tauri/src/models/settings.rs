@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use crate::versioned::{VersionedConfig, merge_missing_fields};
 
 /// settings.json 的 schema 版本
-pub const CURRENT_SETTINGS_VERSION: u32 = 4;
+pub const CURRENT_SETTINGS_VERSION: u32 = 1;
 
 // ======================== 工作区 — 画布绘制 ========================
 
@@ -539,130 +539,11 @@ impl VersionedConfig for AppSettings {
             serde_json::to_value(AppSettings::default()).expect("AppSettings::default 必可序列化");
         merge_missing_fields(raw, &def);
     }
-    fn migrate_step(from: u32, raw: &mut serde_json::Value) {
-        if from == 1 {
-            // 迁移说明 v1 -> ~
-            // 1. 根据 webdav 中的 enabled 决定同步选项
-            // 2，移除 webdav 中的 enabled 键
-            let was_on = raw
-                .get("webdav")
-                .and_then(|w| w.get("enabled"))
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
-
-            if was_on {
-                raw["syncProvider"] = serde_json::json!("webdav");
-            }
-
-            if let Some(w) = raw.get_mut("webdav").and_then(|w| w.as_object_mut()) {
-                w.remove("enabled");
-            }
-        }
-        if from == 2 {
-            // v2 只有一份 webdav，WebDAV 与坚果云共用它。
-            // 归位看 syncProvider；没开同步就按地址认，地址是哪家的就归哪家
-            let old = raw.as_object_mut().and_then(|m| m.remove("webdav"));
-            if let Some(old) = old {
-                let endpoint = old.get("endpoint").and_then(|v| v.as_str());
-                let slot = match raw.get("syncProvider").and_then(|v| v.as_str()) {
-                    Some("webdav") => "webdav",
-                    Some("nutstore") => "nutstore",
-                    _ if endpoint == Some(NUTSTORE_ENDPOINT) => "nutstore",
-                    _ => "webdav",
-                };
-                if let Some(providers) = raw.get_mut("providers").and_then(|p| p.as_object_mut()) {
-                    providers.insert(slot.to_string(), old);
-                }
-            }
-        }
-        if from == 3 {
-            // v3 -> v4：准星线宽改名 crosshairWidth，与画笔线宽 lineWidth 分开
-            if let Some(aux) = raw
-                .get_mut("workspace")
-                .and_then(|w| w.get_mut("drawing"))
-                .and_then(|d| d.get_mut("auxiliary"))
-                .and_then(|a| a.as_object_mut())
-            {
-                if let Some(v) = aux.remove("lineWidth") {
-                    aux.insert("crosshairWidth".into(), v);
-                }
-            }
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::versioned::adopt;
-
-    #[test]
-    fn v1_webdav_enabled_folds_into_sync_provider() {
-        let raw = serde_json::json!({
-            "version": 1,
-            "webdav": { "enabled": true, "endpoint": "https://dav.example.com/dav/" }
-        });
-        let s: AppSettings = adopt(raw).unwrap();
-        assert_eq!(s.sync_provider, SyncProvider::WebDav);
-        assert_eq!(s.providers.webdav.endpoint, "https://dav.example.com/dav/");
-        assert_eq!(s.version, CURRENT_SETTINGS_VERSION);
-    }
-
-    #[test]
-    fn v1_disabled_stays_none() {
-        let raw = serde_json::json!({ "version": 1, "webdav": { "enabled": false } });
-        let s: AppSettings = adopt(raw).unwrap();
-        assert_eq!(s.sync_provider, SyncProvider::None);
-    }
-
-    /// v2 那一份是给两家共用的，归位看当前启用的是哪家
-    #[test]
-    fn v2_shared_block_follows_the_active_provider() {
-        let raw = serde_json::json!({
-            "version": 2,
-            "syncProvider": "nutstore",
-            "webdav": { "endpoint": NUTSTORE_ENDPOINT, "username": "me", "password": "pw" }
-        });
-        let s: AppSettings = adopt(raw).unwrap();
-        assert_eq!(s.providers.nutstore.username, "me");
-        assert!(
-            s.providers.webdav.endpoint.is_empty(),
-            "另一家不该被带上东西"
-        );
-    }
-
-    /// 没开同步就没有归属，按地址认
-    #[test]
-    fn v2_unassigned_block_follows_the_endpoint() {
-        let nutstore = serde_json::json!({
-            "version": 2,
-            "webdav": { "endpoint": NUTSTORE_ENDPOINT, "username": "me" }
-        });
-        let s: AppSettings = adopt(nutstore).unwrap();
-        assert_eq!(s.providers.nutstore.username, "me");
-
-        let custom = serde_json::json!({
-            "version": 2,
-            "webdav": { "endpoint": "http://nas:5005/dav/", "username": "nas" }
-        });
-        let s: AppSettings = adopt(custom).unwrap();
-        assert_eq!(s.providers.webdav.username, "nas");
-        assert_eq!(s.providers.nutstore.username, "");
-    }
-
-    /// v3 的 auxiliary.lineWidth 升到 v4 变成 crosshairWidth，值不丢
-    #[test]
-    fn v3_auxiliary_line_width_renames() {
-        let s: AppSettings = adopt(serde_json::json!({
-            "version": 3,
-            "workspace": { "drawing": { "auxiliary": { "lineWidth": 2.5 } } }
-        }))
-        .unwrap();
-
-        assert_eq!(s.version, CURRENT_SETTINGS_VERSION);
-        assert_eq!(s.workspace.drawing.auxiliary.crosshair_width, 2.5);
-        assert_eq!(s.workspace.drawing.line_width, 2.0, "画笔线宽不受影响");
-    }
 
     #[test]
     fn providers_keep_their_own_settings() {

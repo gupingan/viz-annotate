@@ -163,7 +163,7 @@ cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml   # backend
 
 | Scope                    |   Tests |
 | ------------------------ | ------: |
-| Rust (`src-tauri`)       |     235 |
+| Rust (`src-tauri`)       |     225 |
 | `packages/canvas-engine` |     337 |
 | `packages/composables`   |     159 |
 | `packages/ui`            |      38 |
@@ -173,7 +173,7 @@ cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml   # backend
 | `packages/i18n`          |       4 |
 | **Frontend total**       | **733** |
 
-Six end-to-end cases in `apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs` need a local model and sample images from `test_models/`, which is not distributed with the repository. When that directory is missing they skip automatically and the remaining 229 run.
+Six end-to-end cases in `apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs` need a local model and sample images from `test_models/`, which is not distributed with the repository. When that directory is missing they skip automatically and the remaining 219 run.
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the same two suites: a Node 20 / 22 matrix for type checking, builds and frontend tests, plus a separate Rust job for the backend.
 
@@ -262,7 +262,8 @@ Tokens live in one place: [apps/desktop/src/styles/tailwind.css](apps/desktop/sr
 - Field naming is camelCase across the boundary: every struct crossing IPC, disk or the cloud carries `#[serde(rename_all = "camelCase")]`, the TypeScript side mirrors it verbatim, and `wireNames.test.ts` parses the Rust structs and TS interfaces to compare them, including command parameter names
 - **Two external protocols are the exception**: the Python SDK (`label_name` in `viz_sdk.submit()`, absorbed by serde aliases on `PredictResult`) and the agent tool schema (`annotation_type`, `label_id` and friends in `llm/tools.rs`, mapped to camelCase fields by `WIRE_TO_FIELD` in `annotationInput.ts`)
 - **No compatibility for old spellings**: `cfg.json`, `records/*.json` and `predict.json` accept camelCase only, so files written before a rename cannot be read back. Development data was converted in one pass
-- **Renames ride on migration steps**: the later renames all ship a `migrate_step`, so local files upgrade automatically on read — `models[].provider` → `dialect` in `agent.json` (v1→v2), `provider` → `backend` in `predict.json` (v2→v3), `auxiliary.lineWidth` → `crosshairWidth` in `settings.json` (v3→v4). Cloud copies do not go through migration, so anything pushed before a rename has to be pushed again
+- **Config schema versions start at 1**: three fields were renamed during development (`models[].provider` → `dialect` in `agent.json`, `provider` → `backend` in `predict.json`, `auxiliary.lineWidth` → `crosshairWidth` in `settings.json`), each with a `migrate_step` at the time. Local files already carry the final field names, so the first release resets every schema's `CURRENT` to 1 and deletes those steps. `adopt` re-stamps a version above `CURRENT` rather than failing, so already-migrated files still load; files frozen at an intermediate version are no longer rewritten
+- **The pipeline is still there for the next rename**: `adopt` in `versioned.rs` reads the version, fills defaults, runs `migrate_step` per level, drops unknown keys and stamps `CURRENT`
 
 ## License
 

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::versioned::VersionedConfig;
 
 /// cfg.json 的 schema 版本
-pub const CURRENT_PROJECT_CONFIG_VERSION: u32 = 4;
+pub const CURRENT_PROJECT_CONFIG_VERSION: u32 = 1;
 /// record/<image>.json 的 schema 版本
 pub const CURRENT_RECORD_VERSION: u32 = 1;
 /// deleted.json 的 schema 版本
@@ -157,16 +157,6 @@ impl VersionedConfig for ProjectConfig {
     const LABEL: &str = crate::persist::CFG_FILE;
     fn set_version(&mut self, v: u32) {
         self.version = v;
-    }
-    fn migrate_step(from: u32, raw: &mut serde_json::Value) {
-        if from == 1 {
-            // v1 没有 cloudSync，补 false
-            if let Some(obj) = raw.as_object_mut() {
-                obj.entry("cloudSync".to_string())
-                    .or_insert(serde_json::json!(false));
-            }
-        }
-        // v2 没有 sync_predict，#[serde(default)] 补 false，无需迁移
     }
 }
 

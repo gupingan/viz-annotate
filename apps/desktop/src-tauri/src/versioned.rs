@@ -4,6 +4,8 @@
 //! 1. `version` 缺省读作 0。缺省成 CURRENT 等于「老文件永远跳过迁移」
 //! 2. 任何来源（本地文件、云端拉取）都走 `adopt`，出口永远是本客户端 schema
 //! 3. 加字段用 `#[serde(default)]` 就够；改语义（改名/拆字段/换单位）才写 `migrate_step`
+//! 首个正式版把各 schema 的 CURRENT 都归到 1，开发期写下的迁移步骤一并清掉：
+//! 本机的配置早已是最终字段。高于 CURRENT 的 version 不报错，adopt 只把它盖回 CURRENT。
 //! AnnotationRecord 没有 fill_defaults，新增字段一律带 #[serde(default)]；
 //! AppSettings 有 merge_missing_fields，两者补默认值的路径不同。
 //! 常量名：CURRENT_{文件名大写}[_CONFIG]_VERSION，定义在对应模型文件里、struct 上方
