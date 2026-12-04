@@ -53,9 +53,14 @@ export const sections: SettingsSections[] = [
         searchKey: 'auxiliary crosshair guidelines color width style',
       },
       {
-        id: 'workspace-canvas',
-        titleKey: 'settings.sidebar.canvas',
-        searchKey: 'canvas ruler grid snap snapping edge guide',
+        id: 'workspace-ruler',
+        titleKey: 'settings.sidebar.ruler',
+        searchKey: 'ruler indicator guide coordinates tick',
+      },
+      {
+        id: 'workspace-snap',
+        titleKey: 'settings.sidebar.snap',
+        searchKey: 'snap snapping grid edge magnet size',
       },
       {
         id: 'workspace-drawing',

@@ -6,8 +6,8 @@ const h = useSettingsSections();
 
 /** 每条测试自带两行设置项，跑完撤掉，别污染下一条 */
 function withRows(run: () => void) {
-  h.registerRow('t-1', 'workspace-canvas', '网格大小 每格多少像素');
-  h.registerRow('t-2', 'workspace-canvas', '启用标尺 在画布边上显示刻度');
+  h.registerRow('t-1', 'workspace-snap', '网格大小 每格多少像素');
+  h.registerRow('t-2', 'workspace-snap', '启用标尺 在画布边上显示刻度');
   try {
     run();
   } finally {
@@ -30,53 +30,53 @@ describe('设置搜索', () => {
     setLocale('zh-cn');
     h.searchQuery.value = '主题';
     expect(h.isCardSearched('general-theme')).toBe(true);
-    expect(h.isCardSearched('workspace-canvas')).toBe(false);
+    expect(h.isCardSearched('workspace-snap')).toBe(false);
   });
 
   it('中文能搜到设置项里的字', () => {
     setLocale('zh-cn');
     withRows(() => {
       h.searchQuery.value = '网格';
-      expect(h.isCardSearched('workspace-canvas')).toBe(true);
+      expect(h.isCardSearched('workspace-snap')).toBe(true);
     });
   });
 
   it('英文别名照样命中', () => {
     h.searchQuery.value = 'snap';
-    expect(h.isCardSearched('workspace-canvas')).toBe(true);
+    expect(h.isCardSearched('workspace-snap')).toBe(true);
     expect(h.isCardSearched('general-theme')).toBe(false);
   });
 
   it('多个词按「与」，缺一个就不算命中', () => {
     withRows(() => {
       h.searchQuery.value = '网格 每格';
-      expect(h.isCardSearched('workspace-canvas')).toBe(true);
+      expect(h.isCardSearched('workspace-snap')).toBe(true);
       h.searchQuery.value = '网格 不存在的词';
-      expect(h.isCardSearched('workspace-canvas')).toBe(false);
+      expect(h.isCardSearched('workspace-snap')).toBe(false);
     });
   });
 
   it('只有命中的那条留着，同卡片的别条收起', () => {
     withRows(() => {
       h.searchQuery.value = '网格';
-      expect(h.isRowSearched('workspace-canvas', '网格大小 每格多少像素')).toBe(true);
-      expect(h.isRowSearched('workspace-canvas', '启用标尺 在画布边上显示刻度')).toBe(false);
+      expect(h.isRowSearched('workspace-snap', '网格大小 每格多少像素')).toBe(true);
+      expect(h.isRowSearched('workspace-snap', '启用标尺 在画布边上显示刻度')).toBe(false);
     });
   });
 
   it('卡片标题命中时整张卡片的行都放出来', () => {
     setLocale('zh-cn');
-    h.searchQuery.value = '画布';
-    expect(h.isCardSearched('workspace-canvas')).toBe(true);
-    expect(h.isRowSearched('workspace-canvas', '跟标题毫无关系的一行')).toBe(true);
+    h.searchQuery.value = '吸附';
+    expect(h.isCardSearched('workspace-snap')).toBe(true);
+    expect(h.isRowSearched('workspace-snap', '跟标题毫无关系的一行')).toBe(true);
   });
 
   it('分组标题命中时整组都放出来', () => {
     setLocale('zh-cn');
     h.searchQuery.value = '工作区';
     expect(h.isSectionCardSearched('workspace')).toBe(true);
-    expect(h.isCardSearched('workspace-canvas')).toBe(true);
-    expect(h.isRowSearched('workspace-canvas', '跟标题毫无关系的一行')).toBe(true);
+    expect(h.isCardSearched('workspace-snap')).toBe(true);
+    expect(h.isRowSearched('workspace-snap', '跟标题毫无关系的一行')).toBe(true);
   });
 
   it('侧栏与主区用同一套判据', () => {

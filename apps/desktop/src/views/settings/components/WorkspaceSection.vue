@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 「工作台」设置区：面板布局、辅助线、标尺、吸附与画布默认尺寸。 */
+/** 「工作台」设置区：面板布局、辅助线、标尺、吸附与绘图对象。 */
 import { computed, reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { XIcon } from '@lucide/vue';
@@ -325,8 +325,8 @@ function onIndicatorColorReset() {
       </BaseSettingRow>
     </BaseSettingCard>
 
-    <!-- 画布：标尺与吸附 -->
-    <BaseSettingCard card-id="workspace-canvas" :title="t('settings.sidebar.canvas')">
+    <!-- 标尺 -->
+    <BaseSettingCard card-id="workspace-ruler" :title="t('settings.sidebar.ruler')">
       <BaseSettingRow
         :label="t('settings.workspace.rulerEnabled')"
         :hint="t('settings.workspace.rulerEnabledHint')"
@@ -383,7 +383,10 @@ function onIndicatorColorReset() {
           </div>
         </template>
       </BaseSettingRow>
-      <BaseSettingDivider />
+    </BaseSettingCard>
+
+    <!-- 吸附：网格开关紧挨网格边长 -->
+    <BaseSettingCard card-id="workspace-snap" :title="t('settings.sidebar.snap')">
       <BaseSettingRow :label="t('settings.workspace.snapEnabled')" actions>
         <template #actions>
           <Switch
@@ -398,20 +401,6 @@ function onIndicatorColorReset() {
         </template>
       </BaseSettingRow>
       <BaseSettingDivider />
-      <BaseSettingRow :label="t('settings.workspace.snapGrid')" actions>
-        <template #actions>
-          <Switch
-            :model-value="appStore.settings.workspace.drawing.snap.gridSnap"
-            @update:model-value="
-              (v: boolean) => {
-                appStore.settings.workspace.drawing.snap.gridSnap = v;
-                save();
-              }
-            "
-          />
-        </template>
-      </BaseSettingRow>
-      <BaseSettingDivider />
       <BaseSettingRow :label="t('settings.workspace.snapEdge')" actions>
         <template #actions>
           <Switch
@@ -419,6 +408,20 @@ function onIndicatorColorReset() {
             @update:model-value="
               (v: boolean) => {
                 appStore.settings.workspace.drawing.snap.edgeSnap = v;
+                save();
+              }
+            "
+          />
+        </template>
+      </BaseSettingRow>
+      <BaseSettingDivider />
+      <BaseSettingRow :label="t('settings.workspace.snapGrid')" actions>
+        <template #actions>
+          <Switch
+            :model-value="appStore.settings.workspace.drawing.snap.gridSnap"
+            @update:model-value="
+              (v: boolean) => {
+                appStore.settings.workspace.drawing.snap.gridSnap = v;
                 save();
               }
             "
