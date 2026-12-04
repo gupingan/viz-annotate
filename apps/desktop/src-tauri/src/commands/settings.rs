@@ -121,7 +121,7 @@ pub fn open_in_explorer(path: String) -> Result<(), AppError> {
         if nautilus_result.is_err() {
             // 其他桌面环境 fallback 到打开父目录
             std::process::Command::new("xdg-open")
-                .arg(&parent_dir)
+                .arg(&*parent_dir)
                 .spawn()
                 .map_err(|e| AppError::detail("app.openFailed", e))?;
         }
