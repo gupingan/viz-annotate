@@ -108,9 +108,10 @@ pub fn open_in_explorer(path: String) -> Result<(), AppError> {
     #[cfg(target_os = "linux")]
     {
         // Linux先尝试nautilus(GNOME)的选中功能，失败则打开父目录
-        let parent_dir = Path::new(&path)
+        // 全限定写法：这段只在 Linux 编译，顶部加 use 会让 Windows 侧报未使用
+        let parent_dir = std::path::Path::new(&path)
             .parent()
-            .unwrap_or_else(|| Path::new("/"))
+            .unwrap_or_else(|| std::path::Path::new("/"))
             .to_string_lossy();
 
         let nautilus_result = std::process::Command::new("nautilus")
