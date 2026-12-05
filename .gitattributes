@@ -1,4 +1,5 @@
 * text=auto eol=lf
 
-# NSIS 模板从 tauri-cli 内嵌版本原样取出，保持 CRLF 以免与上游产生无谓差异
+# NSIS 与 WiX 模板从 tauri-cli 内嵌版本原样取出，保持 CRLF 与上游字节一致
 *.nsi text eol=crlf
+*.wxs text eol=crlf

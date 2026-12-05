@@ -38,6 +38,9 @@
         "template": "nsis/installer.nsi",
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico"
+      },
+      "wix": {
+        "template": "wix/main.wxs"
       }
     },
     "icon": [
