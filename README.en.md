@@ -1,4 +1,6 @@
-# viz-annotate
+<div align="center">
+
+![Viz Annotate](docs/assets/hero.svg)
 
 [![CI](https://github.com/gupingan/viz-annotate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gupingan/viz-annotate/actions/workflows/ci.yml)
 [![npm: canvas-engine](https://img.shields.io/npm/v/@viz-annotate/canvas-engine)](https://www.npmjs.com/package/@viz-annotate/canvas-engine)
@@ -6,9 +8,37 @@
 
 [English](README.en.md) · [简体中文](README.md)
 
+</div>
+
 A cross-platform desktop image annotation tool built on **Tauri v2 + Vue 3 + TypeScript + Rust**.
 
 Ten annotation primitives (rectangles, polygons, points, segments, circles, ellipses, OBBs, pose keypoints), YOLO / COCO / VOC / CSV / JSON export, three AI-assisted inference backends, a conversational annotation agent, and multi-device sync over WebDAV.
+
+## Preview
+
+**Project home.** One card per project, showing its task type, label color dots and when it was last opened.
+
+<p align="center"><img src="docs/assets/gallery/home-en.png" alt="Project home" width="947"></p>
+
+**Agent annotation.** Describe the request in plain language. Tool calls, reasoning, the audit trail and revert points all live in one panel.
+
+<p align="center"><img src="docs/assets/gallery/04-agent-chat-en.gif" alt="Agent annotation" width="812"></p>
+
+**One-click assisted annotation.** The ONNX model drops boxes across the whole batch, and a task lock blocks manual edits on the image being written.
+
+<p align="center"><img src="docs/assets/gallery/03-predict-onnx-en.gif" alt="One-click assisted annotation" width="600"></p>
+
+**Polygon vertex editing.** Drag a vertex to follow the contour, double-click an edge to insert one, Delete to remove the selected vertex.
+
+<p align="center"><img src="docs/assets/gallery/01-polygon-edit.gif" alt="Polygon vertex editing" width="1022"></p>
+
+**Rotated boxes.** Drag the rotation handle to change orientation, drag a corner to resize, with live ruler and crosshair readouts.
+
+<p align="center"><img src="docs/assets/gallery/02-obb-rotate-snap.gif" alt="Rotated box editing" width="910"></p>
+
+**Pose keypoints.** Place keypoints one by one inside the box: solid means visible, translucent means occluded, hollow means hidden, and hovering shows the skeleton name.
+
+<p align="center"><img src="docs/assets/gallery/06-pose-keypoints.gif" alt="Pose keypoint editing" width="910"></p>
 
 ## Features
 

@@ -1,4 +1,6 @@
-# viz-annotate
+<div align="center">
+
+![Viz Annotate](docs/assets/hero.svg)
 
 [![CI](https://github.com/gupingan/viz-annotate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gupingan/viz-annotate/actions/workflows/ci.yml)
 [![npm: canvas-engine](https://img.shields.io/npm/v/@viz-annotate/canvas-engine)](https://www.npmjs.com/package/@viz-annotate/canvas-engine)
@@ -6,9 +8,37 @@
 
 [English](README.en.md) · 简体中文
 
+</div>
+
 跨平台桌面图像标注工具，基于 **Tauri v2 + Vue 3 + TypeScript + Rust**。
 
 支持矩形、多边形、点、线段、圆、椭圆、OBB 与姿态关键点等十类标注对象，导出 YOLO / COCO / VOC / CSV / JSON，内置三种 AI 辅助标注后端与一个对话式标注 Agent，并通过 WebDAV 做多设备云同步。
+
+## 预览
+
+**项目首页**：每个项目一张卡片，任务类型、标签色点与最近打开时间都在卡片上。
+
+<p align="center"><img src="docs/assets/gallery/home-zhcn.png" alt="项目首页" width="947"></p>
+
+**Agent 对话式标注**：自然语言提需求，工具调用、思考过程、审计日志与回滚点都在同一个面板。
+
+<p align="center"><img src="docs/assets/gallery/04-agent-chat-zhcn.gif" alt="Agent 对话式标注" width="812"></p>
+
+**一键辅助标注**：ONNX 模型对整批图片落框，执行期间这张图被任务锁挡住手动编辑。
+
+<p align="center"><img src="docs/assets/gallery/03-predict-onnx-zhcn.gif" alt="一键辅助标注" width="600"></p>
+
+**多边形顶点编辑**：拖动顶点贴合轮廓，选中顶点红色高亮，双击边插入顶点，Delete 删除。
+
+<p align="center"><img src="docs/assets/gallery/01-polygon-edit.gif" alt="多边形顶点编辑" width="1022"></p>
+
+**OBB 旋转框**：拖旋转手柄改变朝向，拖角点改尺寸，标尺与准星给出实时坐标读数。
+
+<p align="center"><img src="docs/assets/gallery/02-obb-rotate-snap.gif" alt="OBB 旋转框" width="910"></p>
+
+**姿态关键点**：在包围盒内逐个落关键点，实心为可见、半透明为遮挡、空心为隐藏，悬停显示骨骼名称。
+
+<p align="center"><img src="docs/assets/gallery/06-pose-keypoints.gif" alt="姿态关键点" width="910"></p>
 
 ## 功能
 

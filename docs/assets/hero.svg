@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="Viz Annotate - desktop image annotation tool">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1526"/>
+      <stop offset="0.5" stop-color="#0d1c36"/>
+      <stop offset="1" stop-color="#0a1120"/>
+    </linearGradient>
+    <linearGradient id="word" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.62" stop-color="#dbeafe"/>
+      <stop offset="1" stop-color="#7dd3fc"/>
+    </linearGradient>
+    <radialGradient id="glowBlue" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#3b9dff" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#3b9dff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowViolet" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8b5cf6" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowCyan" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0 H0 V40" fill="none" stroke="#9fc4ff" stroke-width="1" stroke-opacity="0.10"/>
+    </pattern>
+    <linearGradient id="fadeRight" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.9"/>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="gridMask">
+      <rect x="0" y="0" width="1280" height="320" rx="24" fill="url(#fadeRight)"/>
+    </mask>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3b9dff" stop-opacity="0"/>
+      <stop offset="0.35" stop-color="#3b9dff" stop-opacity="0.85"/>
+      <stop offset="0.75" stop-color="#a78bfa" stop-opacity="0.7"/>
+      <stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="1280" height="320" rx="24" fill="url(#bg)"/>
+  <circle cx="1075" cy="55" r="250" fill="url(#glowBlue)"/>
+  <circle cx="905" cy="290" r="215" fill="url(#glowViolet)"/>
+  <circle cx="60" cy="20" r="190" fill="url(#glowCyan)"/>
+  <rect x="0" y="0" width="1280" height="320" rx="24" fill="url(#grid)" mask="url(#gridMask)"/>
+
+  <text x="64" y="150" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="84" font-weight="700" letter-spacing="-2" fill="url(#word)">Viz Annotate</text>
+  <text x="66" y="192" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="25" letter-spacing="6" fill="#8fb6e8">ANNOTATE · PREDICT · SYNC</text>
+
+  <g font-family="'Cascadia Mono','Consolas',monospace" font-size="20">
+    <rect x="64" y="226" width="122" height="34" rx="17" fill="#3b9dff" fill-opacity="0.14" stroke="#3b9dff" stroke-opacity="0.45"/>
+    <text x="125" y="249" text-anchor="middle" fill="#bfe0ff">Tauri v2</text>
+    <rect x="196" y="226" width="94" height="34" rx="17" fill="#3b9dff" fill-opacity="0.14" stroke="#3b9dff" stroke-opacity="0.45"/>
+    <text x="243" y="249" text-anchor="middle" fill="#bfe0ff">Vue 3</text>
+    <rect x="300" y="226" width="86" height="34" rx="17" fill="#3b9dff" fill-opacity="0.14" stroke="#3b9dff" stroke-opacity="0.45"/>
+    <text x="343" y="249" text-anchor="middle" fill="#bfe0ff">Rust</text>
+    <rect x="396" y="226" width="176" height="34" rx="17" fill="#a78bfa" fill-opacity="0.14" stroke="#a78bfa" stroke-opacity="0.45"/>
+    <text x="484" y="249" text-anchor="middle" fill="#d9cdff">ONNX Runtime</text>
+    <rect x="582" y="226" width="120" height="34" rx="17" fill="#a78bfa" fill-opacity="0.14" stroke="#a78bfa" stroke-opacity="0.45"/>
+    <text x="642" y="249" text-anchor="middle" fill="#d9cdff">WebDAV</text>
+  </g>
+
+  <!-- 画布缩略示意：多边形被选框套住，姿态包围盒内嵌骨架 -->
+  <rect x="816" y="52" width="400" height="220" rx="12" fill="#0f2447" fill-opacity="0.55" stroke="#4d7bb0" stroke-opacity="0.45"/>
+
+  <polygon points="866,158 918,150 938,206 908,244 852,232" fill="#34d399" fill-opacity="0.12" stroke="#34d399" stroke-width="2.5" stroke-linejoin="round"/>
+
+  <rect x="842" y="136" width="108" height="120" fill="none" stroke="#a78bfa" stroke-width="2.5" stroke-dasharray="8 6"/>
+  <g fill="#a78bfa">
+    <rect x="836" y="130" width="12" height="12" rx="2"/>
+    <rect x="890" y="130" width="12" height="12" rx="2"/>
+    <rect x="944" y="130" width="12" height="12" rx="2"/>
+    <rect x="836" y="190" width="12" height="12" rx="2"/>
+    <rect x="944" y="190" width="12" height="12" rx="2"/>
+    <rect x="836" y="250" width="12" height="12" rx="2"/>
+    <rect x="890" y="250" width="12" height="12" rx="2"/>
+    <rect x="944" y="250" width="12" height="12" rx="2"/>
+  </g>
+
+  <rect x="978" y="92" width="164" height="146" fill="none" stroke="#22d3ee" stroke-width="2.5"/>
+  <rect x="978" y="64" width="132" height="26" rx="6" fill="#22d3ee"/>
+  <text x="1044" y="82" text-anchor="middle" font-family="'Cascadia Mono','Consolas',monospace" font-size="16" fill="#04222c">person 0.94</text>
+
+  <g fill="none" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round">
+    <path d="M1060 106 L1036 136 M1060 106 L1084 136 M1036 136 L1084 136"/>
+    <path d="M1036 136 L1016 168 M1084 136 L1104 166 M1036 136 L1042 192 M1084 136 L1078 192 M1042 192 L1078 192"/>
+    <path d="M1042 192 L1032 226 M1078 192 L1088 226"/>
+  </g>
+  <g fill="#fde68a">
+    <circle cx="1060" cy="106" r="5"/>
+    <circle cx="1036" cy="136" r="5"/>
+    <circle cx="1084" cy="136" r="5"/>
+    <circle cx="1016" cy="168" r="5"/>
+    <circle cx="1104" cy="166" r="5"/>
+    <circle cx="1042" cy="192" r="5"/>
+    <circle cx="1078" cy="192" r="5"/>
+    <circle cx="1032" cy="226" r="5"/>
+    <circle cx="1088" cy="226" r="5"/>
+  </g>
+
+  <g fill="none" stroke="#8fb6e8" stroke-opacity="0.38" stroke-width="2.5" stroke-linecap="round">
+    <circle cx="1178" cy="232" r="17"/>
+    <path d="M1178 202 v60 M1148 232 h60"/>
+  </g>
+
+  <g fill="none" stroke="#4d7bb0" stroke-opacity="0.6">
+    <path d="M64 300 v10 M104 300 v6 M144 300 v6 M184 300 v6 M224 300 v10 M264 300 v6 M304 300 v6 M344 300 v6 M384 300 v6 M424 300 v10 M464 300 v6 M504 300 v6 M544 300 v6 M584 300 v6 M624 300 v10"/>
+  </g>
+  <rect x="0" y="316" width="1280" height="4" fill="url(#edge)"/>
+</svg>
