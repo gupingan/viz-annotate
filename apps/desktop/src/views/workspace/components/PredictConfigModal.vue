@@ -6,7 +6,7 @@ import { InfoIcon, PlusIcon, XIcon, Loader2Icon, ListChecksIcon, SearchIcon } fr
 import { useToast } from '@viz-annotate/composables';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { THUMBNAIL_READY, type ThumbnailReadyEvent } from '@/api/image';
-import type { PredictConfig } from '@viz-annotate/types';
+import type { Lang, PredictConfig } from '@viz-annotate/types';
 import {
   Dialog,
   DialogContent,
@@ -33,12 +33,13 @@ import {
 } from '@viz-annotate/ui';
 import { tauri } from '@/api';
 import { PYTHON_SDK_TEMPLATE } from '@/assets/python-sdk-template';
+import { sdkDocs } from '@/assets/python-sdk-docs';
 import FileButton from '@/components/shared/FileButton.vue';
 import CheckList from '@/components/shared/CheckList.vue';
 import PythonEditor from '@/components/shared/PythonEditor.vue';
 import ClassNameEditor from './ClassNameEditor.vue';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const toast = useToast();
 
 const props = defineProps<{
@@ -157,15 +158,44 @@ const ulSelectedProjectId = ref('');
 const ulLoading = ref(false);
 const ulError = ref('');
 
+/** 推理用的标识是 owner/project/model，predict 直接把它当路径段 */
+function ulModelTriple(m: { owner: string; project: string; model: string }): string {
+  return `${m.owner}/${m.project}/${m.model}`;
+}
+
+/**
+ * Select 的选项值。接口偶发不返回 id，空值会让 SelectItem 选不中，
+ * 退回三段标识：同一项目下 owner/project/model 唯一。
+ */
+function ulModelValue(m: {
+  id: string;
+  owner: string;
+  project: string;
+  model: string;
+}): string {
+  return m.id || ulModelTriple(m);
+}
+
+/**
+ * 选择框显示哪一项由模型 ID 反查得出，不另存一份选中态。
+ * 手输的三段标识命中列表时选择框跟着亮，选下拉项时输入框跟着变。
+ */
+const ulSelectedModelValue = computed(() => {
+  const hit = ulModels.value.find(m => ulModelTriple(m) === config.value.ultralyticsApi.modelId);
+  return hit ? ulModelValue(hit) : '';
+});
+
 async function loadUlProjects() {
   if (!config.value.ultralyticsApi.apiKey.trim()) return;
   ulLoading.value = true;
   ulError.value = '';
   try {
     ulProjects.value = await tauri.ultralyticsListProjects(config.value.ultralyticsApi.apiKey);
-    ulModels.value = [];
-    ulSelectedProjectId.value = '';
-    config.value.ultralyticsApi.modelId = '';
+    // 已选项目不在新列表里才连带清模型列表；模型 ID 归输入框和两个选择框管，加载不参与
+    if (!ulProjects.value.some(p => p.id === ulSelectedProjectId.value)) {
+      ulSelectedProjectId.value = '';
+      ulModels.value = [];
+    }
     if (ulProjects.value.length === 0) {
       ulError.value = t('predict.ulNoProjects');
     }
@@ -181,6 +211,7 @@ async function loadUlModels(projectId: string) {
   ulSelectedProjectId.value = projectId;
   ulLoading.value = true;
   ulError.value = '';
+  ulModels.value = [];
   try {
     ulModels.value = await tauri.ultralyticsListModels(
       config.value.ultralyticsApi.apiKey,
@@ -196,10 +227,9 @@ async function loadUlModels(projectId: string) {
   ulLoading.value = false;
 }
 
-function selectUlModel(modelId: string) {
-  const m = ulModels.value.find(x => x.id === modelId);
-  // 标识存成 owner/project/model，推理时直接当路径段用
-  config.value.ultralyticsApi.modelId = m ? `${m.owner}/${m.project}/${m.model}` : '';
+function selectUlModel(value: string) {
+  const m = ulModels.value.find(x => ulModelValue(x) === value);
+  if (m) config.value.ultralyticsApi.modelId = ulModelTriple(m);
 }
 
 function defaultConfig(): PredictConfig {
@@ -393,42 +423,8 @@ function updateMappingValue(key: string, value: string) {
   config.value.common.labelMapping = { ...config.value.common.labelMapping, [key]: value };
 }
 
-const SDK_DOCS = `viz_sdk — Python Detection/Segmentation/OBB/Pose SDK
 
-接口：
-  parse_args() → Namespace    # 解析参数：args.image, args.labels, args.project_dir
-  submit(results: list[dict]) # 提交结果（自动退出）
-
-输出格式（每个 dict 必须有 label_name，其余字段按任务类型选一）：
-  检测 bbox：
-    {"label_name": "person", "bbox": [x1, y1, x2, y2]}
-  分割 polygon：
-    {"label_name": "cat", "polygon": [[x1,y1], [x2,y2], ...]}
-  旋转框 obb：
-    {"label_name": "ship", "obb": [x1,y1,x2,y2,x3,y3,x4,y4]}
-    {"label_name": "ship", "obb": [cx, cy, w, h, angle]}  # angle 为弧度
-  姿态估计 pose：
-    {"label_name": "person", "bbox": [...], "keypoints": [[x,y,v], ...]}
-    v: 0=不可见, 1=遮挡, 2=可见
-
-约定：
-  - 所有坐标均为像素坐标
-  - confidence 可选（默认 1.0）
-  - polygon 和 bbox 可同时提供，polygon 优先
-
-用法：
-  from viz_sdk import parse_args, submit
-  import json
-
-  def detect(image_path, labels):
-      return [{"label_name": "person", "bbox": [100, 50, 300, 400]}]
-
-  if __name__ == "__main__":
-      args = parse_args()
-      labels = json.loads(args.labels) if isinstance(args.labels, str) else args.labels
-      results = detect(args.image, labels)
-      submit(results)`;
-
+const sdkDocsText = computed(() => sdkDocs(locale.value as Lang));
 const showSdkDocs = ref(false);
 function insertSdkTemplate() {
   config.value.pythonScript.code = PYTHON_SDK_TEMPLATE;
@@ -545,7 +541,7 @@ function insertSdkTemplate() {
                   class="h-8 min-w-0 flex-1 text-xs"
                 />
                 <FileButton
-                  :filters="[{ name: 'ONNX Model', extensions: ['onnx'] }]"
+                  :filters="[{ name: t('common.fileTypes.onnx'), extensions: ['onnx'] }]"
                   @change="v => (config.yoloOnnx.modelPath = v as string)"
                 />
               </div>
@@ -600,7 +596,9 @@ function insertSdkTemplate() {
           <template v-if="config.backend === 'ultralytics-api'">
             <!-- 模式切换：平台 / 自部署 -->
             <div class="flex flex-col gap-1.5">
-              <Label class="text-xs uppercase tracking-wider text-secondary-foreground">Mode</Label>
+              <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
+                t('predict.ulMode')
+              }}</Label>
               <ToggleGroup
                 type="single"
                 variant="outline"
@@ -651,7 +649,9 @@ function insertSdkTemplate() {
               </div>
 
               <!-- 加载提示 -->
-              <div v-if="ulLoading" class="text-[11px] text-muted-foreground">Loading...</div>
+              <div v-if="ulLoading" class="text-[11px] text-muted-foreground">{{
+                t('predict.ulLoading')
+              }}</div>
 
               <!-- Project + Model Select（始终显示，无数据时为空） -->
               <div class="grid grid-cols-2 gap-3">
@@ -684,7 +684,7 @@ function insertSdkTemplate() {
                     t('predict.ulSelectModel')
                   }}</Label>
                   <Select
-                    :model-value="config.ultralyticsApi.modelId"
+                    :model-value="ulSelectedModelValue"
                     :disabled="ulModels.length === 0"
                     @update:model-value="(v: any) => selectUlModel(v)"
                   >
@@ -696,7 +696,7 @@ function insertSdkTemplate() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
-                        <SelectItem v-for="m in ulModels" :key="m.id" :value="m.id">
+                        <SelectItem v-for="m in ulModels" :key="ulModelValue(m)" :value="ulModelValue(m)">
                           <div class="flex items-center gap-1">
                             <span>{{ m.name }}</span>
                             <span v-if="m.task" class="text-[10px] text-muted-foreground"
@@ -748,7 +748,7 @@ function insertSdkTemplate() {
                 <Input
                   v-model="config.ultralyticsApi.apiKey"
                   type="password"
-                  placeholder="ul_... (可选)"
+                  :placeholder="t('predict.ulApiKeyOptionalPlaceholder')"
                   class="h-8 text-xs"
                 />
               </div>
@@ -800,7 +800,7 @@ function insertSdkTemplate() {
                   class="h-8 min-w-0 flex-1 text-xs"
                 />
                 <FileButton
-                  :filters="[{ name: 'Python', extensions: ['exe', ''] }]"
+                  :filters="[{ name: t('common.fileTypes.python'), extensions: ['exe', ''] }]"
                   @change="v => (config.pythonScript.pythonExecutable = v as string)"
                 />
               </div>
@@ -842,7 +842,7 @@ function insertSdkTemplate() {
             <div v-if="showSdkDocs">
               <pre
                 class="max-h-[280px] overflow-y-auto whitespace-pre-wrap rounded-md border bg-muted p-3 font-mono text-[11px] leading-relaxed text-secondary-foreground"
-                >{{ SDK_DOCS }}</pre>
+                >{{ sdkDocsText }}</pre>
             </div>
             <div v-if="!config.pythonScript.inline" class="flex flex-col gap-1.5">
               <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
@@ -856,7 +856,7 @@ function insertSdkTemplate() {
                   class="h-8 min-w-0 flex-1 text-xs"
                 />
                 <FileButton
-                  :filters="[{ name: 'Python Script', extensions: ['py'] }]"
+                  :filters="[{ name: t('common.fileTypes.pythonScript'), extensions: ['py'] }]"
                   @change="v => (config.pythonScript.scriptPath = v as string)"
                 />
               </div>
