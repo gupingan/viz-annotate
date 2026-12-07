@@ -14,6 +14,7 @@ import { RotateShapeCommand } from './commands/RotateShapeCommand';
 import { EditVertexCommand } from './commands/EditVertexCommand';
 import { RemoveShapeCommand } from './commands/RemoveShapeCommand';
 import { BatchCommand } from './commands/Command';
+import { BULK_SELECTION } from './SelectionManager';
 
 /**
  * PointerMode — 纯指针交互模块
@@ -33,6 +34,13 @@ type DragMode = 'none' | 'move' | 'resize' | 'rotate' | 'vertex-drag' | 'box-sel
 export class PointerMode {
   private _dragMode: DragMode = 'none';
   private _dragStartWorld: Vector2 = Vector2.ZERO;
+  /** 按下时点中的多选成员；mouseup 确认没拖动才收回到它，拖动了就保留多选 */
+  private _pendingClickUnit: string | null = null;
+
+  /** 是否正处在拖拽中（move/resize/rotate/vertex/box-select）。渲染据此省掉命中画布 */
+  get isDragging(): boolean {
+    return this._dragMode !== 'none';
+  }
   /** 当前吸附参考线（移动时由 SnapManager 填充，renderPreview 绘制） */
   private _snapGuides: Array<{ axis: 'h' | 'v'; position: number }> = [];
   private _shapeSnapshots: Map<string, ShapeSnapshot> = new Map();
@@ -166,7 +174,12 @@ export class PointerMode {
 
     // 移动结束 → 提交撤销命令
     if (this._dragMode === 'move') {
-      this._commitMoveUndo(ctx);
+      const moved = this._commitMoveUndo(ctx);
+      // 纯单击（没拖动）点在多选成员上：收回到点中的那个单位。
+      // 按下时保留多选是为了整批拖，拖没拖要到这一刻才知道
+      if (!moved && this._pendingClickUnit) {
+        ctx.selection.replaceSelection([this._pendingClickUnit]);
+      }
     }
 
     // resize 结束 → 提交撤销命令
@@ -217,12 +230,15 @@ export class PointerMode {
    *   不上报的话上层就停在旧的选中值上
    */
   cancel(ctx?: ToolContext): void {
+    const wasDragging = this.isDragging;
     this._resetDragState();
     this.vertexEditor.selectedShape = null;
     this.vertexEditor.selectedIndex = -1;
     this.vertexEditor.hoverShape = null;
     this.vertexEditor.hoverIndex = -1;
     if (ctx) this.vertexEditor.notifySelection(ctx);
+    // 拖拽期间命中画布是空的，中途结束必须补一帧把它画回来
+    if (wasDragging) ctx?.requestRender();
   }
 
   /**
@@ -267,14 +283,20 @@ export class PointerMode {
     if (selected.length === 0) return;
     e.preventDefault();
     const commands: RemoveShapeCommand[] = [];
+    const removedIds: string[] = [];
     for (const shape of selected) {
       const layer = shape.parent as Container;
       if (!layer) continue;
       const snap = shape.getResizeStrategy?.().createSnapshot(shape);
       commands.push(new RemoveShapeCommand(shape, layer, snap));
-      ctx.selection.deselect(String(shape._id));
+      removedIds.push(String(shape._id));
     }
     if (commands.length === 0) return;
+    // 一次换集：逐条 deselect 发 n 个事件，接收方每个事件都要重建索引再解析一遍剩余选中
+    const removed = new Set(removedIds);
+    ctx.selection.replaceSelection(
+      [...ctx.selection.selectedIds].filter(id => !removed.has(id)),
+    );
     const cmd = commands.length === 1 ? commands[0]! : new BatchCommand('delete', commands);
     // 先发事件（形状还在场景图中），再执行删除
     ctx.emitSceneEvent({
@@ -310,20 +332,23 @@ export class PointerMode {
 
     this.vertexEditor.hoverShape = null;
     this.vertexEditor.hoverIndex = -1;
-    for (const shape of selectedShapes) {
-      if (this._hoverRotationHandle(shape, worldPos, ctx.viewport.scale, hs)) {
-        this._emitHoverChange(ctx);
-        return;
-      }
-      if (this._hoverVertexHandle(shape, worldPos, hs)) {
-        this._emitHoverChange(ctx);
-        return;
-      }
-      const handleCtx = this._hoverResizeHandle(shape, worldPos, hs, rm);
-      if (handleCtx) {
-        this._cursorContext = handleCtx;
-        this._emitHoverChange(ctx);
-        return;
+    // 与 drawPreview 同一口径：手柄不画就不认它的 hover
+    if (selectedShapes.length <= BULK_SELECTION) {
+      for (const shape of selectedShapes) {
+        if (this._hoverRotationHandle(shape, worldPos, ctx.viewport.scale, hs)) {
+          this._emitHoverChange(ctx);
+          return;
+        }
+        if (this._hoverVertexHandle(shape, worldPos, hs)) {
+          this._emitHoverChange(ctx);
+          return;
+        }
+        const handleCtx = this._hoverResizeHandle(shape, worldPos, hs, rm);
+        if (handleCtx) {
+          this._cursorContext = handleCtx;
+          this._emitHoverChange(ctx);
+          return;
+        }
       }
     }
 
@@ -396,12 +421,16 @@ export class PointerMode {
       }
     }
 
+    // 几百条选中时逐形状手柄是几千个绘制调用，每帧付一遍拖拽就追不上鼠标；
+    // 这个密度下手柄也读不出信息，只留选中框
+    const bulk = selectedShapes.length > BULK_SELECTION;
     for (const shape of selectedShapes) {
       // 编辑态里这个组只是「占住右侧面板上下文」才留在选中集里（见 GroupEditor.handleDblClick），
       // 并不是当前操作单位。它的边界已经由上面的绿色指示器画了，两个矩形 pad 相同，
       // 再画一层蓝色选中框会把它盖掉，看起来像还选着整组。
       if (editingGroup && shape === editingGroup) continue;
       this._drawShapeSelection(ctx, shape, info, hs);
+      if (bulk) continue;
       if (
         shape.className === 'Polygon' ||
         shape.className === 'OBB' ||
@@ -428,6 +457,8 @@ export class PointerMode {
   private _tryHandle(ctx: ToolContext, worldPos: Vector2): boolean {
     const hs = this.handleSize / ctx.viewport.scale;
     const selectedShapes = this.getSelectedShapes(ctx);
+    // 这个密度下手柄不画（见 drawPreview），不画的东西不能拦点击
+    if (selectedShapes.length > BULK_SELECTION) return false;
     const resizeMgr = ctx.stage.getToolManager().resizeHandleManager;
 
     for (const shape of selectedShapes) {
@@ -467,7 +498,10 @@ export class PointerMode {
 
     // 选中单位的粒度规则统一收在 GroupEditor.handleSelect 里，不要在这里再写一份：
     // 两份逻辑各自演化，正是「点 b 选整组、点组 A 内部却只选 A」的来源。
-    this.groupEditor.handleSelect(ctx, target, ctrl);
+    const unitId = this.groupEditor.handleSelect(ctx, target, ctrl);
+    // mousedown 保留多选是为了能整批拖；没拖动的单击在 mouseup 收回到点中的单位
+    this._pendingClickUnit =
+      !ctrl && ctx.selection.has(unitId) && ctx.selection.count > 1 ? unitId : null;
 
     this._startMove(ctx, worldPos);
     return true;
@@ -518,13 +552,14 @@ export class PointerMode {
   private _doMove(ctx: ToolContext, worldPos: Vector2): void {
     const dx = worldPos.x - this._dragStartWorld.x;
     const dy = worldPos.y - this._dragStartWorld.y;
+    // 一次遍历取选中形状，吸附和位移共用；每帧两次全场景 walk 在几百条时是白付的
+    const shapes = this.getSelectedShapes(ctx);
 
     // 吸附：以第一个选中形状的目标位置为基准
     let snapDx = dx;
     let snapDy = dy;
     const snapMgr = (ctx.stage as any).snapManager;
     if (snapMgr?.enabled) {
-      const shapes = this.getSelectedShapes(ctx);
       if (shapes.length > 0) {
         const firstSnap = this._shapeSnapshots.get(String(shapes[0]!._id));
         if (firstSnap) {
@@ -548,7 +583,7 @@ export class PointerMode {
       }
     }
 
-    for (const shape of this.getSelectedShapes(ctx)) {
+    for (const shape of shapes) {
       const snap = this._shapeSnapshots.get(String(shape._id));
       if (!snap) continue;
       if ('points' in shape && snap.points.length > 0) {
@@ -977,6 +1012,7 @@ export class PointerMode {
   private _resetDragState(): void {
     this._dragMode = 'none';
     this._cursorContext = 'idle';
+    this._pendingClickUnit = null;
     this._resizeHandle = null;
     this._resizeTarget = null;
     this._rotateTarget = null;
@@ -986,8 +1022,8 @@ export class PointerMode {
     this._snapGuides = [];
   }
 
-  /** 移动结束：对比快照创建撤销命令 */
-  private _commitMoveUndo(ctx: ToolContext): void {
+  /** 移动结束：对比快照创建撤销命令。返回是否真的动了（没动 = 纯单击） */
+  private _commitMoveUndo(ctx: ToolContext): boolean {
     const shapes = this.getSelectedShapes(ctx);
     const commands: MoveShapeCommand[] = [];
     for (const shape of shapes) {
@@ -1019,6 +1055,7 @@ export class PointerMode {
         detail: { shapeIds: shapes.map(s => String(s._id)), changeType: 'move' },
       });
     }
+    return commands.length > 0;
   }
 
   /** resize 结束：创建 ResizeShapeCommand */

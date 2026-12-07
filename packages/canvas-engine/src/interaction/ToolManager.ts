@@ -207,6 +207,8 @@ export class ToolManager {
 
     // 激活新工具
     tool.onActivate?.();
+    // 旧工具可能在拖拽中途被取消，那时命中画布是空的
+    this._stage.batchDraw();
   }
 
   // ---------------------------------------------------------------------------
@@ -378,6 +380,11 @@ export class ToolManager {
     return this.pointerMode;
   }
 
+  /** 指针拖拽或中键平移中。Stage 据此省掉命中画布，角标据此退回按缩放隐藏 */
+  get isDragging(): boolean {
+    return this._panning || this._activePointerMode.isDragging;
+  }
+
   private _startPan(event: ToolEvent): void {
     this._panning = true;
     this._panStartScreen = { x: event.screenPos.x, y: event.screenPos.y };
@@ -468,6 +475,8 @@ export class ToolManager {
     if (this._panning) {
       this._panning = false;
       this._activePointerMode.cursorContext = 'idle';
+      // 平移期间命中画布没画，结束补一帧
+      this._stage.batchDraw();
       return;
     }
 
@@ -726,8 +735,7 @@ export class ToolManager {
         const cmd = cmds.length === 1 ? cmds[0]! : new BatchCommand('paste', cmds);
         this._stage.undoManager.pushUndo(cmd);
         // 选中粘贴的形状
-        this._selection.clearSelection();
-        for (const s of pasted) this._selection.select(String(s._id), true);
+        this._selection.replaceSelection(pasted.map(s => String(s._id)));
         this._emit({ type: 'shapeAdd', detail: { shapeIds: pasted.map(s => String(s._id)) } });
         draw();
         return true;
@@ -752,8 +760,7 @@ export class ToolManager {
         const cmd = cmds.length === 1 ? cmds[0]! : new BatchCommand('duplicate', cmds);
         this._stage.undoManager.pushUndo(cmd);
         // 选中再制的形状
-        this._selection.clearSelection();
-        for (const s of pasted) this._selection.select(String(s._id), true);
+        this._selection.replaceSelection(pasted.map(s => String(s._id)));
         this._emit({ type: 'shapeAdd', detail: { shapeIds: pasted.map(s => String(s._id)) } });
         draw();
         return true;
@@ -770,12 +777,10 @@ export class ToolManager {
         if (!layer) return false;
         const shapes = (layer as any).getChildren?.() ?? layer.children ?? [];
         if (shapes.length === 0) return false;
-        this._selection.clearSelection();
-        for (const s of shapes) {
-          if (s.className && s.className !== 'Layer') {
-            this._selection.select(String(s._id), true);
-          }
-        }
+        const ids = shapes
+          .filter((s: any) => s.className && s.className !== 'Layer')
+          .map((s: any) => String(s._id));
+        this._selection.replaceSelection(ids);
         draw();
         return true;
       },

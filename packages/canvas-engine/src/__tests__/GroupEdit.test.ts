@@ -144,8 +144,8 @@ describe('Group 编辑模式：穿透选中子形状', () => {
     const group = groupThem(editor, ctx, selection, a, layer.getChildren()[1] as Rect);
     editor.handleDblClick(ctx);
 
-    const handled = editor.handleSelect(ctx, a, false);
-    expect(handled).toBe(true);
+    const unitId = editor.handleSelect(ctx, a, false);
+    expect(unitId).toBe(String(a._id));
     expect([...selection.selectedIds]).toEqual([String(a._id)]);
     // 编辑态不被这次点击打断
     expect(selection.isEditingGroup).toBe(true);

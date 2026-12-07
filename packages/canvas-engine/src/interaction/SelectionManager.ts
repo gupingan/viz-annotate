@@ -3,14 +3,23 @@ import type { Stage } from '../core/Stage';
 import type { IRect } from '../types';
 
 /**
+ * 大批量选中的阈值：超过它就不画逐形状手柄、拖拽时不画角标。
+ *
+ * 几百条选中时逐形状手柄是几千个绘制调用、角标是几百次 measureText/fillText，
+ * 每帧都付一遍，拖拽就追不上鼠标。这个密度下手柄和角标本来也读不出信息，
+ * 单击收回多选后再编辑单条才是正常路径。
+ */
+export const BULK_SELECTION = 32;
+
+/**
  * 选中状态变化事件数据
  */
 export interface SelectionChange {
   /** 当前所有选中的 Shape ID */
   selectedIds: ReadonlySet<string>;
-  /** 变化类型：select=选中, deselect=取消选中, toggle=切换, clear=清除全部, boxSelect=框选 */
-  type: 'select' | 'deselect' | 'toggle' | 'clear' | 'boxSelect';
-  /** 本次变化涉及的 ID（select/deselect/toggle 时为单个，boxSelect 时为多个） */
+  /** 变化类型：select=选中, deselect=取消选中, toggle=切换, clear=清除全部, boxSelect=框选, batch=整体替换 */
+  type: 'select' | 'deselect' | 'toggle' | 'clear' | 'boxSelect' | 'batch';
+  /** 本次变化涉及的 ID（select/deselect/toggle 时为单个，boxSelect/batch 时为多个） */
   affectedIds: string[];
 }
 
@@ -109,6 +118,11 @@ export class SelectionManager {
     return this._selectedIds.size;
   }
 
+  /** 选中数量超过 {@link BULK_SELECTION}：逐形状的手柄、角标按密度退让 */
+  get isBulk(): boolean {
+    return this._selectedIds.size > BULK_SELECTION;
+  }
+
   /** 当前正在编辑的 Group ID（null 表示非编辑模式） */
   get editingGroupId(): string | null {
     return this._editingGroupId;
@@ -164,6 +178,21 @@ export class SelectionManager {
     const affected = [...this._selectedIds];
     this._selectedIds.clear();
     if (affected.length > 0) this._emitChange('clear', affected);
+  }
+
+  /**
+   * 整体替换选中集，只发一次 change；集合没变时不发。
+   *
+   * 批量路径（全选 / 框选归一 / 粘贴 / 面板同步）走这里。逐条 select 会发 n 个事件，
+   * 接收方每个事件都要重新解析一遍当前选中集，总开销随数量立方增长。
+   */
+  replaceSelection(ids: Iterable<string>): void {
+    const next = new Set(ids);
+    const prev = this._selectedIds;
+    if (next.size === prev.size && [...next].every(id => prev.has(id))) return;
+    this._selectedIds = next;
+    if (next.size === 0) this._emitChange('clear', [...prev]);
+    else this._emitChange('batch', [...next]);
   }
 
   /**

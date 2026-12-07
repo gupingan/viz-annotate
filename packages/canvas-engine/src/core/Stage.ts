@@ -296,11 +296,13 @@ export class Stage extends Container {
     // 视口状态传递给 Shape，由 Shape 在 setTransform 中合并
     const vpState = this.viewport.getState();
 
-    // 遍历 Layer 渲染
+    // 遍历 Layer 渲染。拖拽期间不画命中画布：移动用的是按下时的快照、框选是纯几何，
+    // 都不读它；松手那一帧 isDragging 已为 false，会补回来
+    const skipHit = this.isDragging;
     for (const layer of this.children) {
       if (!layer.visible()) continue;
       layer.renderScene(sceneCtx, scenePr, vpState);
-      layer.renderHit(hitCtx, hitPr, vpState);
+      if (!skipHit) layer.renderHit(hitCtx, hitPr, vpState);
     }
 
     // 工具预览绘制（在场景图渲染之后，直接画到 sceneCanvas）
@@ -597,6 +599,11 @@ export class Stage extends Container {
       this.fire('sceneChange', { data: event });
       if (event.type === 'undo' || event.type === 'redo') this.draw();
     };
+  }
+
+  /** 指针拖拽或中键平移中（见 ToolManager.isDragging） */
+  get isDragging(): boolean {
+    return this._toolManager?.isDragging ?? false;
   }
 
   /**

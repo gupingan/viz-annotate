@@ -489,9 +489,13 @@ export abstract class Shape<TConfig extends ShapeConfig = ShapeConfig> extends N
     return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : LABEL_FONT_SIZE;
   }
 
-  /** 选中的形状角标按基准字号画满、不参与收缩和隐藏 */
+  /** 选中的形状角标按基准字号画满、不参与收缩和隐藏；大批量拖拽时退回普通规则 */
   private _labelBoosted(): boolean {
-    return !!this._labelStage()?.getSelectionManager?.().has(String(this._id));
+    const stage = this._labelStage();
+    const sel = stage?.getSelectionManager?.();
+    if (!sel?.has(String(this._id))) return false;
+    // 几百条一起拖，每帧几百次 measureText/fillText 拖拽就追不上鼠标；这个密度下角标也读不过来
+    return !(stage?.isDragging && sel.isBulk);
   }
 
   /**
@@ -689,7 +693,8 @@ interface LabelLayout {
 /** 角标反查的舞台级配置（真实实现是 Stage） */
 interface LabelStage {
   labelFontSize?: () => number;
-  getSelectionManager?: () => { has(id: string): boolean };
+  isDragging?: boolean;
+  getSelectionManager?: () => { has(id: string): boolean; isBulk?: boolean };
 }
 
 /** 构造圆角矩形路径（只建路径，样式和填充由调用方决定） */

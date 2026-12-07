@@ -61,16 +61,17 @@ export class GroupEditor {
    * - 编辑态内点被编辑组的子孙 → 选中该单位（直接子节点或嵌套组），编辑态保持
    * - 编辑态内点组外的形状 → 退出编辑态，再按普通规则选
    * - 非编辑态点 Group 子节点 → 选中整个 Group
-   * @returns true = 已处理（选中了 Group 或子节点），false = 不涉及 Group
+   * @returns 归一后的选中单位 id（调用方拿它判定「点在多选成员上」的单击收回）
    */
-  handleSelect(ctx: ToolContext, target: Shape, ctrl: boolean): boolean {
+  handleSelect(ctx: ToolContext, target: Shape, ctrl: boolean): string {
     const editingGid = ctx.selection.editingGroupId;
     const inside = !!editingGid && isInsideGroup(target, editingGid);
     if (editingGid && !inside) ctx.selection.exitEditMode();
 
     const unit = selectionUnitOf(target, inside ? editingGid : null);
-    this.selectWithCtrl(ctx, String(unit._id), ctrl);
-    return true;
+    const unitId = String(unit._id);
+    this.selectWithCtrl(ctx, unitId, ctrl);
+    return unitId;
   }
 
   /** 带 Ctrl 修饰的选中逻辑：Ctrl 切换选中，否则单选（已在多选中则保留） */
@@ -198,10 +199,7 @@ export class GroupEditor {
       detail: { groupId: String(group._id), childIds: children.map(c => String(c._id)) },
     });
 
-    ctx.selection.clearSelection();
-    for (const child of children) {
-      ctx.selection.select(String(child._id), true);
-    }
+    ctx.selection.replaceSelection(children.map(c => String(c._id)));
     ctx.requestRender();
   }
 
@@ -219,9 +217,15 @@ export class GroupEditor {
    */
   normalizeSelection(ctx: ToolContext): void {
     const sel = ctx.selection;
+    // 一次遍历建 id 表：逐条 findNodeById 是全场景 walk，框选几百条时是平方级开销
+    const byId = new Map<string, Shape>();
+    ctx.stage.walk((n: any) => {
+      const id = String(n._id);
+      if (!byId.has(id)) byId.set(id, n);
+    });
     const nodes: Shape[] = [];
     for (const id of sel.selectedIds) {
-      const node = this.findNodeById(ctx.stage, id);
+      const node = byId.get(id);
       if (node) nodes.push(node);
     }
 
@@ -237,8 +241,7 @@ export class GroupEditor {
       units.set(String(unit._id), unit);
     }
 
-    sel.clearSelection();
-    for (const id of units.keys()) sel.select(id, true);
+    sel.replaceSelection(units.keys());
   }
 
   // ---------------------------------------------------------------------------
