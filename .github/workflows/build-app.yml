@@ -65,19 +65,23 @@ jobs:
 
       # 同名文件才会被覆盖，改了产品名之类就会留下上一版的孤儿资产，
       # 所以先把该 Release 上已有的产物清空，再传这一轮的全量。
+      # gh api 失败时把响应体原样打到 stdout，--jq 不生效，因此只认纯数字。
+      # 这步只是清旧资产，失败不该挡住发布。
       - name: Clear stale release assets
         if: github.event_name == 'push'
+        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq .id 2>/dev/null || true)
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq .id 2>/dev/null | grep -E '^[0-9]+$' || true)
           [ -n "$id" ] || { echo "该 tag 还没有 Release，跳过清理"; exit 0; }
-          gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --paginate --jq '.[].id' |
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --paginate --jq '.[].id' 2>/dev/null |
+            grep -E '^[0-9]+$' |
             while read -r asset; do
               echo "删除旧资产 $asset"
-              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset"
-            done
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset" >/dev/null
+            done || true
 
       # 版本说明按 tag 找文件，没有就只发固定那段
       - name: Compose release body
