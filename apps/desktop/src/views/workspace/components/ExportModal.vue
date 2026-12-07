@@ -144,8 +144,12 @@ const previewText = computed(() => {
             @update:model-value="(v: any) => emit('update:trainRatio', v[0])"
           />
           <span class="text-center text-[13px] text-secondary-foreground">
-            {{ Math.round(trainRatio * 100) }}% train / {{ Math.round((1 - trainRatio) * 100) }}%
-            val
+            {{
+              t('workspace.export.trainValSplit', {
+                train: Math.round(trainRatio * 100),
+                val: Math.round((1 - trainRatio) * 100),
+              })
+            }}
           </span>
         </div>
 

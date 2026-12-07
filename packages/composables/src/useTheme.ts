@@ -32,19 +32,19 @@ export type Oklch = [number, number, number];
  */
 export const COLOR_PRESETS: Record<
   ColorPreset,
-  { label: string; swatch: string; light: Oklch; dark: Oklch }
+  { labelKey: string; swatch: string; light: Oklch; dark: Oklch }
 > = {
-  green:  { label: 'Green',  swatch: '#22C55E', light: [0.551, 0.153, 150], dark: [0.723, 0.192, 150] },
-  teal:   { label: 'Teal',   swatch: '#14B8A6', light: [0.555, 0.099, 183], dark: [0.704, 0.123, 183] },
-  cyan:   { label: 'Cyan',   swatch: '#06B6D4', light: [0.559, 0.099, 215], dark: [0.715, 0.126, 215] },
-  blue:   { label: 'Blue',   swatch: '#3B82F6', light: [0.578, 0.232, 260], dark: [0.623, 0.188, 260] },
-  indigo: { label: 'Indigo', swatch: '#6366F1', light: [0.585, 0.229, 277], dark: [0.609, 0.204, 277] },
-  purple: { label: 'Purple', swatch: '#A855F7', light: [0.602, 0.269, 304], dark: [0.627, 0.233, 304] },
-  rose:   { label: 'Rose',   swatch: '#F43F5E', light: [0.598, 0.239, 16],  dark: [0.645, 0.215, 16] },
-  red:    { label: 'Red',    swatch: '#EF4444', light: [0.597, 0.242, 25],  dark: [0.637, 0.208, 25] },
-  orange: { label: 'Orange', swatch: '#F97316', light: [0.583, 0.160, 48],  dark: [0.705, 0.187, 48] },
-  amber:  { label: 'Amber',  swatch: '#EAB308', light: [0.570, 0.117, 86],  dark: [0.795, 0.162, 86] },
-  lime:   { label: 'Lime',   swatch: '#84CC16', light: [0.556, 0.152, 131], dark: [0.768, 0.204, 131] },
+  green:  { labelKey: 'settings.general.colors.green',  swatch: '#22C55E', light: [0.551, 0.153, 150], dark: [0.723, 0.192, 150] },
+  teal:   { labelKey: 'settings.general.colors.teal',   swatch: '#14B8A6', light: [0.555, 0.099, 183], dark: [0.704, 0.123, 183] },
+  cyan:   { labelKey: 'settings.general.colors.cyan',   swatch: '#06B6D4', light: [0.559, 0.099, 215], dark: [0.715, 0.126, 215] },
+  blue:   { labelKey: 'settings.general.colors.blue',   swatch: '#3B82F6', light: [0.578, 0.232, 260], dark: [0.623, 0.188, 260] },
+  indigo: { labelKey: 'settings.general.colors.indigo', swatch: '#6366F1', light: [0.585, 0.229, 277], dark: [0.609, 0.204, 277] },
+  purple: { labelKey: 'settings.general.colors.purple', swatch: '#A855F7', light: [0.602, 0.269, 304], dark: [0.627, 0.233, 304] },
+  rose:   { labelKey: 'settings.general.colors.rose',   swatch: '#F43F5E', light: [0.598, 0.239, 16],  dark: [0.645, 0.215, 16] },
+  red:    { labelKey: 'settings.general.colors.red',    swatch: '#EF4444', light: [0.597, 0.242, 25],  dark: [0.637, 0.208, 25] },
+  orange: { labelKey: 'settings.general.colors.orange', swatch: '#F97316', light: [0.583, 0.160, 48],  dark: [0.705, 0.187, 48] },
+  amber:  { labelKey: 'settings.general.colors.amber',  swatch: '#EAB308', light: [0.570, 0.117, 86],  dark: [0.795, 0.162, 86] },
+  lime:   { labelKey: 'settings.general.colors.lime',   swatch: '#84CC16', light: [0.556, 0.152, 131], dark: [0.768, 0.204, 131] },
 };
 
 /** 主色上的字：亮色档主色深、用白字；暗色档主色亮、用带色相的深字 */

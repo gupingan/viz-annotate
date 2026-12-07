@@ -361,6 +361,9 @@ importers:
       '@lucide/vue':
         specifier: ^1.18.0
         version: 1.21.0(vue@3.5.39(typescript@6.0.3))
+      '@viz-annotate/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@viz-annotate/utils':
         specifier: workspace:*
         version: link:../utils

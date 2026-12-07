@@ -118,7 +118,7 @@ async function toggleRecentProjects(val: boolean) {
                   : 'ring-transparent hover:ring-foreground/25 focus-visible:ring-ring/60'
               "
               :style="{ background: swatchOf(preset) }"
-              :title="preset.label"
+              :title="t(preset.labelKey)"
               @click="setColor(key)"
             >
               <svg

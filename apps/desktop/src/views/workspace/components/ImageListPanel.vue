@@ -280,7 +280,7 @@ async function handleImport() {
       multiple: true,
       filters: [
         {
-          name: 'Images',
+          name: t('common.fileTypes.images'),
           extensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp', 'tiff', 'tif', 'gif'],
         },
       ],
@@ -644,8 +644,12 @@ async function handleDeleteSelected() {
         v-if="store.currentRecord?.imageWidth && store.currentRecord?.imageHeight"
         class="font-mono text-[11px] text-muted-foreground"
       >
-        W/H: {{ store.currentRecord.imageWidth }} ×
-        {{ store.currentRecord.imageHeight }}
+        {{
+          t('workspace.imageList.sizeLabel', {
+            width: store.currentRecord.imageWidth,
+            height: store.currentRecord.imageHeight,
+          })
+        }}
       </span>
       <div class="ml-auto">
         <Select v-model="store.imageFilter">

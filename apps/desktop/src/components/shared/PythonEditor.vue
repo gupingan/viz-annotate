@@ -6,9 +6,12 @@
  * 行号、自动缩进由 BaseEditor 提供。
  */
 import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { python } from '@codemirror/lang-python';
 import type { Diagnostic } from '@codemirror/lint';
 import BaseEditor from './BaseEditor.vue';
+
+const { t } = useI18n();
 
 // ======================== Props & Emits ========================
 
@@ -133,7 +136,7 @@ defineExpose({
       :model-value="modelValue"
       :language="language"
       :readonly="readonly"
-      placeholder="# Write your detection script here..."
+      :placeholder="t('predict.pythonScriptPlaceholder')"
       :min-height="minHeight"
       :diagnostics="diagnostics"
       @change="handleInput"

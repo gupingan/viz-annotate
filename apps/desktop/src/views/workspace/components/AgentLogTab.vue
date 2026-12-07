@@ -12,6 +12,7 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Badge, Button } from '@viz-annotate/ui';
 import { useToast, useVirtualRange } from '@viz-annotate/composables';
+import { formatDateTime } from '@viz-annotate/i18n';
 import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { useAgentStore, type AgentLogRow } from '@/stores/agent';
 import { decodeError } from '@/api/invoke';
@@ -52,7 +53,7 @@ function textOf(row: AgentLogRow): string {
 
 function timeOf(iso: string): string {
   if (!iso) return '';
-  return new Date(iso).toLocaleTimeString();
+  return formatDateTime(iso, 'time');
 }
 
 /** 审计种类有固定几种，工具行直接显示工具名 */

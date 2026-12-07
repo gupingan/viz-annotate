@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { SyncConflictItem } from '@viz-annotate/types';
 import { useConfirm, useToast } from '@viz-annotate/composables';
+import { formatDateTime } from '@viz-annotate/i18n';
 import { tauri } from '@/api';
 import { providerLabel } from '@/lib/provider';
 import {
@@ -114,7 +115,7 @@ async function clearAll() {
 }
 
 function formatDate(ts: number): string {
-  return new Date(ts * 1000).toLocaleString();
+  return formatDateTime(ts * 1000, 'full');
 }
 </script>
 

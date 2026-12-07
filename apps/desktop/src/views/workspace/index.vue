@@ -2653,7 +2653,7 @@ async function handleExport() {
   if (!store.config) return;
   const outputPath = await save({
     defaultPath: store.config.name + '.zip',
-    filters: [{ name: 'Zip', extensions: ['zip'] }],
+    filters: [{ name: t('common.fileTypes.zip'), extensions: ['zip'] }],
   });
   if (!outputPath) return;
 

@@ -33,8 +33,12 @@ const rows = computed(() =>
   }),
 );
 
-/** 说明超过三行的才给展开，短的那一行读完 */
-const LONG = 88;
+/**
+ * 说明超过三行才给展开。
+ *
+ * 按字符数近似：面板常见宽度下，一行放得下 55~60 个英文字符。
+ */
+const LONG = 170;
 const open = ref(new Set<string>());
 
 function toggle(name: string) {

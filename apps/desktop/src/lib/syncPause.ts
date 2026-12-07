@@ -5,7 +5,7 @@
  * 发生了什么，以及到点把攒下的补推掉。
  */
 import { useToast } from '@viz-annotate/composables';
-import { i18n } from '@viz-annotate/i18n';
+import { formatDateTime, i18n } from '@viz-annotate/i18n';
 import { tauri } from '@/api';
 
 /** 一个会话里只提示一次，后续不再提示 */
@@ -14,9 +14,7 @@ let resumeTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** 恢复时刻只给时:分：用户关心的是「还得等多久」 */
 export function pauseClock(until: string): string {
-  const at = new Date(until);
-  if (Number.isNaN(at.getTime())) return '';
-  return at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return formatDateTime(until, 'clock');
 }
 
 /** 自动推送被限流暂停了。每会话只提示一次，并约好到点补推 */

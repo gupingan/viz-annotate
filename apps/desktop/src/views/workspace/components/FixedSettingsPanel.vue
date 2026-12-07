@@ -12,6 +12,7 @@
  * - fixed_obb 额外吃 angle（单位：度）
  */
 import type { DrawTool } from '@viz-annotate/types';
+import { useI18n } from 'vue-i18n';
 import {
   Select,
   SelectContent,
@@ -21,6 +22,8 @@ import {
   SelectValue,
   NumberField,
 } from '@viz-annotate/ui';
+
+const { t } = useI18n();
 
 const props = defineProps<{
   tool: DrawTool;
@@ -44,9 +47,9 @@ const emit = defineEmits<{
 }>();
 
 const referenceOptions = [
-  { value: 'center', label: 'Center' },
-  { value: 'top-left', label: 'Top-left' },
-  { value: 'bottom-right', label: 'Bottom-right' },
+  { value: 'center', labelKey: 'workspace.fixed.referenceCenter' },
+  { value: 'top-left', labelKey: 'workspace.fixed.referenceTopLeft' },
+  { value: 'bottom-right', labelKey: 'workspace.fixed.referenceBottomRight' },
 ];
 
 /** 宽 / 参考点只对 fixed_rect、fixed_obb 有意义 */
@@ -61,7 +64,7 @@ const showRotation = () => props.tool === 'fixed_obb';
       v-if="showWidthAndRef()"
       class="flex shrink-0 items-center gap-1.5 text-[11px] text-secondary-foreground"
     >
-      <span class="font-medium">W:</span>
+      <span class="font-medium">{{ t('workspace.fixed.widthLabel') }}</span>
       <!--
         数字框宽度必须显式给足：NumberField 内部 stepper 占 24px、容器边框 2px、
         输入区左右 padding 默认 20px，扣完只剩 text-area。
@@ -79,7 +82,7 @@ const showRotation = () => props.tool === 'fixed_obb';
     </div>
 
     <div class="flex shrink-0 items-center gap-1.5 text-[11px] text-secondary-foreground">
-      <span class="font-medium">H:</span>
+      <span class="font-medium">{{ t('workspace.fixed.heightLabel') }}</span>
       <NumberField
         :model-value="fixedSettings.height"
         :min="1"
@@ -94,7 +97,7 @@ const showRotation = () => props.tool === 'fixed_obb';
       v-if="showWidthAndRef()"
       class="flex shrink-0 items-center gap-1.5 text-[11px] text-secondary-foreground"
     >
-      <span class="font-medium">Ref:</span>
+      <span class="font-medium">{{ t('workspace.fixed.referenceLabel') }}</span>
       <Select
         :model-value="fixedSettings.reference"
         @update:model-value="(v: any) => emit('updateFixedSettings', { reference: v })"
@@ -118,7 +121,7 @@ const showRotation = () => props.tool === 'fixed_obb';
         <SelectContent :portal="false" :disable-outside-pointer-events="false">
           <SelectGroup>
             <SelectItem v-for="opt in referenceOptions" :key="opt.value" :value="opt.value">{{
-              opt.label
+              t(opt.labelKey)
             }}</SelectItem>
           </SelectGroup>
         </SelectContent>
@@ -130,7 +133,7 @@ const showRotation = () => props.tool === 'fixed_obb';
       v-if="showRotation()"
       class="flex shrink-0 items-center gap-1.5 text-[11px] text-secondary-foreground"
     >
-      <span class="font-medium">Rot:</span>
+      <span class="font-medium">{{ t('workspace.fixed.rotationLabel') }}</span>
       <NumberField
         :model-value="fixedSettings.rotation"
         :min="-360"

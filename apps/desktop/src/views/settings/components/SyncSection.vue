@@ -32,6 +32,7 @@ import {
   SelectValue,
 } from '@viz-annotate/ui';
 import { useConfirm, useToast } from '@viz-annotate/composables';
+import { formatDateTime } from '@viz-annotate/i18n';
 import type {
   AgentConfig,
   ProviderBlock,
@@ -171,7 +172,7 @@ function copyKey(c: SettingsConflict): string {
 }
 
 function formatDate(ts: number): string {
-  return new Date(ts * 1000).toLocaleString();
+  return formatDateTime(ts * 1000, 'full');
 }
 
 async function pushSettings() {

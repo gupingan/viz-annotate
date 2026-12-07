@@ -3,6 +3,7 @@
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { CloudIcon, FolderIcon, Loader2Icon, MoreHorizontalIcon } from '@lucide/vue';
+import { formatDateTime } from '@viz-annotate/i18n';
 import type { ProjectConfig } from '@viz-annotate/types';
 import {
   Badge,
@@ -67,17 +68,7 @@ const menuOpen = ref(false);
 
 function formatDate(iso: string): string {
   if (!iso) return '';
-  try {
-    return new Date(iso).toLocaleString(undefined, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return iso;
-  }
+  return formatDateTime(iso, 'card');
 }
 </script>
 

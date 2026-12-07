@@ -27,6 +27,7 @@ import {
 } from '@viz-annotate/ui';
 import { readText, writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { useConfirm, useToast, useVirtualRange } from '@viz-annotate/composables';
+import { formatDateTime } from '@viz-annotate/i18n';
 import { tauri } from '@/api';
 import { Icon } from '@/components/icons';
 import { useAgentStore } from '@/stores/agent';
@@ -97,7 +98,7 @@ const LONG_TEXT = 88;
 
 function formatDate(iso: string): string {
   if (!iso) return '';
-  return new Date(iso).toLocaleString();
+  return formatDateTime(iso, 'full');
 }
 
 /** 同一个人接着说就贴紧，换人才留一段 */

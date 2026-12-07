@@ -323,6 +323,19 @@
       "showRecent": "显示最近项目",
       "showRecentHint": "在首页顶部显示最近使用的项目列表。",
       "accentColor": "主题色",
+      "colors": {
+        "green": "绿色",
+        "teal": "蓝绿",
+        "cyan": "青色",
+        "blue": "蓝色",
+        "indigo": "靛蓝",
+        "purple": "紫色",
+        "rose": "玫红",
+        "red": "红色",
+        "orange": "橙色",
+        "amber": "琥珀",
+        "lime": "黄绿"
+      },
       "dark": "暗色",
       "light": "亮色",
       "system": "跟随系统",
@@ -395,6 +408,7 @@
       "snapGridSize": "网格边长",
       "snapGridSizeHint": "网格单元边长（图片像素）。开启网格吸附时会画出网格。",
       "layoutPreset": "布局预设",
+      "layoutPreviewCanvas": "画布",
       "customLayout": "自定义布局",
       "customLayoutHint": "拖拽面板到不同区域来自定义布局。",
       "presetDefault": "默认",
@@ -558,6 +572,7 @@
       "import": "导入图片",
       "search": "搜索图片",
       "locate": "定位到当前图片",
+      "sizeLabel": "宽/高: {width} × {height}",
       "multi": "多选",
       "hasConflict": "这张图有冲突副本，点缩略图查看",
       "noImages": "未找到图片",
@@ -613,6 +628,15 @@
         "polygonTooSmall": "多边形面积过小",
         "fromPredict": "辅助标记不一定准确"
       }
+    },
+    "fixed": {
+      "widthLabel": "宽:",
+      "heightLabel": "高:",
+      "referenceLabel": "参考点:",
+      "rotationLabel": "角度:",
+      "referenceCenter": "中心",
+      "referenceTopLeft": "左上角",
+      "referenceBottomRight": "右下角"
     },
     "detail": {
       "title": "详情",
@@ -689,6 +713,7 @@
     "export": {
       "title": "导出数据集",
       "trainValRatio": "训练/验证集比例",
+      "trainValSplit": "{train}% 训练 / {val}% 验证",
       "structure": "导出结构：",
       "formats": {
         "yolo": {

@@ -18,3 +18,6 @@ export function setLocale(lang: Lang) {
 export function getLocale() {
   return i18n.global.locale.value;
 }
+
+export { formatDateTime, intlLocale } from './datetime';
+export type { DateTimeKind } from './datetime';

@@ -6,6 +6,7 @@ import { Trash2Icon } from '@lucide/vue';
 import { tauri } from '@/api';
 import type { ProjectConfig, LabelDef, Task } from '@viz-annotate/types';
 import { useConfirm, useToast } from '@viz-annotate/composables';
+import { formatDateTime } from '@viz-annotate/i18n';
 import { duplicateLabelNames } from '@viz-annotate/utils';
 import { useAppStore } from '@/stores/app';
 import { useTransferStore } from '@/stores/transfer';
@@ -350,12 +351,12 @@ async function handleSave() {
         >
           <span
             >{{ t('home.projectSettings.createdAt') }}：{{
-              project.createdAt ? new Date(project.createdAt).toLocaleString() : '—'
+              project.createdAt ? formatDateTime(project.createdAt, 'full') : '—'
             }}</span
           >
           <span
             >{{ t('home.projectSettings.lastUsedAt') }}：{{
-              project.lastUsedAt ? new Date(project.lastUsedAt).toLocaleString() : '—'
+              project.lastUsedAt ? formatDateTime(project.lastUsedAt, 'full') : '—'
             }}</span
           >
         </div>

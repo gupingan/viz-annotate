@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 import { computed, ref, watch } from 'vue';
 import { cn } from '@viz-annotate/utils';
+import { i18n } from '@viz-annotate/i18n';
 import {
   ColorAreaArea,
   ColorAreaRoot,
@@ -138,6 +139,9 @@ function onAlphaSlide(v: string | { toString(): string }) {
 const sizeClasses = computed(() => ({ sm: 'size-5', default: 'size-7', lg: 'size-9' })[props.size]);
 
 const alphaPercent = computed(() => Math.round(internalAlpha.value * 100));
+
+/** 内置文案跟界面语言走。全局实例不要求宿主装 i18n 插件，useI18n 要求 */
+const t = i18n.global.t;
 </script>
 
 <template>
@@ -264,7 +268,7 @@ const alphaPercent = computed(() => Math.round(internalAlpha.value * 100));
             />
           </ColorSliderRoot>
           <div class="flex items-center justify-between px-0.5">
-            <span class="text-foreground-muted text-[10px]">Alpha</span>
+            <span class="text-foreground-muted text-[10px]">{{ t('common.alpha') }}</span>
             <span class="text-foreground-muted font-mono text-[10px]">{{ alphaPercent }}%</span>
           </div>
         </div>

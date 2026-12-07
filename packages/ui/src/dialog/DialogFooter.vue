@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 import { DialogClose } from 'reka-ui';
 import { cn } from '@viz-annotate/utils';
+import { i18n } from '@viz-annotate/i18n';
 import { Button } from '../button';
 
 const props = withDefaults(
@@ -13,6 +14,9 @@ const props = withDefaults(
     showCloseButton: false,
   },
 );
+
+/** 内置文案跟界面语言走。全局实例不要求宿主装 i18n 插件，useI18n 要求 */
+const t = i18n.global.t;
 </script>
 
 <template>
@@ -27,7 +31,7 @@ const props = withDefaults(
   >
     <slot />
     <DialogClose v-if="showCloseButton" as-child>
-      <Button variant="outline"> Close </Button>
+      <Button variant="outline">{{ t('common.close') }}</Button>
     </DialogClose>
   </div>
 </template>

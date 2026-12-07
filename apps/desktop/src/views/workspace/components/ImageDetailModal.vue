@@ -2,6 +2,7 @@
 /** 图片详情弹窗：尺寸与标注统计，同时列出这张图的冲突副本。 */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatDateTime } from '@viz-annotate/i18n';
 import type { Annotation, LabelDef, SyncConflictItem } from '@viz-annotate/types';
 import {
   Button,
@@ -101,7 +102,7 @@ const typeStats = computed(() => {
 });
 
 function formatDate(ts: number): string {
-  return new Date(ts * 1000).toLocaleString();
+  return formatDateTime(ts * 1000, 'full');
 }
 </script>
 

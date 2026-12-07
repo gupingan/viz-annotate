@@ -11,6 +11,7 @@ import type {
   CloudImageList,
 } from '@viz-annotate/types';
 import { useConfirm, useToast } from '@viz-annotate/composables';
+import { formatDateTime } from '@viz-annotate/i18n';
 import {
   Button,
   Dialog,
@@ -318,7 +319,10 @@ async function handleUpload() {
     multiple: true,
     defaultPath: await uploadStartDir(),
     filters: [
-      { name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp', 'tiff', 'tif', 'gif'] },
+      {
+        name: t('common.fileTypes.images'),
+        extensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp', 'tiff', 'tif', 'gif'],
+      },
     ],
   });
   if (!files) return;
@@ -453,7 +457,7 @@ function formatTime(sec: number | null): string {
 
 function formatDate(ts: number | null): string {
   if (!ts) return '—';
-  return new Date(ts * 1000).toLocaleString();
+  return formatDateTime(ts * 1000, 'full');
 }
 </script>
 

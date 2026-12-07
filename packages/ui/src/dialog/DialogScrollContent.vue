@@ -12,6 +12,7 @@ import {
   useForwardPropsEmits,
 } from 'reka-ui';
 import { cn } from '@viz-annotate/utils';
+import { i18n } from '@viz-annotate/i18n';
 
 defineOptions({
   inheritAttrs: false,
@@ -23,6 +24,9 @@ const emits = defineEmits<DialogContentEmits>();
 const delegatedProps = reactiveOmit(props, 'class');
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
+
+/** 内置文案跟界面语言走。全局实例不要求宿主装 i18n 插件，useI18n 要求 */
+const t = i18n.global.t;
 </script>
 
 <template>
@@ -57,7 +61,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
           class="hover:bg-hover absolute right-4 top-4 rounded-md p-0.5 transition-colors"
         >
           <XIcon class="h-4 w-4" />
-          <span class="sr-only">Close</span>
+          <span class="sr-only">{{ t('common.close') }}</span>
         </DialogClose>
       </DialogContent>
     </DialogOverlay>

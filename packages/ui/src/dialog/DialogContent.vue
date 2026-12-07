@@ -6,6 +6,7 @@ import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { DialogClose, DialogContent, DialogPortal, useForwardPropsEmits } from 'reka-ui';
 import { cn } from '@viz-annotate/utils';
+import { i18n } from '@viz-annotate/i18n';
 import { Button } from '../button';
 import DialogOverlay from './DialogOverlay.vue';
 
@@ -31,6 +32,9 @@ const emits = defineEmits<DialogContentEmits>();
 const delegatedProps = reactiveOmit(props, 'class', 'showCloseButton', 'closeOnOutsideClick');
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
+
+/** 内置文案跟界面语言走。全局实例不要求宿主装 i18n 插件，useI18n 要求 */
+const t = i18n.global.t;
 </script>
 
 <template>
@@ -61,7 +65,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
       <DialogClose v-if="showCloseButton" data-slot="dialog-close" as-child>
         <Button variant="ghost" class="absolute right-2 top-2" size="icon-sm">
           <XIcon />
-          <span class="sr-only">Close</span>
+          <span class="sr-only">{{ t('common.close') }}</span>
         </Button>
       </DialogClose>
     </DialogContent>

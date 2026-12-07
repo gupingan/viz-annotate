@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@lucide/vue": "^1.18.0",
+    "@viz-annotate/i18n": "workspace:*",
     "@viz-annotate/utils": "workspace:*",
     "@vueuse/core": "^14.3.0",
     "class-variance-authority": "^0.7.1",

@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { SearchIcon, SettingsIcon, PlusIcon, FolderIcon, CloudIcon, Trash2Icon } from '@lucide/vue';
 import { useConfirm, useToast } from '@viz-annotate/composables';
+import { formatDateTime, intlLocale } from '@viz-annotate/i18n';
 import type { ProjectConfig, RemoteProject } from '@viz-annotate/types';
 import {
   Button,
@@ -69,18 +70,27 @@ const filteredProjects = computed(() => {
     list = list.filter(p => p.name.toLowerCase().includes(q));
   }
   return [...list].sort((a, b) => {
-    if (sortBy.value === 'name') return a.name.localeCompare(b.name);
-    if (sortBy.value === 'created') return (b.createdAt ?? '').localeCompare(a.createdAt ?? '');
+    if (sortBy.value === 'name') return a.name.localeCompare(b.name, intlLocale());
+    // 时间戳串定宽且高位在前，字典序即时间序；collation 对 `-` `:` 的处理随 locale 变
+    if (sortBy.value === 'created') {
+      const ca = a.createdAt ?? '';
+      const cb = b.createdAt ?? '';
+      return cb < ca ? -1 : cb > ca ? 1 : 0;
+    }
     const da = a.lastUsedAt || a.createdAt || '';
     const db = b.lastUsedAt || b.createdAt || '';
-    return db.localeCompare(da);
+    return db < da ? -1 : db > da ? 1 : 0;
   });
 });
 
 const recentProjects = computed(() =>
   [...projects.value]
     .filter(p => p.lastUsedAt)
-    .sort((a, b) => b.lastUsedAt!.localeCompare(a.lastUsedAt!))
+    .sort((a, b) => {
+      const ua = a.lastUsedAt!;
+      const ub = b.lastUsedAt!;
+      return ub < ua ? -1 : ub > ua ? 1 : 0;
+    })
     .slice(0, 5),
 );
 
@@ -94,7 +104,7 @@ function formatRelativeTime(iso: string | undefined): string {
   if (hours < 24) return t('home.recent.hoursAgo', { n: hours });
   const days = Math.floor(hours / 24);
   if (days < 7) return t('home.recent.daysAgo', { n: days });
-  return new Date(iso).toLocaleDateString();
+  return formatDateTime(iso, 'date');
 }
 
 async function loadProjects() {
@@ -121,7 +131,7 @@ const remoteOnly = computed(() => {
   const local = new Set(projects.value.map(p => p.id));
   return [...remoteNames.value.values()]
     .filter(r => !local.has(r.id))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => a.name.localeCompare(b.name, intlLocale()));
 });
 
 /** 各项目的冲突副本数量，为 0 的不显示菜单项 */

@@ -1,3 +1,5 @@
+import { i18n } from '@viz-annotate/i18n';
+
 export function matchShortcut(e: KeyboardEvent, config: string): boolean {
   if (!config) return false;
   const parts = config
@@ -20,7 +22,7 @@ export function matchShortcut(e: KeyboardEvent, config: string): boolean {
 }
 
 export function formatShortcut(config: string) {
-  if (!config) return 'None';
+  if (!config) return i18n.global.t('common.none');
   return config
     .split('+')
     .map(s => s.trim())
