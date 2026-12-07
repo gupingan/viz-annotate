@@ -79,6 +79,17 @@ jobs:
               gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset"
             done
 
+      # 版本说明按 tag 找文件，没有就只发固定那段
+      - name: Compose release body
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          {
+            notes="docs/releases/${GITHUB_REF_NAME}.md"
+            if [ -f "$notes" ]; then cat "$notes"; printf '\n'; fi
+            cat .github/release-footer.md
+          } > release-body.md
+
       - name: Attach to Release
         if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
@@ -86,8 +97,4 @@ jobs:
           tag_name: ${{ github.ref_name }}
           files: artifacts/*
           fail_on_unmatched_files: false
-          body: |
-            Windows 安装包，由 CI 在 `windows-latest` 上构建。
-
-            **未做代码签名**：首次运行 Windows 可能弹 SmartScreen「未知发布者」，
-            点「仍要运行」即可。需要企业内分发请自行签名。
+          body_path: release-body.md
