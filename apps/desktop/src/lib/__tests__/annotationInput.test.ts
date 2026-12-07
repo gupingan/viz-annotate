@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { arg } from '../agentCopy';
 import type { Annotation } from '@viz-annotate/types';
 import {
   annotationToWire,
@@ -42,19 +43,39 @@ describe('parsePoints', () => {
 
   it('非数字坐标当场拒掉，不许落进记录', () => {
     // patch 曾经原样落盘 set.points，脏数据一路躺到导出才炸
-    expect(() => parsePoints([{ x: 'abc', y: 1 }], 'points')).toThrow(/数字/);
-    expect(() => parsePoints([{ x: 1 }], 'points')).toThrow(/数字/);
-    expect(() => parsePoints([{ x: null, y: 1 }], 'points')).toThrow(/数字/);
-    expect(() => parsePoints([{ x: NaN, y: 1 }], 'points')).toThrow(/数字/);
-    expect(() => parsePoints([{ x: '', y: 1 }], 'points')).toThrow(/数字/);
-    expect(() => parsePoints([{ x: [], y: 1 }], 'points')).toThrow(/数字/);
-    expect(() => parsePoints([{ x: true, y: 1 }], 'points')).toThrow(/数字/);
+    expect(() => parsePoints([{ x: 'abc', y: 1 }], 'points')).toThrow(
+      arg('pointNeedsXY', { what: 'points' }),
+    );
+    expect(() => parsePoints([{ x: 1 }], 'points')).toThrow(
+      arg('pointNeedsXY', { what: 'points' }),
+    );
+    expect(() => parsePoints([{ x: null, y: 1 }], 'points')).toThrow(
+      arg('pointNeedsXY', { what: 'points' }),
+    );
+    expect(() => parsePoints([{ x: NaN, y: 1 }], 'points')).toThrow(
+      arg('pointNeedsXY', { what: 'points' }),
+    );
+    expect(() => parsePoints([{ x: '', y: 1 }], 'points')).toThrow(
+      arg('pointNeedsXY', { what: 'points' }),
+    );
+    expect(() => parsePoints([{ x: [], y: 1 }], 'points')).toThrow(
+      arg('pointNeedsXY', { what: 'points' }),
+    );
+    expect(() => parsePoints([{ x: true, y: 1 }], 'points')).toThrow(
+      arg('pointNeedsXY', { what: 'points' }),
+    );
   });
 
   it('形状不对当场拒掉', () => {
-    expect(() => parsePoints('nope', 'points')).toThrow(/数组/);
-    expect(() => parsePoints(['nope'], 'points')).toThrow(/对象/);
-    expect(() => parsePoints(null, 'points')).toThrow(/数组/);
+    expect(() => parsePoints('nope', 'points')).toThrow(
+      arg('wantArray', { what: 'points' }),
+    );
+    expect(() => parsePoints(['nope'], 'points')).toThrow(
+      arg('wantObject', { what: 'points[]' }),
+    );
+    expect(() => parsePoints(null, 'points')).toThrow(
+      arg('wantArray', { what: 'points' }),
+    );
   });
 
   it('字符串数字也算数字：模型的 JSON 里数字常常带引号', () => {
@@ -77,8 +98,10 @@ describe('parseKeypoints', () => {
   });
 
   it('非数字坐标当场拒掉', () => {
-    expect(() => parseKeypoints([{ x: 'a', y: 1 }])).toThrow(/数字/);
-    expect(() => parseKeypoints(['x'])).toThrow(/对象/);
+    expect(() => parseKeypoints([{ x: 'a', y: 1 }])).toThrow(arg('keypointNeedsXY'));
+    expect(() => parseKeypoints(['x'])).toThrow(
+      arg('wantObject', { what: 'keypoints[]' }),
+    );
   });
 });
 
@@ -187,21 +210,25 @@ describe('mergeChanges', () => {
 
 describe('assertPointsMatch', () => {
   it('pose 与 rectangle 少了对角两点就拒，只给 keypoints 会留下没框的标注', () => {
-    expect(() => assertPointsMatch('pose', [])).toThrow(/对角两点/);
-    expect(() => assertPointsMatch('pose', [{ x: 1, y: 2 }])).toThrow(/对角两点/);
-    expect(() => assertPointsMatch('rectangle', [{ x: 1, y: 2 }])).toThrow(/对角两点/);
+    expect(() => assertPointsMatch('pose', [])).toThrow(arg('rule.diagonal'));
+    expect(() => assertPointsMatch('pose', [{ x: 1, y: 2 }])).toThrow(
+      arg('rule.diagonal'),
+    );
+    expect(() => assertPointsMatch('rectangle', [{ x: 1, y: 2 }])).toThrow(
+      arg('rule.diagonal'),
+    );
     expect(() => assertPointsMatch('pose', [{ x: 1, y: 2 }, { x: 9, y: 9 }])).not.toThrow();
   });
 
   it('每种类型按自己的点数判', () => {
     const p = (n: number) => Array.from({ length: n }, (_, i) => ({ x: i, y: i }));
     expect(() => assertPointsMatch('point', p(1))).not.toThrow();
-    expect(() => assertPointsMatch('point', p(2))).toThrow(/一个点/);
+    expect(() => assertPointsMatch('point', p(2))).toThrow(arg('rule.one'));
     expect(() => assertPointsMatch('line', p(2))).not.toThrow();
     expect(() => assertPointsMatch('obb', p(4))).not.toThrow();
-    expect(() => assertPointsMatch('obb', p(2))).toThrow(/四个角点/);
+    expect(() => assertPointsMatch('obb', p(2))).toThrow(arg('rule.fourCorners'));
     expect(() => assertPointsMatch('polygon', p(3))).not.toThrow();
-    expect(() => assertPointsMatch('polygon', p(2))).toThrow(/三个顶点/);
+    expect(() => assertPointsMatch('polygon', p(2))).toThrow(arg('rule.threePlus'));
   });
 
   it('表外的类型不判：工具建不出来的那些不该拦住已有标注的改动', () => {
@@ -210,12 +237,16 @@ describe('assertPointsMatch', () => {
   });
 
   it('两点重合或同横同纵也拒：围不出面积的框等于没有标注', () => {
-    expect(() => assertPointsMatch('pose', [{ x: 5, y: 5 }, { x: 5, y: 5 }])).toThrow(/面积/);
-    expect(() => assertPointsMatch('pose', [{ x: 5, y: 5 }, { x: 5, y: 40 }])).toThrow(/面积/);
+    expect(() => assertPointsMatch('pose', [{ x: 5, y: 5 }, { x: 5, y: 5 }])).toThrow(
+      arg('zeroArea', { type: 'pose', ax: 5, ay: 5, bx: 5, by: 5 }),
+    );
+    expect(() => assertPointsMatch('pose', [{ x: 5, y: 5 }, { x: 5, y: 40 }])).toThrow(
+      arg('zeroArea', { type: 'pose', ax: 5, ay: 5, bx: 5, by: 40 }),
+    );
     expect(() => assertPointsMatch('pose', [{ x: 5, y: 5 }, { x: 60, y: 70 }])).not.toThrow();
     // 0~1 归一化当成像素交过来时两点多半重合，这条就是把它拦下来的地方
     expect(() => assertPointsMatch('pose', [{ x: 0.4, y: 0.4 }, { x: 0.4, y: 0.4 }])).toThrow(
-      /原图像素/,
+      arg('zeroArea', { type: 'pose', ax: 0.4, ay: 0.4, bx: 0.4, by: 0.4 }),
     );
   });
 

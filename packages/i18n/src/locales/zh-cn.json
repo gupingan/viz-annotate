@@ -891,10 +891,14 @@
       "confirmMessage": "它要执行 {name}。这次改动没有免确认，要不要放行？",
       "confirmMany": "它要执行 {count} 项改动：{names}。要不要一起放行？",
       "confirmOnce": "放行后这一条消息里的同类改动不再问；换下一条会再问。",
-      "denied": "用户拒绝了这次改动",
-      "askedDetail": "这次改动要问过人：{name}",
       "allow": "允许",
       "deny": "拒绝"
+    },
+    "err": {
+      "configNotLoaded": "助手配置还没加载",
+      "turnRunning": "这一轮还在跑，先等它结束或点停止",
+      "sessionRunning": "这个会话正在跑，先等它结束或点停止",
+      "pickSession": "先选一个会话"
     }
   },
   "predict": {

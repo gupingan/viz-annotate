@@ -1,6 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentSession, AgentTurn } from '@viz-annotate/types';
+import { out, revert } from '@/lib/agentCopy';
 
 /**
  * 一轮对话认的是发起它的那个会话。人中途切走时，工具结果仍要回到原会话，
@@ -226,6 +227,45 @@ describe('agent store：一轮对话的归属', () => {
     expect(outcomes.every(o => o.ok)).toBe(true);
   });
 
+  it('锁着的标注改不了内容，只改得动锁定本身', async () => {
+    const agent = useAgentStore();
+    const a = session('A');
+    agent.activeSessionId = 'A';
+    agent.activeSession = a;
+    const ann = projectStore.records[0].annotations[0];
+    ann.locked = true;
+
+    const patch = (callId: string, set: Record<string, unknown>) => ({
+      id: callId,
+      name: 'annotation_patch',
+      input: { id: 'x1', expect: {}, set },
+      permission: 'editAnnotations',
+      auto: true,
+    });
+    sendMessage.mockResolvedValue(
+      turn(a, [patch('c1', { label_id: 'l2' }), patch('c2', { locked: false })]),
+    );
+    applyAgentTools.mockResolvedValue(turn(a));
+
+    try {
+      await agent.sendMessage('p', '换成 bus 再解锁', []);
+      const outcomes = applyAgentTools.mock.calls[0][2] as { ok: boolean; output: string }[];
+      expect(outcomes[0].ok).toBe(false);
+      expect(outcomes[0].output).toBe(
+        out('lockedFields', {
+          id: 'x1',
+          image: 'a.jpg',
+          allowed: 'locked, hidden',
+          refused: 'label_id',
+        }),
+      );
+      // 只动 locked 这一态，不算改内容
+      expect(outcomes[1].ok).toBe(true);
+    } finally {
+      ann.locked = false;
+    }
+  });
+
   it('本轮放行过的权限，后面几轮同类改动不再问；没放行过的才问', async () => {
     const agent = useAgentStore();
     const a = session('A');
@@ -337,7 +377,9 @@ describe('agent store：一轮对话的归属', () => {
     const done = await agent.revertSnapshot('p', 't0');
 
     expect(done.ok).toBe(true);
-    expect(done.message).toContain('还剩 0 个');
+    expect(done.message).toContain(
+      revert('done', { summary: '第 t0 步', count: 0, left: 0 }),
+    );
   });
 
   it('没有可回滚点时报失败，不能拿一句说明冒充做成', async () => {
@@ -348,7 +390,7 @@ describe('agent store：一轮对话的归属', () => {
     const done = await agent.revertSnapshot('p');
 
     expect(done.ok).toBe(false);
-    expect(done.message).toContain('还没有可回滚点');
+    expect(done.message).toBe(revert('noSnapshot'));
     expect(revertAgentSnapshot).not.toHaveBeenCalled();
   });
 

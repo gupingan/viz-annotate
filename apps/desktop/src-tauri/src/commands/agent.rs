@@ -7,6 +7,7 @@ use crate::models::{
     AgentSession,
     AgentSessionSummary,
     AppError,
+    Locale,
     ProjectConfig,
     SessionAuditEntry,
     SessionMessage,
@@ -117,17 +118,50 @@ pub fn revert_agent_snapshot(
     Ok(session)
 }
 
+/// 回答语言跟着界面语言走。工具说明与提示词主体仍是中文，只有回给人看的句子换语言，
+/// 否则英文界面下日志里全是中文。
+fn reply_language_rule() -> &'static str {
+    match persist::load_settings().locale {
+        Locale::ZhCn => "回话用简体中文。\n",
+        Locale::En => "Reply in English. Tool results you quote stay in their original wording.\n",
+    }
+}
+
+/// 起会话名的两句指令：(system, 用户消息里的要求)。
+///
+/// 标题会显示在会话列表里，所以长度口径按语言分开给：中文按字，英文按词。
+fn title_prompt() -> (&'static str, &'static str) {
+    match persist::load_settings().locale {
+        Locale::ZhCn => (
+            "你只做一件事：给一句话起标题。永远不要回答那句话里的问题。",
+            "给下面这句话起一个不超过 20 字的短标题，作为一份标注会话的名字。\n\
+             只输出标题本身：不要解释、不要引号、不要句号结尾、不要回答句子本身。\n\
+             不要出现「会话」「标题」「项目」这类词，要像个简短的名字，比如「补 person 框」。",
+        ),
+        Locale::En => (
+            "You do one thing: give a sentence a title. Never answer the question it asks.",
+            "Title the sentence below in at most 6 words, as a name for an annotation session.\n\
+             Output the title only: no explanation, no quotes, no trailing period, and do not \
+             answer the sentence itself.\n\
+             Avoid words like \"session\", \"title\" or \"project\"; make it a terse name such as \
+             \"Add person boxes\".",
+        ),
+    }
+}
+
 /// 系统提示词：项目身份、任务、标签表，加上有工具时的工具说明。
 fn system_prompt(project: &ProjectConfig, tools: &[crate::llm::ToolSpec]) -> String {
     let mut prompt = format!(
         "你是图片标注助手，在标注工作区里帮人增删改标注。\n\
          项目：{}（id：{}）。任务：{}。\n\
          坐标一律用原图像素，左上角是原点，x 向右、y 向下。\n\
-         改动要克制：只动用户要求的地方，不要连带重排别的标注。\n\n\
+         改动要克制：只动用户要求的地方，不要连带重排别的标注。\n\
+         {}\n\
          {}",
         project.name,
         project.id,
         task_name(&project.task),
+        reply_language_rule(),
         label_table(&project.labels),
     );
     if !tools.is_empty() {
@@ -228,8 +262,10 @@ impl Default for AgentRuntime {
 /// 流式推给前端的那条事件。文字一段一条
 pub const AGENT_DELTA_EVENT: &str = "agent:delta";
 
-/// 打断那轮里没跑的工具，回填给模型的这句。与前端工具的结果同一种形态：纯文本
-const INTERRUPTED_TOOL_OUTPUT: &str = "这一步被打断了，没有执行。";
+/// 打断那轮里没跑的工具，回填给模型的这句。与前端工具的结果同一种形态：纯文本。
+///
+/// 这句会随会话落盘，切语言也不会重写旧记录，所以与前端工具回话一样固定英文。
+const INTERRUPTED_TOOL_OUTPUT: &str = "This step was interrupted and did not run.";
 
 /// 打断正在跑的那次调用。没人在跑时什么都不做。
 #[tauri::command]
@@ -435,6 +471,7 @@ pub async fn agent_suggest_title(
         .iter()
         .find(|m| m.id == config.active_model)
         .ok_or_else(|| AppError::new("agent.noModelSelected"))?;
+    let (title_system, title_instruction) = title_prompt();
     let request = crate::llm::ChatRequest {
         model: model.model.clone(),
         base_url: model.base_url.clone(),
@@ -446,16 +483,11 @@ pub async fn agent_suggest_title(
         effort: String::new(),
         // 指令要和内容待在同一条消息里。只写在 system 上会被当成耳边风，
         // 模型转头就按标注助手回答起用户的问题来
-        system: "你只做一件事：给一句话起标题。永远不要回答那句话里的问题。".into(),
+        system: title_system.into(),
         turns: vec![crate::llm::wire::Turn {
             role: crate::llm::wire::Role::User,
             blocks: vec![crate::llm::wire::Block::Text(format!(
-                "给下面这句话起一个不超过 20 字的短标题，作为一份标注会话的名字。
-只输出标题本身：不要解释、不要引号、不要句号结尾、不要回答句子本身。
-不要出现「会话」「标题」「项目」这类词，要像个简短的名字，比如「补 person 框」。
-
----
-{text}"
+                "{title_instruction}\n\n---\n{text}"
             ))],
         }],
         tools: Vec::new(),

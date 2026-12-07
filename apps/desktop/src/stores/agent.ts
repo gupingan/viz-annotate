@@ -1,6 +1,6 @@
 import { listen } from '@tauri-apps/api/event';
 import { defineStore, acceptHMRUpdate } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type {
   AgentConfig,
   AgentModel,
@@ -14,6 +14,10 @@ import type {
 } from '@viz-annotate/types';
 import { clonePlain } from '@viz-annotate/composables';
 import { i18n } from '@viz-annotate/i18n';
+import { LIST_SEP, out, PERMISSION_LABEL, revert } from '@/lib/agentCopy';
+
+/** 回滚与发送失败的文案既进 toast 也进工具结果，跟着界面语言走 */
+const t = i18n.global.t;
 import { tauri } from '@/api';
 import { mergeChanges, runToolCall, type ToolChange } from '@/lib/agentTools';
 import { useProjectStore } from '@/stores/project';
@@ -83,7 +87,7 @@ export const useAgentStore = defineStore('agent', () => {
 
   /** 配置没读进来时什么都改不了，先读再改 */
   function draft(): AgentConfig {
-    if (!config.value) throw new Error('[agent] 配置尚未加载');
+    if (!config.value) throw new Error(t('agent.err.configNotLoaded'));
     // 克隆出来的是纯数据，改它不会动到 store
     return clonePlain(config.value);
   }
@@ -144,6 +148,15 @@ export const useAgentStore = defineStore('agent', () => {
     tools.value = await tauri.listAgentTools();
     return tools.value;
   }
+
+  // 说明取自后端，界面的 i18n 换不掉它，所以语言一变就重取一份。
+  // 没加载过就不取：面板还没打开过，等它挂载时自己读。
+  watch(
+    () => i18n.global.locale.value,
+    () => {
+      if (tools.value.length) void loadTools();
+    },
+  );
 
   /**
    * 等人拍板的一次权限确认，挂在对话底部。
@@ -206,7 +219,7 @@ export const useAgentStore = defineStore('agent', () => {
    */
   async function selectSession(projectId: string, id: string | null) {
     if (busy.value && id !== activeSessionId.value) {
-      throw new Error('[agent] 这一轮还在跑，先等它结束或点停止');
+      throw new Error(t('agent.err.turnRunning'));
     }
     activeSessionId.value = id;
     activeSession.value = id ? await tauri.loadAgentSession(projectId, id) : null;
@@ -214,7 +227,7 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   async function createSession(projectId: string, title: string) {
-    if (busy.value) throw new Error('[agent] 这一轮还在跑，先等它结束或点停止');
+    if (busy.value) throw new Error(t('agent.err.turnRunning'));
     // 空会话只留一个：已经有了就复用，别攒一堆空壳
     const empty = sessions.value.find(s => s.messageCount === 0);
     if (empty) {
@@ -235,7 +248,7 @@ export const useAgentStore = defineStore('agent', () => {
   async function removeSession(projectId: string, id: string) {
     // 正在跑的那个删不得：这一轮还要往它里写工具结果
     if (busy.value && id === activeSessionId.value) {
-      throw new Error('[agent] 这个会话正在跑，先等它结束或点停止');
+      throw new Error(t('agent.err.sessionRunning'));
     }
     await tauri.deleteAgentSession(projectId, id);
     if (activeSessionId.value === id) await selectSession(projectId, null);
@@ -249,7 +262,7 @@ export const useAgentStore = defineStore('agent', () => {
    * 列表刷新不占着「在想」。它挂了也不该把按钮一直锁住。
    */
   async function sendMessage(projectId: string, text: string, images: string[]) {
-    if (!activeSessionId.value) throw new Error('[agent] 先选一个会话');
+    if (!activeSessionId.value) throw new Error(t('agent.err.pickSession'));
     if (busy.value) {
       queue.value.push({ text, images });
       return activeSession.value;
@@ -362,7 +375,6 @@ export const useAgentStore = defineStore('agent', () => {
     approved = new Set<string>(),
   ): Promise<AgentTurn> {
     const projectStore = useProjectStore();
-    const t = i18n.global.t;
     let turn = first;
     while (turn.toolCalls.length > 0) {
       const outcomes: ToolOutcome[] = [];
@@ -386,7 +398,7 @@ export const useAgentStore = defineStore('agent', () => {
 
       for (const call of turn.toolCalls) {
         if (denied.has(call.id)) {
-          outcomes.push({ toolUseId: call.id, ok: false, output: t('agent.tool.denied') });
+          outcomes.push({ toolUseId: call.id, ok: false, output: out('denied') });
           continue;
         }
         const result = await runToolCall(projectStore, call.name, call.input, {
@@ -428,7 +440,7 @@ export const useAgentStore = defineStore('agent', () => {
           at,
           kind: 'permission' as const,
           target: key,
-          detail: t('agent.tool.askedDetail', { name: t(`agent.permissions.${key}.label`) }),
+          detail: out('askedDetail', { name: PERMISSION_LABEL[key] ?? key }),
           ok: true,
         }));
         turn.session.audit.push(...entries);
@@ -451,7 +463,7 @@ export const useAgentStore = defineStore('agent', () => {
 
   /** 撤销一个回滚点。`at` 不给就撤最新那个，返回给人看的那句与成败 */
   async function revertSnapshot(projectId: string, at?: string) {
-    if (busy.value) throw new Error('[agent] 这一轮还在跑，先等它结束或点停止');
+    if (busy.value) throw new Error(t('agent.err.turnRunning'));
     busy.value = true;
     try {
       return await revertSnapshotCore(projectId, at);
@@ -474,12 +486,12 @@ export const useAgentStore = defineStore('agent', () => {
   ): Promise<{ ok: boolean; message: string }> {
     const session = activeSession.value;
     if (!activeSessionId.value || !session)
-      return { ok: false, message: '还没有打开的会话' };
+      return { ok: false, message: revert('noSession') };
     const snaps = session.snapshots;
-    if (!snaps.length) return { ok: false, message: '这个会话还没有可回滚点' };
+    if (!snaps.length) return { ok: false, message: revert('noSnapshot') };
     const hit = at ? snaps.find(s => s.at === at) : snaps[snaps.length - 1];
-    if (!hit)
-      return { ok: false, message: `没有这个回滚点：${at}。要撤哪一个先说准时间` };
+    // 有回滚点却没命中，只能是点了名的那条
+    if (!hit) return { ok: false, message: revert('noSuchSnapshot', { at: at! }) };
     const next = await tauri.revertAgentSnapshot(projectId, activeSessionId.value, hit.at);
     activeSession.value = next;
     // 回滚写的是磁盘上的记录，store 里那份已经旧了；重读一遍再叫画布重画
@@ -492,12 +504,18 @@ export const useAgentStore = defineStore('agent', () => {
     const summary = hit.summary.length > 40 ? `${hit.summary.slice(0, 40)}…` : hit.summary;
     const files = hit.images.map(c => c.filename);
     // 剩几个照后端截完的那份数：撤的是链上第 N 个时，N 及它之后的一起没了
-    return {
-      ok: true,
-      message: `回滚好了：「${summary}」，${files.length} 张图的标注回到动手前${
-        files.length ? `（${files.join('、')}）` : ''
-      }。可回滚点还剩 ${next.snapshots.length} 个`,
-    };
+    const left = next.snapshots.length;
+    return files.length
+      ? {
+          ok: true,
+          message: revert('doneWithFiles', {
+            summary,
+            count: files.length,
+            list: files.join(LIST_SEP),
+            left,
+          }),
+        }
+      : { ok: true, message: revert('done', { summary, count: 0, left }) };
   }
 
   /**

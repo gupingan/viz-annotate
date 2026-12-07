@@ -1,5 +1,6 @@
 import { invoke as rawInvoke } from '@tauri-apps/api/core';
 import { i18n } from '@viz-annotate/i18n';
+import type { Lang } from '@viz-annotate/types';
 
 /**
  * 后端 `AppError` / `AppMessage` 序列化过来的形状，见 src-tauri/src/models/error.rs。
@@ -34,34 +35,43 @@ function parsePayload(e: unknown): AppTextPayload | null {
  * 后端只给文案码与参数，文案在 i18n 的 `errors.*` 或 `messages.*` 下。找不到就退回
  * `fallback`（未迁移的老串），再不行才显示错误码本身。换语言或漏翻译时
  * 至少还能看见点什么，而不是 `[object Object]`。
+ *
+ * 传 `locale` 就固定取那份语言的文案，不跟界面走。
  */
-export function decodeError(e: unknown): string {
+export function decodeError(e: unknown, locale?: Lang): string {
   const payload = parsePayload(e);
   if (!payload) return String(e);
   const params = (payload.params ?? {}) as Record<string, unknown>;
-  const head = translate(payload.code, params) ?? (payload.fallback || payload.code);
+  const head = translate(payload.code, params, locale) ?? (payload.fallback || payload.code);
   // 子错误跟着 params 走，逐条翻好拼在标题后面
   const nested = Array.isArray(params.errors) ? params.errors : [];
-  return nested.length ? [head, ...nested.map(reportLine)].join('\n') : head;
+  return nested.length ? [head, ...nested.map(i => reportLine(i, locale))].join('\n') : head;
 }
 
 /**
  * 报告里的一条：`路径: 原因`。任务级失败没有路径，只有原因。
+ *
+ * `locale` 固定取那一份语言的文案，不跟界面走。
  */
-export function reportLine(item: unknown): string {
+export function reportLine(item: unknown, locale?: Lang): string {
   const it = (item ?? {}) as { path?: string; error?: unknown };
-  const reason = decodeError(it.error);
-  return it.path ? i18n.global.t('common.itemError', { path: it.path, reason }) : reason;
+  const reason = decodeError(it.error, locale);
+  if (!it.path) return reason;
+  // composer 的 t 没有 (key, locale, named) 这形，locale 走 options
+  return locale
+    ? i18n.global.t('common.itemError', { path: it.path, reason }, { locale })
+    : i18n.global.t('common.itemError', { path: it.path, reason });
 }
 
-function translate(code: string, params: Record<string, unknown>): string | null {
+function translate(code: string, params: Record<string, unknown>, locale?: Lang): string | null {
   const { t, te } = i18n.global;
   // 同步报告里的成功文案走 messages.*，与错误共用一个解码入口，
   // 否则调用点拿错函数就只剩一个码
   for (const group of ['errors', 'messages']) {
     const key = `${group}.${code}`;
     // 先 te 再 t：两组都要试一遍，直接 t 会让没命中的那组打出 intlify 缺键警告
-    if (te(key) || te(key, 'en')) return t(key, params);
+    if (!(te(key) || te(key, 'en'))) continue;
+    return locale ? t(key, params, { locale }) : t(key, params);
   }
   return null;
 }

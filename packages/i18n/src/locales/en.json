@@ -891,10 +891,14 @@
       "confirmMessage": "It is about to run {name}. This change is not auto-approved. Allow it?",
       "confirmMany": "It is about to run {count} calls: {names}. Allow them together?",
       "confirmOnce": "Allowing covers matching calls for the rest of this message; the next one asks again.",
-      "denied": "The user declined this change",
-      "askedDetail": "This change needed a confirmation: {name}",
       "allow": "Allow",
       "deny": "Deny"
+    },
+    "err": {
+      "configNotLoaded": "The assistant config is not loaded yet",
+      "turnRunning": "This turn is still running; wait for it or press stop",
+      "sessionRunning": "This session is still running; wait for it or press stop",
+      "pickSession": "Pick a session first"
     }
   },
   "predict": {

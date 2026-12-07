@@ -1,4 +1,5 @@
 import type { Annotation, Point } from '@viz-annotate/types';
+import { arg, type ArgKey } from '@/lib/agentCopy';
 
 /**
  * 一次工具调用动过的那张图，前后各是什么样。
@@ -33,20 +34,20 @@ export function mergeChanges(changes: ToolChange[]): ToolChange[] {
 
 function asObject(value: unknown, what: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error(`${what} 要是一个对象`);
+    throw new Error(arg('wantObject', { what }));
   }
   return value as Record<string, unknown>;
 }
 
 function asArray(value: unknown, what: string): unknown[] {
-  if (!Array.isArray(value)) throw new Error(`${what} 要是一个数组`);
+  if (!Array.isArray(value)) throw new Error(arg('wantArray', { what }));
   return value;
 }
 
 /** 点必须是 `{"x":..,"y":..}`。回错时要一并说出正确写法，`[x,y]` 是最常见的猜法 */
 function asXY(value: unknown, what: string): Record<string, unknown> {
   if (Array.isArray(value)) {
-    throw new Error(`${what} 要是 {"x": 数字, "y": 数字}，不是 [x, y]`);
+    throw new Error(arg('wantPointObject', { what }));
   }
   return asObject(value, what);
 }
@@ -75,7 +76,7 @@ export function parsePoints(value: unknown, what: string): Point[] {
     const x = asCoord(pt.x);
     const y = asCoord(pt.y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) {
-      throw new Error(`${what} 里要有数字的 x 与 y`);
+      throw new Error(arg('pointNeedsXY', { what }));
     }
     return { x, y };
   });
@@ -95,7 +96,7 @@ export function parseKeypoints(value: unknown): Annotation['keypoints'] {
     const x = asCoord(point.x);
     const y = asCoord(point.y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) {
-      throw new Error('keypoints 里要有数字的 x 与 y');
+      throw new Error(arg('keypointNeedsXY'));
     }
     return { x, y, visibility: visibilityOf(point.visibility) };
   });
@@ -108,13 +109,13 @@ export function parseKeypoints(value: unknown): Annotation['keypoints'] {
  * 没有 bbox，导出与「先画框再放点」的手工流程都对不上。add 与 patch 都照这张表判。
  * `box` 那两类还要两点围得出面积，围不出就没有那条标注。
  */
-const POINT_RULES: Record<string, { min: number; max: number; label: string; box?: boolean }> = {
-  rectangle: { min: 2, max: 2, label: '对角两点', box: true },
-  pose: { min: 2, max: 2, label: '对角两点', box: true },
-  point: { min: 1, max: 1, label: '一个点' },
-  line: { min: 2, max: 2, label: '两端点' },
-  obb: { min: 4, max: 4, label: '四个角点' },
-  polygon: { min: 3, max: Number.POSITIVE_INFINITY, label: '至少三个顶点' },
+const POINT_RULES: Record<string, { min: number; max: number; copyKey: ArgKey; box?: boolean }> = {
+  rectangle: { min: 2, max: 2, copyKey: 'rule.diagonal', box: true },
+  pose: { min: 2, max: 2, copyKey: 'rule.diagonal', box: true },
+  point: { min: 1, max: 1, copyKey: 'rule.one' },
+  line: { min: 2, max: 2, copyKey: 'rule.twoEnds' },
+  obb: { min: 4, max: 4, copyKey: 'rule.fourCorners' },
+  polygon: { min: 3, max: Number.POSITIVE_INFINITY, copyKey: 'rule.threePlus' },
 };
 
 /** 工具能建的那几种类型，报错时点名用 */
@@ -131,14 +132,19 @@ export function assertPointsMatch(type: string, points: Point[]): void {
   if (!rule) return;
   if (points.length < rule.min || points.length > rule.max) {
     throw new Error(
-      `${type} 的 points 要${rule.label}，现在 ${points.length} 个。类型与点数照 ${TOOL_ANNOTATION_TYPES.join('/')} 的约定给`,
+      arg('pointCountWrong', {
+        type,
+        rule: arg(rule.copyKey),
+        count: points.length,
+        types: TOOL_ANNOTATION_TYPES.join('/'),
+      }),
     );
   }
   if (rule.box) {
     const [a, b] = [points[0]!, points[1]!];
     if (a.x === b.x || a.y === b.y) {
       throw new Error(
-        `${type} 的对角两点围不出面积：(${a.x}, ${a.y}) 与 (${b.x}, ${b.y})。横竖都要有跨度，坐标用原图像素，不是 0~1`,
+        arg('zeroArea', { type, ax: a.x, ay: a.y, bx: b.x, by: b.y }),
       );
     }
   }

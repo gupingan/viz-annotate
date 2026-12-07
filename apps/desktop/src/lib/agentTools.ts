@@ -1,5 +1,6 @@
 import type { Annotation, KeypointDef, LabelDef } from '@viz-annotate/types';
 import { clonePlain } from '@viz-annotate/composables';
+import { arg, CLAUSE_SEP, INPUT_WORD, LIST_SEP, out, SENTENCE_SEP } from '@/lib/agentCopy';
 import { tauri } from '@/api';
 import { reportLine } from '@/api/invoke';
 import type { useProjectStore } from '@/stores/project';
@@ -25,6 +26,19 @@ type ProjectStore = ReturnType<typeof useProjectStore>;
 
 export { mergeChanges };
 export type { ToolChange };
+
+/** 按当前语言拼接并列项与分句 */
+function joinList(items: string[]): string {
+  return items.join(LIST_SEP);
+}
+
+function joinClauses(items: string[]): string {
+  return items.filter(Boolean).join(CLAUSE_SEP);
+}
+
+function joinSentences(items: string[]): string {
+  return items.filter(Boolean).join(SENTENCE_SEP);
+}
 
 /**
  * 一件工具的执行结果，回给模型的那句话。
@@ -98,7 +112,7 @@ export async function runToolCall(
       case 'revert_changes':
         return await revertChanges(input, ctx);
       default:
-        return { ok: false, output: `没有这件工具：${name}` };
+        return { ok: false, output: out('unknownTool', { name }) };
     }
   } catch (e) {
     return { ok: false, output: String(e) };
@@ -120,14 +134,14 @@ function targetImage(store: ProjectStore, body: Record<string, unknown>): string
 /** 文件名不写就是当前那张；写了就要逐字符对上 */
 function resolveImage(store: ProjectStore, named: string): string {
   const filename = named || (store.images[store.currentImageIndex] ?? '');
-  if (!filename) throw new Error('没有指定图片，现在也没有正在看的那张');
-  if (named && !store.images.includes(named)) throw new Error(noSuchImage(store, named));
+  if (!filename) throw new Error(arg('noImage'));
+  if (named && !store.images.includes(named)) throw new Error(noSuchImage(named));
   return filename;
 }
 
 /** 文件名对不上时的提示：要求模型查准，不接受近似猜测 */
-function noSuchImage(store: ProjectStore, name: string): string {
-  return `项目里没有这张图：${name}。先调 image_list 按关键字查一次，照返回的那条原样抄。`;
+function noSuchImage(name: string): string {
+  return arg('noSuchImage', { name });
 }
 
 function annotationsOf(store: ProjectStore, filename: string): Annotation[] {
@@ -136,7 +150,7 @@ function annotationsOf(store: ProjectStore, filename: string): Annotation[] {
 
 
 function read(store: ProjectStore, input: unknown): ToolResult {
-  const filename = targetImage(store, asObject(input, '入参'));
+  const filename = targetImage(store, asObject(input, INPUT_WORD));
   const record = store.records.find(r => r.imageFilename === filename);
   // 选中只活在当前图：切图就把上一张的选中清掉了，画布也不留它的高亮。
   // 所以只报当前图的，不跨图找。跨图找只会把上一张的残留报成「还选着」
@@ -163,7 +177,7 @@ function read(store: ProjectStore, input: unknown): ToolResult {
 /** add 的两份入参：`targets` 多图各标各的，`image`+`annotations` 单图 */
 function addTargets(store: ProjectStore, body: Record<string, unknown>): [string, unknown[]][] {
   if ('targets' in body) {
-    if ('annotations' in body) throw new Error('targets 与 annotations 只能给一个，别混着来');
+    if ('annotations' in body) throw new Error(arg('targetsExclusive'));
     return asArray(body.targets, 'targets').map(raw => {
       const target = asObject(raw, 'targets[]');
       const image = typeof target.image === 'string' ? target.image.trim() : '';
@@ -177,7 +191,7 @@ function addTargets(store: ProjectStore, body: Record<string, unknown>): [string
 }
 
 function add(store: ProjectStore, input: unknown): ToolResult {
-  const body = asObject(input, '入参');
+  const body = asObject(input, INPUT_WORD);
   const targets = addTargets(store, body);
   const known = new Set(store.labels.map(l => l.id));
   const changes: ToolChange[] = [];
@@ -192,11 +206,17 @@ function add(store: ProjectStore, input: unknown): ToolResult {
     const before = clonePlain(annotationsOf(store, filename));
     for (const annotation of items) store.addAnnotationAt(filename, annotation);
     changes.push(changeOf(store, filename, before));
-    said.push(`${filename} 上加了 ${items.length} 条：${items.map(describeAdded).join(', ')}`);
+    said.push(
+      out('addedOn', {
+        image: filename,
+        count: items.length,
+        list: joinList(items.map(describeAdded)),
+      }),
+    );
   }
   return {
     ok: true,
-    output: said.length ? said.join('；') : '一条都没加：annotations 是空的',
+    output: said.length ? joinClauses(said) : out('addedNone'),
     changes: changes.length ? changes : undefined,
   };
 }
@@ -206,7 +226,7 @@ function parseAddItem(raw: unknown, knownLabels: Set<string>): Annotation {
   // 入参键名是工具 schema 定的 snake_case，落进 Annotation 才是驼峰
   const labelId = String(item.label_id ?? '');
   if (!knownLabels.has(labelId)) {
-    throw new Error(`label_id 不认识：${labelId}。先读一次拿标签表`);
+    throw new Error(arg('unknownLabelId', { id: labelId }));
   }
   const annotation: Annotation = {
     id: crypto.randomUUID(),
@@ -231,18 +251,21 @@ function parseAddItem(raw: unknown, knownLabels: Set<string>): Annotation {
 function describeAdded(annotation: Annotation): string {
   const [a, b] = annotation.points;
   const box =
-    a && b ? `，bbox (${a.x}, ${a.y}) 到 (${b.x}, ${b.y})` : `，${annotation.points.length} 个点`;
+    a && b
+      ? out('boxFromTo', { ax: a.x, ay: a.y, bx: b.x, by: b.y })
+      : out('pointCount', { count: annotation.points.length });
   const placed = annotation.keypoints?.filter(Boolean).length ?? 0;
-  return `${annotation.id}${box}${placed ? `，${placed} 个关键点` : ''}`;
+  const tail = placed ? out('keypointCount', { count: placed }) : '';
+  return `${annotation.id}${box}${tail}`;
 }
 
 function patch(store: ProjectStore, input: unknown): ToolResult {
-  const body = asObject(input, '入参');
+  const body = asObject(input, INPUT_WORD);
   const filename = targetImage(store, body);
   const id = String(body.id ?? '');
   const before = clonePlain(annotationsOf(store, filename));
   const current = before.find(a => a.id === id);
-  if (!current) throw new Error(`在 ${filename} 上找不到标注：${id}。先读一次`);
+  if (!current) throw new Error(arg('noAnnotation', { image: filename, id }));
 
   const set = asObject(body.set, 'set');
   const setKeys = Object.keys(set);
@@ -251,16 +274,40 @@ function patch(store: ProjectStore, input: unknown): ToolResult {
   if (bad.length) {
     return {
       ok: false,
-      output: `set 里的字段名不认：${bad.join('、')}。能改的是 ${PATCHABLE_FIELDS.join('、')}，键名照 annotation_read 返回的那份写`,
+      output: out('unknownSetFields', {
+        bad: joinList(bad),
+        fields: joinList([...PATCHABLE_FIELDS]),
+      }),
     };
   }
-  if (!setKeys.length) return { ok: false, output: 'set 是空的，没有任何要改的字段' };
+  if (!setKeys.length) return { ok: false, output: out('emptySet') };
+
+  // 锁着的标注只让动 locked / hidden 两态，几何、标签、类型、分组一律拒。
+  // 画布靠 isInteractive 挡，面板靠 patchAnnotation 里同一份字段白名单，这里是第三个写入口。
+  if (current.locked) {
+    const allowed = ['locked', 'hidden'];
+    const refused = setKeys.filter(k => !allowed.includes(k));
+    if (refused.length) {
+      return {
+        ok: false,
+        output: out('lockedFields', {
+          id,
+          image: filename,
+          allowed: joinList(allowed),
+          refused: joinList(refused),
+        }),
+      };
+    }
+  }
 
   const mismatch = firstMismatch(current, asObject(body.expect, 'expect'));
   if (mismatch !== null) {
     return {
       ok: false,
-      output: `expect 对不上：${mismatch} 已经不是那个值了（键名照 annotation_read 返回的那份写）。当前值：${JSON.stringify(annotationToWire(current))}`,
+      output: out('expectMismatch', {
+        field: mismatch,
+        current: JSON.stringify(annotationToWire(current)),
+      }),
     };
   }
 
@@ -276,7 +323,8 @@ function patch(store: ProjectStore, input: unknown): ToolResult {
   }
   if ('labelId' in updates) {
     const known = new Set(store.labels.map(l => l.id));
-    if (!known.has(updates.labelId!)) throw new Error(`label_id 不认识：${updates.labelId}`);
+    if (!known.has(updates.labelId!))
+      throw new Error(arg('unknownLabelIdShort', { id: updates.labelId! }));
   }
   // 只在这次动了类型或点的时候判：改个锁定、隐藏不该被历史遗留的坏几何拦住
   if ('annotationType' in updates || 'points' in updates) {
@@ -288,22 +336,22 @@ function patch(store: ProjectStore, input: unknown): ToolResult {
   store.updateAnnotationAt(filename, id, updates);
   return {
     ok: true,
-    output: `改好了 ${filename} 上的 ${id}：${JSON.stringify(set)}`,
+    output: out('patched', { image: filename, id, set: JSON.stringify(set) }),
     changes: [changeOf(store, filename, before)],
   };
 }
 
 function remove(store: ProjectStore, input: unknown): ToolResult {
-  const body = asObject(input, '入参');
+  const body = asObject(input, INPUT_WORD);
   const filename = targetImage(store, body);
   const id = String(body.id ?? '');
   const before = clonePlain(annotationsOf(store, filename));
   if (!store.deleteAnnotationAt(filename, id)) {
-    throw new Error(`在 ${filename} 上删不掉 ${id}：要么没有这条，要么它被锁住了`);
+    throw new Error(arg('cannotDelete', { image: filename, id }));
   }
   return {
     ok: true,
-    output: `删掉了 ${filename} 上的 ${id}`,
+    output: out('deleted', { image: filename, id }),
     changes: [changeOf(store, filename, before)],
   };
 }
@@ -322,7 +370,7 @@ function parseKeypointDefs(value: unknown, what: string): KeypointDef[] | undefi
     value.map(raw => {
       const item = asObject(raw, `${what}[]`);
       const name = String(item.name ?? '').trim();
-      if (!name) throw new Error(`${what} 里每个关键点都要有 name`);
+      if (!name) throw new Error(arg('keypointNameRequired', { what }));
       const def: KeypointDef = {
         name,
         color: typeof item.color === 'string' && item.color ? item.color : '#22d3ee',
@@ -343,18 +391,19 @@ function parseSkeleton(value: unknown, defs?: KeypointDef[]): [number, number][]
     const pair = asArray(raw, 'skeleton[]');
     const a = asCoord(pair[0]);
     const b = asCoord(pair[1]);
-    if (!Number.isInteger(a) || !Number.isInteger(b)) throw new Error('skeleton 里要一对整数下标');
+    if (!Number.isInteger(a) || !Number.isInteger(b))
+      throw new Error(arg('skeletonPair'));
     if (defs && (a < 0 || b < 0 || a >= defs.length || b >= defs.length)) {
-      throw new Error(`skeleton 的下标越界了：${a}-${b}，关键点只有 ${defs.length} 个`);
+      throw new Error(arg('skeletonOutOfRange', { a, b, count: defs.length }));
     }
     return [a, b] as [number, number];
   });
 }
 
 function labelAdd(store: ProjectStore, input: unknown): ToolResult {
-  const body = asObject(input, '入参');
+  const body = asObject(input, INPUT_WORD);
   const name = String(body.name ?? '').trim();
-  if (!name) throw new Error('name 不能为空');
+  if (!name) throw new Error(arg('nameEmpty'));
   const defs = parseKeypointDefs(body.keypoint_defs, 'keypoint_defs');
   const label: LabelDef = {
     id: crypto.randomUUID(),
@@ -363,21 +412,23 @@ function labelAdd(store: ProjectStore, input: unknown): ToolResult {
     keypointDefs: defs,
     skeleton: parseSkeleton(body.skeleton, defs),
   };
-  if (!store.addLabel(label)) throw new Error('加标签没成功，多半是名字或颜色不合法');
+  if (!store.addLabel(label)) throw new Error(out('labelAddFailed'));
   return {
     ok: true,
-    output: `加了标签 ${name}（id ${label.id}）${defs ? `，带 ${defs.length} 个关键点定义` : ''}`,
+    output: defs
+      ? out('labelAddedKeypoints', { name, id: label.id, count: defs.length })
+      : out('labelAdded', { name, id: label.id }),
   };
 }
 
 async function labelRename(store: ProjectStore, input: unknown): Promise<ToolResult> {
-  const body = asObject(input, '入参');
+  const body = asObject(input, INPUT_WORD);
   const id = String(body.id ?? '');
   const found = store.labels.find(l => l.id === id);
-  if (!found) throw new Error(`找不到标签：${id}。先读一次拿标签表`);
+  if (!found) throw new Error(arg('noSuchLabel', { id }));
   const name = 'name' in body ? String(body.name ?? '').trim() : found.name;
   const color = 'color' in body && body.color ? String(body.color) : found.color;
-  if (!name) throw new Error('name 不能为空');
+  if (!name) throw new Error(arg('nameEmpty'));
   // renameLabel 会整份换掉 config，得等它落定再动关键点定义
   await store.renameLabel(id, name, color);
   // 关键点定义整份另存：只改一个字段也要整份给，不然骨架连线不知道照谁的
@@ -387,22 +438,24 @@ async function labelRename(store: ProjectStore, input: unknown): Promise<ToolRes
     store.updateLabelPoseDefs(id, defs, skeleton);
     return {
       ok: true,
-      output: `标签 ${id} 改成 ${name} / ${color}，关键点定义换成 ${defs.length} 个`,
+      output: out('labelRenamedKeypoints', { id, name, color, count: defs.length }),
     };
   }
-  return { ok: true, output: `标签 ${id} 改成 ${name} / ${color}` };
+  return { ok: true, output: out('labelRenamed', { id, name, color }) };
 }
 
 function labelDelete(store: ProjectStore, input: unknown): ToolResult {
-  const body = asObject(input, '入参');
+  const body = asObject(input, INPUT_WORD);
   const id = String(body.id ?? '');
   const found = store.labels.find(l => l.id === id);
-  if (!found) throw new Error(`找不到标签：${id}。先读一次拿标签表`);
+  if (!found) throw new Error(arg('noSuchLabel', { id }));
   const deleteAnnotations = body.delete_annotations === true;
   void store.deleteLabel(id, deleteAnnotations);
   return {
     ok: true,
-    output: `删了标签 ${found.name}${deleteAnnotations ? '，连它名下的标注一起删了' : '，名下的标注留着但没了标签'}`,
+    output: deleteAnnotations
+      ? out('labelDeletedWith', { name: found.name })
+      : out('labelDeletedKept', { name: found.name }),
   };
 }
 
@@ -418,7 +471,7 @@ const IMAGE_LIST_CAP = 200;
  * 「a_b.jpg」和「a.b.jpg」就是两张图，所以动手前先来查一次。
  */
 function imageList(store: ProjectStore, input: unknown): ToolResult {
-  const body = asObject(input, '入参');
+  const body = asObject(input, INPUT_WORD);
   const query = typeof body.query === 'string' ? body.query.trim().toLowerCase() : '';
   const matched = query
     ? store.images.filter(n => n.toLowerCase().includes(query))
@@ -448,22 +501,25 @@ function imageList(store: ProjectStore, input: unknown): ToolResult {
 
 /** 切到哪张图。走工作区的选图路子，不在这里自己换当前图 */
 function imageOpen(store: ProjectStore, input: unknown, ctx: ToolContext): ToolResult {
-  const body = asObject(input, '入参');
+  const body = asObject(input, INPUT_WORD);
   const named = typeof body.image === 'string' ? body.image.trim() : '';
   let index = -1;
   if (named) {
     index = store.images.indexOf(named);
-    if (index < 0) throw new Error(noSuchImage(store, named));
+    if (index < 0) throw new Error(noSuchImage(named));
   } else if (Number.isInteger(Number(body.index))) {
     index = Number(body.index);
     if (index < 0 || index >= store.images.length) {
-      throw new Error(`下标越界了：${index}，一共 ${store.images.length} 张图`);
+      throw new Error(arg('indexOutOfRange', { index, count: store.images.length }));
     }
   } else {
-    throw new Error('要给 image 文件名或者 index 下标，二者之一');
+    throw new Error(arg('imageOrIndex'));
   }
   ctx.openImage(index);
-  return { ok: true, output: `已经切到第 ${index + 1} 张：${store.images[index]}` };
+  return {
+    ok: true,
+    output: out('imageOpened', { number: index + 1, name: store.images[index]! }),
+  };
 }
 
 /**
@@ -473,11 +529,11 @@ function imageOpen(store: ProjectStore, input: unknown, ctx: ToolContext): ToolR
  * 先整批对完名字再动手。一半删掉了才发现后面有一条不认识，比一次都不删更糟。
  */
 async function imageDelete(store: ProjectStore, input: unknown): Promise<ToolResult> {
-  const body = asObject(input, '入参');
+  const body = asObject(input, INPUT_WORD);
   const names = asArray(body.images, 'images').map(n => String(n ?? '').trim());
-  if (!names.length) throw new Error('images 要点名，不接受空列表');
+  if (!names.length) throw new Error(arg('imagesRequired'));
   for (const name of names) {
-    if (!name || !store.images.includes(name)) throw new Error(noSuchImage(store, name));
+    if (!name || !store.images.includes(name)) throw new Error(noSuchImage(name));
   }
   const removed: string[] = [];
   for (const name of names) {
@@ -488,7 +544,10 @@ async function imageDelete(store: ProjectStore, input: unknown): Promise<ToolRes
   store.touchAnnotations();
   return {
     ok: true,
-    output: `删了 ${removed.length} 张图，同时删掉它们的标注记录：${removed.join('、')}`,
+    output: out('imagesDeleted', {
+      count: removed.length,
+      list: joinList(removed),
+    }),
   };
 }
 
@@ -497,21 +556,30 @@ async function imageDelete(store: ProjectStore, input: unknown): Promise<ToolRes
 /** 推一次云同步。没配远端时命令自己会报错，原样带给模型 */
 async function syncPush(store: ProjectStore): Promise<ToolResult> {
   const projectId = store.config?.id ?? '';
-  if (!projectId) throw new Error('还没有打开项目');
+  if (!projectId) throw new Error(arg('noProject'));
   const report = await tauri.syncPushProject(projectId);
   const parts = [
-    `写了 ${report.pushed.length} 份`,
-    `覆盖 ${report.overwritten.length} 份`,
-    `没变 ${report.unchanged.length} 份`,
+    out('syncWrote', { count: report.pushed.length }),
+    out('syncOverwritten', { count: report.overwritten.length }),
+    out('syncUnchanged', { count: report.unchanged.length }),
   ];
   if (report.remoteChanged.length) {
     parts.push(
-      `云端被别的设备改过 ${report.remoteChanged.length} 份，这次没覆盖：${report.remoteChanged.join('、')}`,
+      out('syncRemoteChanged', {
+        count: report.remoteChanged.length,
+        list: joinList(report.remoteChanged),
+      }),
     );
   }
   if (report.errors.length)
-    parts.push(`出错 ${report.errors.length} 处：${report.errors.map(reportLine).join('；')}`);
-  return { ok: true, output: parts.join('，') };
+    // 这句随会话落盘，换语言不会重写旧记录，所以取固定的英文那份
+    parts.push(
+      out('syncErrors', {
+        count: report.errors.length,
+        list: joinList(report.errors.map(e => reportLine(e, 'en'))),
+      }),
+    );
+  return { ok: true, output: joinClauses(parts) };
 }
 
 /**
@@ -521,9 +589,9 @@ async function syncPush(store: ProjectStore): Promise<ToolResult> {
  * 已存在的文件一律不覆盖。模型给错一个名字就抹掉别人的东西，赔不起。
  */
 async function exportData(store: ProjectStore, input: unknown): Promise<ToolResult> {
-  const body = asObject(input, '入参');
+  const body = asObject(input, INPUT_WORD);
   const projectId = store.config?.id ?? '';
-  if (!projectId) throw new Error('还没有打开项目');
+  if (!projectId) throw new Error(arg('noProject'));
   const format = String(body.format ?? '').trim().toLowerCase();
   const name = String(body.name ?? '').trim() || 'export';
   const output = typeof body.path === 'string' ? body.path.trim() : '';
@@ -531,7 +599,7 @@ async function exportData(store: ProjectStore, input: unknown): Promise<ToolResu
   await store.flushPendingSaves();
   const ratio = Number(body.train_ratio ?? 0.8);
   const path = await tauri.exportProject(projectId, format, name, ratio, output || undefined);
-  return { ok: true, output: `导出成 ${format} 了：${path}` };
+  return { ok: true, output: out('exported', { format, path }) };
 }
 
 /**
@@ -542,11 +610,20 @@ async function exportData(store: ProjectStore, input: unknown): Promise<ToolResu
 function predictRoute(config: Awaited<ReturnType<typeof tauri.loadPredictConfig>>): string {
   switch (config.backend) {
     case 'yolo-onnx':
-      return `yolo-onnx，模型 ${config.yoloOnnx.modelPath || '（还没配）'}`;
+      return out('routeModel', {
+        route: 'yolo-onnx',
+        value: config.yoloOnnx.modelPath || out('notConfigured'),
+      });
     case 'ultralytics-api':
-      return `ultralytics-api，模型 ${config.ultralyticsApi.modelId || '（还没配）'}`;
+      return out('routeModel', {
+        route: 'ultralytics-api',
+        value: config.ultralyticsApi.modelId || out('notConfigured'),
+      });
     case 'python-script':
-      return `python-script，脚本 ${config.pythonScript.scriptPath || '（还没配）'}`;
+      return out('routeScript', {
+        route: 'python-script',
+        value: config.pythonScript.scriptPath || out('notConfigured'),
+      });
     default:
       return String(config.backend);
   }
@@ -559,16 +636,16 @@ function predictRoute(config: Awaited<ReturnType<typeof tauri.loadPredictConfig>
  * 落盘前先解析成标签 id。边写边解析会让 redo 拿 uuid 当类别名再建一个。
  */
 async function predictRun(store: ProjectStore, input: unknown): Promise<ToolResult> {
-  const body = asObject(input, '入参');
+  const body = asObject(input, INPUT_WORD);
   const projectId = store.config?.id ?? '';
-  if (!projectId) throw new Error('还没有打开项目');
+  if (!projectId) throw new Error(arg('noProject'));
   const imageDir = store.config!.imageDir;
   const task = store.config!.task || 'detect';
   const named = Array.isArray(body.images)
     ? body.images.map(n => String(n ?? '').trim())
     : [targetImage(store, body)];
   for (const name of named) {
-    if (!name || !store.images.includes(name)) throw new Error(noSuchImage(store, name));
+    if (!name || !store.images.includes(name)) throw new Error(noSuchImage(name));
   }
   const config = await tauri.loadPredictConfig(projectId);
   const route = predictRoute(config);
@@ -587,7 +664,7 @@ async function predictRun(store: ProjectStore, input: unknown): Promise<ToolResu
       const made = resultsToAnnotations(results, task);
       skipped += made.skipped;
       if (!made.annotations.length) {
-        said.push(`${filename}：没认出东西`);
+        said.push(out('predictNone', { image: filename }));
         continue;
       }
       const before = clonePlain(annotationsOf(store, filename));
@@ -595,24 +672,26 @@ async function predictRun(store: ProjectStore, input: unknown): Promise<ToolResu
         store.addAnnotationAt(filename, ann);
       }
       changes.push(changeOf(store, filename, before));
-      said.push(`${filename}：加了 ${made.annotations.length} 条`);
+      said.push(
+        out('predictAdded', { image: filename, count: made.annotations.length }),
+      );
     } catch (e) {
       failed.push(`${filename}: ${String(e)}`);
     }
   }
-  const parts = [`走的是 ${route}`, said.join('；')];
-  if (skipped) parts.push(`跳过 ${skipped} 条形状不对的`);
-  if (failed.length) parts.push(`出错：${failed.join('；')}`);
+  const parts = [out('predictRoute', { route }), joinClauses(said)];
+  if (skipped) parts.push(out('predictSkipped', { count: skipped }));
+  if (failed.length) parts.push(out('predictFailed', { list: joinClauses(failed) }));
   return {
     ok: failed.length === 0,
-    output: parts.filter(Boolean).join('。'),
+    output: joinSentences(parts),
     changes: changes.length ? changes : undefined,
   };
 }
 
 /** 撤回滚点。`at` 不给就撤最新的那个 */
 async function revertChanges(input: unknown, ctx: ToolContext): Promise<ToolResult> {
-  const body = asObject(input, '入参');
+  const body = asObject(input, INPUT_WORD);
   const at = typeof body.at === 'string' ? body.at.trim() : '';
   // 没撤成就要报失败：回一句「这个会话还没有可回滚点」却带 ok，
   // 模型会当它做完了
