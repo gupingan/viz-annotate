@@ -114,6 +114,7 @@ const isCollapsed = computed({
       @delete-keypoint="emit('deleteKeypoint', $event)"
       @hover-kp="emit('hoverKp', $event)"
       @update-keypoints="emit('updateKeypoints', $event)"
+      @toggle-lock="emit('toggleLock', $event)"
     />
     <DetailPanel
       v-else-if="pk === 'detail'"
@@ -125,6 +126,7 @@ const isCollapsed = computed({
       @hover-point="(id, pi) => emit('hoverPoint', id, pi)"
       @end-edit="emit('endEdit')"
       @relabel-selected="emit('relabelSelected', $event)"
+      @toggle-lock="emit('toggleLock', $event)"
     />
   </div>
 </template>

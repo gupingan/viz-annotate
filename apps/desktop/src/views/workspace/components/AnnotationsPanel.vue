@@ -1,6 +1,6 @@
 <script setup lang="ts">
-/** 标注列表面板：选中、锁定、显隐、复制粘贴、换标签与删除。 */
-import { computed, ref } from 'vue';
+/** 标注列表面板：选中、锁定、显隐、筛选、复制粘贴、换标签与删除。 */
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   LockIcon,
@@ -13,6 +13,8 @@ import {
   Trash2Icon,
   PencilIcon,
   ShieldCheckIcon,
+  ListFilterIcon,
+  XIcon,
 } from '@lucide/vue';
 import type { Annotation, LabelDef } from '@viz-annotate/types';
 import {
@@ -22,6 +24,19 @@ import {
   TooltipTrigger,
   Button,
   Badge,
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
 } from '@viz-annotate/ui';
 import { useVirtualRange } from '@viz-annotate/composables';
 import { useProjectStore } from '@/stores/project';
@@ -43,13 +58,57 @@ const shortcuts = computed(() => appStore.settings.shortcuts);
  * 企业规模下几百上千条标注，全量 DOM 会让每次重渲染都把所有行的渲染函数跑一遍
  * （行内还有几何告警）。虚拟化把「渲染多少行」和「有多少行」解耦。
  *
+ * 数据源是筛选后的列表，画布仍看全量：筛掉不等于不存在。
+ *
  * `store` 必须在 `useVirtualRange` 之前声明：它内部的 `watch(rows, …)` 在 setup
  * 里会立刻读一次列表来取旧值，也就是当场求值这个 computed。
  */
 const listRef = ref<HTMLElement | null>(null);
 const { rows, padTop, padBottom, onScroll, rowAttrs } = useVirtualRange(
   listRef,
-  computed(() => store.currentAnnotations),
+  computed(() => store.visibleAnnotations),
+);
+
+const sourceOptions = [
+  { value: 'all', labelKey: 'workspace.annotations.filterSourceAll' },
+  { value: 'manual', labelKey: 'workspace.annotations.filterSourceManual' },
+  { value: 'assist', labelKey: 'workspace.annotations.filterSourceAssist' },
+] as const;
+
+const lockOptions = [
+  { value: 'all', labelKey: 'workspace.annotations.filterLockAll' },
+  { value: 'locked', labelKey: 'workspace.annotations.filterLockLocked' },
+  { value: 'unlocked', labelKey: 'workspace.annotations.filterLockUnlocked' },
+] as const;
+
+/** 勾选中的标签数，用于二级菜单标题后的计数 */
+const pickedLabelCount = computed(() => store.annotationFilter.labels.length);
+
+/**
+ * 一级菜单里紧跟维度名的当前值。
+ *
+ * 默认那档（不限）返回空串，行首读起来是「Source ›」，不是「Source Any source ›」。
+ */
+function pickedValueLabel(
+  options: readonly { value: string; labelKey: string }[],
+  value: string,
+): string {
+  const hit = options.find(o => o.value === value);
+  return !hit || hit.value === 'all' ? '' : t(hit.labelKey);
+}
+
+const sourceValueLabel = computed(() =>
+  pickedValueLabel(sourceOptions, store.annotationFilter.source),
+);
+const lockValueLabel = computed(() => pickedValueLabel(lockOptions, store.annotationFilter.lock));
+
+// 筛选后条数变少，滚动位置可能落在新列表外面；回顶，让虚拟窗口从第一行算
+watch(
+  () => store.annotationFilter,
+  () => {
+    if (listRef.value) listRef.value.scrollTop = 0;
+  },
+  { deep: true },
 );
 
 const emit = defineEmits<{
@@ -130,9 +189,154 @@ function getAnnotationWarnings(ann: Annotation): string[] {
 <template>
   <BasePanel :title="t('workspace.annotations.title')" collapsible>
     <template #actions>
-      <Badge variant="secondary" class="font-mono text-[11px]">{{
-        store.currentAnnotations.length
-      }}</Badge>
+      <div class="flex items-center gap-1">
+        <Badge variant="secondary" class="font-mono text-[11px]">
+          {{
+            store.annotationFilterActive
+              ? `${store.visibleAnnotations.length}/${store.currentAnnotations.length}`
+              : store.currentAnnotations.length
+          }}
+        </Badge>
+        <DropdownMenu>
+          <DropdownMenuTrigger as-child>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              class="text-muted-foreground hover:text-foreground"
+              :title="t('workspace.annotations.filter')"
+              :aria-label="t('workspace.annotations.filter')"
+            >
+              <!-- 生效色挂在图标上：按钮自带 hover:text-foreground，挂在外层会被它盖掉 -->
+              <ListFilterIcon :class="store.annotationFilterActive ? 'text-primary' : ''" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" class="w-[210px]">
+            <DropdownMenuLabel>{{ t('workspace.annotations.filterTitle') }}</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <!--
+              每一行是「维度名 + 当前值 + 重置」。
+              DropdownMenuSub 自己不出 DOM 节点，SubContent 走 Teleport，
+              所以这一层 flex 的直接子元素只有触发按钮和重置按钮。
+            -->
+            <div class="flex items-center gap-0.5">
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger class="min-w-0 flex-1 text-[11px]">
+                  <span class="shrink-0">{{ t('workspace.annotations.filterByLabel') }}</span>
+                  <span v-if="pickedLabelCount" class="min-w-0 truncate font-mono text-primary">
+                    {{ pickedLabelCount }}
+                  </span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent class="max-h-[280px] min-w-[180px] overflow-y-auto">
+                  <DropdownMenuCheckboxItem
+                    v-for="l in store.labels"
+                    :key="l.id"
+                    class="text-[11px]"
+                    :model-value="store.annotationFilter.labels.includes(l.id)"
+                    @update:model-value="() => store.toggleAnnotationFilterLabel(l.id)"
+                  >
+                    <span
+                      class="size-2.5 shrink-0 rounded-full ring-1 ring-inset ring-black/10"
+                      :style="{ background: l.color }"
+                    />
+                    <span class="truncate">{{ l.name }}</span>
+                  </DropdownMenuCheckboxItem>
+                  <div
+                    v-if="store.labels.length === 0"
+                    class="px-1.5 py-1 text-[11px] text-muted-foreground"
+                  >
+                    {{ t('workspace.labels.noLabels') }}
+                  </div>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <button
+                v-if="pickedLabelCount"
+                class="tap flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-hover hover:text-foreground"
+                :title="t('common.reset')"
+                :aria-label="t('common.reset')"
+                @click="store.annotationFilter.labels = []"
+              >
+                <XIcon class="size-3" />
+              </button>
+            </div>
+            <div class="flex items-center gap-0.5">
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger class="min-w-0 flex-1 text-[11px]">
+                  <span class="shrink-0">{{ t('workspace.annotations.filterBySource') }}</span>
+                  <span v-if="sourceValueLabel" class="min-w-0 truncate text-primary">
+                    {{ sourceValueLabel }}
+                  </span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent class="min-w-[150px]">
+                  <DropdownMenuRadioGroup
+                    :model-value="store.annotationFilter.source"
+                    @update:model-value="(v: any) => (store.annotationFilter.source = v)"
+                  >
+                    <DropdownMenuRadioItem
+                      v-for="opt in sourceOptions"
+                      :key="opt.value"
+                      :value="opt.value"
+                      class="text-[11px]"
+                    >
+                      {{ t(opt.labelKey) }}
+                    </DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <button
+                v-if="sourceValueLabel"
+                class="tap flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-hover hover:text-foreground"
+                :title="t('common.reset')"
+                :aria-label="t('common.reset')"
+                @click="store.annotationFilter.source = 'all'"
+              >
+                <XIcon class="size-3" />
+              </button>
+            </div>
+            <div class="flex items-center gap-0.5">
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger class="min-w-0 flex-1 text-[11px]">
+                  <span class="shrink-0">{{ t('workspace.annotations.filterByLock') }}</span>
+                  <span v-if="lockValueLabel" class="min-w-0 truncate text-primary">
+                    {{ lockValueLabel }}
+                  </span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent class="min-w-[150px]">
+                  <DropdownMenuRadioGroup
+                    :model-value="store.annotationFilter.lock"
+                    @update:model-value="(v: any) => (store.annotationFilter.lock = v)"
+                  >
+                    <DropdownMenuRadioItem
+                      v-for="opt in lockOptions"
+                      :key="opt.value"
+                      :value="opt.value"
+                      class="text-[11px]"
+                    >
+                      {{ t(opt.labelKey) }}
+                    </DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <button
+                v-if="lockValueLabel"
+                class="tap flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-hover hover:text-foreground"
+                :title="t('common.reset')"
+                :aria-label="t('common.reset')"
+                @click="store.annotationFilter.lock = 'all'"
+              >
+                <XIcon class="size-3" />
+              </button>
+            </div>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              class="text-[11px]"
+              :disabled="!store.annotationFilterActive"
+              @click="store.resetAnnotationFilter()"
+            >
+              {{ t('workspace.annotations.filterClear') }}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </template>
 
     <div ref="listRef" class="min-h-0 flex-1 overflow-y-auto py-1" @scroll="onScroll">
@@ -220,6 +424,15 @@ function getAnnotationWarnings(ann: Annotation): string[] {
         class="p-4 text-center text-xs text-muted-foreground"
       >
         {{ t('workspace.annotations.noAnnotations') }}
+      </div>
+      <div
+        v-else-if="store.visibleAnnotations.length === 0"
+        class="flex flex-col items-center gap-1 p-4 text-center text-xs text-muted-foreground"
+      >
+        {{ t('workspace.annotations.noMatch') }}
+        <Button variant="link" size="xs" class="h-auto p-0 text-[11px]" @click="store.resetAnnotationFilter()">
+          {{ t('workspace.annotations.filterClear') }}
+        </Button>
       </div>
     </div>
 

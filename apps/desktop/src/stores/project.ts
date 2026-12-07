@@ -57,6 +57,16 @@ export interface ProjectRestore {
   missingImage?: string;
 }
 
+/** 标注列表面板的筛选条件 */
+export interface AnnotationFilter {
+  /** 勾选的标签 ID，空数组表示不限 */
+  labels: string[];
+  /** 来源：人工、辅助（模型预测）或不限 */
+  source: 'all' | 'manual' | 'assist';
+  /** 锁定状态：已锁定、未锁定或不限 */
+  lock: 'all' | 'locked' | 'unlocked';
+}
+
 /**
  * 项目状态管理 store。
  *
@@ -129,6 +139,50 @@ export const useProjectStore = defineStore('project', () => {
   const currentAnnotations = computed(() => {
     return currentRecord.value?.annotations || [];
   });
+
+  /**
+   * 面板列表筛选条件，画布不受影响。
+   *
+   * labels 空数组 = 不限标签；source/lock 用 'all' 表示不限。
+   * 只住内存：labelId 是项目内的 ID，换项目后条件没有意义。
+   */
+  const annotationFilter = ref<AnnotationFilter>({ labels: [], source: 'all', lock: 'all' });
+
+  /** 按筛选条件过一遍当前图的标注，顺序与 currentAnnotations 一致 */
+  const visibleAnnotations = computed(() => {
+    const { labels: picked, source, lock } = annotationFilter.value;
+    return currentAnnotations.value.filter(a => {
+      if (picked.length > 0 && !picked.includes(a.labelId)) return false;
+      if (source === 'manual' && a.fromPredict) return false;
+      if (source === 'assist' && !a.fromPredict) return false;
+      if (lock === 'locked' && !a.locked) return false;
+      if (lock === 'unlocked' && a.locked) return false;
+      return true;
+    });
+  });
+
+  /** 锁定标注的 ID 集合：面板可选中、画布不可选中，两处判定都读它 */
+  const lockedAnnotationIds = computed(
+    () => new Set(currentAnnotations.value.filter(a => a.locked).map(a => a.id)),
+  );
+
+  /** 是否有任一筛选条件生效 */
+  const annotationFilterActive = computed(() => {
+    const { labels: picked, source, lock } = annotationFilter.value;
+    return picked.length > 0 || source !== 'all' || lock !== 'all';
+  });
+
+  /** 标签维度取反：已选中的取消勾选，未选中的加入 */
+  function toggleAnnotationFilterLabel(labelId: string) {
+    const cur = annotationFilter.value.labels;
+    annotationFilter.value.labels = cur.includes(labelId)
+      ? cur.filter(id => id !== labelId)
+      : [...cur, labelId];
+  }
+
+  function resetAnnotationFilter() {
+    annotationFilter.value = { labels: [], source: 'all', lock: 'all' };
+  }
 
   /** 当前选中的标注，按标注列表顺序排列（不是点选顺序） */
   const selectedAnnotations = computed(() =>
@@ -228,6 +282,7 @@ export const useProjectStore = defineStore('project', () => {
     searchQuery.value = '';
     imageFilter.value = 'all';
     showSearch.value = false;
+    resetAnnotationFilter();
     currentImageIndex.value = 0;
     selectedAnnotationIds.value = new Set();
     exitImageMulti();
@@ -824,16 +879,20 @@ export const useProjectStore = defineStore('project', () => {
    * @param rangeSelect - 是否范围选择（Shift 模式）
    */
   function selectAnnotation(id: string, addToSelection = false, rangeSelect = false) {
+    // 范围取面板里看得见的连续一段，锚点被筛掉时退化成单选
+    const list = visibleAnnotations.value;
     if (rangeSelect && lastSelectedId.value) {
-      const list = currentAnnotations.value;
       const startIdx = list.findIndex(a => a.id === lastSelectedId.value);
       const endIdx = list.findIndex(a => a.id === id);
       if (startIdx !== -1 && endIdx !== -1) {
         const from = Math.min(startIdx, endIdx);
         const to = Math.max(startIdx, endIdx);
         selectedAnnotationIds.value = new Set(list.slice(from, to + 1).map(a => a.id));
+        lastSelectedId.value = id;
+        return;
       }
-    } else if (addToSelection) {
+    }
+    if (addToSelection) {
       const next = new Set(selectedAnnotationIds.value);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -874,12 +933,23 @@ export const useProjectStore = defineStore('project', () => {
     lastSelectedId.value = next.size === 1 ? [...next][0]! : null;
   }
 
-  /** 选中当前图片的所有标注 */
+  /** 选中当前图片筛选后可见的全部标注 */
   function selectAllAnnotations() {
     const record = currentRecord.value;
     if (!record) return;
-    selectedAnnotationIds.value = new Set(record.annotations.map(a => a.id));
+    selectedAnnotationIds.value = new Set(visibleAnnotations.value.map(a => a.id));
+    lastSelectedId.value =
+      selectedAnnotationIds.value.size === 1 ? [...selectedAnnotationIds.value][0]! : null;
   }
+
+  // 筛掉的行没地方取消勾选，批量操作也会打到看不见的标注：选中集跟着列表走
+  watch(visibleAnnotations, list => {
+    const ids = [...selectedAnnotationIds.value];
+    if (ids.length === 0) return;
+    const visible = new Set(list.map(a => a.id));
+    if (ids.every(id => visible.has(id))) return;
+    setSelection(ids.filter(id => visible.has(id)));
+  });
 
   // ---- 图片多选 ----
   /**
@@ -1219,6 +1289,12 @@ export const useProjectStore = defineStore('project', () => {
     resetBrowseState,
     currentRecord,
     currentAnnotations,
+    visibleAnnotations,
+    lockedAnnotationIds,
+    annotationFilter,
+    annotationFilterActive,
+    toggleAnnotationFilterLabel,
+    resetAnnotationFilter,
     selectedAnnotations,
     selectedAnnotation,
     selectedCount,

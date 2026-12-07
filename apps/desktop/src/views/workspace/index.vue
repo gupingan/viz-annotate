@@ -241,11 +241,28 @@ function _endPatchCoalesce() {
   hotPatch = null;
 }
 
+/** 锁定的标注只允许改这两项，其余写入一律拦下 */
+const LOCK_MUTABLE_FIELDS: ReadonlySet<string> = new Set(['locked', 'hidden']);
+
+/**
+ * 这条补丁能否落在锁着的标注上。
+ *
+ * 锁的含义是「几何与标签都不许动」，不是「不许出现在选中集里」：
+ * 面板要能选中它看数值、要能解锁，所以闸门开在字段上，没开在选中上。
+ */
+function _patchAllowedWhileLocked(annId: string, patch: Partial<Annotation>): boolean {
+  const ann = store.currentAnnotations.find(a => a.id === annId);
+  if (!ann?.locked) return true;
+  return Object.keys(patch).every(k => LOCK_MUTABLE_FIELDS.has(k));
+}
+
 /**
  * 改一个标注的字段，面板写路径的统一入口。
  *
  * 抓「改动前」→ 入栈 → 落地。命令的 undo 会把 before 写回去，
  * 与画布命令共用同一个栈，Ctrl+Z 因此能交替撤销面板和画布的改动。
+ *
+ * 锁着的标注只收 {@link LOCK_MUTABLE_FIELDS} 里的字段，其余直接丢弃。
  *
  * @param name 命令名，撤销日志里会看到
  * @param annId 目标标注的业务 id
@@ -258,6 +275,7 @@ function patchAnnotation(
   patch: Partial<Annotation>,
   coalesceKey?: string,
 ) {
+  if (!_patchAllowedWhileLocked(annId, patch)) return;
   // 合并进上一步：改动照常落地，只是不再新增一步撤销
   if (hotPatch && coalesceKey !== undefined && hotPatch.key === coalesceKey) {
     hotPatch.after = { ...hotPatch.after, ...patch };
@@ -293,13 +311,15 @@ function removeAnnotation(name: string, ann: Annotation) {
   undo.execute(new AnnotationRemoveCommand(name, ann, _annotationMembership));
 }
 
-/** 批量改字段（一次撤销全退） */
+/** 批量改字段（一次撤销全退）。锁着的标注按字段规则被筛掉，其余照常落地 */
 function patchAnnotations(name: string, patches: Array<[string, Partial<Annotation>]>) {
+  const writable = patches.filter(([annId, patch]) => _patchAllowedWhileLocked(annId, patch));
+  if (writable.length === 0) return;
   _endPatchCoalesce();
   undo.execute(
     new BatchCommand(
       name,
-      patches.map(
+      writable.map(
         ([annId, patch]) =>
           new AnnotationPatchCommand(
             name,
@@ -2480,7 +2500,8 @@ function handleDeleteKeypoint(kpIndex: number) {
 function enterKeypointPlacement() {
   const group = _poseGroupOf(store.selectedPoseAnnotation);
   const s = engine.stage.value;
-  if (!group || !s || !poseTool) return;
+  // 锁着的标注在画布上不可交互，进编辑态等于绕开那道闸门
+  if (!group || !s || !poseTool || store.selectedPoseAnnotation?.locked) return;
   // 顺序要紧：setActiveTool 会调 onActivate() 清空编辑上下文，必须之后再 enterEditMode
   engine.setActiveTool('pose');
   if (poseTool.enterEditMode(group)) {

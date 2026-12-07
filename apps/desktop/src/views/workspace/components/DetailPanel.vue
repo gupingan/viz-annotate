@@ -38,7 +38,7 @@ import {
   type RectParams,
 } from '@viz-annotate/utils';
 import { useVirtualRange } from '@viz-annotate/composables';
-import { Trash2Icon } from '@lucide/vue';
+import { LockIcon, Trash2Icon } from '@lucide/vue';
 import { Icon, type IconName } from '@/components/icons';
 import BasePanel from '@/components/shared/BasePanel.vue';
 import { useProjectStore } from '@/stores/project';
@@ -91,6 +91,8 @@ const emit = defineEmits<{
   endEdit: [];
   /** 多选：批量改标签（锁定 / 隐藏走标注列表的工具栏） */
   relabelSelected: [labelId: string];
+  /** 锁定态就地切换：面板把几何冻住了，得给一条出去的路 */
+  toggleLock: [id: string];
 }>();
 
 // ── 选中态 ─────────────────────────────────────────────────────────
@@ -99,6 +101,15 @@ const single = computed<Annotation | null>(() =>
   store.selectedAnnotations.length === 1 ? store.selectedAnnotations[0]! : null,
 );
 const isMulti = computed(() => store.selectedAnnotations.length > 1);
+
+/**
+ * 锁定的标注只读。
+ *
+ * 锁挡住的是内容：坐标、标签、形状种类。`locked` / `hidden` 两个状态本身照旧可改，
+ * 否则锁上就再也打不开。落地那层 `patchAnnotation` 同一套规矩，这里的 `disabled`
+ * 只是把手感摆到界面上。
+ */
+const isLocked = computed(() => single.value?.locked ?? false);
 
 // ── 标签 ───────────────────────────────────────────────────────────
 
@@ -625,6 +636,25 @@ function hoverRaw(idx: number): void {
 
     <!-- ── 单选 ── -->
     <template v-else-if="single && geom">
+      <!-- 锁定：下面的编辑项全冻住，出口只有解锁 -->
+      <div
+        v-if="isLocked"
+        class="mb-2 flex items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/40 px-2 py-1.5"
+      >
+        <span class="flex min-w-0 items-center gap-1.5 text-[11px] text-warning">
+          <LockIcon class="size-3.5 shrink-0" />
+          <span class="truncate">{{ t('common.lockedHint') }}</span>
+        </span>
+        <Button
+          variant="ghost"
+          size="sm"
+          class="h-6 shrink-0 px-2 text-[11px] hover:text-primary"
+          @click="emit('toggleLock', single.id)"
+        >
+          {{ t('common.unlock') }}
+        </Button>
+      </div>
+
       <!-- 标签 -->
       <div class="mb-2">
         <div
@@ -634,6 +664,7 @@ function hoverRaw(idx: number): void {
         </div>
         <Select
           :model-value="single.labelId"
+          :disabled="isLocked"
           @update:model-value="(v: any) => handleLabelChange(v)"
         >
           <SelectTrigger class="h-8 w-full text-xs">
@@ -678,6 +709,7 @@ function hoverRaw(idx: number): void {
           <Select
             v-if="geom.kind === 'rect'"
             :model-value="geom.p.anchor"
+            :disabled="isLocked"
             @update:model-value="(v: any) => changeRectAnchor(v)"
           >
             <SelectTrigger class="h-6 w-[7.5rem] text-[10px]">
@@ -695,12 +727,14 @@ function hoverRaw(idx: number): void {
         <!-- 锚点坐标（矩形 / pose 外框） -->
         <div v-if="geom.kind === 'rect'" class="mb-1.5 flex gap-2">
           <ParamField
+            :disabled="isLocked"
             :label="t('workspace.detail.x')"
             :model-value="geom.p.x"
             @change="v => setGeomField('x', v)"
             @commit="handleEndEdit"
           />
           <ParamField
+            :disabled="isLocked"
             :label="t('workspace.detail.y')"
             :model-value="geom.p.y"
             @change="v => setGeomField('y', v)"
@@ -714,12 +748,14 @@ function hoverRaw(idx: number): void {
             {{ t('workspace.detail.anchor.center') }}
           </span>
           <ParamField
+            :disabled="isLocked"
             :label="t('workspace.detail.x')"
             :model-value="geom.p.cx"
             @change="v => setGeomField('cx', v)"
             @commit="handleEndEdit"
           />
           <ParamField
+            :disabled="isLocked"
             :label="t('workspace.detail.y')"
             :model-value="geom.p.cy"
             @change="v => setGeomField('cy', v)"
@@ -730,6 +766,7 @@ function hoverRaw(idx: number): void {
         <!-- 宽高 -->
         <div v-if="geom.kind === 'rect' || geom.kind === 'obb'" class="mb-1.5 flex gap-2">
           <ParamField
+            :disabled="isLocked"
             :label="t('workspace.detail.width')"
             :model-value="geom.p.w"
             :invalid="sizeInvalid.w"
@@ -737,6 +774,7 @@ function hoverRaw(idx: number): void {
             @commit="handleEndEdit"
           />
           <ParamField
+            :disabled="isLocked"
             :label="t('workspace.detail.height')"
             :model-value="geom.p.h"
             :invalid="sizeInvalid.h"
@@ -748,6 +786,7 @@ function hoverRaw(idx: number): void {
         <!-- 角度（OBB） -->
         <div v-if="geom.kind === 'obb'" class="mb-1.5 flex gap-2">
           <ParamField
+            :disabled="isLocked"
             :label="t('workspace.detail.angle')"
             :model-value="geom.p.angleDeg"
             :step="1"
@@ -760,12 +799,14 @@ function hoverRaw(idx: number): void {
         <template v-else-if="geom.kind === 'circle'">
           <div class="mb-1.5 flex gap-2">
             <ParamField
+              :disabled="isLocked"
               :label="t('workspace.detail.x')"
               :model-value="geom.p.cx"
               @change="v => setGeomField('cx', v)"
               @commit="handleEndEdit"
             />
             <ParamField
+              :disabled="isLocked"
               :label="t('workspace.detail.y')"
               :model-value="geom.p.cy"
               @change="v => setGeomField('cy', v)"
@@ -774,6 +815,7 @@ function hoverRaw(idx: number): void {
           </div>
           <div class="mb-1.5 flex gap-2">
             <ParamField
+              :disabled="isLocked"
               :label="t('workspace.detail.radius')"
               :model-value="geom.p.r"
               :invalid="sizeInvalid.r"
@@ -787,12 +829,14 @@ function hoverRaw(idx: number): void {
         <template v-else-if="geom.kind === 'ellipse'">
           <div class="mb-1.5 flex gap-2">
             <ParamField
+              :disabled="isLocked"
               :label="t('workspace.detail.x')"
               :model-value="geom.p.cx"
               @change="v => setGeomField('cx', v)"
               @commit="handleEndEdit"
             />
             <ParamField
+              :disabled="isLocked"
               :label="t('workspace.detail.y')"
               :model-value="geom.p.cy"
               @change="v => setGeomField('cy', v)"
@@ -801,6 +845,7 @@ function hoverRaw(idx: number): void {
           </div>
           <div class="mb-1.5 flex gap-2">
             <ParamField
+              :disabled="isLocked"
               :label="t('workspace.detail.radiusX')"
               :model-value="geom.p.rx"
               :invalid="sizeInvalid.rx"
@@ -808,6 +853,7 @@ function hoverRaw(idx: number): void {
               @commit="handleEndEdit"
             />
             <ParamField
+              :disabled="isLocked"
               :label="t('workspace.detail.radiusY')"
               :model-value="geom.p.ry"
               :invalid="sizeInvalid.ry"
@@ -824,12 +870,14 @@ function hoverRaw(idx: number): void {
               {{ t('workspace.detail.pointLabels.start') }}
             </span>
             <ParamField
+              :disabled="isLocked"
               :label="t('workspace.detail.x')"
               :model-value="geom.p.x1"
               @change="v => setGeomField('x1', v)"
               @commit="handleEndEdit"
             />
             <ParamField
+              :disabled="isLocked"
               :label="t('workspace.detail.y')"
               :model-value="geom.p.y1"
               @change="v => setGeomField('y1', v)"
@@ -841,12 +889,14 @@ function hoverRaw(idx: number): void {
               {{ t('workspace.detail.pointLabels.end') }}
             </span>
             <ParamField
+              :disabled="isLocked"
               :label="t('workspace.detail.x')"
               :model-value="geom.p.x2"
               @change="v => setGeomField('x2', v)"
               @commit="handleEndEdit"
             />
             <ParamField
+              :disabled="isLocked"
               :label="t('workspace.detail.y')"
               :model-value="geom.p.y2"
               @change="v => setGeomField('y2', v)"
@@ -856,6 +906,7 @@ function hoverRaw(idx: number): void {
           <!-- 角度可编辑：固定起点转终点 -->
           <div class="mb-1.5 flex gap-2">
             <ParamField
+              :disabled="isLocked"
               :label="t('workspace.detail.angle')"
               :model-value="lineAngleDeg(geom.p)"
               :step="1"
@@ -868,12 +919,14 @@ function hoverRaw(idx: number): void {
         <!-- 点 -->
         <div v-else-if="geom.kind === 'point'" class="mb-1.5 flex gap-2">
           <ParamField
+            :disabled="isLocked"
             :label="t('workspace.detail.x')"
             :model-value="geom.p.x"
             @change="v => setGeomField('x', v)"
             @commit="handleEndEdit"
           />
           <ParamField
+            :disabled="isLocked"
             :label="t('workspace.detail.y')"
             :model-value="geom.p.y"
             @change="v => setGeomField('y', v)"
@@ -968,24 +1021,28 @@ function hoverRaw(idx: number): void {
               pt.label
             }}</span>
             <ParamField
+              :disabled="isLocked"
               :label="t('workspace.detail.x')"
               :model-value="pt.x"
               @change="v => commitVertex(idx, 'x', v)"
               @commit="handleEndEdit"
             />
             <ParamField
+              :disabled="isLocked"
               :label="t('workspace.detail.y')"
               :model-value="pt.y"
               @change="v => commitVertex(idx, 'y', v)"
               @commit="handleEndEdit"
             />
             <button
-              :disabled="editPoints.length <= 3"
+              :disabled="isLocked || editPoints.length <= 3"
               class="tap flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
               :title="
-                editPoints.length <= 3
-                  ? t('workspace.detail.minPoints')
-                  : t('workspace.detail.deletePoint')
+                isLocked
+                  ? t('common.lockedHint')
+                  : editPoints.length <= 3
+                    ? t('workspace.detail.minPoints')
+                    : t('workspace.detail.deletePoint')
               "
               @click="deleteVertex(idx)"
             >
