@@ -1,5 +1,12 @@
 # Change Log
 
+## 1.0.1
+
+### Patch Changes
+
+- Updated dependencies [[`5a57cc6`](https://github.com/gupingan/viz-annotate/commit/5a57cc62c4da261937b03633addf0f8bcc11cdaf)]:
+  - @viz-annotate/canvas-engine@1.1.0
+
 ## 1.0.0
 
 首次发布。引擎的 Vue 3 集成层，无额外运行时依赖（只依赖 `@viz-annotate/canvas-engine` 与 `vue`）。
