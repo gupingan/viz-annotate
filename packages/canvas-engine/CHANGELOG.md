@@ -1,5 +1,36 @@
 # Change Log
 
+## 1.1.0
+
+大批量选中的性能改造。500 条标注的全选、拖动松手与删除由秒级降到即时，代价是选中数超过阈值时画布装饰退让。
+
+### Minor Changes
+
+- 新增 `SelectionManager.replaceSelection(ids)`：一次换入整个选中集只发一个 `batch` 事件
+
+  集合没变不发事件，换成空集发一次 `clear`，`SelectionChange['type']` 相应增加 `'batch'`。
+  全选、框选归一、粘贴、解组与外部同步都应走它。逐条 `select` 会发 n 个事件，而接收方每个
+  事件都要重新解析一遍当前选中集，总开销随数量立方增长，500 条要卡几秒就是这么来的。
+
+- 新增 `Stage.isDragging` 与 `ToolManager.isDragging`，拖拽期间跳过命中画布
+
+  指针拖拽或中键平移时 `Stage.draw` 不再画 `renderHit`：移动读的是按下时的快照，框选是纯
+  AABB 相交，都不读命中像素。松手、换工具取消拖拽、平移结束三处各补一帧，命中画布不会停在
+  空的或拖拽中途的状态。separated 模式下取 PointerTool 那份 `PointerMode` 的状态。
+
+- 新增导出常量 `BULK_SELECTION`（32）与 `SelectionManager.isBulk`，大批量选中时装饰退让
+
+  选中数超过阈值时 `PointerMode.drawPreview` 只画选中框，不画逐形状的缩放与顶点手柄；手柄的
+  按下命中与 hover 探测同阈值跳过，不画的东西不会拦点击。角标的「选中就画满、不参与缩放
+  隐藏」在大批量拖拽期间退回普通规则，静止后恢复。`Shape` 侧靠 parent 链结构识别舞台，新增的
+  `isDragging` / `isBulk` 都是可选成员，没挂 Stage 的场景行为不变。
+
+- 单击多选成员收回选中，`GroupEditor.handleSelect` 返回值改为选中单位 id
+
+  点在多选集合里某一条上且没有拖动时，mouseup 把选中集收回到那一条；按下时仍保留多选，整批
+  拖动不受影响。为拿到收回目标，`handleSelect` 从返回布尔改成返回选中单位的 id，
+  `PointerMode` 据此记 `_pendingClickUnit`。
+
 ## 1.0.0
 
 首次发布。以下是相对内部开发版的公开接口变化，条目来自发布前挂着的 changeset。
