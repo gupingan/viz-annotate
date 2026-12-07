@@ -768,6 +768,37 @@ export const useProjectStore = defineStore('project', () => {
     updateAnnotationAt(images.value[currentImageIndex.value] ?? '', id, updates);
   }
 
+  /**
+   * 一次改多条标注。整批移动落盘这类批量路径走这里：逐条 updateAnnotation
+   * 每条都触发一轮响应式通知和保存调度，几百条时开销随数量平方增长。
+   * 未命中的 id 跳过；同一 id 出现多次按顺序叠加；一条都没命中不写不保存。
+   */
+  function updateAnnotationsAt(
+    filename: string,
+    list: { id: string; changes: Partial<Annotation> }[],
+  ) {
+    if (list.length === 0) return;
+    const record = records.value.find(r => r.imageFilename === filename);
+    if (!record) return;
+    const index = new Map(record.annotations.map((a, i) => [a.id, i]));
+    const next = record.annotations.slice();
+    let changed = false;
+    for (const { id, changes } of list) {
+      const i = index.get(id);
+      if (i === undefined) continue;
+      next[i] = { ...next[i], ...changes } as Annotation;
+      changed = true;
+    }
+    if (!changed) return;
+    record.annotations = next;
+    saveRecordsFor([filename]);
+  }
+
+  /** 一次改当前图片的多条标注 */
+  function updateAnnotations(list: { id: string; changes: Partial<Annotation> }[]) {
+    updateAnnotationsAt(images.value[currentImageIndex.value] ?? '', list);
+  }
+
   /** 切换标注的锁定状态 */
   function toggleAnnotationLock(id: string) {
     const record = currentRecord.value;
@@ -822,6 +853,34 @@ export const useProjectStore = defineStore('project', () => {
    */
   function deleteAnnotation(id: string): boolean {
     return deleteAnnotationAt(images.value[currentImageIndex.value] ?? '', id);
+  }
+
+  /**
+   * 一次删多条标注（跳过锁定）。整批删除走这里，理由同 updateAnnotationsAt。
+   * 选中集只在真的删掉了选中项时整体换一次，不逐条 mutate。
+   * @returns 实际删掉的条数
+   */
+  function deleteAnnotationsAt(filename: string, ids: Iterable<string>): number {
+    const remove = new Set(ids);
+    if (remove.size === 0) return 0;
+    const record = records.value.find(r => r.imageFilename === filename);
+    if (!record) return 0;
+    const removedIds = new Set(
+      record.annotations.filter(a => remove.has(a.id) && !a.locked).map(a => a.id),
+    );
+    if (removedIds.size === 0) return 0;
+    record.annotations = record.annotations.filter(a => !removedIds.has(a.id));
+    const sel = selectedAnnotationIds.value;
+    if ([...sel].some(id => removedIds.has(id))) {
+      selectedAnnotationIds.value = new Set([...sel].filter(id => !removedIds.has(id)));
+    }
+    saveRecordsFor([filename]);
+    return removedIds.size;
+  }
+
+  /** 一次删当前图片的多条标注 */
+  function deleteAnnotations(ids: Iterable<string>): number {
+    return deleteAnnotationsAt(images.value[currentImageIndex.value] ?? '', ids);
   }
 
   /** 删除所有选中的标注（跳过锁定标注） */
@@ -1328,11 +1387,15 @@ export const useProjectStore = defineStore('project', () => {
     setRecordAnnotations,
     updateAnnotation,
     updateAnnotationAt,
+    updateAnnotations,
+    updateAnnotationsAt,
     toggleAnnotationLock,
     toggleAnnotationVisibility,
     toggleSelectedVisibility,
     deleteAnnotation,
     deleteAnnotationAt,
+    deleteAnnotations,
+    deleteAnnotationsAt,
     deleteSelectedAnnotations,
     copySelectedAnnotations,
     pasteAnnotations,

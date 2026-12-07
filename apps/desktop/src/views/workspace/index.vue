@@ -56,6 +56,7 @@ import {
   BackgroundImage,
   Layer,
   Group,
+  type Node,
   selectionUnitOf,
   registerDefaultTypes,
   drawGrid,
@@ -1107,12 +1108,14 @@ function handleContainerReady(el: HTMLDivElement) {
       case 'shapeAdd': {
         // 可撤销性由工具的 AddShapeCommand 负责，这里只把形状投影成标注
         const shapeIds: string[] = eventData.detail.shapeIds ?? [];
+        const byId = _shapeIdIndex();
+        const knownIds = new Set(store.currentAnnotations.map(a => a.id));
         for (const sid of shapeIds) {
-          const shape = _findShapeById(sid);
+          const shape = byId.get(sid);
           if (!shape) continue;
           // 已经有 id 说明这条标注在 store 里活着（同一形状被重复通知）。不要再加一条幽灵记录
           const known = shape.getAttr('annotationId') as string | undefined;
-          if (known && store.currentAnnotations.some(a => a.id === known)) continue;
+          if (known && knownIds.has(known)) continue;
           const annId = known ?? crypto.randomUUID();
           shape.setAttr('annotationId', annId);
           shape.setAttr('labelId', store.activeLabelId);
@@ -1123,6 +1126,7 @@ function handleContainerReady(el: HTMLDivElement) {
             // 盖上 payload：这是唯一一次从渲染形态引导业务字段，之后一律读 payload
             setAnnotationMeta(shape, ann);
             store.addAnnotation(ann);
+            knownIds.add(annId);
           }
         }
         break;
@@ -1136,8 +1140,10 @@ function handleContainerReady(el: HTMLDivElement) {
         // 只回写引擎权威的几何与类型；labelId/locked/hidden/fromPredict 是 store 权威
         // （转换器一律输出 locked:false，整条覆盖会让「面板加锁 → 画布一动」就解锁）。
         const shapeIds: string[] = eventData.detail.shapeIds ?? [];
+        const byId = _shapeIdIndex();
+        const updates: { id: string; changes: Partial<Annotation> }[] = [];
         for (const sid of shapeIds) {
-          const shape = _findShapeById(sid);
+          const shape = byId.get(sid);
           if (!shape) continue;
           // Group 拖动时引擎只改组自身的 transform，事件节点是组、没有 annotationId，
           // 必须下探到子形状，否则组移动完全不落盘；
@@ -1145,14 +1151,16 @@ function handleContainerReady(el: HTMLDivElement) {
           for (const target of eventTargets(shape)) {
             const ann = _shapeToAnnotation(target.shape);
             if (!ann) continue;
-            const updates: Partial<Annotation> = {
+            const changes: Partial<Annotation> = {
               annotationType: ann.annotationType,
               points: ann.points,
             };
-            if (ann.keypoints) updates.keypoints = ann.keypoints;
-            store.updateAnnotation(target.annId, updates);
+            if (ann.keypoints) changes.keypoints = ann.keypoints;
+            updates.push({ id: target.annId, changes });
           }
         }
+        // 一次写入：逐条 updateAnnotation 每条都付一轮响应式通知和保存调度，几百条时是秒级
+        store.updateAnnotations(updates);
         break;
       }
       case 'vertexAdd':
@@ -1213,15 +1221,32 @@ function handleContainerReady(el: HTMLDivElement) {
 
   // ── 画布选中 → store 选中 ──
   s.on('selectionChange', (e: any) => {
+    // 面板同步推进中的回声：store 已是目标集，事件只是确认，不必再解析一遍
+    if (_pushingSelection) return;
     const selected: ReadonlySet<string> = (e?.data as any)?.selectedIds ?? new Set<string>();
+    // 一次遍历建 id 表：逐条 _findShapeById 是全场景 walk，选中几百条时是平方级开销
+    const byId = new Map<string, any>();
+    if (selected.size > 0) {
+      s.walk((node: any) => {
+        const id = String(node._id);
+        if (!byId.has(id)) byId.set(id, node);
+      });
+    }
+    const locked = store.lockedAnnotationIds;
     const ids = new Set<string>();
     for (const sid of selected) {
       // 选中一个用户组 = 选中它的全部成员标注（与点击命中一致）；
       // 编辑态里选中 pose 的 bbox / 关键点，同样归到那条 pose，面板才不会跟着空白
-      for (const { annId } of eventTargets(_findShapeById(sid))) ids.add(annId);
+      for (const { annId } of eventTargets(byId.get(sid))) {
+        // 整组选中会把锁定成员一起带进来，画布不把锁定标注当可选中对象
+        if (!locked.has(annId)) ids.add(annId);
+      }
     }
     // 先比对再写：反过来的同步走 watch（下一次 flush 才跑），只有相等时收手才不会打转
-    if (!_sameIdSet(ids, store.selectedAnnotationIds)) store.setSelection(ids);
+    if (_sameIdSet(ids, store.selectedAnnotationIds)) return;
+    // 画布主动报的事件一律照实覆盖：推送回声已由 _pushingSelection 按时间段挡掉，
+    // 再按内容猜回声会把「真点击恰好等于推送结果」误判成回声（点 A 抹不掉面板里的锁定 B）
+    store.setSelection(ids);
   });
 
   // 如果项目已加载完成（loadProject 先于容器就绪），立即加载图片
@@ -1329,6 +1354,15 @@ function _runUndoRedo(action: () => boolean) {
 // ── store → 引擎（面板侧变更的回推） ──
 
 /**
+ * 面板 → 画布批量推进中：期间的 selectionChange 是回声，处理器直接跳过。
+ *
+ * 回声只能按时间段挡，不能按内容猜：锁定项进不了画布选中集，推送的回声与
+ * 「真点击恰好选中了同一批未锁定项」内容完全相同，按内容比会把后者也吞掉
+ * （面板选 {A, B(锁)} 时点 A，B 抹不掉）。推进是同步的，标志不会误吞真实用户事件。
+ */
+let _pushingSelection = false;
+
+/**
  * store 选中 → 画布选中（面板点选时画布要跟着亮）。
  *
  * 判定标准（详见 Group 选中的不变量）：
@@ -1346,9 +1380,9 @@ function _syncSelectionToEngine(ids: ReadonlySet<string>) {
   if (!sel || !engineShapeLayer) return;
 
   // 不进引擎选中集就没有句柄，也就不必在每次拖拽里逐个挡。
-  const editable = new Set(
-    [...ids].filter(id => !store.currentAnnotations.find(a => a.id === id)?.locked),
-  );
+  // 锁定项只留在面板选中集里，画布侧永远选不中它们。
+  const locked = store.lockedAnnotationIds;
+  const editable = new Set([...ids].filter(id => !locked.has(id)));
 
   // 3. 画布已经在表达这批标注 → 收手。按标注比而不是按节点比：
   //    「编辑 A、选中 a1+a2」与「选中 A」覆盖的是同一批标注，但用户的意思不同，
@@ -1361,7 +1395,9 @@ function _syncSelectionToEngine(ids: ReadonlySet<string>) {
   )
     return;
 
-  const shapes = [...editable].map(id => _findShapeByAnnotationId(id)).filter(Boolean);
+  // 一次遍历建 annotationId 表：逐条 walk 找形状在几百条选中时是平方级开销
+  const nodeIndex = buildAnnotationNodeIndex(engineShapeLayer);
+  const shapes = [...editable].map(id => nodeIndex.get(id)).filter((n): n is Node => !!n);
 
   // 用户想选中的那个东西（整组 / 单条）
   const node = exactSelectionNode(editable, engineShapeLayer);
@@ -1382,8 +1418,13 @@ function _syncSelectionToEngine(ids: ReadonlySet<string>) {
 
   if (editingGid) sel.enterEditMode(editingGid);
   else sel.exitEditMode();
-  sel.clearSelection();
-  for (const nid of want) sel.select(nid, true);
+  // 整体替换只发一个事件；推进期间屏蔽回声，store 这边已经是目标集
+  _pushingSelection = true;
+  try {
+    sel.replaceSelection(want);
+  } finally {
+    _pushingSelection = false;
+  }
   s?.batchDraw();
 }
 
@@ -1466,8 +1507,11 @@ function _findShapeByAnnotationId(annId: string): any {
  */
 function _applyRemoval(shapeIds: string[]) {
   // 删除的可撤销性由引擎的 RemoveShapeCommand 负责，这里只把结果投影到 store
+  const byId = _shapeIdIndex();
+  const annById = new Map(store.currentAnnotations.map(a => [a.id, a]));
+  const toDelete: string[] = [];
   for (const sid of shapeIds) {
-    const shape = _findShapeById(sid);
+    const shape = byId.get(sid);
     if (!shape) continue;
     const plan = removalPlan(shape);
     if (!plan) continue;
@@ -1482,7 +1526,7 @@ function _applyRemoval(shapeIds: string[]) {
     }
 
     for (const annId of plan.annIds) {
-      const ann = store.currentAnnotations.find(a => a.id === annId);
+      const ann = annById.get(annId);
       if (ann?.locked) {
         // 理论上到不了这里：deleteSelected 会跳过自身只读、以及含只读成员的单位
         // （见 PointerMode）。真到了也必须留住记录。形状没了还能靠下次全量
@@ -1490,9 +1534,11 @@ function _applyRemoval(shapeIds: string[]) {
         console.warn('[workspace] 只读标注出现在删除计划里，已保留记录:', annId);
         continue;
       }
-      store.deleteAnnotation(annId);
+      toDelete.push(annId);
     }
   }
+  // 一次删除：逐条 deleteAnnotation 每条都付一轮响应式通知和保存调度，几百条时是秒级
+  if (toDelete.length) store.deleteAnnotations(toDelete);
 }
 
 function _removeShapeFromEngine(annId: string) {
@@ -1646,6 +1692,20 @@ function _findShapeById(id: string): any {
     if (!found && String(node._id) === id) found = node;
   });
   return found;
+}
+
+/**
+ * 一次遍历建 _id → 节点表。批量事件（几百条一起移动 / 删除）逐条 walk 找 id
+ * 是平方级开销；前序先命中的算数，与 _findShapeById 口径一致。
+ * 表是建表时刻的快照，同一批里节点被摘掉后不能再拿它当事件源。
+ */
+function _shapeIdIndex(): Map<string, any> {
+  const index = new Map<string, any>();
+  engine.stage.value?.walk((node: any) => {
+    const id = String(node._id);
+    if (!index.has(id)) index.set(id, node);
+  });
+  return index;
 }
 
 function _shapeToAnnotation(shape: any): Annotation | null {
