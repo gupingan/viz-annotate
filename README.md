@@ -22,7 +22,7 @@
 
 **Agent 对话式标注**：自然语言提需求，工具调用、思考过程、审计日志与回滚点都在同一个面板。
 
-<p align="center"><img src="docs/assets/gallery/04-agent-chat-zhcn.gif" alt="Agent 对话式标注" width="812"></p>
+<p align="center"><img src="docs/assets/gallery/04-agent-chat-zhcn.gif" alt="Agent 对话式标注" width="786"></p>
 
 **一键辅助标注**：ONNX 模型对整批图片落框，执行期间这张图被任务锁挡住手动编辑。
 

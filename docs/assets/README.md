@@ -37,14 +37,15 @@ msedge --headless=new --no-default-browser-check --disable-gpu --hide-scrollbars
 | `02-obb-rotate-snap.gif`   | 700×477  | 80   | 5.3s | 0.6M | 两份共用       |
 | `03-predict-onnx-en.gif`   | 695×719  | 120  | 6.3s | 4.2M | `README.en.md` |
 | `03-predict-onnx-zhcn.gif` | 696×720  | 170  | 8.6s | 4.6M | `README.md`    |
-| `04-agent-chat-en.gif`     | 1050×802 | 54   | 7.2s | 4.2M | `README.en.md` |
-| `04-agent-chat-zhcn.gif`   | 1050×802 | 58   | 7.5s | 4.0M | `README.md`    |
+| `04-agent-chat-en.gif`     | 1047×821 | 89   | 5.3s | 4.3M | `README.en.md` |
+| `04-agent-chat-zhcn.gif`   | 1046×826 | 65   | 5.2s | 3.9M | `README.md`    |
 | `06-pose-keypoints.gif`    | 700×477  | 103  | 6.4s | 0.9M | 两份共用       |
 
 命名：画面含界面文字的素材带 `-en` / `-zhcn` 后缀，两份 README 各用一条；只有画布内容的不带后缀，
 两份共用。
 
-显示尺寸按统一高度 620 反推宽度，`width` 依次 1022、910、600、812、910。
+显示尺寸按统一高度 620 反推宽度。表格自上而下依次 1022、910、600、600、791、786、910；
+`04-agent-chat` 两条的重录裁剪尺寸不同，宽高比也不再一致，各按自己的比例反推。
 
 时长逐帧累加 Graphic Control Extension 里的 2 字节延时，单位 1/100 秒。同一工具导出的
 帧数与画面显示源帧数可以不同，以结构里的图像描述符个数为准。
@@ -62,8 +63,8 @@ msedge --headless=new --no-default-browser-check --disable-gpu --hide-scrollbars
 
 | 文件            | 画面     | 体积 | 用在哪         |
 | --------------- | -------- | ---- | -------------- |
-| `home-en.png`   | 1375×900 | 119K | `README.en.md` |
-| `home-zhcn.png` | 1375×900 | 123K | `README.md`    |
+| `home-en.png`   | 1375×900 | 123K | `README.en.md` |
+| `home-zhcn.png` | 1375×900 | 135K | `README.md`    |
 
 首页每张项目卡片都显示 imageDir，带 Windows 用户名，绝对路径整行都要打到不可辨认，
 文件夹图标与卡片其余部分保持原样。检查方式是把那一行按 6x 最近邻放大后看，缩小预览里
