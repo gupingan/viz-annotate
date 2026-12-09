@@ -1,6 +1,6 @@
 [package]
 name = "viz-annotate"
-version = "1.1.0"
+version = "1.1.1"
 edition = "2024"
 description = "Desktop image annotation tool built with Tauri v2 and Vue 3"
 authors = ["顾平安 (gupingan)"]
