@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-12-09T09:22:42Z",
+  "updated_at": "2026-12-09T15:45:20Z",
   "files": {
     ".changeset/README.md": {
       "role": "index",
@@ -92,21 +92,19 @@
       "normalized_sha256": "ba59b4974372de42baa9dd8343125307c2faf0b23d55c12b0c49af10e3dbd9a9"
     },
     "README.en.md": {
-      "role": "index",
-      "sha256": "c32ca59421bf248ad78f1f082b99b89e5165913adc90452a4f71e84c9aa8a043",
+      "sha256": "0893ed8e2f4ec0b4d37f6691417dd1539ed885a50cf0ffd604a99dcab631fe62",
       "size": 19516,
-      "normalized_sha256": "c32ca59421bf248ad78f1f082b99b89e5165913adc90452a4f71e84c9aa8a043"
+      "normalized_sha256": "0893ed8e2f4ec0b4d37f6691417dd1539ed885a50cf0ffd604a99dcab631fe62"
     },
     "README.md": {
-      "role": "index",
-      "sha256": "500372585e4590736b9240b0afa700cd0425e54f1aef6ba1240c19297810d95e",
+      "sha256": "fab645b09143d96612da5a590369aa72639f26aeeafeeb5389f7865d68050db5",
       "size": 17779,
-      "normalized_sha256": "500372585e4590736b9240b0afa700cd0425e54f1aef6ba1240c19297810d95e"
+      "normalized_sha256": "fab645b09143d96612da5a590369aa72639f26aeeafeeb5389f7865d68050db5"
     },
     "aoci.code.txt": {
-      "sha256": "7abce1d9f37450e5267aee93015d43fa946fddb3ab097adeb2ee0c198be7deb9",
-      "size": 305587,
-      "normalized_sha256": "7abce1d9f37450e5267aee93015d43fa946fddb3ab097adeb2ee0c198be7deb9"
+      "sha256": "521d4ca827fec0938942cbc6f264b2c3991500662a38ea9f6bab3cf838f8a93f",
+      "size": 305622,
+      "normalized_sha256": "521d4ca827fec0938942cbc6f264b2c3991500662a38ea9f6bab3cf838f8a93f"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -1719,10 +1717,9 @@
       "normalized_sha256": "f0ad4abfde97a8f05e0c898fdf37df96f8f864701fa5df90102ce3a6df3a1a2f"
     },
     "docs/assets/README.md": {
-      "role": "index",
-      "sha256": "dcc976dca3242286b36ecf37da97d39a837fb325ce1fd719a0d351627b92ce03",
-      "size": 8194,
-      "normalized_sha256": "dcc976dca3242286b36ecf37da97d39a837fb325ce1fd719a0d351627b92ce03"
+      "sha256": "91db8330af9704c7079685ed6fa13bc397b1fd117cbd7255b5e1b2d90f718d02",
+      "size": 8326,
+      "normalized_sha256": "91db8330af9704c7079685ed6fa13bc397b1fd117cbd7255b5e1b2d90f718d02"
     },
     "docs/assets/hero.svg": {
       "role": "index",
