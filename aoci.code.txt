@@ -864,7 +864,7 @@ release-footer.md[SV4T]: F:Fixed tail appended to every GitHub Release body | R:
 
 ===D:/AppItems/Webfront/viz-annotate/docs/releases/===
 v1.1.0.md[SV4T]: F:Version notes for 1.1.0 in four sections, concatenated into the matching GitHub Release body | R:code:.github/workflows/build-app.yml,code:.github/release-footer.md | A:- | S:Appended only when the tag matches this file name; engine API notes live in the package CHANGELOG.
-v1.1.1.md[SV4T]: F:Version notes for 1.1.1: home layout rework, modal height and clear-confirm fixes, and the dialog animation fix | R:code:.github/workflows/build-app.yml,code:.github/release-footer.md | A:- | S:Appended only when the tag matches this file name.
+v1.1.1.md[SV4T]: F:Version notes for 1.1.1: home toolbar and grouped card layout, capped dialogs with inner scroll, clear-confirm name and dialog animation fixes | R:code:.github/workflows/build-app.yml,code:.github/release-footer.md | A:- | S:Appended only when the tag matches this file name. Leaving out the About page and title animation is deliberate.
 
 ===D:/AppItems/Webfront/viz-annotate/apps/desktop/src/views/about/===
 index.vue[AU5S]: F:About page: app icon, name and version badge, tech-stack chips, and a license/copyright/repository card with spring entrance motion | R:code:apps/desktop/src/router/index.ts,code:apps/desktop/src/layouts/TitleBar.vue,code:apps/desktop/package.json,code:packages/i18n/src/locales/zh-cn.json | A:version,stack,copyRepo,goBack | S:Version reads the desktop package.json named import. Scoped entrance keyframes are transform/opacity-only and disable under prefers-reduced-motion.

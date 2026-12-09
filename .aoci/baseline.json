@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-12-09T07:42:54Z",
+  "updated_at": "2026-12-09T09:22:42Z",
   "files": {
     ".changeset/README.md": {
       "role": "index",
@@ -104,9 +104,9 @@
       "normalized_sha256": "500372585e4590736b9240b0afa700cd0425e54f1aef6ba1240c19297810d95e"
     },
     "aoci.code.txt": {
-      "sha256": "a6370bd92534fb1d21a954032cefb72a071dbac076e8ea1a540b89db64fd126f",
-      "size": 305494,
-      "normalized_sha256": "a6370bd92534fb1d21a954032cefb72a071dbac076e8ea1a540b89db64fd126f"
+      "sha256": "7abce1d9f37450e5267aee93015d43fa946fddb3ab097adeb2ee0c198be7deb9",
+      "size": 305587,
+      "normalized_sha256": "7abce1d9f37450e5267aee93015d43fa946fddb3ab097adeb2ee0c198be7deb9"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -1742,9 +1742,9 @@
       "normalized_sha256": "ca4076a7e78c870d4add077bc0d71d902139a3276e0691c0b619653c4cf77db3"
     },
     "docs/releases/v1.1.1.md": {
-      "sha256": "36359ca04df580a0ec59574d9415656660dc7d7f255acbf39ffe20882102fb22",
-      "size": 1526,
-      "normalized_sha256": "36359ca04df580a0ec59574d9415656660dc7d7f255acbf39ffe20882102fb22"
+      "sha256": "006c6a2b89d92a769cdcb03f09370a3a8a02078999f3a60c26109c8e05645968",
+      "size": 1651,
+      "normalized_sha256": "006c6a2b89d92a769cdcb03f09370a3a8a02078999f3a60c26109c8e05645968"
     },
     "package.json": {
       "sha256": "aed081704bae3af426a18f2d1761caa26ef5d887c828198d3e4f7d0c5de81802",
