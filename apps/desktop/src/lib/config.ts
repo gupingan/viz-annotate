@@ -10,6 +10,7 @@ export const defaultSettings: AppSettings = {
   color: 'green',
   locale: 'en',
   showRecentProjects: true,
+  homeCardLayout: 'grid',
   workspace: {
     drawing: {
       auxiliary: { enabled: true, color: '', crosshairWidth: 0, lineStyle: 'solid' as const, gap: 16 },

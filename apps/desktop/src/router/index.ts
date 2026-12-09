@@ -6,6 +6,7 @@ import { createRouter, createWebHistory } from 'vue-router';
  * - `/` — 首页（项目列表）
  * - `/project/:id` — 工作区（图片标注）
  * - `/settings` — 设置页
+ * - `/about` — 关于页
  */
 const router = createRouter({
   history: createWebHistory(),
@@ -24,6 +25,11 @@ const router = createRouter({
       path: '/settings',
       name: 'settings',
       component: () => import('@/views/settings/index.vue'),
+    },
+    {
+      path: '/about',
+      name: 'about',
+      component: () => import('@/views/about/index.vue'),
     },
   ],
 });

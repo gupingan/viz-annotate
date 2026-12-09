@@ -91,7 +91,7 @@ function formatDate(iso: string): string {
           <TooltipProvider v-if="project.cloudSync">
             <Tooltip>
               <TooltipTrigger>
-                <CloudIcon class="mt-1 size-3.5 shrink-0 text-primary/70" />
+                <CloudIcon class="mt-1.5 size-3.5 shrink-0 text-primary/70" />
               </TooltipTrigger>
               <TooltipContent>{{ t('home.card.cloudSync') }}</TooltipContent>
             </Tooltip>

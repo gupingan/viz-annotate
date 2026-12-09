@@ -3,10 +3,20 @@
 import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { SearchIcon, SettingsIcon, PlusIcon, FolderIcon, CloudIcon, Trash2Icon } from '@lucide/vue';
+import {
+  SearchIcon,
+  SettingsIcon,
+  PlusIcon,
+  FolderIcon,
+  CloudIcon,
+  Trash2Icon,
+  LayoutGridIcon,
+  LayoutListIcon,
+  ChevronRightIcon,
+} from '@lucide/vue';
 import { useConfirm, useToast } from '@viz-annotate/composables';
 import { formatDateTime, intlLocale } from '@viz-annotate/i18n';
-import type { ProjectConfig, RemoteProject } from '@viz-annotate/types';
+import type { ProjectConfig, RemoteProject, Task } from '@viz-annotate/types';
 import {
   Button,
   InputGroup,
@@ -46,6 +56,17 @@ import ConflictDialog from './components/ConflictDialog.vue';
 
 const { t } = useI18n();
 const router = useRouter();
+
+/** 标题逐字动画的字符列；空格换 nbsp 保证 inline-block 格子有宽度 */
+const titleChars = computed(() =>
+  Array.from(t('home.appTitle')).map(c => (c === ' ' ? ' ' : c)),
+);
+
+/** 逐字入场间隔：基础步进加固定抖动，跟随但不齐步走 */
+const CHAR_JITTER = [0, 70, -30, 110, 20, 90, -20, 130];
+function charDelay(i: number): number {
+  return i * 150 + (CHAR_JITTER[i % CHAR_JITTER.length] ?? 0);
+}
 const appStore = useAppStore();
 
 const projects = ref<ProjectConfig[]>([]);
@@ -93,6 +114,57 @@ const recentProjects = computed(() =>
     })
     .slice(0, 5),
 );
+
+// 首页卡片布局：平铺 / 按类型分组。与设置面板「首页显示」里的下拉框同一份设置
+// 未知值归到平铺：将来新增的布局档不会让本版本误入分组视图
+const layout = computed(() =>
+  appStore.settings.homeCardLayout === 'grouped' ? 'grouped' : 'grid',
+);
+
+async function setCardLayout(value: 'grid' | 'grouped') {
+  if (value === layout.value) return;
+  await appStore.saveSettings({ ...appStore.settings, homeCardLayout: value });
+}
+
+// 分组顺序固定，不随各组项目数量变
+const TASK_ORDER: Task[] = ['detect', 'segment', 'obb', 'pose', 'other'];
+
+interface ProjectGroup {
+  key: string;
+  headerKey: string;
+  projects: ProjectConfig[];
+  remotes: RemoteProject[];
+}
+
+// 分组视图：按任务类型归组，云端独有的项目单列一组（RemoteProject 没有 task）
+const groupedProjects = computed<ProjectGroup[]>(() => {
+  const groups: ProjectGroup[] = [];
+  for (const task of TASK_ORDER) {
+    const ps = filteredProjects.value.filter(p => (p.task || 'other') === task);
+    if (ps.length) {
+      groups.push({ key: task, headerKey: `home.task.${task}`, projects: ps, remotes: [] });
+    }
+  }
+  if (remoteOnly.value.length) {
+    groups.push({
+      key: 'cloud',
+      headerKey: 'home.layout.cloudOnly',
+      projects: [],
+      remotes: remoteOnly.value,
+    });
+  }
+  return groups;
+});
+
+// 折叠状态只活在本次会话，不落盘；默认全展开
+const collapsedGroups = ref<Set<string>>(new Set());
+
+function toggleGroup(key: string) {
+  const next = new Set(collapsedGroups.value);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  collapsedGroups.value = next;
+}
 
 function formatRelativeTime(iso: string | undefined): string {
   if (!iso) return '';
@@ -661,39 +733,25 @@ async function handleSettingsSaved(config: ProjectConfig) {
     </div>
     <TitleBar>
       <template #left>
-        <h1 class="text-sm font-bold tracking-tight text-primary">
-          {{ t('home.appTitle') }}
-        </h1>
-      </template>
-      <template #center>
-        <div
-          v-if="projects.length > 0"
-          class="flex items-center gap-2"
-          style="-webkit-app-region: no-drag"
+        <button
+          type="button"
+          class="-mx-1 rounded-md px-1 py-0.5 transition-colors duration-base hover:bg-hover"
+          :title="t('about.title')"
+          @click="router.push({ name: 'about' })"
         >
-          <InputGroup class="h-7 w-[200px]">
-            <InputGroupAddon>
-              <SearchIcon />
-            </InputGroupAddon>
-            <InputGroupInput
-              v-model="searchQuery"
-              :placeholder="t('home.searchPlaceholder')"
-              class="text-xs"
-            />
-          </InputGroup>
-          <Select v-model="sortBy">
-            <SelectTrigger class="h-7 w-[110px] text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem v-for="opt in sortOptions" :key="opt.value" :value="opt.value">
-                  {{ t(opt.labelKey) }}
-                </SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </div>
+          <h1 class="text-sm font-bold tracking-tight text-primary">
+            <span
+              v-for="(ch, i) in titleChars"
+              :key="i"
+              class="title-char"
+              :style="{
+                '--from': `${120 + i * 2}px`,
+                animationDelay: `${charDelay(i)}ms`,
+              }"
+              >{{ ch }}</span
+            >
+          </h1>
+        </button>
       </template>
       <template #right>
         <TooltipProvider>
@@ -714,8 +772,8 @@ async function handleSettingsSaved(config: ProjectConfig) {
       </template>
     </TitleBar>
 
-    <main class="flex-1 overflow-y-auto p-6">
-      <Empty v-if="projects.length === 0 && remoteOnly.length === 0" class="h-full min-h-[400px]">
+    <main class="flex min-h-0 flex-1 flex-col pt-6">
+      <Empty v-if="projects.length === 0 && remoteOnly.length === 0" class="min-h-[400px] flex-1 px-6">
         <EmptyHeader>
           <EmptyTitle class="text-lg">{{ t('home.emptyTitle') }}</EmptyTitle>
           <EmptyDescription>{{ t('home.emptyHint') }}</EmptyDescription>
@@ -729,89 +787,234 @@ async function handleSettingsSaved(config: ProjectConfig) {
       </Empty>
 
       <template v-else>
-        <section
-          v-if="appStore.settings.showRecentProjects && recentProjects.length > 0 && !searchQuery"
-          class="mb-6"
-        >
-          <h3 class="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            {{ t('home.recent.title') }}
-          </h3>
-          <div class="flex flex-wrap gap-2">
-            <Button
-              v-for="project in recentProjects"
-              :key="project.id"
-              variant="outline"
-              class="h-auto max-w-[220px] gap-2 px-3.5 py-2 text-muted-foreground hover:border-primary hover:text-foreground"
-              @click="openProject(project.id)"
-            >
-              <FolderIcon data-icon="inline-start" />
-              <span class="truncate text-[13px]">{{ project.name }}</span>
-              <span class="ml-auto whitespace-nowrap text-[11px] text-muted-foreground">
-                {{ formatRelativeTime(project.lastUsedAt) }}
-              </span>
-            </Button>
+        <!-- 首部固定：工具栏与最近项目不随卡片滚动 -->
+        <div class="shrink-0 px-6">
+          <!-- 工具栏：搜索与排序居左，布局切换与新建居右 -->
+          <div v-if="projects.length > 0" class="mb-5 flex items-center gap-2">
+            <InputGroup class="h-8 w-[240px]">
+              <InputGroupAddon>
+                <SearchIcon />
+              </InputGroupAddon>
+              <InputGroupInput
+                v-model="searchQuery"
+                :placeholder="t('home.searchPlaceholder')"
+                class="text-xs"
+              />
+            </InputGroup>
+            <Select v-model="sortBy">
+              <SelectTrigger class="h-8 w-[120px] text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem v-for="opt in sortOptions" :key="opt.value" :value="opt.value">
+                    {{ t(opt.labelKey) }}
+                  </SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            <div class="ml-auto flex items-center gap-2">
+              <div class="flex items-center gap-0.5 rounded-lg border border-border p-0.5">
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger as-child>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        :class="
+                          layout === 'grid'
+                            ? 'bg-primary/10 text-primary'
+                            : 'text-muted-foreground hover:text-foreground'
+                        "
+                        @click="setCardLayout('grid')"
+                      >
+                        <LayoutGridIcon />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{{ t('home.layout.grid') }}</TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger as-child>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        :class="
+                          layout === 'grouped'
+                            ? 'bg-primary/10 text-primary'
+                            : 'text-muted-foreground hover:text-foreground'
+                        "
+                        @click="setCardLayout('grouped')"
+                      >
+                        <LayoutListIcon />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{{ t('home.layout.grouped') }}</TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </div>
+              <Button size="sm" class="h-8 gap-1.5" @click="showModal = true">
+                <PlusIcon data-icon="inline-start" />
+                {{ t('home.newProject') }}
+              </Button>
+            </div>
           </div>
-        </section>
 
-        <TransitionGroup
-          v-bind="MOTION_LIST"
-          class="relative grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4"
-        >
-          <ProjectCard
-            v-for="project in filteredProjects"
-            :key="project.id"
-            :project="project"
-            :sync-on="appStore.settings.syncProvider !== 'none'"
-            :busy="syncing.has(project.id)"
-            :conflict-count="conflictCounts.get(project.id)"
-            :remote-available="project.cloudSync && remoteNames.has(project.id)"
-            :selectable="multiSelect"
-            :selected="selectedIds.has(project.id)"
-            @open="openProject"
-            @delete="deleteProject"
-            @settings="openProjectSettings"
-            @conflicts="openConflicts"
-            @push="pushProject"
-            @pull="pullProject"
-            @cleanup-deleted="cleanupDeleted"
-            @delete-remote="removeRemoteProject"
-            @toggle-select="toggleSelect"
-          />
-          <Card
-            v-for="remote in remoteOnly"
-            :key="`remote-${remote.id}`"
-            class="group relative flex cursor-pointer items-center justify-center border border-dashed border-border ring-0 transition-all hover:border-primary hover:bg-primary/10"
-            :class="{ 'pointer-events-none opacity-60': syncing.has(remote.id) }"
-            @click="importProject(remote.id)"
+          <section
+            v-if="appStore.settings.showRecentProjects && recentProjects.length > 0 && !searchQuery"
+            class="mb-6"
           >
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              class="absolute right-2 top-2 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
-              :title="t('home.deleteRemote.action')"
-              @click.stop="removeRemoteProject($event, remote.id)"
+            <h3 class="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {{ t('home.recent.title') }}
+            </h3>
+            <div class="flex flex-wrap gap-2">
+              <Button
+                v-for="project in recentProjects"
+                :key="project.id"
+                variant="outline"
+                class="h-auto max-w-[220px] gap-2 px-3.5 py-2 text-muted-foreground hover:border-primary hover:text-foreground"
+                @click="openProject(project.id)"
+              >
+                <FolderIcon data-icon="inline-start" />
+                <span class="truncate text-[13px]">{{ project.name }}</span>
+                <span class="ml-auto whitespace-nowrap text-[11px] text-muted-foreground">
+                  {{ formatRelativeTime(project.lastUsedAt) }}
+                </span>
+              </Button>
+            </div>
+          </section>
+        </div>
+
+        <!-- 卡片单独滚动：首部工具栏与最近项目保持固定。内边距留在滚动容器内，卡片阴影不被裁 -->
+        <div class="min-h-0 flex-1 overflow-y-auto px-6 pb-24 pt-2">
+          <TransitionGroup
+            v-if="layout === 'grid'"
+            v-bind="MOTION_LIST"
+            class="relative grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4"
+          >
+            <ProjectCard
+              v-for="project in filteredProjects"
+              :key="project.id"
+              :project="project"
+              :sync-on="appStore.settings.syncProvider !== 'none'"
+              :busy="syncing.has(project.id)"
+              :conflict-count="conflictCounts.get(project.id)"
+              :remote-available="project.cloudSync && remoteNames.has(project.id)"
+              :selectable="multiSelect"
+              :selected="selectedIds.has(project.id)"
+              @open="openProject"
+              @delete="deleteProject"
+              @settings="openProjectSettings"
+              @conflicts="openConflicts"
+              @push="pushProject"
+              @pull="pullProject"
+              @cleanup-deleted="cleanupDeleted"
+              @delete-remote="removeRemoteProject"
+              @toggle-select="toggleSelect"
+            />
+            <Card
+              v-for="remote in remoteOnly"
+              :key="`remote-${remote.id}`"
+              class="group relative flex cursor-pointer items-center justify-center border border-dashed border-border ring-0 transition-all hover:border-primary hover:bg-primary/10"
+              :class="{ 'pointer-events-none opacity-60': syncing.has(remote.id) }"
+              @click="importProject(remote.id)"
             >
-              <Trash2Icon />
-            </Button>
-            <CardContent class="flex flex-col items-center gap-2 py-12 text-muted-foreground">
-              <CloudIcon class="size-6" />
-              <span class="text-sm font-medium text-foreground">{{ remote.name }}</span>
-              <span class="text-xs">
-                {{ syncing.has(remote.id) ? t('home.import.importing') : t('home.import.action') }}
-              </span>
-            </CardContent>
-          </Card>
-          <Card
-            key="create-project"
-            class="flex cursor-pointer items-center justify-center border border-dashed border-border ring-0 transition-all hover:border-primary hover:bg-primary/10"
-            @click="showModal = true"
-          >
-            <CardContent class="flex flex-col items-center gap-2 py-12 text-muted-foreground">
-              <PlusIcon class="size-6" />
-              <span class="text-sm font-medium">{{ t('home.newProject') }}</span>
-            </CardContent>
-          </Card>
-        </TransitionGroup>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                class="absolute right-2 top-2 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
+                :title="t('home.deleteRemote.action')"
+                @click.stop="removeRemoteProject($event, remote.id)"
+              >
+                <Trash2Icon />
+              </Button>
+              <CardContent class="flex flex-col items-center gap-2 py-12 text-muted-foreground">
+                <CloudIcon class="size-6" />
+                <span class="text-sm font-medium text-foreground">{{ remote.name }}</span>
+                <span class="text-xs">
+                  {{ syncing.has(remote.id) ? t('home.import.importing') : t('home.import.action') }}
+                </span>
+              </CardContent>
+            </Card>
+          </TransitionGroup>
+
+          <!-- 分组视图：按任务类型折叠。折叠走 grid-rows 1fr→0fr，不量高度也不卸载卡片 -->
+          <div v-else class="flex flex-col gap-1">
+            <section v-for="group in groupedProjects" :key="group.key">
+              <button
+                type="button"
+                class="group/hd flex w-full items-center gap-2 py-2.5 text-left"
+                @click="toggleGroup(group.key)"
+              >
+                <ChevronRightIcon
+                  class="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-hover/hd:text-foreground"
+                  :class="collapsedGroups.has(group.key) ? '' : 'rotate-90'"
+                />
+                <span class="text-sm font-semibold">{{ t(group.headerKey) }}</span>
+                <span class="text-xs text-muted-foreground">
+                  {{ t('home.layout.projectCount', { count: group.projects.length + group.remotes.length }) }}
+                </span>
+              </button>
+              <div
+                class="grid transition-[grid-template-rows] duration-200 ease-out"
+                :class="collapsedGroups.has(group.key) ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'"
+              >
+                <div class="overflow-hidden">
+                  <TransitionGroup
+                    v-bind="MOTION_LIST"
+                    class="relative grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4 px-1 pb-5 pt-1"
+                  >
+                    <ProjectCard
+                      v-for="project in group.projects"
+                      :key="project.id"
+                      :project="project"
+                      :sync-on="appStore.settings.syncProvider !== 'none'"
+                      :busy="syncing.has(project.id)"
+                      :conflict-count="conflictCounts.get(project.id)"
+                      :remote-available="project.cloudSync && remoteNames.has(project.id)"
+                      :selectable="multiSelect"
+                      :selected="selectedIds.has(project.id)"
+                      @open="openProject"
+                      @delete="deleteProject"
+                      @settings="openProjectSettings"
+                      @conflicts="openConflicts"
+                      @push="pushProject"
+                      @pull="pullProject"
+                      @cleanup-deleted="cleanupDeleted"
+                      @delete-remote="removeRemoteProject"
+                      @toggle-select="toggleSelect"
+                    />
+                    <Card
+                      v-for="remote in group.remotes"
+                      :key="`remote-${remote.id}`"
+                      class="group relative flex cursor-pointer items-center justify-center border border-dashed border-border ring-0 transition-all hover:border-primary hover:bg-primary/10"
+                      :class="{ 'pointer-events-none opacity-60': syncing.has(remote.id) }"
+                      @click="importProject(remote.id)"
+                    >
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        class="absolute right-2 top-2 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
+                        :title="t('home.deleteRemote.action')"
+                        @click.stop="removeRemoteProject($event, remote.id)"
+                      >
+                        <Trash2Icon />
+                      </Button>
+                      <CardContent class="flex flex-col items-center gap-2 py-12 text-muted-foreground">
+                        <CloudIcon class="size-6" />
+                        <span class="text-sm font-medium text-foreground">{{ remote.name }}</span>
+                        <span class="text-xs">
+                          {{ syncing.has(remote.id) ? t('home.import.importing') : t('home.import.action') }}
+                        </span>
+                      </CardContent>
+                    </Card>
+                  </TransitionGroup>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
       </template>
     </main>
 
@@ -872,3 +1075,54 @@ async function handleSettingsSaved(config: ProjectConfig) {
     />
   </div>
 </template>
+
+<style scoped>
+/* 标题逐字间歇动画：候场区在标题右侧排成一列（--from 含 i 增量，字距不重叠），
+   首字先冒头张望，再逐字实心滚回本位并弹一下，停留后淡出循环。 */
+.title-char {
+  display: inline-block;
+  animation: title-kitten 9s infinite both;
+}
+@keyframes title-kitten {
+  0% {
+    opacity: 0;
+    transform: translateX(var(--from));
+    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  }
+  4% {
+    opacity: 0.55;
+    transform: translateX(var(--from));
+  }
+  7% {
+    opacity: 0.55;
+    transform: translateX(calc(var(--from) - 6px));
+  }
+  11% {
+    opacity: 0.7;
+    transform: translateX(var(--from));
+    animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  20% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  84% {
+    opacity: 1;
+    transform: translateX(0);
+    animation-timing-function: cubic-bezier(0.4, 0, 1, 1);
+  }
+  90% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(var(--from));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .title-char {
+    animation: none;
+  }
+}
+</style>

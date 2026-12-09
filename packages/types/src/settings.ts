@@ -152,6 +152,8 @@ export interface AppSettings {
   color: string;
   locale: Lang;
   showRecentProjects: boolean;
+  /** 首页卡片布局：平铺 / 按任务类型分组。未知值按平铺处理 */
+  homeCardLayout: 'grid' | 'grouped';
   workspace: WorkspaceSettings;
   shortcuts: ShortcutConfig;
   syncProvider: SyncProvider;

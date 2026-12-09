@@ -75,6 +75,12 @@
       "name": "名称",
       "created": "创建时间"
     },
+    "layout": {
+      "grid": "平铺",
+      "grouped": "按类型分组",
+      "cloudOnly": "仅在云端",
+      "projectCount": "{count} 个项目"
+    },
     "card": {
       "menu": "更多操作",
       "settings": "项目设置",
@@ -322,6 +328,8 @@
       "title": "通用",
       "showRecent": "显示最近项目",
       "showRecentHint": "在首页顶部显示最近使用的项目列表。",
+      "cardLayout": "卡片布局",
+      "cardLayoutHint": "首页项目卡片的排列方式：平铺，或按项目类型分组折叠。",
       "accentColor": "主题色",
       "colors": {
         "green": "绿色",
@@ -1174,5 +1182,17 @@
         "pulled": "已从云端拉取设置"
       }
     }
+  },
+  "about": {
+    "title": "关于软件",
+    "tagline": "桌面图像标注工具",
+    "version": "版本",
+    "license": "许可",
+    "licenseValue": "GPL-3.0-only · 商业双授权",
+    "copyright": "版权",
+    "repo": "仓库",
+    "copyRepo": "复制地址",
+    "copied": "已复制仓库地址",
+    "footer": "感谢使用 Viz Annotate"
   }
 }

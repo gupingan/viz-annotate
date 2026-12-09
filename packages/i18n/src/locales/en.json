@@ -75,6 +75,12 @@
       "name": "Name",
       "created": "Created"
     },
+    "layout": {
+      "grid": "Grid",
+      "grouped": "Group by type",
+      "cloudOnly": "Cloud only",
+      "projectCount": "{count} projects"
+    },
     "card": {
       "menu": "More actions",
       "settings": "Project settings",
@@ -322,6 +328,8 @@
       "title": "General",
       "showRecent": "Show Recent Projects",
       "showRecentHint": "Display a recent projects section at the top of the home page.",
+      "cardLayout": "Card Layout",
+      "cardLayoutHint": "How home project cards are arranged: a flat grid, or collapsible groups by project type.",
       "accentColor": "Accent Color",
       "colors": {
         "green": "Green",
@@ -1174,5 +1182,17 @@
         "pulled": "Settings pulled from the cloud"
       }
     }
+  },
+  "about": {
+    "title": "About",
+    "tagline": "A desktop image annotation tool",
+    "version": "Version",
+    "license": "License",
+    "licenseValue": "GPL-3.0-only · dual licensed",
+    "copyright": "Copyright",
+    "repo": "Repository",
+    "copyRepo": "Copy URL",
+    "copied": "Repository URL copied",
+    "footer": "Thanks for using Viz Annotate"
   }
 }

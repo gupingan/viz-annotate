@@ -81,6 +81,19 @@ async function toggleRecentProjects(val: boolean) {
     showRecentProjects: val,
   });
 }
+
+// 首页卡片布局
+const layoutOptions = [
+  { value: 'grid' as const, labelKey: 'home.layout.grid' },
+  { value: 'grouped' as const, labelKey: 'home.layout.grouped' },
+];
+
+async function setCardLayout(value: string) {
+  await appStore.saveSettings({
+    ...appStore.settings,
+    homeCardLayout: value as 'grid' | 'grouped',
+  });
+}
 </script>
 
 <template>
@@ -97,6 +110,30 @@ async function toggleRecentProjects(val: boolean) {
             :model-value="appStore.settings.showRecentProjects"
             @update:model-value="toggleRecentProjects"
           />
+        </template>
+      </BaseSettingRow>
+      <BaseSettingDivider />
+      <BaseSettingRow
+        :label="t('settings.general.cardLayout')"
+        :hint="t('settings.general.cardLayoutHint')"
+        actions
+      >
+        <template #actions>
+          <Select
+            :model-value="appStore.settings.homeCardLayout"
+            @update:model-value="(v: any) => setCardLayout(v)"
+          >
+            <SelectTrigger class="h-8 w-[140px] text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem v-for="opt in layoutOptions" :key="opt.value" :value="opt.value">
+                  {{ t(opt.labelKey) }}
+                </SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
         </template>
       </BaseSettingRow>
     </BaseSettingCard>

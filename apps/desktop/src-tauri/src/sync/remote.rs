@@ -266,8 +266,15 @@ pub struct AppSettingsRemote {
     pub color: String,
     pub locale: Locale,
     pub show_recent_projects: bool,
+    // 老客户端推的云端副本没有这个字段，容器级 serde(default) 会给 String 空串，这里单独补
+    #[serde(default = "default_home_card_layout")]
+    pub home_card_layout: String,
     pub workspace: WorkspaceSettings,
     pub shortcuts: ShortcutConfig,
+}
+
+fn default_home_card_layout() -> String {
+    AppSettings::default().home_card_layout
 }
 
 impl From<&AppSettings> for AppSettingsRemote {
@@ -278,6 +285,7 @@ impl From<&AppSettings> for AppSettingsRemote {
             color: s.color.clone(),
             locale: s.locale.clone(),
             show_recent_projects: s.show_recent_projects,
+            home_card_layout: s.home_card_layout.clone(),
             workspace: s.workspace.clone(),
             shortcuts: s.shortcuts.clone(),
         }
@@ -453,6 +461,7 @@ impl AppSettingsRemote {
             color: self.color,
             locale: self.locale,
             show_recent_projects: self.show_recent_projects,
+            home_card_layout: self.home_card_layout,
             workspace: self.workspace,
             shortcuts: self.shortcuts,
             sync_provider: provider,

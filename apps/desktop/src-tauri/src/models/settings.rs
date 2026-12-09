@@ -466,6 +466,9 @@ pub struct AppSettings {
     pub locale: Locale,
     /// 是否显示最近项目
     pub show_recent_projects: bool,
+    /// 首页卡片布局（`"grid"` | `"grouped"`）。
+    /// String 而非枚举：将来新增的布局值不会让本版本解析失败，前端按平铺兜底
+    pub home_card_layout: String,
     /// 工作区设置
     pub workspace: WorkspaceSettings,
     /// 快捷键
@@ -503,6 +506,7 @@ impl Default for AppSettings {
             color: "green".to_string(),
             locale: Locale::default(),
             show_recent_projects: true,
+            home_card_layout: "grid".to_string(),
             workspace: WorkspaceSettings::default(),
             shortcuts: ShortcutConfig::default(),
             sync_provider: SyncProvider::default(),
