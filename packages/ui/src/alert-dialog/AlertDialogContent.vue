@@ -30,6 +30,13 @@ const emits = defineEmits<AlertDialogContentEmits>();
 const delegatedProps = reactiveOmit(props, 'class', 'size');
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
+
+/**
+ * enter 与 exit 的 keyframes 整条覆盖 transform，居中用的 -translate-* 会在动画期间失效；
+ * .animate-in 又把 --tw-*-translate-* 重置为 initial，且该类排在 arbitrary property 之后，只能内联。
+ */
+const ANIMATE_CENTER =
+  '--tw-enter-translate-x:-50%;--tw-enter-translate-y:-50%;--tw-exit-translate-x:-50%;--tw-exit-translate-y:-50%';
 </script>
 
 <template>
@@ -40,6 +47,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
     />
     <AlertDialogContent
       data-slot="alert-dialog-content"
+      :style="ANIMATE_CENTER"
       :data-size="size"
       v-bind="{ ...$attrs, ...forwarded }"
       :class="

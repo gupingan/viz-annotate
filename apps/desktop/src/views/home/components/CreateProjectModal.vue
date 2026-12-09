@@ -114,13 +114,14 @@ function handleCreate() {
 
 <template>
   <Dialog :open="visible" @update:open="emit('close')">
-    <DialogContent class="sm:max-w-[520px]">
+    <DialogContent class="flex max-h-[85vh] flex-col sm:max-w-[520px]">
       <DialogHeader>
         <DialogTitle>{{ t('home.create.title') }}</DialogTitle>
         <DialogDescription class="sr-only">{{ t('home.create.title') }}</DialogDescription>
       </DialogHeader>
 
-      <div class="flex flex-col gap-4">
+      <!-- 滚动只发生在表单区：外壳带滚动条时，条的方端会露在圆角外 -->
+      <div class="flex min-h-0 flex-col gap-4 overflow-y-auto overflow-x-hidden">
         <div class="flex flex-col gap-2">
           <div class="flex flex-col gap-1.5">
             <Label>{{ t('home.create.projectName') }}</Label>

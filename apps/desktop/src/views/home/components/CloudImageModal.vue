@@ -410,7 +410,7 @@ async function handleClearAll() {
   const ok = await confirm({
     title: t('home.cloud.clearAll'),
     message: t('home.cloud.clearAllMsg', {
-      project: project.value,
+      project: projectName.value,
       count: images.value.length,
       size: formatBytes(totalSize.value),
     }),

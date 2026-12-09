@@ -104,7 +104,8 @@ async function pasteLabels() {
 </script>
 
 <template>
-  <div class="max-h-[200px]">
+  <div>
+    <!-- 父级高度 auto 时百分比 max-height 不生效，限高必须写 px -->
     <draggable
       :model-value="modelValue"
       @update:model-value="updateLabels"
@@ -112,7 +113,7 @@ async function pasteLabels() {
       handle=".drag-handle"
       ghost-class="drag-ghost"
       animation="150"
-      style="overflow: auto; max-height: 80%"
+      class="max-h-[130px] overflow-y-auto"
       :force-fallback="true"
       :fallback-on-body="true"
     >

@@ -35,6 +35,13 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 
 /** 内置文案跟界面语言走。全局实例不要求宿主装 i18n 插件，useI18n 要求 */
 const t = i18n.global.t;
+
+/**
+ * enter 与 exit 的 keyframes 整条覆盖 transform，居中用的 -translate-* 会在动画期间失效；
+ * .animate-in 又把 --tw-*-translate-* 重置为 initial，且该类排在 arbitrary property 之后，只能内联。
+ */
+const ANIMATE_CENTER =
+  '--tw-enter-translate-x:-50%;--tw-enter-translate-y:-50%;--tw-exit-translate-x:-50%;--tw-exit-translate-y:-50%';
 </script>
 
 <template>
@@ -42,6 +49,7 @@ const t = i18n.global.t;
     <DialogOverlay />
     <DialogContent
       data-slot="dialog-content"
+      :style="ANIMATE_CENTER"
       v-bind="{ ...$attrs, ...forwarded }"
       @pointer-down-outside="
         (e: any) => {
