@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-09-22T08:31:45Z",
-  "updated_at": "2026-12-10T05:15:17Z",
+  "updated_at": "2026-12-10T06:10:53Z",
   "files": {
     ".changeset/README.md": {
       "role": "index",
@@ -92,19 +92,19 @@
       "normalized_sha256": "ba59b4974372de42baa9dd8343125307c2faf0b23d55c12b0c49af10e3dbd9a9"
     },
     "README.en.md": {
-      "sha256": "f5e802e1254d065ec5e79c1c7c8d6b265d69264223defbdd95370e746cbf8433",
-      "size": 19516,
-      "normalized_sha256": "f5e802e1254d065ec5e79c1c7c8d6b265d69264223defbdd95370e746cbf8433"
+      "sha256": "f8c185cb11989faede9cb99e5b5cb6649a2c7567e5974fd28ecd91f36a9f4225",
+      "size": 19543,
+      "normalized_sha256": "f8c185cb11989faede9cb99e5b5cb6649a2c7567e5974fd28ecd91f36a9f4225"
     },
     "README.md": {
-      "sha256": "0a7e69a0319e23fba8acaa503c1ef92dac32474ffa449404e9502cb95e010cab",
-      "size": 17779,
-      "normalized_sha256": "0a7e69a0319e23fba8acaa503c1ef92dac32474ffa449404e9502cb95e010cab"
+      "sha256": "9b1b3d0544180f3c4e08ed64dc459271329b23e75183a1be9645de5aed74ceb6",
+      "size": 17805,
+      "normalized_sha256": "9b1b3d0544180f3c4e08ed64dc459271329b23e75183a1be9645de5aed74ceb6"
     },
     "aoci.code.txt": {
-      "sha256": "0f4d214161b98bbb37fa9b98188bc03795f0929ddc2997afeaf9da528854fdd0",
-      "size": 305623,
-      "normalized_sha256": "0f4d214161b98bbb37fa9b98188bc03795f0929ddc2997afeaf9da528854fdd0"
+      "sha256": "d8bc7704838b8ce53b7101be24584aca56575804ced38fbdad8806a53f5eaf7f",
+      "size": 305686,
+      "normalized_sha256": "d8bc7704838b8ce53b7101be24584aca56575804ced38fbdad8806a53f5eaf7f"
     },
     "aoci.meta.txt": {
       "role": "index",
