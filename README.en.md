@@ -48,7 +48,7 @@ Ten annotation primitives (rectangles, polygons, points, segments, circles, elli
 - Fourteen built-in tools, twelve of which place shapes, including constrained variants such as fixed-width rectangles, fixed-width OBBs and fixed-length OBBs
 - Five task modes: object detection, instance segmentation, pose estimation, rotated object detection, free mode
 - Grouping and nested composition, per-object lock and visibility
-- Unbounded undo/redo, alignment snapping, rulers and crosshair guides, fully remappable shortcuts
+- Per-image undo/redo stacks capped at 100 steps, alignment snapping, rulers and crosshair guides, fully remappable shortcuts
 - Light and dark themes with dynamic OKLCH color ramps
 - Chinese and English user interfaces
 
