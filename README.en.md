@@ -22,7 +22,7 @@ Ten annotation primitives (rectangles, polygons, points, segments, circles, elli
 
 **Agent annotation.** Describe the request in plain language. Tool calls, reasoning, the audit trail and revert points all live in one panel.
 
-<p align="center"><img src="docs/assets/gallery/04-agent-chat-en.gif" alt="Agent annotation" width="791"></p>
+<p align="center"><img src="docs/assets/gallery/04-agent-chat-en.gif" alt="Agent annotation" width="786"></p>
 
 **One-click assisted annotation.** The ONNX model drops boxes across the whole batch, and a task lock blocks manual edits on the image being written.
 

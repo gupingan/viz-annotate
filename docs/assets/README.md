@@ -37,14 +37,14 @@ msedge --headless=new --no-default-browser-check --disable-gpu --hide-scrollbars
 | `02-obb-rotate-snap.gif`   | 700×477  | 80   | 5.3s | 0.6M | 两份共用       |
 | `03-predict-onnx-en.gif`   | 695×719  | 120  | 6.3s | 4.2M | `README.en.md` |
 | `03-predict-onnx-zhcn.gif` | 696×720  | 170  | 8.6s | 4.6M | `README.md`    |
-| `04-agent-chat-en.gif`     | 1047×821 | 89   | 5.3s | 4.3M | `README.en.md` |
-| `04-agent-chat-zhcn.gif`   | 1046×826 | 65   | 5.2s | 3.9M | `README.md`    |
+| `04-agent-chat-en.gif`     | 1046×826 | 65   | 5.2s | 3.9M | `README.en.md` |
+| `04-agent-chat-zhcn.gif`   | 1047×821 | 89   | 5.3s | 4.3M | `README.md`    |
 | `06-pose-keypoints.gif`    | 700×477  | 103  | 6.4s | 0.9M | 两份共用       |
 
 命名：画面含界面文字的素材带 `-en` / `-zhcn` 后缀，两份 README 各用一条；只有画布内容的不带后缀，
 两份共用。
 
-显示尺寸按统一高度 620 反推宽度。表格自上而下依次 1022、910、600、600、791、786、910；
+显示尺寸按统一高度 620 反推宽度。表格自上而下依次 1022、910、600、600、786、791、910；
 `04-agent-chat` 两条的重录裁剪尺寸不同，宽高比也不再一致，各按自己的比例反推。
 
 时长逐帧累加 Graphic Control Extension 里的 2 字节延时，单位 1/100 秒。同一工具导出的
@@ -147,7 +147,7 @@ GIF 经 camo 按原文件下发，自动播放。
 ```markdown
 **Agent 对话式标注**：自然语言提需求，工具调用、思考过程、审计日志与回滚点都在同一个面板。
 
-<p align="center"><img src="docs/assets/gallery/04-agent-chat-zhcn.gif" alt="Agent 对话式标注" width="812"></p>
+<p align="center"><img src="docs/assets/gallery/04-agent-chat-zhcn.gif" alt="Agent 对话式标注" width="791"></p>
 ```
 
 `。**汉字` 不成立。CommonMark 规定紧跟标点的闭合分隔符后面必须是空白或标点才算
