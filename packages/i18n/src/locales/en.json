@@ -19,7 +19,8 @@
       "zip": "Zip",
       "onnx": "ONNX Model",
       "python": "Python",
-      "pythonScript": "Python Script"
+      "pythonScript": "Python Script",
+      "pt": "PyTorch model"
     },
     "confirm": "Confirm",
     "delete": "Delete",
@@ -572,7 +573,15 @@
       "ellipse": "Ellipse",
       "fixed_obb": "Fixed OBB",
       "line_obb": "Line OBB",
-      "pose": "Pose Rect"
+      "pose": "Pose Rect",
+      "wand": "Magic Wand"
+    },
+    "wand": {
+      "hint": "Click to add a point, Shift+click to exclude, Enter to commit, Esc to cancel",
+      "working": "Finding the outline…",
+      "commit": "Commit",
+      "reset": "Start over",
+      "noHit": "Nothing found — try clicking somewhere else"
     },
     "imageList": {
       "title": "Images",
@@ -1012,7 +1021,49 @@
     "searchImages": "Search images",
     "selectAllImages": "Select all",
     "invertImages": "Invert",
-    "clearImages": "Clear"
+    "clearImages": "Clear",
+    "segmentPack": "Model pack",
+    "segmentHint": "Finds every instance of a concept in the image; each one becomes an annotation",
+    "segmentTextPrompt": "Concept prompt",
+    "segmentTextPlaceholder": "A short noun phrase, e.g. person / red blood cell",
+    "segmentNeedPrompt": "Write a concept prompt first",
+    "segmentLabel": "Label",
+    "segmentUsePrompt": "Use the concept prompt as the label name",
+    "managePacks": "Manage model packs"
+  },
+  "modelPack": {
+    "title": "Model packs",
+    "subtitle": "The weight file and the Python interpreter that runs it live on this machine; projects reference a pack, never a path",
+    "empty": "No model pack registered yet",
+    "add": "Add a model pack",
+    "edit": "Edit",
+    "fillAll": "Name, weight file and Python interpreter all need filling in before saving",
+    "select": "Pick a model pack",
+    "unresolved": "The referenced model pack is not registered here",
+    "name": "Name",
+    "namePlaceholder": "e.g. SAM3",
+    "modelPath": "Weight file",
+    "modelPathPlaceholder": "Pick a .pt file",
+    "pythonPath": "Python interpreter",
+    "pythonPathPlaceholder": "The environment with torch and sam3 installed",
+    "removeConfirm": "Remove \"{name}\"? Projects referencing it will stop resolving",
+    "checkEnv": "Check environment",
+    "checking": "Checking…",
+    "envOk": "This machine can run it",
+    "envNotChecked": "Not checked yet",
+    "envTorch": "torch",
+    "envCuda": "CUDA",
+    "envSam3": "sam3",
+    "envMissing": "not installed",
+    "envIncomplete": "This machine is missing something",
+    "load": "Load model",
+    "unload": "Unload",
+    "loaded": "Loaded in {seconds}s on {device}",
+    "reused": "The model was already loaded; nothing was read from disk",
+    "howTo": "Where the weights and dependencies come from",
+    "howToEnv": "Create a Python environment, install torch, then install facebookresearch/sam3 into it",
+    "howToWeights": "Download sam3.pt (~3.5 GB) from facebook/sam3 on Hugging Face — sign in and accept Meta's terms",
+    "howToRegister": "Come back here, pick the weight file and that environment's interpreter, then hit \"Check environment\""
   },
   "pose": {
     "kptNamePlaceholder": "Keypoint name (e.g. nose)",
@@ -1089,7 +1140,10 @@
       "modelLoadFailed": "Failed to load the model ({path}): {detail}",
       "pythonRunFailed": "The Python script failed: {detail}",
       "noOutput": "The Python script printed no detections (it must write `{sentinel} <JSON>` to stdout)",
-      "outputNotJson": "Detection result was not valid JSON: {detail}. Raw output: {raw}"
+      "outputNotJson": "Detection result was not valid JSON: {detail}. Raw output: {raw}",
+      "packIncomplete": "The model pack is missing a weight file or a Python path",
+      "packNotFound": "Model pack \"{id}\" is not registered here — add it again, or it only exists on another machine",
+      "noPrompt": "No prompt yet — enter a concept phrase or place a point first"
     },
     "inference": {
       "pythonLaunchFailed": "Failed to run Python ({path}): {detail}",
@@ -1108,7 +1162,11 @@
       "apiError": "API returned {status}: {body}",
       "badResponse": "Unrecognised response: {detail}. Body: {body}",
       "httpClientFailed": "Failed to create the HTTP client: {detail}",
-      "multipartFailed": "Failed to build the upload form: {detail}"
+      "multipartFailed": "Failed to build the upload form: {detail}",
+      "workerLaunchFailed": "Could not start the segmentation worker ({path}): {detail}",
+      "workerTimeout": "The segmentation worker did not answer within {secs}s",
+      "workerFailed": "The segmentation worker failed: {detail}",
+      "workerRejected": "The segmentation worker refused the request: {detail}"
     },
     "sync": {
       "cleanupFailed": "{count} items could not be deleted",

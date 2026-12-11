@@ -2,12 +2,13 @@
 import { ref, onMounted, nextTick, computed, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { ArrowLeftIcon, Wand2Icon, DownloadIcon } from '@lucide/vue';
+import { ArrowLeftIcon, Wand2Icon, DownloadIcon, Loader2Icon } from '@lucide/vue';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { tauri } from '@/api';
 import { resultsToAnnotations } from '@/lib/predictAnnotations';
+import { WandTool, type WandHit, type WandPoint, type WandState } from '@/lib/wandTool';
 import {
   useConfirm,
   useImagePreload,
@@ -147,12 +148,13 @@ const ALL_TOOLS: ToolDef[] = [
   { tool: 'fixed_obb', icon: 'fixed-obb', labelKey: 'workspace.tools.fixed_obb' },
   { tool: 'line_obb', icon: 'line-obb', labelKey: 'workspace.tools.line_obb' },
   { tool: 'pose', icon: 'cursor', labelKey: 'workspace.tools.pose' },
+  { tool: 'wand', icon: 'magic-wand', labelKey: 'workspace.tools.wand' },
 ];
 
 /** 任务类型 → 可用工具列表（槽位顺序） */
 const TASK_TOOLS: Record<string, DrawTool[]> = {
-  detect: ['rectangle'],
-  segment: ['polygon'],
+  detect: ['rectangle', 'wand'],
+  segment: ['polygon', 'wand'],
   pose: ['pose'],
   obb: ['obb'],
   other: [
@@ -166,6 +168,7 @@ const TASK_TOOLS: Record<string, DrawTool[]> = {
     'ellipse',
     'fixed_obb',
     'line_obb',
+    'wand',
   ],
 };
 
@@ -301,6 +304,69 @@ function addAnnotation(name: string, ann: Annotation) {
   undo.execute(new AnnotationAddCommand(name, ann, _annotationMembership));
 }
 
+// ── 魔法棒 ──
+
+/**
+ * predict.json 那套配置。
+ *
+ * 每次现读，不做缓存：预测弹窗改完是自动保存的，不点「预测」也不会打招呼，
+ * 拿旧缓存会拿错模型包。
+ */
+async function ensurePredictConfig(): Promise<PredictConfig | null> {
+  const projectId = store.config?.id;
+  if (!projectId) return null;
+  try {
+    return await tauri.loadPredictConfig(projectId);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 跑一次分割。模型包与简化精度取 predict.json 那套：
+ * 魔法棒和辅助标注共用同一个包，不另立一份配置。
+ */
+async function runWandSegment(points: WandPoint[]): Promise<WandHit[]> {
+  const cfg = await ensurePredictConfig();
+  const packId = cfg?.segment.packId;
+  if (!packId) {
+    toast.error(t('modelPack.select'));
+    return [];
+  }
+  const image = store.images[store.currentImageIndex];
+  if (!image || !store.config) return [];
+  const imagePath = `${store.config.imageDir}/${image}`;
+  try {
+    return await taskLock.withLock([image], () =>
+      tauri.segmentWithPoints(packId, imagePath, points, cfg.common.segSimplify),
+    );
+  } catch (e) {
+    toast.error(String(e));
+    return [];
+  }
+}
+
+/** 魔法棒给出的掩码落成一条标注。detect 项目要矩形，其余要多边形 */
+function wandHitToAnnotation(hit: WandHit): Annotation | null {
+  const isRect = (store.config?.task || 'detect') === 'detect';
+  const points = isRect
+    ? [
+        { x: hit.bbox[0], y: hit.bbox[1] },
+        { x: hit.bbox[2], y: hit.bbox[3] },
+      ]
+    : hit.polygon.map(([x, y]) => ({ x, y }));
+  if (points.length < (isRect ? 2 : 3)) return null;
+  return {
+    id: crypto.randomUUID(),
+    annotationType: isRect ? 'rectangle' : 'polygon',
+    labelId: store.activeLabelId,
+    points,
+    locked: false,
+    hidden: false,
+    fromPredict: true,
+  };
+}
+
 /**
  * 移除一条标注。
  *
@@ -394,7 +460,6 @@ function _writeRecordAnnotations(key: string, anns: Annotation[]) {
 // ===================== 辅助标注 =====================
 
 const showPredictModal = ref(false);
-const predictConfig = ref<PredictConfig | null>(null);
 const predicting = ref(false);
 const showShortcutPreview = ref(false);
 
@@ -451,7 +516,6 @@ function revertLastPredictBatch() {
 async function handlePredictRun(config: PredictConfig, images: string[]) {
   if (!store.config || images.length === 0) return;
 
-  predictConfig.value = config;
   showPredictModal.value = false;
   predicting.value = true;
 
@@ -963,6 +1027,40 @@ function makePointShapeConfig() {
 }
 
 let poseTool: PoseRectTool | null = null;
+let wandTool: WandTool | null = null;
+
+/** 魔法棒的即时状态，画布下方那条提示跟着它走 */
+const wandState = ref<WandState>({ busy: false, points: [], preview: null });
+
+function wandCommit() {
+  wandTool?.commit();
+}
+
+function wandReset() {
+  wandTool?.reset();
+}
+
+/**
+ * 把权重与这张图的 embedding 先备好。
+ *
+ * 第一次点击才载入要等上几十秒，那一下正好落在手指上。
+ * 预热失败不打扰：真去分割时会报出能看懂的错。
+ */
+async function warmupWand() {
+  if (store.activeDrawTool !== 'wand') return;
+  const cfg = await ensurePredictConfig();
+  const packId = cfg?.segment.packId;
+  const image = store.images[store.currentImageIndex];
+  if (!packId || !image || !store.config) return;
+  tauri.segmentWarmup(packId, `${store.config.imageDir}/${image}`).catch(() => {});
+}
+
+// 换图要清掉提示：预览轮廓还是上一张图的坐标
+watch(() => store.currentImageIndex, () => {
+  wandReset();
+  void warmupWand();
+});
+watch(() => store.activeDrawTool, () => void warmupWand());
 
 function handleContainerReady(el: HTMLDivElement) {
   engine.init(el);
@@ -1016,6 +1114,19 @@ function handleContainerReady(el: HTMLDivElement) {
     refreshPosePlacing();
   };
   engine.registerTool('pose', poseTool);
+
+  // 魔法棒：提示与预览归工具，落标注走应用层的撤销栈
+  wandTool = new WandTool({
+    segment: runWandSegment,
+    commit: hit => {
+      const ann = wandHitToAnnotation(hit);
+      if (ann) addAnnotation('wand', ann);
+    },
+    onStateChange: s => {
+      wandState.value = s;
+    },
+  });
+  engine.registerTool('wand', wandTool);
 
   // ── 叠加层：网格 / 骨架线 / 悬浮光晕 ──
   // 一律走 addPostRender，不碰 Stage.postRender：那是单槽位，网格和骨架线
@@ -3518,6 +3629,40 @@ onUnmounted(() => {
       >
         <AnnotationCanvas :ruler-config="rulerConfig" @container-ready="handleContainerReady" />
         <TaskLockMask v-if="currentImageLocked" :label="t('workspace.assistRunning')" />
+
+        <!-- 魔法棒提示条：手势说明与落盘按钮都在这，不用记快捷键 -->
+        <div
+          v-if="store.activeDrawTool === 'wand'"
+          class="pointer-events-none absolute bottom-3 left-1/2 z-[40] flex -translate-x-1/2 items-center gap-3 rounded-full border bg-card/95 px-3 py-1.5 text-[11px] text-muted-foreground shadow-sm"
+        >
+          <span>{{ t('workspace.wand.hint') }}</span>
+          <span v-if="wandState.busy" class="flex items-center gap-1 text-foreground">
+            <Loader2Icon class="size-3 animate-spin" />
+            {{ t('workspace.wand.working') }}
+          </span>
+          <template v-else-if="wandState.preview">
+            <Button
+              size="xs"
+              class="pointer-events-auto h-6"
+              @pointerdown.stop
+              @click="wandCommit()"
+            >
+              {{ t('workspace.wand.commit') }}
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              class="pointer-events-auto h-6"
+              @pointerdown.stop
+              @click="wandReset()"
+            >
+              {{ t('workspace.wand.reset') }}
+            </Button>
+          </template>
+          <span v-else-if="wandState.points.length" class="text-foreground">
+            {{ t('workspace.wand.noHit') }}
+          </span>
+        </div>
       </main>
 
       <!-- Right resize bar -->

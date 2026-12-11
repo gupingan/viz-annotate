@@ -49,6 +49,12 @@ const OUT = {
   predictAdded: '{image}: added {count}',
   predictSkipped: 'Skipped {count} with invalid geometry',
   predictFailed: 'Errors: {list}',
+  segmentNone: '{image}: no instance of {prompt}',
+  segmentAdded: '{image}: added {count} for {prompt}',
+  segmentCount: '{image}: {count} instance(s) of {prompt}',
+  segmentPack: 'Segmentation model pack: {value}',
+  packNotConfigured:
+    'No segmentation model pack is configured. Ask the user to register one in the model packs dialog first',
   denied: 'The user declined this change',
   askedDetail: 'This change needed a confirmation: {name}',
 } as const;
@@ -70,6 +76,7 @@ const ARG = {
   indexOutOfRange: 'Index out of range: {index}, there are {count} images',
   imageOrIndex: 'Give either an image filename or an index',
   imagesRequired: 'images must name at least one file',
+  promptRequired: 'prompt is required: give a short noun phrase for what to find',
   noProject: 'No project is open',
   wantObject: '{what} must be an object',
   wantArray: '{what} must be an array',

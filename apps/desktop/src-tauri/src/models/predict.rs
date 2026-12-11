@@ -11,7 +11,7 @@ pub const CURRENT_PREDICT_CONFIG_VERSION: u32 = 1;
 
 // ======================== 通用参数 ========================
 
-/// 三种推理接口共用的参数。
+/// 各推理接口共用的参数。
 ///
 /// 线上与落盘一律 camelCase，与 settings.json / cfg.json 同口径。
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -116,6 +116,32 @@ impl Default for PythonScriptConfig {
     }
 }
 
+/// 本地分割模型（SAM 系）。
+///
+/// 只记「用哪个模型包」：权重与解释器是机器级的，登记在 `model-packs.json`，
+/// 这里引用包的 `id`。项目上云后换台机器各解析各的路径，`id` 保持不变。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct SegmentConfig {
+    /// 模型包 id
+    pub pack_id: String,
+    /// 概念提示，短名词短语，如 `person` / `红细胞`
+    pub text_prompt: String,
+    /// 实例落成的标签名。空着就用概念提示当标签名
+    pub label: String,
+}
+
+impl Default for SegmentConfig {
+    fn default() -> Self {
+        Self {
+            pack_id: String::new(),
+            text_prompt: String::new(),
+            label: String::new(),
+        }
+    }
+}
+
 // ======================== 推理配置 ========================
 
 /// 辅助标注配置（持久化到 `predict.json`）。
@@ -125,6 +151,7 @@ impl Default for PythonScriptConfig {
 /// - `"yolo-onnx"` — 本地 ONNX 模型推理
 /// - `"ultralytics-api"` — Ultralytics Cloud REST API
 /// - `"python-script"` — 用户自定义 Python 脚本
+/// - `"segment"` — 本地分割模型（SAM 系）
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
@@ -134,7 +161,7 @@ pub struct PredictConfig {
     pub version: u32,
     /// 推理接口类型
     pub backend: String,
-    /// 三种接口共用的阈值与类别表
+    /// 各接口共用的阈值与类别表
     pub common: PredictCommon,
     /// 本地 ONNX 参数
     pub yolo_onnx: YoloOnnxConfig,
@@ -142,6 +169,8 @@ pub struct PredictConfig {
     pub ultralytics_api: UltralyticsApiConfig,
     /// 自定义 Python 脚本参数
     pub python_script: PythonScriptConfig,
+    /// 本地分割模型参数
+    pub segment: SegmentConfig,
 }
 
 impl Default for PredictConfig {
@@ -153,6 +182,7 @@ impl Default for PredictConfig {
             yolo_onnx: YoloOnnxConfig::default(),
             ultralytics_api: UltralyticsApiConfig::default(),
             python_script: PythonScriptConfig::default(),
+            segment: SegmentConfig::default(),
         }
     }
 }
@@ -193,6 +223,15 @@ pub struct PredictResult {
     pub keypoints: Vec<[f32; 3]>,
 }
 
+/// 分割的点提示。`positive` 为假是「不要这块」的负点。
+#[derive(Debug, Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub struct PointPrompt {
+    pub x: f32,
+    pub y: f32,
+    pub positive: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -211,6 +250,7 @@ mod tests {
             "yoloOnnx",
             "ultralyticsApi",
             "pythonScript",
+            "segment",
         ];
         expected.sort_unstable();
         assert_eq!(keys, expected);

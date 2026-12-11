@@ -18,7 +18,7 @@ export interface PredictResult {
   keypoints?: [number, number, number][];
 }
 
-/** 三种推理接口共用的参数 */
+/** 各推理接口共用的参数 */
 export interface PredictCommon {
   /** 置信度阈值 */
   confThreshold: number;
@@ -65,6 +65,45 @@ export interface PythonScriptConfig {
 }
 
 /**
+ * 本地分割模型（SAM 系）参数。
+ *
+ * 只记「用哪个模型包」：权重与解释器登记在模型包里，这里引用包的 `id`。
+ */
+export interface SegmentConfig {
+  /** 模型包 id */
+  packId: string;
+  /** 概念提示，短名词短语，如 `person` / `红细胞` */
+  textPrompt: string;
+  /** 实例落成的标签名。空着就用概念提示当标签名 */
+  label: string;
+}
+
+/** 分割的点提示。`positive` 为假是「不要这块」的负点 */
+export interface PointPrompt {
+  x: number;
+  y: number;
+  positive: boolean;
+}
+
+/** 一个分割候选。多边形已经过轮廓追踪与简化，坐标是原图像素 */
+export interface SegmentHit {
+  score: number;
+  polygon: [number, number][];
+  /** 边界框 `[x1, y1, x2, y2]` */
+  bbox: [number, number, number, number];
+}
+
+/**
+ * 一次概念分割的完整回答。
+ *
+ * `total` 是实例总数，`hits` 只带分数最高的前几条。数个数要看 `total`。
+ */
+export interface SegmentResult {
+  total: number;
+  hits: SegmentHit[];
+}
+
+/**
  * 辅助标注配置（持久化到 predict.json）。
  *
  * 顶层只留「用哪个接口」，参数按接口分组。
@@ -73,8 +112,8 @@ export interface PredictConfig {
   /** 配置文件 schema 版本。0 = 版本化之前的老文件；由 Rust 侧维护，前端只读不写 */
   version?: number;
   /** 推理接口类型 */
-  backend: 'yolo-onnx' | 'ultralytics-api' | 'python-script';
-  /** 三种接口共用的阈值与类别表 */
+  backend: 'yolo-onnx' | 'ultralytics-api' | 'python-script' | 'segment';
+  /** 各接口共用的阈值与类别表 */
   common: PredictCommon;
   /** 本地 ONNX 参数 */
   yoloOnnx: YoloOnnxConfig;
@@ -82,4 +121,6 @@ export interface PredictConfig {
   ultralyticsApi: UltralyticsApiConfig;
   /** 自定义 Python 脚本参数 */
   pythonScript: PythonScriptConfig;
+  /** 本地分割模型参数 */
+  segment: SegmentConfig;
 }

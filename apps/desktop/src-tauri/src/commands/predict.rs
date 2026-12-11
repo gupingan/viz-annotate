@@ -185,6 +185,56 @@ pub async fn run_predict_with_config(
         return Ok(results);
     }
 
+    // ---- segment：本地分割模型（SAM 系）----
+    if config.backend == "segment" {
+        let prompt = config.segment.text_prompt.trim().to_string();
+        if prompt.is_empty() {
+            return Err(AppError::new("predict.noPrompt"));
+        }
+        let pack = crate::commands::modelpack::resolve_pack(&config.segment.pack_id)?;
+        let img = image_path.clone();
+        let threshold = config.common.conf_threshold;
+        let simplify = config.common.seg_simplify;
+        // 落标签就一个来源：配置里选的那个，没选才拿概念提示当标签名。
+        // 分割模型没有类别表，label_mapping 对它没有对象可映
+        let raw = config.segment.label.trim();
+        let label = if raw.is_empty() {
+            prompt.clone()
+        } else {
+            raw.to_string()
+        };
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            crate::inference::segment_worker::segment_text(&pack, &img, &prompt, threshold, simplify)
+        })
+        .await
+        .map_err(|e| {
+            AppError::with(
+                "inference.workerFailed",
+                serde_json::json!({ "detail": e.to_string() }),
+            )
+        })??;
+
+        let results: Vec<PredictResult> = result
+            .hits
+            .into_iter()
+            .map(|h| PredictResult {
+                label_name: label.clone(),
+                confidence: h.score,
+                bbox: h.bbox,
+                polygon: h.polygon,
+                obb: vec![],
+                keypoints: vec![],
+            })
+            .collect();
+        println!(
+            "[predict:segment] {} → {} instances (conf={:.2})",
+            image_path,
+            results.len(),
+            threshold
+        );
+        return Ok(results);
+    }
+
     // ---- yolo-onnx：本地 ONNX 推理 ----
     ensure_model_loaded(&state, &project_dir, Some(&config.yolo_onnx.model_path))?;
 

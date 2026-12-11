@@ -15,6 +15,7 @@
 //! 磁盘布局只在这里拼路径，其他地方不重复 `cfg.json`、`records` 这类字面量。
 
 pub mod agent;
+pub mod modelpack;
 pub mod predict;
 pub mod project;
 pub mod settings;
@@ -23,6 +24,7 @@ use std::fs;
 use std::path::Path;
 
 pub use agent::*;
+pub use modelpack::*;
 pub use predict::*;
 pub use project::*;
 pub use settings::*;

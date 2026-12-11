@@ -10,7 +10,8 @@ export type DrawTool =
   | 'ellipse' // 椭圆
   | 'fixed_obb' // 固定尺寸旋转矩形
   | 'line_obb' // 线段旋转矩形
-  | 'pose'; // 姿态标注（bbox + 关键点）
+  | 'pose' // 姿态标注（bbox + 关键点）
+  | 'wand'; // 魔法棒：点提示出轮廓，人看过再落标注
 
 /** resize 锚点的位置标识（矩形九宫格方位 / 线段端点 / 多边形顶点） */
 export type HandlePosition =

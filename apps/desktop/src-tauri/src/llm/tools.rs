@@ -35,6 +35,10 @@ pub const TOOL_SYNC_PUSH: &str = "sync_push";
 pub const TOOL_EXPORT_DATA: &str = "export_data";
 /// 跑一遍辅助标注的推理
 pub const TOOL_PREDICT_RUN: &str = "predict_run";
+/// 按概念切出图里的实例，逐条落成标注
+pub const TOOL_SEGMENT_IMAGE: &str = "segment_image";
+/// 数一数图里有几个某个概念的实例
+pub const TOOL_COUNT_INSTANCES: &str = "count_instances";
 /// 撤掉一个回滚点
 pub const TOOL_REVERT_CHANGES: &str = "revert_changes";
 
@@ -48,7 +52,7 @@ pub fn permission_of(name: &str) -> Option<Permission> {
             Some(Permission::EditAnnotations)
         }
         // 预测落下来的也是标注，与手画的走同一条权限
-        TOOL_PREDICT_RUN => Some(Permission::EditAnnotations),
+        TOOL_PREDICT_RUN | TOOL_SEGMENT_IMAGE => Some(Permission::EditAnnotations),
         TOOL_LABEL_ADD | TOOL_LABEL_RENAME | TOOL_LABEL_DELETE => Some(Permission::EditLabels),
         TOOL_IMAGE_DELETE => Some(Permission::DeleteImages),
         TOOL_SYNC_PUSH => Some(Permission::PushSync),
@@ -100,6 +104,42 @@ fn image_prop(zh: bool) -> serde_json::Value {
             "图片文件名，逐字符照抄 image_list 查到的那一条。留空就是当前正在看的那张"
         } else {
             "Image file name, copied character by character from the image_list entry. Empty means the image on screen"
+        }),
+    })
+}
+
+/// 分割那两件工具要的概念短语。
+fn prompt_prop(zh: bool) -> serde_json::Value {
+    json!({
+        "type": "string",
+        "description": (if zh {
+            "概念短语，短名词即可，例如 person / 红细胞。说得越具体越准"
+        } else {
+            "A short noun phrase, e.g. person / red blood cell. More specific works better"
+        }),
+    })
+}
+
+/// 新标注用哪个标签。留空就是拿概念短语当标签名。
+fn label_prop(zh: bool) -> serde_json::Value {
+    json!({
+        "type": "string",
+        "description": (if zh {
+            "新标注用的标签名。留空就拿概念短语当标签名，标签不存在会新建"
+        } else {
+            "Label name for the new annotations. Empty uses the concept prompt, and an unknown name creates the label"
+        }),
+    })
+}
+
+fn images_prop(zh: bool) -> serde_json::Value {
+    json!({
+        "type": "array",
+        "items": {"type": "string"},
+        "description": (if zh {
+            "一次跑好几张，逐字符照抄 image_list 查到的那些"
+        } else {
+            "Several images in one run, copied character by character from the image_list entries"
         }),
     })
 }
@@ -545,6 +585,43 @@ pub fn specs_for(zh: bool) -> Vec<ToolSpec> {
             }),
         },
         ToolSpec {
+            name: TOOL_SEGMENT_IMAGE.into(),
+            description: (if zh {
+                "按概念短语找出图里的所有实例，每条切出来追加为一条标注。只追加不覆盖，人工标的原样留着。没配分割模型时会直接说清楚"
+            } else {
+                "Find every instance of a concept in the image and append each one as an annotation. It appends instead of overwriting, so hand-made annotations stay as they are. With no segmentation model configured the result says so"
+            })
+                .into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "prompt": prompt_prop(zh),
+                    "label": label_prop(zh),
+                    "image": image_prop(zh),
+                    "images": images_prop(zh),
+                },
+                "required": ["prompt"],
+            }),
+        },
+        ToolSpec {
+            name: TOOL_COUNT_INSTANCES.into(),
+            description: (if zh {
+                "数一数图里有几个这个概念的实例，不动任何标注。想知道要不要动手，先用这件问一遍"
+            } else {
+                "Count how many instances of a concept the image contains, without touching any annotation. Ask this one first when deciding whether to act"
+            })
+                .into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "prompt": prompt_prop(zh),
+                    "image": image_prop(zh),
+                    "images": images_prop(zh),
+                },
+                "required": ["prompt"],
+            }),
+        },
+        ToolSpec {
             name: TOOL_REVERT_CHANGES.into(),
             description: (if zh {
                 "撤掉一个回滚点，把标注退回那一步动手之前的样子。不给 at 就撤最新的那个。图片本身找不回来，它只退标注"
@@ -617,12 +694,22 @@ mod tests {
             assert!(!spec.description.is_empty());
             assert_eq!(spec.input_schema["type"], "object");
         }
-        assert_eq!(specs_for(false).len(), 14);
+        assert_eq!(specs_for(false).len(), 16);
     }
 
     #[test]
     fn predict_runs_under_edit_annotations() {
         assert_eq!(permission_of(TOOL_PREDICT_RUN), Some(Permission::EditAnnotations));
+    }
+
+    /// 切掩码落标注要问人，只数个数不用
+    #[test]
+    fn segment_edits_but_counting_is_readonly() {
+        assert_eq!(
+            permission_of(TOOL_SEGMENT_IMAGE),
+            Some(Permission::EditAnnotations)
+        );
+        assert_eq!(permission_of(TOOL_COUNT_INSTANCES), None);
     }
 
     /// 回滚走它自己的那条开关，不落到 editAnnotations 上
@@ -733,8 +820,8 @@ mod tests {
         };
         let zh = of(true);
         let en = of(false);
-        assert_eq!(zh.len(), 14);
-        assert_eq!(en.len(), 14);
+        assert_eq!(zh.len(), 16);
+        assert_eq!(en.len(), 16);
         for ((zname, z), (ename, e)) in zh.iter().zip(&en) {
             assert_eq!(zname, ename);
             assert!(!z.is_empty() && !e.is_empty(), "{zname}");

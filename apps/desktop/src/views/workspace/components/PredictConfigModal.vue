@@ -1,12 +1,12 @@
 <script setup lang="ts">
-/** 推理配置弹窗，按 backend 分 YOLO ONNX、Ultralytics API、Python 脚本三套表单。 */
+/** 推理配置弹窗，按 backend 分 YOLO ONNX、Ultralytics API、Python 脚本、SAM 分割四套表单。 */
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { InfoIcon, PlusIcon, XIcon, Loader2Icon, ListChecksIcon, SearchIcon } from '@lucide/vue';
 import { useToast } from '@viz-annotate/composables';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { THUMBNAIL_READY, type ThumbnailReadyEvent } from '@/api/image';
-import type { Lang, PredictConfig } from '@viz-annotate/types';
+import type { Lang, ModelPack, PredictConfig } from '@viz-annotate/types';
 import {
   Dialog,
   DialogContent,
@@ -38,6 +38,7 @@ import FileButton from '@/components/shared/FileButton.vue';
 import CheckList from '@/components/shared/CheckList.vue';
 import PythonEditor from '@/components/shared/PythonEditor.vue';
 import ClassNameEditor from './ClassNameEditor.vue';
+import ModelPackModal from './ModelPackModal.vue';
 
 const { t, locale } = useI18n();
 const toast = useToast();
@@ -258,6 +259,11 @@ function defaultConfig(): PredictConfig {
       code: '',
       scriptPath: '',
     },
+    segment: {
+      packId: '',
+      textPrompt: '',
+      label: '',
+    },
   };
 }
 
@@ -265,7 +271,48 @@ const backendOptions = [
   { value: 'yolo-onnx', label: 'YOLO ONNX' },
   { value: 'ultralytics-api', label: 'Ultralytics API' },
   { value: 'python-script', label: 'Python Script' },
+  { value: 'segment', label: 'SAM Segment' },
 ];
+
+// ---- 模型包 ----
+const packs = ref<ModelPack[]>([]);
+const showPackModal = ref(false);
+
+/** 只列出完整的包：缺一条路径的登记项配了也跑不起来 */
+const usablePacks = computed(() => packs.value.filter(p => p.modelPath && p.pythonPath));
+
+const selectedPack = computed(() => packs.value.find(p => p.id === config.value.segment.packId));
+
+/** 没选是「去选一个」，选了但查不到是另一回事，两句不能混 */
+const packDisplay = computed(() => {
+  if (selectedPack.value) return packLabel(selectedPack.value);
+  return config.value.segment.packId ? t('modelPack.unresolved') : t('modelPack.select');
+});
+
+function packLabel(p: ModelPack) {
+  return p.name || p.modelPath.split(/[\\/]/).pop() || p.id;
+}
+
+/** 模型包弹窗改完清单，这边的选择器要跟着换 */
+function onPacksChanged(next: ModelPack[]) {
+  packs.value = next;
+}
+
+/** Select 的选项值不能是空串，这个哨兵代表「拿概念提示当标签名」 */
+const PROMPT_AS_LABEL = '__prompt__';
+
+const segmentLabelOptions = computed(() => [
+  { value: PROMPT_AS_LABEL, label: t('predict.segmentUsePrompt'), color: '' },
+  ...props.labels.map(l => ({ value: l.name, label: l.name, color: l.color })),
+]);
+
+function toSegLabelVal(stored: string): string {
+  return stored === '' ? PROMPT_AS_LABEL : stored;
+}
+
+function fromSegLabelVal(value: string): string {
+  return value === PROMPT_AS_LABEL ? '' : value;
+}
 
 const inputSizeOptions = [
   { value: 320, label: '320' },
@@ -343,6 +390,13 @@ watch(
       if (!config.value.ultralyticsApi.mode) {
         config.value.ultralyticsApi.mode = 'platform';
       }
+      // 老 predict.json 没有 segment 分组
+      config.value.segment ??= { packId: '', textPrompt: '', label: '' };
+      try {
+        packs.value = await tauri.listModelPacks();
+      } catch (e) {
+        toast.error(String(e));
+      }
     }
   },
 );
@@ -377,6 +431,16 @@ onUnmounted(() => {
 watch(config, scheduleSave, { deep: true });
 
 async function handlePredict() {
+  if (config.value.backend === 'segment') {
+    if (!config.value.segment.packId) {
+      toast.error(t('modelPack.select'));
+      return;
+    }
+    if (!config.value.segment.textPrompt.trim()) {
+      toast.error(t('predict.segmentNeedPrompt'));
+      return;
+    }
+  }
   if (saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;
@@ -880,11 +944,87 @@ function insertSdkTemplate() {
             </div>
           </template>
 
-          <!-- Polygon Detail（segment 任务，ONNX 和 Ultralytics API） -->
+          <!-- SAM 分割分支 -->
+          <template v-if="config.backend === 'segment'">
+            <div class="flex flex-col gap-1.5">
+              <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
+                t('predict.segmentPack')
+              }}</Label>
+              <div class="flex gap-2">
+                <div class="min-w-0 flex-1">
+                  <Select v-model="config.segment.packId">
+                    <SelectTrigger class="h-8 w-full text-xs">
+                      <SelectValue>{{ packDisplay }}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem v-for="p in usablePacks" :key="p.id" :value="p.id">
+                          {{ packLabel(p) }}
+                        </SelectItem>
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  class="h-8 whitespace-nowrap text-xs"
+                  @click="showPackModal = true"
+                >
+                  {{ t('predict.managePacks') }}
+                </Button>
+              </div>
+              <span class="text-[11px] text-muted-foreground">{{ t('predict.segmentHint') }}</span>
+            </div>
+
+            <div class="flex flex-col gap-1.5">
+              <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
+                t('predict.segmentTextPrompt')
+              }}</Label>
+              <Input
+                v-model="config.segment.textPrompt"
+                :placeholder="t('predict.segmentTextPlaceholder')"
+                class="h-8 text-xs"
+              />
+            </div>
+
+            <div class="flex flex-col gap-1.5">
+              <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
+                t('predict.segmentLabel')
+              }}</Label>
+              <Select
+                :model-value="toSegLabelVal(config.segment.label)"
+                @update:model-value="(v: any) => (config.segment.label = fromSegLabelVal(v))"
+              >
+                <SelectTrigger class="h-8 w-full text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem
+                      v-for="opt in segmentLabelOptions"
+                      :key="opt.value"
+                      :value="opt.value"
+                    >
+                      <div class="flex items-center gap-1.5">
+                        <span
+                          v-if="opt.color"
+                          class="size-2 shrink-0 rounded-full"
+                          :style="{ background: opt.color }"
+                        />
+                        <span>{{ opt.label }}</span>
+                      </div>
+                    </SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+          </template>
+
+          <!-- Polygon Detail（产出多边形的那些分支） -->
           <div
             v-if="
-              props.task === 'segment' &&
-              (config.backend === 'yolo-onnx' || config.backend === 'ultralytics-api')
+              config.backend === 'segment' ||
+              (props.task === 'segment' &&
+                (config.backend === 'yolo-onnx' || config.backend === 'ultralytics-api'))
             "
             class="flex flex-col gap-1.5"
           >
@@ -900,8 +1040,8 @@ function insertSdkTemplate() {
             />
           </div>
 
-          <!-- 类别名 -->
-          <div class="flex flex-col gap-1.5">
+          <!-- 类别名。分割模型认的是概念不是类别，这一块对它没用 -->
+          <div v-if="config.backend !== 'segment'" class="flex flex-col gap-1.5">
             <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
               t('predict.classNames')
             }}</Label>
@@ -928,8 +1068,8 @@ function insertSdkTemplate() {
             </div>
           </div>
 
-          <!-- 标签映射 -->
-          <div class="flex flex-col gap-1.5">
+          <!-- 标签映射。分割分支有自己的落标签，这里给它让位 -->
+          <div v-if="config.backend !== 'segment'" class="flex flex-col gap-1.5">
             <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
               t('predict.labelMapping')
             }}</Label>
@@ -1053,4 +1193,7 @@ function insertSdkTemplate() {
       <ClassNameEditor v-model="config.common.classNames" />
     </DialogContent>
   </Dialog>
+
+  <!-- 模型包子弹窗 -->
+  <ModelPackModal v-model:visible="showPackModal" @changed="onPacksChanged" />
 </template>

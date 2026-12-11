@@ -51,6 +51,9 @@ const CODE_PARAMS: Record<string, readonly string[]> = {
   'predict.pythonRunFailed': ['detail'],
   'predict.noOutput': ['sentinel'],
   'predict.outputNotJson': ['detail', 'raw'],
+  'predict.packIncomplete': [],
+  'predict.packNotFound': ['id'],
+  'predict.noPrompt': [],
 
   'inference.pythonLaunchFailed': ['path', 'detail'],
   'inference.pythonScriptExited': ['exitCode', 'path', 'stderr'],
@@ -69,6 +72,10 @@ const CODE_PARAMS: Record<string, readonly string[]> = {
   'inference.badResponse': ['detail', 'body'],
   'inference.httpClientFailed': ['detail'],
   'inference.multipartFailed': ['detail'],
+  'inference.workerLaunchFailed': ['path', 'detail'],
+  'inference.workerTimeout': ['secs'],
+  'inference.workerFailed': ['detail'],
+  'inference.workerRejected': ['detail'],
 
   'sync.cleanupFailed': ['count'],
   'sync.projectCloudSyncOff': ['projectId'],

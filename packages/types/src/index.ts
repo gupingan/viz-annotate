@@ -4,6 +4,7 @@ export * from './canvas';
 export * from './error';
 export * from './export';
 export * from './i18n';
+export * from './modelpack';
 export * from './predict';
 export * from './project';
 export * from './settings';

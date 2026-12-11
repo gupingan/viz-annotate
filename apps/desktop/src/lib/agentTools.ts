@@ -109,6 +109,10 @@ export async function runToolCall(
         return await exportData(store, input);
       case 'predict_run':
         return await predictRun(store, input);
+      case 'segment_image':
+        return await segmentImage(store, input);
+      case 'count_instances':
+        return await countInstances(store, input);
       case 'revert_changes':
         return await revertChanges(input, ctx);
       default:
@@ -131,6 +135,21 @@ function targetImage(store: ProjectStore, body: Record<string, unknown>): string
   return resolveImage(store, named);
 }
 
+/**
+ * 这次要动哪几张图。`images` 或 `image` 二选一。
+ *
+ * 文件名对不上就报错，顺带让它去查准，而不是挑一条看起来像的动手。
+ */
+function targetImages(store: ProjectStore, body: Record<string, unknown>): string[] {
+  const named = Array.isArray(body.images)
+    ? body.images.map(n => String(n ?? '').trim())
+    : [targetImage(store, body)];
+  for (const name of named) {
+    if (!name || !store.images.includes(name)) throw new Error(noSuchImage(name));
+  }
+  return named;
+}
+
 /** 文件名不写就是当前那张；写了就要逐字符对上 */
 function resolveImage(store: ProjectStore, named: string): string {
   const filename = named || (store.images[store.currentImageIndex] ?? '');
@@ -147,7 +166,6 @@ function noSuchImage(name: string): string {
 function annotationsOf(store: ProjectStore, filename: string): Annotation[] {
   return store.records.find(r => r.imageFilename === filename)?.annotations ?? [];
 }
-
 
 function read(store: ProjectStore, input: unknown): ToolResult {
   const filename = targetImage(store, asObject(input, INPUT_WORD));
@@ -641,12 +659,7 @@ async function predictRun(store: ProjectStore, input: unknown): Promise<ToolResu
   if (!projectId) throw new Error(arg('noProject'));
   const imageDir = store.config!.imageDir;
   const task = store.config!.task || 'detect';
-  const named = Array.isArray(body.images)
-    ? body.images.map(n => String(n ?? '').trim())
-    : [targetImage(store, body)];
-  for (const name of named) {
-    if (!name || !store.images.includes(name)) throw new Error(noSuchImage(name));
-  }
+  const named = targetImages(store, body);
   const config = await tauri.loadPredictConfig(projectId);
   const route = predictRoute(config);
   const changes: ToolChange[] = [];
@@ -686,6 +699,133 @@ async function predictRun(store: ProjectStore, input: unknown): Promise<ToolResu
     ok: failed.length === 0,
     output: joinSentences(parts),
     changes: changes.length ? changes : undefined,
+  };
+}
+
+/**
+ * 分割那两件工具的共同前置：概念短语与模型包。
+ *
+ * 模型包取 predict.json 那套，与魔法棒、辅助标注共用一份配置。
+ */
+async function segmentSetup(store: ProjectStore, body: Record<string, unknown>) {
+  const projectId = store.config?.id ?? '';
+  if (!projectId) throw new Error(arg('noProject'));
+  const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+  if (!prompt) throw new Error(arg('promptRequired'));
+  const config = await tauri.loadPredictConfig(projectId);
+  const packId = config.segment.packId;
+  if (!packId) throw new Error(out('packNotConfigured'));
+  // 跑完要说清楚用的是哪个包，名字比 id 好认。查不到就退回 id
+  const packs = await tauri.listModelPacks().catch(() => []);
+  const packName = packs.find(p => p.id === packId)?.name || packId;
+  return { prompt, config, packId, packName };
+}
+
+/** 一次概念分割的命中换成推理结果形状，好过现成的落标注转换 */
+function hitToResult(
+  labelName: string,
+  hit: { score: number; bbox: [number, number, number, number]; polygon: [number, number][] },
+) {
+  return {
+    labelName,
+    confidence: hit.score,
+    bbox: hit.bbox,
+    polygon: hit.polygon,
+    obb: [],
+    keypoints: [],
+  };
+}
+
+/**
+ * 按概念切出图里的所有实例，逐条追加为标注。
+ *
+ * 只追加不覆盖：已有的人工标注原样留着。落标签优先用 `label`，
+ * 不给就拿概念短语当标签名。
+ */
+async function segmentImage(store: ProjectStore, input: unknown): Promise<ToolResult> {
+  const body = asObject(input, INPUT_WORD);
+  const { prompt, config, packId, packName } = await segmentSetup(store, body);
+  const imageDir = store.config!.imageDir;
+  const task = store.config!.task || 'detect';
+  const label = typeof body.label === 'string' ? body.label.trim() : '';
+  const named = targetImages(store, body);
+  const changes: ToolChange[] = [];
+  const said: string[] = [];
+  const failed: string[] = [];
+  for (const filename of named) {
+    try {
+      const result = await tauri.segmentWithText(
+        packId,
+        `${imageDir}/${filename}`,
+        prompt,
+        config.common.confThreshold,
+        config.common.segSimplify,
+      );
+      const made = resultsToAnnotations(
+        result.hits.map(h => hitToResult(label || prompt, h)),
+        task,
+      );
+      if (!made.annotations.length) {
+        said.push(out('segmentNone', { image: filename, prompt }));
+        continue;
+      }
+      const before = clonePlain(annotationsOf(store, filename));
+      for (const ann of store.resolvePredictionLabels(made.annotations)) {
+        store.addAnnotationAt(filename, ann);
+      }
+      changes.push(changeOf(store, filename, before));
+      said.push(
+        out('segmentAdded', { image: filename, count: made.annotations.length, prompt }),
+      );
+    } catch (e) {
+      failed.push(`${filename}: ${String(e)}`);
+    }
+  }
+  return segmentOutcome(packName, said, failed, changes);
+}
+
+/**
+ * 数一数图里有几个这个概念的实例，不动任何标注。
+ *
+ * 报的是 `total`：模型给出的实例总数。`hits` 只带前几条，拿它数会少报。
+ */
+async function countInstances(store: ProjectStore, input: unknown): Promise<ToolResult> {
+  const body = asObject(input, INPUT_WORD);
+  const { prompt, config, packId, packName } = await segmentSetup(store, body);
+  const imageDir = store.config!.imageDir;
+  const named = targetImages(store, body);
+  const said: string[] = [];
+  const failed: string[] = [];
+  for (const filename of named) {
+    try {
+      const result = await tauri.segmentWithText(
+        packId,
+        `${imageDir}/${filename}`,
+        prompt,
+        config.common.confThreshold,
+        config.common.segSimplify,
+      );
+      said.push(out('segmentCount', { image: filename, count: result.total, prompt }));
+    } catch (e) {
+      failed.push(`${filename}: ${String(e)}`);
+    }
+  }
+  return segmentOutcome(packName, said, failed);
+}
+
+/** 分割两件工具的收尾：报出用的是哪个包，再逐图说结果 */
+function segmentOutcome(
+  packName: string,
+  said: string[],
+  failed: string[],
+  changes?: ToolChange[],
+): ToolResult {
+  const parts = [out('segmentPack', { value: packName }), joinClauses(said)];
+  if (failed.length) parts.push(out('predictFailed', { list: joinClauses(failed) }));
+  return {
+    ok: failed.length === 0,
+    output: joinSentences(parts),
+    changes: changes?.length ? changes : undefined,
   };
 }
 

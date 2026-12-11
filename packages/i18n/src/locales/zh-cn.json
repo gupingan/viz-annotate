@@ -19,7 +19,8 @@
       "zip": "压缩包",
       "onnx": "ONNX 模型",
       "python": "Python",
-      "pythonScript": "Python 脚本"
+      "pythonScript": "Python 脚本",
+      "pt": "PyTorch 模型"
     },
     "confirm": "确认",
     "delete": "删除",
@@ -572,7 +573,15 @@
       "ellipse": "椭圆",
       "fixed_obb": "固定旋转矩形",
       "line_obb": "线段旋转矩形",
-      "pose": "姿态矩形"
+      "pose": "姿态矩形",
+      "wand": "魔法棒"
+    },
+    "wand": {
+      "hint": "单击加正点，Shift+单击去掉，Enter 落成标注，Esc 取消",
+      "working": "找这块的轮廓…",
+      "commit": "落成标注",
+      "reset": "重新点",
+      "noHit": "没找到东西，换个位置再点"
     },
     "imageList": {
       "title": "图片",
@@ -1012,7 +1021,49 @@
     "searchImages": "搜索图片",
     "selectAllImages": "全选",
     "invertImages": "反选",
-    "clearImages": "清空"
+    "clearImages": "清空",
+    "segmentPack": "模型包",
+    "segmentHint": "按概念找出图里所有实例，每个实例落成一条标注",
+    "segmentTextPrompt": "概念提示",
+    "segmentTextPlaceholder": "短名词短语，例如 person / 红细胞",
+    "segmentNeedPrompt": "先写一个概念提示",
+    "segmentLabel": "落标签",
+    "segmentUsePrompt": "拿概念提示当标签名",
+    "managePacks": "管理模型包"
+  },
+  "modelPack": {
+    "title": "模型包",
+    "subtitle": "权重文件与跑它的 Python 解释器登记在本机，项目里只引用包，不存路径",
+    "empty": "还没有登记模型包",
+    "add": "新增模型包",
+    "edit": "编辑",
+    "fillAll": "名称、权重文件、Python 解释器都填上才能存",
+    "select": "选一个模型包",
+    "unresolved": "引用的模型包没有登记",
+    "name": "名称",
+    "namePlaceholder": "例如 SAM3",
+    "modelPath": "权重文件",
+    "modelPathPlaceholder": "选一个 .pt 文件",
+    "pythonPath": "Python 解释器",
+    "pythonPathPlaceholder": "装得下 torch 与 sam3 的那个环境",
+    "removeConfirm": "删掉「{name}」，项目里对它的引用会失效",
+    "checkEnv": "检查环境",
+    "checking": "检查中…",
+    "envOk": "这台机器跑得起来",
+    "envNotChecked": "还没检查",
+    "envTorch": "torch",
+    "envCuda": "CUDA",
+    "envSam3": "sam3",
+    "envMissing": "未安装",
+    "envIncomplete": "这台机器还差东西",
+    "load": "载入模型",
+    "unload": "卸载",
+    "loaded": "已载入：{seconds} 秒，落在 {device}",
+    "reused": "模型本来就载着，这次没重新读盘",
+    "howTo": "权重与依赖怎么来",
+    "howToEnv": "建一个 Python 环境，装好 torch，再把 facebookresearch/sam3 装进去",
+    "howToWeights": "到 Hugging Face 的 facebook/sam3 下载 sam3.pt（约 3.5 GB），要登录并同意 Meta 的条款",
+    "howToRegister": "回到这里选中权重文件与那个环境的解释器，点「检查环境」"
   },
   "pose": {
     "kptNamePlaceholder": "关键点名称（如 nose）",
@@ -1089,7 +1140,10 @@
       "modelLoadFailed": "模型加载失败（{path}）：{detail}",
       "pythonRunFailed": "Python 脚本执行失败：{detail}",
       "noOutput": "Python 脚本未输出检测结果（需以 {sentinel} <JSON> 格式输出到 stdout）",
-      "outputNotJson": "解析检测结果 JSON 失败：{detail}。原始内容：{raw}"
+      "outputNotJson": "解析检测结果 JSON 失败：{detail}。原始内容：{raw}",
+      "packIncomplete": "模型包没配完，还差权重文件或 Python 路径",
+      "packNotFound": "没有登记过模型包「{id}」，重新加一次，或者它只存在于另一台机器上",
+      "noPrompt": "还没有提示，先写一个概念短语或点一下图"
     },
     "inference": {
       "pythonLaunchFailed": "执行 Python 失败（{path}）：{detail}",
@@ -1097,7 +1151,7 @@
       "tempScriptWriteFailed": "写入临时脚本失败：{detail}",
       "sdkWriteFailed": "写入 SDK 模块失败：{detail}",
       "modelNotFound": "{dir} 下没有 .onnx 模型，放一个 model.onnx 进去",
-      "segmentOutputCount": "分割模型应该有 2 脚输出，实际是 {count} 个，这是不是检测模型？",
+      "segmentOutputCount": "分割模型应该有 2 路输出，实际是 {count} 个，这是不是检测模型？",
       "inputFailed": "构造模型输入失败：{detail}",
       "runFailed": "推理没跑成功：{detail}",
       "decodeFailed": "图片解不开：{detail}",
@@ -1108,7 +1162,11 @@
       "apiError": "接口返回 {status}：{body}",
       "badResponse": "响应看不懂：{detail}。原文：{body}",
       "httpClientFailed": "建 HTTP 客户端失败：{detail}",
-      "multipartFailed": "构造上传表单失败：{detail}"
+      "multipartFailed": "构造上传表单失败：{detail}",
+      "workerLaunchFailed": "启动分割进程失败（{path}）：{detail}",
+      "workerTimeout": "分割进程 {secs} 秒没回应",
+      "workerFailed": "分割进程没跑成：{detail}",
+      "workerRejected": "分割进程拒绝了这次请求：{detail}"
     },
     "sync": {
       "cleanupFailed": "有 {count} 处没删掉",

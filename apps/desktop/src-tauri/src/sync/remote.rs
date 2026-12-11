@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::{
     AgentConfig, AgentModel, AgentPermissions, AppSettings, LabelDef, Locale, PredictCommon,
-    PredictConfig, ProjectConfig, PythonScriptConfig, ShortcutConfig, SyncProvider, SyncProviders,
-    Task, Theme, UltralyticsApiConfig, WorkspaceSettings, YoloOnnxConfig,
+    PredictConfig, ProjectConfig, PythonScriptConfig, SegmentConfig, ShortcutConfig, SyncProvider,
+    SyncProviders, Task, Theme, UltralyticsApiConfig, WorkspaceSettings, YoloOnnxConfig,
 };
 
 /// `ProjectConfig` 中不上云的字段名。
@@ -171,6 +171,16 @@ pub struct PythonScriptRemote {
     pub code: String,
 }
 
+/// 引用与提示都上云。包本身是本机登记的，换台机器查不到就在那边重登记一次。
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct SegmentRemote {
+    pub pack_id: String,
+    pub text_prompt: String,
+    pub label: String,
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
@@ -181,6 +191,7 @@ pub struct PredictConfigRemote {
     pub yolo_onnx: YoloOnnxRemote,
     pub ultralytics_api: UltralyticsApiRemote,
     pub python_script: PythonScriptRemote,
+    pub segment: SegmentRemote,
 }
 
 impl From<&PredictConfig> for PredictConfigRemote {
@@ -207,6 +218,11 @@ impl From<&PredictConfig> for PredictConfigRemote {
             python_script: PythonScriptRemote {
                 inline: c.python_script.inline,
                 code: c.python_script.code.clone(),
+            },
+            segment: SegmentRemote {
+                pack_id: c.segment.pack_id.clone(),
+                text_prompt: c.segment.text_prompt.clone(),
+                label: c.segment.label.clone(),
             },
         }
     }
@@ -248,6 +264,11 @@ impl PredictConfigRemote {
                 inline: self.python_script.inline,
                 code: self.python_script.code,
                 script_path,
+            },
+            segment: SegmentConfig {
+                pack_id: self.segment.pack_id,
+                text_prompt: self.segment.text_prompt,
+                label: self.segment.label,
             },
         }
     }
