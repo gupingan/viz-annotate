@@ -10,6 +10,7 @@ import { useI18n } from 'vue-i18n';
 import {
   Badge,
   Button,
+  Checkbox,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -29,7 +30,8 @@ import {
   Switch,
 } from '@viz-annotate/ui';
 import { clonePlain, useConfirm, useToast } from '@viz-annotate/composables';
-import type { AgentModel } from '@viz-annotate/types';
+import type { AgentModel, ProbedModel } from '@viz-annotate/types';
+import { tauri } from '@/api';
 import { Icon } from '@/components/icons';
 import AgentReasoningControl from './AgentReasoningControl.vue';
 import { useAgentStore } from '@/stores/agent';
@@ -60,6 +62,7 @@ function blank(): AgentModel {
     supportsImages: false,
     thinking: false,
     maxTokens: 8192,
+    sendMaxTokens: true,
     effort: '',
   };
 }
@@ -81,6 +84,7 @@ const fields = (m: AgentModel) =>
     m.thinking,
     m.effort,
     m.maxTokens,
+    m.sendMaxTokens,
   ]);
 const baseline = ref(fields(blank()));
 const dirty = computed(() => fields(draft) !== baseline.value);
@@ -124,10 +128,122 @@ const canSave = computed(
     (editingId.value === null || dirty.value),
 );
 
+/**
+ * 输出上限的输入天花板。真正能填多少是模型自己定的，超出会被接口拒，
+ * 这里只挡住手滑多打的位数，不替端点做判断
+ */
+const MAX_TOKENS_LIMIT = 1_000_000;
+
 /** 解析不出来的输入 reka 会发 undefined，这种不认，停在原值 */
 function setMaxTokens(v: number | undefined) {
   if (v === undefined || !Number.isFinite(v)) return;
-  draft.maxTokens = Math.max(1, Math.min(200_000, Math.round(v)));
+  draft.maxTokens = Math.max(1, Math.min(MAX_TOKENS_LIMIT, Math.round(v)));
+}
+
+/** 勾上就不交这个参数。存下来的是「交不交」，界面上这枚说的是「不交」 */
+function toggleOmitMaxTokens() {
+  draft.sendMaxTokens = !draft.sendMaxTokens;
+}
+
+function setOmitMaxTokens(v: boolean | 'indeterminate') {
+  draft.sendMaxTokens = v !== true;
+}
+
+/** 接口报回来的清单。三个按钮共用一次请求，问的是还没保存的地址与密钥 */
+const probing = ref(false);
+const probed = ref<ProbedModel[]>([]);
+/** 上一次问清单的失败原因，留在弹层里；问成了就清掉 */
+const listError = ref('');
+const modelListOpen = ref(false);
+
+/** 请求编号。切配置后在途的那次回来得晚，别让它把旧清单写回界面 */
+let probeSeq = 0;
+
+async function fetchModels(): Promise<ProbedModel[]> {
+  const seq = ++probeSeq;
+  probing.value = true;
+  // 清单跟着地址与密钥走。换条配置先把上一条的冲掉，取失败也不留旧的
+  probed.value = [];
+  listError.value = '';
+  try {
+    const models = await tauri.probeAgentModels(draft.dialect, draft.baseUrl, draft.apiKey);
+    if (seq === probeSeq) probed.value = models;
+    return models;
+  } catch (e) {
+    if (seq === probeSeq) listError.value = String(e);
+    throw e;
+  } finally {
+    if (seq === probeSeq) probing.value = false;
+  }
+}
+
+/** 探一次连通。这一句顺带问出接口自己的输出上限 */
+async function testConnection() {
+  const model = draft.model.trim();
+  if (!model) {
+    toast.error(t('agent.model.modelRequired'));
+    return;
+  }
+  try {
+    const limit = await tauri.probeAgentChat(
+      draft.dialect,
+      draft.baseUrl,
+      draft.apiKey,
+      model,
+      draft.sendMaxTokens,
+    );
+    toast.success(limit === null ? t('agent.model.probeOk') : t('agent.model.probeLimit', { tokens: limit }));
+  } catch (e) {
+    toast.error(String(e));
+  }
+}
+
+/** 输出上限按接口给的值填。清单里没有就问它自己，都没有就明说 */
+async function useVendorMax() {
+  const model = draft.model.trim();
+  if (!model) {
+    toast.error(t('agent.model.modelRequired'));
+    return;
+  }
+  try {
+    let listed: ProbedModel | undefined;
+    try {
+      listed = (await fetchModels()).find(m => m.id === model);
+    } catch {
+      // 有的端点压根没开模型清单，这条路不通不算失败，接着问它自己的上限
+    }
+    if (listed?.maxOutputTokens) {
+      setMaxTokens(listed.maxOutputTokens);
+      toast.success(t('agent.model.maxOutputSet', { tokens: listed.maxOutputTokens }));
+      return;
+    }
+    const probed = await tauri.probeAgentChat(
+      draft.dialect,
+      draft.baseUrl,
+      draft.apiKey,
+      model,
+      draft.sendMaxTokens,
+    );
+    if (probed === null) {
+      toast.error(t('agent.model.noMaxOutput', { model }));
+      return;
+    }
+    setMaxTokens(probed);
+    toast.success(t('agent.model.maxOutputProbed', { tokens: probed }));
+  } catch (e) {
+    toast.error(String(e));
+  }
+}
+
+function pickModelId(id: string) {
+  draft.model = id;
+  modelListOpen.value = false;
+}
+
+/** 弹层开着就探一次，跟「取厂商值」看到的是同一份清单 */
+function onModelListOpen(open: boolean) {
+  modelListOpen.value = open;
+  if (open) void fetchModels().catch(e => toast.error(String(e)));
 }
 
 async function save() {
@@ -142,7 +258,7 @@ async function save() {
   const model: AgentModel = {
     ...copy(draft),
     id: editingId.value ?? crypto.randomUUID(),
-    maxTokens: Math.max(1, Math.min(200_000, Math.round(draft.maxTokens) || 8192)),
+    maxTokens: Math.max(1, Math.min(MAX_TOKENS_LIMIT, Math.round(draft.maxTokens) || 8192)),
   };
   try {
     await agent.upsertModel(model);
@@ -269,15 +385,6 @@ async function remove() {
       </div>
 
       <div class="flex flex-col gap-1">
-        <Label class="text-[11px]">{{ t('agent.model.modelId') }}</Label>
-        <Input
-          v-model="draft.model"
-          class="h-7 text-xs"
-          :placeholder="t('agent.model.modelIdPh')"
-        />
-      </div>
-
-      <div class="flex flex-col gap-1">
         <Label class="text-[11px]">{{ t('agent.model.baseUrl') }}</Label>
         <Input
           v-model="draft.baseUrl"
@@ -292,6 +399,60 @@ async function remove() {
       <div class="flex flex-col gap-1">
         <Label class="text-[11px]">{{ t('agent.model.apiKey') }}</Label>
         <Input v-model="draft.apiKey" type="password" class="h-7 text-xs" />
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <Label class="text-[11px]">{{ t('agent.model.modelId') }}</Label>
+        <!-- 列表只是挑得出名字，手填照样认 -->
+        <div class="flex items-center gap-1.5">
+          <Input
+            v-model="draft.model"
+            class="h-7 min-w-0 flex-1 text-xs"
+            :placeholder="t('agent.model.modelIdPh')"
+          />
+          <DropdownMenu :open="modelListOpen" @update:open="onModelListOpen">
+            <DropdownMenuTrigger as-child>
+              <Button
+                size="sm"
+                variant="outline"
+                class="h-7 w-7 shrink-0 border p-0"
+                :title="t('agent.model.fetchModels')"
+              >
+                <Icon name="list" :size="13" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" class="max-h-[300px] w-[260px]">
+              <DropdownMenuLabel>{{ t('agent.model.fetchModels') }}</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <p
+                v-if="probing"
+                class="m-0 px-2 py-1.5 text-[11px] text-muted-foreground"
+              >
+                {{ t('agent.model.fetching') }}
+              </p>
+              <p
+                v-else-if="listError"
+                class="m-0 px-2 py-1.5 text-[11px] text-muted-foreground"
+              >
+                {{ listError }}
+              </p>
+              <p
+                v-else-if="!probed.length"
+                class="m-0 px-2 py-1.5 text-[11px] text-muted-foreground"
+              >
+                {{ t('agent.model.probeEmpty') }}
+              </p>
+              <DropdownMenuItem
+                v-for="m in probed"
+                :key="m.id"
+                class="text-xs"
+                @click="pickModelId(m.id)"
+              >
+                <span class="truncate">{{ m.id }}</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
 
       <div class="flex items-center justify-between gap-2 py-0.5">
@@ -317,14 +478,42 @@ async function remove() {
 
       <div class="flex flex-col gap-1">
         <Label class="text-[11px]">{{ t('agent.model.maxTokens') }}</Label>
-        <NumberField
-          :model-value="draft.maxTokens"
-          :min="1"
-          :max="200000"
-          size="sm"
-          class="w-[130px]"
-          @update:model-value="setMaxTokens"
-        />
+        <div class="flex items-center gap-1.5">
+          <NumberField
+            :model-value="draft.maxTokens"
+            :min="1"
+            :max="MAX_TOKENS_LIMIT"
+            :disabled="!draft.sendMaxTokens"
+            size="sm"
+            class="w-[112px] shrink-0"
+            @update:model-value="setMaxTokens"
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            class="h-7 shrink-0 px-2.5 text-xs"
+            :disabled="probing || !draft.sendMaxTokens"
+            :title="t('agent.model.fetchMaxHint')"
+            @click="useVendorMax"
+          >
+            {{ t('agent.model.fetchMax') }}
+          </Button>
+          <!-- 勾上就不发这个参数：有的端点不收，有的必须给 -->
+          <span
+            class="flex shrink-0 cursor-pointer items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+            :title="t('agent.model.omitMaxTokensHint')"
+            @click="toggleOmitMaxTokens"
+          >
+            <!-- 勾选框自己会翻一次，止住冒泡，别跟着外面这层再翻一次 -->
+            <span class="flex" @click.stop>
+              <Checkbox
+                :model-value="!draft.sendMaxTokens"
+                @update:model-value="setOmitMaxTokens"
+              />
+            </span>
+            {{ t('agent.model.omitMaxTokens') }}
+          </span>
+        </div>
         <p class="m-0 text-[10px] leading-snug text-muted-foreground">
           {{ t('agent.model.maxTokensHint') }}
         </p>
@@ -343,6 +532,15 @@ async function remove() {
           @click="activate"
         >
           {{ t('agent.model.activate') }}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          class="h-7 px-3 text-xs"
+          :disabled="probing"
+          @click="testConnection"
+        >
+          {{ t('agent.model.probe') }}
         </Button>
         <div class="flex-1"></div>
         <Button

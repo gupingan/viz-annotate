@@ -5,6 +5,7 @@ import type {
   AgentSessionSummary,
   AgentToolInfo,
   AgentTurn,
+  ProbedModel,
   SessionAuditEntry,
   ToolOutcome,
 } from '@viz-annotate/types';
@@ -29,6 +30,26 @@ const api = {
   loadAgentConfig: () => invoke<AgentConfig>('load_agent_config'),
   /** 全部工具的声明与所需权限，给「工具」页签。声明在后端，界面只读 */
   listAgentTools: () => invoke<AgentToolInfo[]>('agent_list_tools'),
+  /**
+   * 拿界面上当前这几项问接口要模型清单。
+   *
+   * 检测连通、选模型 ID、取输出上限都走这一步，问的是还没保存的地址与密钥。
+   */
+  probeAgentModels: (dialect: string, baseUrl: string, apiKey: string) =>
+    invoke<ProbedModel[]>('agent_probe_models', { dialect, baseUrl, apiKey }),
+  /**
+   * 拿一个不可能的输出上限问接口一句。
+   *
+   * 连通与厂商的输出上限一起问：接口拒了就把上限说在拒词里，不拦就返回 null。
+   * 交不交那个参数跟配置走，探的是真实发包的口径
+   */
+  probeAgentChat: (
+    dialect: string,
+    baseUrl: string,
+    apiKey: string,
+    model: string,
+    sendMaxTokens: boolean,
+  ) => invoke<number | null>('agent_probe_chat', { dialect, baseUrl, apiKey, model, sendMaxTokens }),
   saveAgentConfig: async (config: AgentConfig) => {
     await invoke('save_agent_config', { config });
     scheduleAutoPush();
