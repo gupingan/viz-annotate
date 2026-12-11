@@ -116,6 +116,8 @@ describe('agent store：一轮对话的归属', () => {
     vi.clearAllMocks();
     listAgentSessions.mockResolvedValue([]);
     suggestTitle.mockResolvedValue('');
+    // 轮后重读要拿到东西：给回同 id 的空会话，够 store 判「还是这一条」
+    loadAgentSession.mockImplementation(async (_p: string, id: string) => session(id));
   });
 
   it('中途切会话，工具结果仍写回发起那轮，界面不被盖掉', async () => {

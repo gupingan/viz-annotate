@@ -112,7 +112,7 @@ const NAMES = [
   'ZoneWidths', 'AuxiliarySettings', 'PredictConfig', 'PredictCommon', 'YoloOnnxConfig',
   'UltralyticsApiConfig', 'PythonScriptConfig', 'PredictResult', 'ProjectConfig', 'LabelDef',
   'KeypointDef', 'Annotation', 'AnnotationRecord', 'Point', 'KeypointInstance', 'AgentConfig',
-  'AgentModel', 'AgentPermissions', 'AgentSession', 'AgentSessionSummary', 'SessionSnapshot',
+  'AgentModel', 'ProbedModel', 'AgentPermissions', 'AgentSession', 'AgentSessionSummary', 'SessionSnapshot',
   'SessionMessage', 'SessionToolCall', 'SessionImageChange', 'SessionLabelChange',
   'SessionAuditEntry', 'PendingToolCall', 'LocalImage', 'LocalImageDir', 'CloudImage',
   'CloudImageList', 'SyncConflictItem', 'SettingsConflict', 'SettingsSyncReport', 'ReportError',

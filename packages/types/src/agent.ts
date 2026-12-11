@@ -31,12 +31,27 @@ export interface AgentModel {
   /** 单次回复的输出 token 上限 */
   maxTokens: number;
   /**
+   * 要不要把输出上限发出去。
+   *
+   * 有的端点不收这个参数，有的必须给（Anthropic 官方就是必填）。关掉就一个字不发，
+   * 表单里填的值只是留着，随时可以再交上去
+   */
+  sendMaxTokens: boolean;
+  /**
    * 推理力度。空串表示不表态，交给端点自己的默认值。
    *
    * 只有 openai 方言有 `reasoning_effort` 这个请求字段；Anthropic 侧这些模型
    * 只认 thinking，所以那种方言用它下面的 thinking 开关，不给档位。
    */
   effort: string;
+}
+
+/** 接口报回来的一条模型清单。厂商给不给输出上限随它，没给就是 null */
+export interface ProbedModel {
+  /** 模型 ID，与配置里的 model 同一份写法 */
+  id: string;
+  /** 厂商给的单次输出上限 */
+  maxOutputTokens: number | null;
 }
 
 /** 接口方言：Anthropic Messages。只有它有 thinking 开关，没有力度档位 */

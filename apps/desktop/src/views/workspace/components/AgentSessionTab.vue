@@ -33,6 +33,7 @@ import { Icon } from '@/components/icons';
 import { useAgentStore } from '@/stores/agent';
 import { useProjectStore } from '@/stores/project';
 import Markdown from '@/components/shared/Markdown.vue';
+import AgentThinkingBlock from './AgentThinkingBlock.vue';
 import MessageImageChips from './MessageImageChips.vue';
 import { currentTurnIndex } from '@/lib/threadTop';
 
@@ -143,6 +144,15 @@ function splitStream(text: string): StreamPiece[] {
 }
 
 const streamPieces = computed(() => splitStream(agent.streamingText));
+
+/** 生成中的思考按 UTF-8 字节数折算 token。只是个数量级，界面写着「约」 */
+const thinkingTokens = computed(() => {
+  const bytes = new TextEncoder().encode(agent.streamingThinking).length;
+  return bytes ? Math.ceil(bytes / 3) : 0;
+});
+
+/** 生效中的思考默认收着，想看再展开。结束后换回「思考了 N 秒」那条 */
+const openLiveThinking = ref(false);
 
 // ==================== 带图 ====================
 
@@ -780,15 +790,16 @@ watch(
                 {{ t('agent.session.thoughtFor', { seconds: formatSeconds(m.thinkingSeconds) }) }}
               </span>
             </button>
-            <p
+            <AgentThinkingBlock
               v-if="openThinking.has(msgKey(m))"
-              class="m-0 max-w-[92%] whitespace-pre-wrap break-words rounded-md border border-dashed px-2 py-1 text-[11px] leading-snug text-muted-foreground"
-            >
-              {{ m.thinking }}
-            </p>
+              :text="m.thinking"
+              @collapse="toggleThinking(msgKey(m))"
+            />
           </template>
 
+          <!-- 只有思考没有正文时不留空泡，思考块自己就够了 -->
           <div
+            v-if="m.text || m.images.length || m.role === 'user'"
             class="relative max-w-[92%] rounded-lg px-2.5 py-1.5 text-xs leading-snug"
             :class="m.role === 'user' ? 'bg-primary/15' : 'w-full max-w-full bg-muted'"
           >
@@ -853,13 +864,32 @@ watch(
 
       <!-- 想的过程就在对话里说，不另占一条状态栏。开始出字就换流式那一块，
            两块都留着的话这行会浮到正文上面去 -->
-      <div
-        v-if="agent.busy && !agent.streamingText"
-        class="flex items-center gap-1.5 text-[10px] text-muted-foreground"
-      >
-        <span class="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary"></span>
-        <span>{{ t('agent.session.thinking') }}</span>
-      </div>
+      <!-- 思考时只给一个在跳的数字，默认收着，想看内容再点开。结束后换「思考了 N 秒」 -->
+      <template v-if="agent.busy && !agent.streamingText">
+        <div class="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+          <span class="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary"></span>
+          <button
+            v-if="thinkingTokens"
+            type="button"
+            class="tap flex items-center gap-1 tabular-nums hover:text-foreground"
+            @click="openLiveThinking = !openLiveThinking"
+          >
+            <Icon
+              name="chevron-down"
+              :size="10"
+              class="transition-transform"
+              :class="openLiveThinking ? 'rotate-180' : ''"
+            />
+            <span>{{ t('agent.session.thinkingTokens', { tokens: thinkingTokens }) }}</span>
+          </button>
+          <span v-else>{{ t('agent.session.thinking') }}</span>
+        </div>
+        <AgentThinkingBlock
+          v-if="openLiveThinking && agent.streamingThinking"
+          :text="agent.streamingThinking"
+          @collapse="openLiveThinking = false"
+        />
+      </template>
 
       <!-- 流式到手的一段，收完换成本地会话里的正式那条 -->
       <div v-if="agent.streamingText" class="flex flex-col items-start gap-0.5">

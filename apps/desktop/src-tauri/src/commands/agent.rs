@@ -4,10 +4,12 @@
 
 use crate::models::{
     AgentConfig,
+    AgentModel,
     AgentSession,
     AgentSessionSummary,
     AppError,
     Locale,
+    ProbedModel,
     ProjectConfig,
     SessionAuditEntry,
     SessionMessage,
@@ -262,10 +264,45 @@ impl Default for AgentRuntime {
 /// 流式推给前端的那条事件。文字一段一条
 pub const AGENT_DELTA_EVENT: &str = "agent:delta";
 
+/// 思考内容的流式事件。思考常常比正文长得多，不铺出来人只会看到一个不动的转圈
+pub const AGENT_THINKING_EVENT: &str = "agent:thinking";
+
 /// 打断那轮里没跑的工具，回填给模型的这句。与前端工具的结果同一种形态：纯文本。
 ///
 /// 这句会随会话落盘，切语言也不会重写旧记录，所以与前端工具回话一样固定英文。
 const INTERRUPTED_TOOL_OUTPUT: &str = "This step was interrupted and did not run.";
+const CUT_TOOL_OUTPUT: &str =
+    "This step did not run: the model was cut off part way through its arguments.";
+
+/// 输出上限停在哪儿说清楚。端点报了实际用量就用实际数，没报只能拿配置顶上
+fn truncation_error(model: &AgentModel, output_tokens: Option<u32>) -> AppError {
+    // 这个参数没交上去，表单里那个数与这次停在哪儿无关，不能拿来说事
+    if !model.send_max_tokens {
+        return AppError::new("agent.truncatedNoCap");
+    }
+    let params = serde_json::json!({
+        "tokens": output_tokens.unwrap_or(model.max_tokens),
+        "max": model.max_tokens,
+    });
+    // 停在配置值以内的是端点自己的上限先到了，调大配置没有用
+    if output_tokens.is_some_and(|tokens| tokens < model.max_tokens) {
+        AppError::with("agent.truncatedAtModelLimit", params)
+    } else {
+        AppError::with("agent.truncated", params)
+    }
+}
+
+/// 半截 JSON 的工具调用判失败。`input` 是 Null 只可能是入参没拼完
+fn fail_cut_tools(session: &mut AgentSession, output: &str) {
+    for message in session.messages.iter_mut() {
+        if let Some(tool) = message.tool.as_mut() {
+            if tool.output.is_empty() && tool.input.is_null() {
+                tool.ok = false;
+                tool.output = output.to_string();
+            }
+        }
+    }
+}
 
 /// 打断正在跑的那次调用。没人在跑时什么都不做。
 #[tauri::command]
@@ -372,6 +409,7 @@ async fn run_turn(
         base_url: model.base_url.clone(),
         api_key: model.api_key.clone(),
         max_tokens: model.max_tokens,
+        send_max_tokens: model.send_max_tokens,
         thinking: model.thinking,
         effort: model.effort.clone(),
         system: system_prompt(project, &tools),
@@ -381,18 +419,75 @@ async fn run_turn(
 
     let pusher = app.clone();
     let started = std::time::Instant::now();
+    // 流出来的文字另留一份。失败时已经到手的部分要落盘，
+    // 否则这一轮在界面上和历史上都什么都不剩
+    let streamed = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let sink = std::sync::Arc::clone(&streamed);
     let reply = crate::llm::send(&model.dialect, &request, 120, cancel, move |delta| {
-        let _ = tauri::Emitter::emit(&pusher, crate::commands::agent::AGENT_DELTA_EVENT, delta);
+        match &delta {
+            crate::llm::wire::Delta::Text(text) => {
+                sink.lock()
+                    .expect("streamed text lock poisoned")
+                    .push_str(text);
+                let _ =
+                    tauri::Emitter::emit(&pusher, crate::commands::agent::AGENT_DELTA_EVENT, text.clone());
+            }
+            crate::llm::wire::Delta::Thinking(text) => {
+                let _ = tauri::Emitter::emit(
+                    &pusher,
+                    crate::commands::agent::AGENT_THINKING_EVENT,
+                    text.clone(),
+                );
+            }
+        }
     })
-    .await?;
+    .await;
+
+    let reply = match reply {
+        Ok(reply) => reply,
+        Err(e) => {
+            let partial = streamed.lock().expect("streamed text lock poisoned").clone();
+            if !partial.is_empty() {
+                crate::llm::transcript::push_reply(
+                    session,
+                    &crate::llm::wire::ChatReply {
+                        text: partial,
+                        ..Default::default()
+                    },
+                    started.elapsed().as_secs_f32(),
+                );
+                persist::save_session(&sessions_root(), session, revert_steps)?;
+            }
+            return Err(e);
+        }
+    };
+
+    // 什么都没产出的这一轮不能静默收场：界面上只剩一个不动的转圈，人只会以为卡死了
+    if !reply.cancelled && reply.text.is_empty() && reply.tool_calls.is_empty() {
+        // 只想不答也是这一轮的产物，先留痕再报错
+        if !reply.thinking.is_empty() {
+            crate::llm::transcript::push_reply(session, &reply, started.elapsed().as_secs_f32());
+            persist::save_session(&sessions_root(), session, revert_steps)?;
+        }
+        return Err(if reply.stop_reason.as_deref() == Some("max_tokens") {
+            truncation_error(model, reply.output_tokens)
+        } else {
+            AppError::new("agent.emptyReply")
+        });
+    }
 
     // 被打断时到手的那部分照样留着，只是别为一片空白记一条
-    if !reply.text.is_empty() || !reply.tool_calls.is_empty() {
+    if !reply.text.is_empty() || !reply.tool_calls.is_empty() || !reply.thinking.is_empty() {
         crate::llm::transcript::push_reply(session, &reply, started.elapsed().as_secs_f32());
         // 打断那轮的工具入参可能是半截 JSON，交回前端只是一次无效往返。
         // 就地判失败：两条方言都要求 tool_use 后面紧跟 tool_result，留空会让下一轮拼不出合法请求
         if reply.cancelled {
             crate::llm::transcript::fail_unrun_tools(session, INTERRUPTED_TOOL_OUTPUT);
+        }
+        // 输出上限截在工具入参中间时，这一轮同样没跑完：跑一半的调用就地判失败，
+        // 剩下的照样交给前端，别把一次截断说成工具自己的参数错
+        if reply.stop_reason.as_deref() == Some("max_tokens") {
+            fail_cut_tools(session, CUT_TOOL_OUTPUT);
         }
         persist::save_session(&sessions_root(), session, revert_steps)?;
     }
@@ -478,6 +573,7 @@ pub async fn agent_suggest_title(
         api_key: model.api_key.clone(),
         // 思考型模型会先想一段，64 全被它吃掉，正文一个字都出不来
         max_tokens: 512,
+        send_max_tokens: true,
         thinking: false,
         // 起名只要一句话，不该为它多花推理 token
         effort: String::new(),
@@ -503,6 +599,86 @@ pub async fn agent_suggest_title(
             .to_string()),
         // 冒到网页控制台：网页那边看不见 Rust 的 stderr
         Err(e) => Err(AppError::detail("agent.titleFailed", e)),
+    }
+}
+
+/// 问接口要模型清单。选模型 ID 走这一步，取输出上限也先问它。
+///
+/// 用界面上还没保存的那几项去问：改完先探后存，探的是改后的那套地址与密钥。
+#[tauri::command]
+pub async fn agent_probe_models(
+    dialect: String,
+    base_url: String,
+    api_key: String,
+) -> Result<Vec<ProbedModel>, AppError> {
+    let wires = crate::llm::dialect::model_list(&dialect, &base_url, &api_key)?;
+    for (at, wire) in wires.iter().enumerate() {
+        let (status, body) = crate::llm::client::get(wire).await?;
+        match status {
+            200..=299 => {
+                let value: serde_json::Value =
+                    serde_json::from_str(&body).unwrap_or(serde_json::Value::Null);
+                return Ok(crate::llm::dialect::parse_models(&value));
+            }
+            // 几处都问过了才说这个接口没开清单，别拿一条 404 当结论
+            404 | 405 if at + 1 < wires.len() => continue,
+            404 | 405 => return Err(AppError::new("agent.modelsUnsupported")),
+            _ => return Err(probe_error(status, &body)),
+        }
+    }
+    Err(AppError::new("agent.modelsUnsupported"))
+}
+
+/// 接口拒了这次探测。状态码与它自己那句话一起说
+fn probe_error(status: u16, body: &str) -> AppError {
+    let message = crate::llm::client::server_message(body);
+    let detail: String = message.chars().take(160).collect();
+    AppError::with(
+        "agent.probeFailed",
+        serde_json::json!({ "detail": format!("{status} {detail}") }),
+    )
+}
+
+/// 拿一个不可能的输出上限问接口一句：连通性与它自己的上限一起问出来。
+///
+/// 交不交那个参数跟配置走：交，就靠超限值读出上限；不交，就发一条裸请求验连通，
+/// 这时读不到上限。鉴权排在参数校验前面，拿到任何回答都说明地址与密钥是通的
+#[tauri::command]
+pub async fn agent_probe_chat(
+    dialect: String,
+    base_url: String,
+    api_key: String,
+    model: String,
+    send_max_tokens: bool,
+) -> Result<Option<u32>, AppError> {
+    // 不可能的上限：发出去要么被拒并报出真实上限，要么被照自己的上限截
+    const PROBE_MAX_TOKENS: u32 = 4_000_000;
+    let request = crate::llm::ChatRequest {
+        model,
+        base_url,
+        api_key,
+        max_tokens: PROBE_MAX_TOKENS,
+        // 不交时这个值只在包里被剔掉，填多大都一样
+        send_max_tokens,
+        thinking: false,
+        effort: String::new(),
+        system: String::new(),
+        turns: vec![crate::llm::wire::Turn {
+            role: crate::llm::wire::Role::User,
+            blocks: vec![crate::llm::wire::Block::Text("。".into())],
+        }],
+        tools: Vec::new(),
+    };
+    let wire = crate::llm::dialect::build(&dialect, &request)?;
+    let (status, body) = crate::llm::client::post(&wire).await?;
+    if (200..300).contains(&status) {
+        // 接口没拦这个上限：它按自己的上限往下截，拒词里没得读
+        return Ok(None);
+    }
+    let message = crate::llm::client::server_message(&body);
+    match crate::llm::dialect::output_limit_from_error(&message, PROBE_MAX_TOKENS) {
+        Some(limit) if send_max_tokens => Ok(Some(limit)),
+        _ => Err(probe_error(status, &body)),
     }
 }
 
@@ -565,7 +741,7 @@ pub async fn agent_apply_tools(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{KeypointDef, LabelDef};
+    use crate::models::{KeypointDef, LabelDef, SessionMessage, SessionToolCall};
 
     /// 空标签表要说清楚怎么加，模型不能自己编一个 label_id
     #[test]
@@ -612,5 +788,74 @@ mod tests {
         let tail = text.find("tail").expect("关键点名要进提示词");
         assert!(nose < tail, "顺序要跟定义一致：{text}");
         assert!(text.contains("0-1"), "骨架按下标连线：{text}");
+    }
+
+    /// 停在配置值以内是端点自己的上限先到了，报错不能让人去调大配置
+    #[test]
+    fn a_cut_below_the_configured_budget_blames_the_endpoint_limit() {
+        let model = AgentModel {
+            max_tokens: 131072,
+            ..AgentModel::default()
+        };
+        let e = truncation_error(&model, Some(4096));
+        assert_eq!(e.code, "agent.truncatedAtModelLimit");
+        assert_eq!(e.params["tokens"], 4096);
+        assert_eq!(e.params["max"], 131072);
+    }
+
+    /// 没报用量只能拿配置顶上，这条的出路是调大输出上限
+    #[test]
+    fn a_cut_at_the_configured_budget_points_at_the_setting() {
+        let model = AgentModel {
+            max_tokens: 8192,
+            ..AgentModel::default()
+        };
+        assert_eq!(truncation_error(&model, Some(8192)).code, "agent.truncated");
+        assert_eq!(truncation_error(&model, None).code, "agent.truncated");
+    }
+
+    /// 这个参数没交上去，表单里那个数与这次停在哪儿无关
+    #[test]
+    fn a_cut_when_the_cap_was_never_sent_blames_nothing() {
+        let model = AgentModel {
+            send_max_tokens: false,
+            ..AgentModel::default()
+        };
+        assert_eq!(truncation_error(&model, Some(2048)).code, "agent.truncatedNoCap");
+    }
+
+    /// 半截 JSON 交回前端只会跑出一条缺参数的错，就地判失败；完好的调用不受影响
+    #[test]
+    fn a_half_written_tool_call_is_failed_in_place() {
+        let tool = |input: serde_json::Value| SessionToolCall {
+            id: "t".into(),
+            name: "annotation_add".into(),
+            input,
+            ..SessionToolCall::default()
+        };
+        let mut session = AgentSession {
+            messages: vec![
+                SessionMessage {
+                    role: "assistant".into(),
+                    tool: Some(tool(serde_json::Value::Null)),
+                    ..SessionMessage::default()
+                },
+                SessionMessage {
+                    role: "assistant".into(),
+                    tool: Some(tool(serde_json::json!({"image": "a.png"}))),
+                    ..SessionMessage::default()
+                },
+            ],
+            ..AgentSession::default()
+        };
+
+        fail_cut_tools(&mut session, "cut");
+
+        let outputs: Vec<&str> = session
+            .messages
+            .iter()
+            .map(|m| m.tool.as_ref().unwrap().output.as_str())
+            .collect();
+        assert_eq!(outputs, vec!["cut", ""]);
     }
 }

@@ -109,14 +109,16 @@ pub fn to_turns(session: &AgentSession, images: &HashMap<String, ImagePayload>) 
 
 /// 把一次回答写进会话：一段话一条，一件工具调用一条。
 ///
-/// 工具调用先记下来，`output` 留空表示还没跑。
+/// 工具调用先记下来，`output` 留空表示还没跑。思考只挂在这一轮的第一条上；
+/// 一轮只有思考也得留条记录，整条丢掉界面上就什么都不剩。
 pub fn push_reply(session: &mut AgentSession, reply: &ChatReply, thinking_seconds: f32) {
     let at = chrono::Utc::now().to_rfc3339();
+    let mut thinking = reply.thinking.clone();
     if !reply.text.is_empty() {
         session.messages.push(SessionMessage {
             role: "assistant".into(),
             text: reply.text.clone(),
-            thinking: reply.thinking.clone(),
+            thinking: std::mem::take(&mut thinking),
             thinking_seconds,
             at: at.clone(),
             ..SessionMessage::default()
@@ -126,12 +128,22 @@ pub fn push_reply(session: &mut AgentSession, reply: &ChatReply, thinking_second
         session.messages.push(SessionMessage {
             role: "assistant".into(),
             at: at.clone(),
+            thinking: std::mem::take(&mut thinking),
             tool: Some(SessionToolCall {
                 id: call.id.clone(),
                 name: call.name.clone(),
                 input: call.input.clone(),
                 ..SessionToolCall::default()
             }),
+            ..SessionMessage::default()
+        });
+    }
+    if !thinking.is_empty() {
+        session.messages.push(SessionMessage {
+            role: "assistant".into(),
+            thinking,
+            thinking_seconds,
+            at,
             ..SessionMessage::default()
         });
     }
@@ -271,7 +283,7 @@ mod tests {
                     input: serde_json::json!({}),
                 }],
                 cancelled: false,
-                thinking: String::new(),
+                ..Default::default()
             },
             0.0,
         );
@@ -281,6 +293,55 @@ mod tests {
         let tool = session.messages[1].tool.as_ref().unwrap();
         assert_eq!(tool.id, "t1");
         assert!(tool.output.is_empty());
+    }
+
+    /// 只想不答的这一轮也要留下痕迹，整条丢掉界面上就什么都不剩
+    #[test]
+    fn a_thinking_only_reply_still_leaves_a_message() {
+        let mut session = AgentSession::default();
+        push_reply(
+            &mut session,
+            &ChatReply {
+                thinking: "先看看图".into(),
+                ..Default::default()
+            },
+            3.5,
+        );
+
+        assert_eq!(session.messages.len(), 1);
+        assert!(session.messages[0].text.is_empty());
+        assert_eq!(session.messages[0].thinking, "先看看图");
+        assert_eq!(session.messages[0].thinking_seconds, 3.5);
+    }
+
+    /// 思考只挂在这一轮的第一条上，后面几条不再带
+    #[test]
+    fn thinking_attaches_only_to_the_first_message_of_the_reply() {
+        let mut session = AgentSession::default();
+        push_reply(
+            &mut session,
+            &ChatReply {
+                thinking: "先想想".into(),
+                tool_calls: vec![
+                    crate::llm::wire::ToolCall {
+                        id: "t1".into(),
+                        name: "n".into(),
+                        input: serde_json::json!({}),
+                    },
+                    crate::llm::wire::ToolCall {
+                        id: "t2".into(),
+                        name: "n".into(),
+                        input: serde_json::json!({}),
+                    },
+                ],
+                ..Default::default()
+            },
+            0.0,
+        );
+
+        assert_eq!(session.messages.len(), 2);
+        assert_eq!(session.messages[0].thinking, "先想想");
+        assert!(session.messages[1].thinking.is_empty());
     }
     /// 打断那轮：没跑的工具补上失败结果，跑过的原样不动
     #[test]
@@ -304,7 +365,7 @@ mod tests {
                     },
                 ],
                 cancelled: true,
-                thinking: String::new(),
+                ..Default::default()
             },
             0.0,
         );
@@ -337,7 +398,7 @@ mod tests {
                     input: serde_json::json!({}),
                 }],
                 cancelled: false,
-                thinking: String::new(),
+                ..Default::default()
             },
             0.0,
         );

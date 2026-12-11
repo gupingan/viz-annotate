@@ -190,12 +190,17 @@ export const useAgentStore = defineStore('agent', () => {
 
   /** 流式到手的文字，收完换成本地会话里的正式那条 */
   const streamingText = ref('');
+  /** 流式到手的思考。思考常常比正文长得多，不铺出来就是一个不动的转圈 */
+  const streamingThinking = ref('');
   /** 上一轮还跑着时打的字，排在这等 */
   const queue = ref<{ text: string; images: string[] }[]>([]);
 
   // 文字是后端一段段推来的，注册一次，进程内一直用它
   void listen<string>('agent:delta', e => {
     streamingText.value += e.payload;
+  });
+  void listen<string>('agent:thinking', e => {
+    streamingThinking.value += e.payload;
   });
 
   const sessions = ref<AgentSessionSummary[]>([]);
@@ -274,6 +279,7 @@ export const useAgentStore = defineStore('agent', () => {
     const stillHere = () => activeSessionId.value === sessionId;
     busy.value = true;
     streamingText.value = '';
+    streamingThinking.value = '';
     // 自己那句先挂上去，别让人对着空屏等一轮网络往返
     const at = new Date().toISOString();
     activeSession.value = {
@@ -301,6 +307,7 @@ export const useAgentStore = defineStore('agent', () => {
       let turn = await tauri.sendAgentMessage(projectId, sessionId, text, images);
       // 正式消息一落地就丢掉流式草稿，留着就变成两份一样的输出
       streamingText.value = '';
+      streamingThinking.value = '';
       if (stillHere()) activeSession.value = turn.session;
       turn = await drive(projectId, sessionId, turn, touched, stillHere);
       session = turn.session;
@@ -340,6 +347,17 @@ export const useAgentStore = defineStore('agent', () => {
     } finally {
       busy.value = false;
       streamingText.value = '';
+      streamingThinking.value = '';
+      // Rust 在失败前落盘的那部分流式文字要立刻上屏，
+      // 否则用户只看到自己那一句和一条报错，以为整轮什么都没留下
+      if (stillHere()) {
+        tauri
+          .loadAgentSession(projectId, sessionId)
+          .then(s => {
+            if (stillHere() && activeSession.value?.id === s.id) activeSession.value = s;
+          })
+          .catch(e => console.error('[agent] 轮后重读会话没成功:', e));
+      }
       // 排水放在 finally：这一轮抛错时排着的句子也得接着发出去，
       // 否则它会一直挂在队列里，等用户另外发一句才被顺带带上，顺序也就乱了
       void loadSessions(projectId).catch(e => console.error('[agent] 会话列表刷新失败:', e));
@@ -429,6 +447,7 @@ export const useAgentStore = defineStore('agent', () => {
 
       turn = await tauri.applyAgentTools(projectId, sessionId, outcomes);
       streamingText.value = '';
+      streamingThinking.value = '';
       if (stillHere()) activeSession.value = turn.session;
 
       // 问过人的记一笔，谁在什么时候放行过要说得清。
@@ -580,6 +599,7 @@ export const useAgentStore = defineStore('agent', () => {
     pendingConfirm,
     answerConfirm,
     streamingText,
+    streamingThinking,
     queue,
     sessions,
     activeSessionId,

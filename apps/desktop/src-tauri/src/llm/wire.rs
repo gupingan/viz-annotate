@@ -67,8 +67,10 @@ pub struct ChatRequest {
     /// 服务根地址，已经去掉结尾的 `/` 与 `/v1`
     pub base_url: String,
     pub api_key: String,
-    /// 单次回复的输出 token 上限。不是上下文长度
+    /// 单次回复的输出 token 上限。不是上下文长度，深度思考的产出也算在这个额度里
     pub max_tokens: u32,
+    /// 要不要把上面这个上限发出去。不发就由端点自己定
+    pub send_max_tokens: bool,
     /// 要不要深度思考。只有 anthropic 方言有请求参数可带
     pub thinking: bool,
     /// 推理力度，空串交给端点默认。只有 openai 方言有这个请求字段
@@ -76,6 +78,15 @@ pub struct ChatRequest {
     pub system: String,
     pub turns: Vec<Turn>,
     pub tools: Vec<ToolSpec>,
+}
+
+/// 流里到手的一段增量。
+///
+/// 思考与正文分开发：界面要把思考铺出来给人看，正文才进回答。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Delta {
+    Text(String),
+    Thinking(String),
 }
 
 /// 模型的一次回答。
@@ -91,4 +102,8 @@ pub struct ChatReply {
     pub tool_calls: Vec<ToolCall>,
     /// 是不是被中断的
     pub cancelled: bool,
+    /// 结束原因。`max_tokens` 说明被输出上限截断，正文可能一个字都没出
+    pub stop_reason: Option<String>,
+    /// 端点报回来的这一轮实际输出 token 数。不报就是 None
+    pub output_tokens: Option<u32>,
 }

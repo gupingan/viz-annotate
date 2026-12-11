@@ -54,6 +54,8 @@ pub struct AgentModel {
     pub thinking: bool,
     /// 单次回复的输出 token 上限。不是上下文长度，填得比模型自己的上限大会被接口拒
     pub max_tokens: u32,
+    /// 要不要把这个上限发出去。有的端点不收这个参数，有的必须给
+    pub send_max_tokens: bool,
     /// 推理力度。空串表示交给端点自己的默认值。
     ///
     /// 只有 `openai` 方言有这个请求字段（`reasoning_effort`）；Anthropic 侧
@@ -74,9 +76,24 @@ impl Default for AgentModel {
             supports_images: false,
             thinking: false,
             max_tokens: 8192,
+            // 默认照发：anthropic 那边它是必填，缺了每次请求都会被拒
+            send_max_tokens: true,
             effort: String::new(),
         }
     }
+}
+
+/// 接口报回来的一条模型清单。
+///
+/// 只收两样各处都用得上的：ID 填配置，输出上限给了就填、没给就手填。
+/// 各家在 `data[].id` 之外加什么字段都有，认不出来就不猜。
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ProbedModel {
+    /// 模型 ID，与配置里的 `model` 同一份写法
+    pub id: String,
+    /// 厂商给的单次输出上限。接口不报就是 None
+    pub max_output_tokens: Option<u32>,
 }
 
 // ======================== 权限开关 ========================
