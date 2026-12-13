@@ -197,17 +197,17 @@ cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml   # backend
 
 | Scope                    |   Tests |
 | ------------------------ | ------: |
-| Rust (`src-tauri`)       |     233 |
-| `packages/canvas-engine` |     361 |
+| Rust (`src-tauri`)       |     271 |
+| `packages/canvas-engine` |     368 |
 | `packages/composables`   |     159 |
 | `packages/ui`            |      38 |
 | `packages/utils`         |      33 |
-| `apps/desktop`           |     154 |
+| `apps/desktop`           |     209 |
 | `packages/canvas-vue`    |      17 |
 | `packages/i18n`          |      18 |
-| **Frontend total**       | **780** |
+| **Frontend total**       | **842** |
 
-Six end-to-end cases in `apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs` need a local model and sample images from `test_models/`, which is not distributed with the repository. When that directory is missing they skip automatically and the remaining 227 run.
+Six end-to-end cases in `apps/desktop/src-tauri/src/inference/yolo_onnx/tests.rs` need a local model and sample images from `test_models/`, which is not distributed with the repository. When that directory is missing they skip automatically and the remaining 265 run.
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the same two suites: a Node 20 / 22 matrix for type checking, builds and frontend tests, plus a separate Rust job for the backend.
 

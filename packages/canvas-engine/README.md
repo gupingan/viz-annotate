@@ -202,7 +202,7 @@ stage.postRender = (ctx, vp) => {
 npx vitest run
 ```
 
-337 unit tests covering: Matrix3, Geometry, Animation, HitTestManager, UndoRedo, Commands, ShapeSerializer, SceneEvent, ZIndex, CursorManager, Auxiliary.
+368 unit tests covering: Matrix3, Geometry, Animation, HitTestManager, UndoRedo, Commands, ShapeSerializer, SceneEvent, ZIndex, CursorManager, Auxiliary.
 
 ## License
 
