@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::versioned::VersionedConfig;
 
 /// predict.json 的 schema 版本
-pub const CURRENT_PREDICT_CONFIG_VERSION: u32 = 1;
+pub const CURRENT_PREDICT_CONFIG_VERSION: u32 = 2;
 
 // ======================== 通用参数 ========================
 
@@ -28,6 +28,8 @@ pub struct PredictCommon {
     pub class_names: std::collections::HashMap<String, String>,
     /// 模型类别名 → 项目标签名的映射（为空时使用当前激活标签）
     pub label_mapping: std::collections::HashMap<String, String>,
+    /// 落标注前的过筛策略：`all` / `existing` / `mapped`
+    pub result_filter: String,
 }
 
 impl Default for PredictCommon {
@@ -38,6 +40,7 @@ impl Default for PredictCommon {
             seg_simplify: 0.5,
             class_names: std::collections::HashMap::new(),
             label_mapping: std::collections::HashMap::new(),
+            result_filter: "all".to_string(),
         }
     }
 }
@@ -120,24 +123,32 @@ impl Default for PythonScriptConfig {
 ///
 /// 只记「用哪个模型包」：权重与解释器是机器级的，登记在 `model-packs.json`，
 /// 这里引用包的 `id`。项目上云后换台机器各解析各的路径，`id` 保持不变。
+/// 一条概念提示。一次推理里每个概念各跑一遍，实例按这一行的标签落。
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct SegmentPrompt {
+    /// 概念提示，短名词短语，如 `person` / `红细胞`
+    pub text: String,
+    /// 这条概念的实例落成的标签名。空着就用概念提示当标签名
+    pub label: String,
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
 pub struct SegmentConfig {
     /// 模型包 id
     pub pack_id: String,
-    /// 概念提示，短名词短语，如 `person` / `红细胞`
-    pub text_prompt: String,
-    /// 实例落成的标签名。空着就用概念提示当标签名
-    pub label: String,
+    /// 概念提示，一条一个概念短语
+    pub prompts: Vec<SegmentPrompt>,
 }
 
 impl Default for SegmentConfig {
     fn default() -> Self {
         Self {
             pack_id: String::new(),
-            text_prompt: String::new(),
-            label: String::new(),
+            prompts: Vec::new(),
         }
     }
 }
@@ -193,6 +204,34 @@ impl VersionedConfig for PredictConfig {
     fn set_version(&mut self, v: u32) {
         self.version = v;
     }
+
+    fn migrate_step(from: u32, raw: &mut serde_json::Value) {
+        if from != 1 {
+            return;
+        }
+        // v1 → v2：单条 textPrompt/label 收成 prompts 的一行。
+        // 空提示不生成空行，界面上的空行是打开弹窗时补的
+        let Some(seg) = raw.get_mut("segment").and_then(|v| v.as_object_mut()) else {
+            return;
+        };
+        if seg.contains_key("prompts") {
+            return;
+        }
+        let text = seg
+            .remove("textPrompt")
+            .and_then(|v| v.as_str().map(str::to_string))
+            .unwrap_or_default();
+        let label = seg
+            .remove("label")
+            .and_then(|v| v.as_str().map(str::to_string))
+            .unwrap_or_default();
+        let rows = if text.trim().is_empty() {
+            Vec::new()
+        } else {
+            vec![serde_json::json!({ "text": text, "label": label })]
+        };
+        seg.insert("prompts".into(), serde_json::Value::Array(rows));
+    }
 }
 
 // ======================== 推理结果 ========================
@@ -218,7 +257,7 @@ pub struct PredictResult {
     /// 旋转边界框 `[cx, cy, w, h, angle]`（像素坐标 + 弧度），仅 OBB 模型产生。
     #[serde(default)]
     pub obb: Vec<f32>,
-    /// 关键点坐标 `[[x, y, visible], ...]`（像素坐标），仅 Pose 模型产生。
+    /// 关键点坐标 `[[x, y, conf], ...]`（像素坐标 + 该点置信度 0~1），仅 Pose 模型产生。
     #[serde(default)]
     pub keypoints: Vec<[f32; 3]>,
 }
@@ -268,6 +307,50 @@ mod tests {
         ] {
             assert!(json.get(gone).is_none(), "{gone} 不该出现在顶层");
         }
+    }
+
+    /// v1 的单条提示收成 prompts 的一行，值一个都不能丢
+    #[test]
+    fn migrate_v1_single_prompt_into_rows() {
+        let raw = serde_json::json!({
+            "version": 1,
+            "backend": "segment",
+            "segment": { "packId": "p1", "textPrompt": "person", "label": "人" }
+        });
+        let cfg: PredictConfig = crate::versioned::adopt(raw).expect("v1 必须能升上来");
+        assert_eq!(cfg.version, CURRENT_PREDICT_CONFIG_VERSION);
+        assert_eq!(cfg.segment.pack_id, "p1");
+        assert_eq!(cfg.segment.prompts.len(), 1);
+        assert_eq!(cfg.segment.prompts[0].text, "person");
+        assert_eq!(cfg.segment.prompts[0].label, "人");
+    }
+
+    /// 空提示不生成空行，界面上那条空行是打开弹窗时补的
+    #[test]
+    fn migrate_v1_blank_prompt_stays_empty() {
+        let raw = serde_json::json!({
+            "version": 1,
+            "segment": { "packId": "p1", "textPrompt": "   ", "label": "人" }
+        });
+        let cfg: PredictConfig = crate::versioned::adopt(raw).expect("v1 必须能升上来");
+        assert!(cfg.segment.prompts.is_empty());
+    }
+
+    /// 已经是 prompts 形态的不动它，迁移只补没见过的键
+    #[test]
+    fn migrate_v1_keeps_existing_rows() {
+        let raw = serde_json::json!({
+            "version": 1,
+            "segment": {
+                "packId": "p1",
+                "textPrompt": "person",
+                "label": "人",
+                "prompts": [{ "text": "bus", "label": "车" }]
+            }
+        });
+        let cfg: PredictConfig = crate::versioned::adopt(raw).expect("必须能升上来");
+        assert_eq!(cfg.segment.prompts.len(), 1);
+        assert_eq!(cfg.segment.prompts[0].text, "bus");
     }
 
     /// Python 脚本经 viz_sdk 回传的结果一直是 `label_name`，这个对外契约不能改。

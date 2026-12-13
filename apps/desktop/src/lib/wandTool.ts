@@ -5,6 +5,7 @@
  * 这里不碰 store，因此整个模块不依赖 Vue。
  */
 import type { IInteractionTool, ToolContext } from '@viz-annotate/canvas-engine';
+import { minAreaRect } from '@viz-annotate/canvas-engine';
 
 /** 一个提示点。`positive` 为假是「不要这块」的负点 */
 export interface WandPoint {
@@ -20,10 +21,37 @@ export interface WandHit {
   bbox: [number, number, number, number];
 }
 
+/** 落标注时的形状，跟项目任务走 */
+export type WandShape = 'rectangle' | 'polygon' | 'obb' | 'pose';
+
+/**
+ * 一个候选折成标注用的点。
+ *
+ * rectangle 与 pose 取外接框的两个对角，obb 取最小外接旋转矩形的四个角，
+ * polygon 取轮廓顶点。预览画的也是这一份，画的和落的不会对不上。
+ */
+export function hitPoints(hit: WandHit, shape: WandShape): { x: number; y: number }[] {
+  if (shape === 'rectangle' || shape === 'pose') {
+    const [x0, y0, x1, y1] = hit.bbox;
+    return [
+      { x: x0, y: y0 },
+      { x: x1, y: y1 },
+    ];
+  }
+  if (shape === 'obb') {
+    return minAreaRect(hit.polygon.map(([x, y]) => ({ x, y })));
+  }
+  return hit.polygon.map(([x, y]) => ({ x, y }));
+}
+
 export interface WandState {
   busy: boolean;
   points: WandPoint[];
   preview: WandHit | null;
+  /** 一轮提示给出的全部候选 */
+  hits: WandHit[];
+  /** 预览的是第几个候选，从 0 数 */
+  selected: number;
 }
 
 export interface WandHooks {
@@ -33,13 +61,44 @@ export interface WandHooks {
   commit(hit: WandHit): void;
   /** 状态变了，外面的提示条要跟着重画 */
   onStateChange(state: WandState): void;
+  /** 落标注时的形状，预览照着画 */
+  commitShape(): WandShape;
+}
+
+/** 一轮提示里分数最高的那个候选 */
+function bestIndex(hits: WandHit[]): number {
+  let best = 0;
+  for (let i = 1; i < hits.length; i++) {
+    if (hits[i]!.score > hits[best]!.score) best = i;
+  }
+  return best;
 }
 
 export class WandTool implements IInteractionTool {
   readonly name = 'wand';
+  /**
+   * 这几个键写死，不进快捷键面板：候选切换跟工具绑在一起，提示条上的说法也照着它们写，
+   * 用户改了键就对不上了。
+   */
   readonly keyBindings = {
     enter: () => {
       this.commit();
+      return true;
+    },
+    tab: () => {
+      this.cycle(1);
+      return true;
+    },
+    'shift+tab': () => {
+      this.cycle(-1);
+      return true;
+    },
+    arrowleft: () => {
+      this.cycle(-1);
+      return true;
+    },
+    arrowright: () => {
+      this.cycle(1);
       return true;
     },
   };
@@ -50,7 +109,8 @@ export class WandTool implements IInteractionTool {
   markerRadius = 4;
 
   private points: WandPoint[] = [];
-  private preview: WandHit | null = null;
+  private hits: WandHit[] = [];
+  private selected = 0;
   private busy = false;
   /** 每次请求自增，晚到的结果直接作废 */
   private seq = 0;
@@ -58,6 +118,11 @@ export class WandTool implements IInteractionTool {
   private requestRender: (() => void) | null = null;
 
   constructor(private hooks: WandHooks) {}
+
+  /** 正在预览的那个候选 */
+  private get preview(): WandHit | null {
+    return this.hits[this.selected] ?? null;
+  }
 
   onMouseDown(ctx: ToolContext): void {
     if (this.busy) return;
@@ -71,9 +136,16 @@ export class WandTool implements IInteractionTool {
   onMouseMove(): void {}
   onMouseUp(): void {}
 
+  /** 换一个候选。只有一个候选时不动 */
+  cycle(delta: number): void {
+    if (this.hits.length < 2) return;
+    this.selected = (this.selected + delta + this.hits.length) % this.hits.length;
+    this.emit();
+  }
+
   /** Esc：清掉这一轮提示。再按一次 Esc 才轮到切换工具 */
   cancel(): void {
-    if (this.points.length === 0 && !this.preview) return;
+    if (this.points.length === 0 && this.hits.length === 0) return;
     this.reset();
   }
 
@@ -87,8 +159,8 @@ export class WandTool implements IInteractionTool {
 
   /** Enter 或提示条上的按钮：把当前预览落成标注 */
   commit(): void {
-    if (!this.preview || this.busy) return;
     const hit = this.preview;
+    if (!hit || this.busy) return;
     this.reset();
     this.hooks.commit(hit);
   }
@@ -97,14 +169,16 @@ export class WandTool implements IInteractionTool {
   reset(): void {
     this.seq++;
     this.points = [];
-    this.preview = null;
+    this.hits = [];
+    this.selected = 0;
     this.busy = false;
     this.emit();
   }
 
   private async run() {
     this.busy = true;
-    this.preview = null;
+    this.hits = [];
+    this.selected = 0;
     this.emit();
     const seq = ++this.seq;
     let hits: WandHit[] = [];
@@ -115,7 +189,8 @@ export class WandTool implements IInteractionTool {
     }
     // 中途又点了一下：这一轮的结果已经过期
     if (seq !== this.seq) return;
-    this.preview = hits[0] ?? null;
+    this.hits = hits;
+    this.selected = bestIndex(hits);
     this.busy = false;
     this.emit();
   }
@@ -126,25 +201,48 @@ export class WandTool implements IInteractionTool {
       busy: this.busy,
       points: [...this.points],
       preview: this.preview,
+      hits: [...this.hits],
+      selected: this.selected,
     });
+  }
+
+  /** 预览的轮廓。落什么形状就画什么形状 */
+  private outline(hit: WandHit): [number, number][] {
+    const shape = this.hooks.commitShape();
+    const pts = hitPoints(hit, shape);
+    const a = pts[0];
+    const b = pts[1];
+    // 对角两点要补成框，其余的点列本身就是闭合轮廓
+    if ((shape === 'rectangle' || shape === 'pose') && a && b) {
+      return [
+        [a.x, a.y],
+        [b.x, a.y],
+        [b.x, b.y],
+        [a.x, b.y],
+      ];
+    }
+    return pts.map(p => [p.x, p.y]);
   }
 
   drawPreview(ctx: CanvasRenderingContext2D): void {
     const hit = this.preview;
-    if (hit && hit.polygon.length >= 3) {
-      ctx.beginPath();
-      ctx.moveTo(hit.polygon[0]![0], hit.polygon[0]![1]);
-      for (let i = 1; i < hit.polygon.length; i++) {
-        ctx.lineTo(hit.polygon[i]![0], hit.polygon[i]![1]);
+    if (hit) {
+      const outline = this.outline(hit);
+      if (outline.length >= 3) {
+        ctx.beginPath();
+        ctx.moveTo(outline[0]![0], outline[0]![1]);
+        for (let i = 1; i < outline.length; i++) {
+          ctx.lineTo(outline[i]![0], outline[i]![1]);
+        }
+        ctx.closePath();
+        ctx.fillStyle = this.previewColor + '2e';
+        ctx.fill();
+        ctx.strokeStyle = this.previewColor;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
-      ctx.closePath();
-      ctx.fillStyle = this.previewColor + '2e';
-      ctx.fill();
-      ctx.strokeStyle = this.previewColor;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 4]);
-      ctx.stroke();
-      ctx.setLineDash([]);
     }
 
     for (const p of this.points) {

@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue';
 import { outermostGroupMemberIds, remapKeypoints, useToast } from '@viz-annotate/composables';
 import { i18n } from '@viz-annotate/i18n';
 import { tauri } from '@/api';
+import { keypointColor } from '@/lib/keypointPalette';
 import { announcePause } from '@/lib/syncPause';
 import { useAppStore } from '@/stores/app';
 import type {
@@ -12,6 +13,7 @@ import type {
   Point,
   LabelDef,
   KeypointDef,
+  PredictConfig,
   SyncConflictItem,
 } from '@viz-annotate/types';
 
@@ -708,27 +710,81 @@ export const useProjectStore = defineStore('project', () => {
    * redo 时拿到的就是已经解析过的 uuid，会被当成类别名再建一个以 uuid 命名的标签
    * （现象：重做之后标签名变成一长串 id）。
    *
+   * pose 项目顺带把标签的关键点槽位补齐到这批结果的个数：`keypoints[i]` 对齐
+   * `keypointDefs[i]`，定义为空时日后补定义，已落下的关键点会被当成多余槽位抹掉。
+   * 槽位只增不减，名字先给 `#1` 起的序号，由用户改成语义名。
+   *
+   * `predict` 传进来就按它的 `resultFilter` 过筛，被筛掉的类别既不落标注也不建标签。
+   * 不传就不过筛。`mapped` 在 Rust 那层就筛完了，它认的是模型类别名；这里只管
+   * `existing`。分割与魔法棒都不参与过筛。
+   *
    * @param predictions 原始预测标注（labelId 为类别名）
-   * @returns labelId 已解析为标签 id 的新数组
+   * @param predict 辅助标注配置，只读它的过筛策略
+   * @returns labelId 已解析为标签 id 的新数组，外加这次新建或补过槽位的标签
    */
-  function resolvePredictionLabels(predictions: Annotation[]): Annotation[] {
-    if (!config.value) return predictions.map(p => ({ ...p }));
-    let created = false;
-    const resolved = predictions.map(pred => {
+  function resolvePredictionLabels(
+    predictions: Annotation[],
+    predict?: PredictConfig,
+  ): {
+    annotations: Annotation[];
+    seeded: { name: string; slots: number; created: boolean }[];
+  } {
+    if (!config.value) {
+      return { annotations: predictions.map(p => ({ ...p })), seeded: [] };
+    }
+    const pose = config.value.task === 'pose';
+    const filter = predict && predict.backend !== 'segment' ? predict.common.resultFilter : 'all';
+    const allowed = filter === 'existing' ? new Set(config.value.labels.flatMap(l => [l.name, l.id])) : null;
+    const seeded = new Map<string, { name: string; slots: number; created: boolean }>();
+    let dirty = false;
+    const resolved: Annotation[] = [];
+    for (const pred of predictions) {
       const className = pred.labelId;
-      const existing = config.value!.labels.find(l => l.name === className || l.id === className);
-      const label =
-        existing ??
-        (() => {
-          const made: LabelDef = { id: crypto.randomUUID(), name: className, color: randomColor() };
-          config.value!.labels.push(made);
-          created = true;
-          return made;
-        })();
-      return { ...pred, labelId: label.id };
-    });
-    if (created) saveConfig();
-    return resolved;
+      if (allowed && !allowed.has(className)) continue;
+      let label = config.value.labels.find(l => l.name === className || l.id === className);
+      let fresh = false;
+      if (!label) {
+        const made: LabelDef = {
+          id: crypto.randomUUID(),
+          name: className,
+          color: randomColor(),
+        };
+        if (pose) {
+          made.keypointDefs = [];
+          made.skeleton = [];
+        }
+        config.value.labels.push(made);
+        label = made;
+        fresh = true;
+        dirty = true;
+      }
+      if (pose) {
+        const defs = label.keypointDefs ?? [];
+        const before = defs.length;
+        for (let i = before; i < (pred.keypoints?.length ?? 0); i++) {
+          defs.push({ name: '', color: keypointColor(i) });
+        }
+        // 名字为空的槽按序号补上；界面的 `#idx` 回退是 0 起的，跟人读的序号差一
+        let named = false;
+        for (let i = 0; i < defs.length; i++) {
+          if (!defs[i]!.name) {
+            defs[i]!.name = `#${i + 1}`;
+            named = true;
+          }
+        }
+        if (defs.length > before) {
+          label.keypointDefs = defs;
+          dirty = true;
+        }
+        if (named) dirty = true;
+        if (fresh || defs.length > before) {
+          seeded.set(label.id, { name: label.name, slots: defs.length, created: fresh });
+        }
+      }
+      resolved.push({ ...pred, labelId: label.id });
+    }
+    if (dirty) saveConfig();
+    return { annotations: resolved, seeded: [...seeded.values()] };
   }
 
   /**

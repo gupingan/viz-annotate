@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import draggable from 'vuedraggable';
 import { PlusIcon, GripVerticalIcon } from '@lucide/vue';
 import type { KeypointDef } from '@viz-annotate/types';
+import { keypointColor } from '@/lib/keypointPalette';
 import {
   Badge,
   Button,
@@ -72,24 +73,6 @@ function reorder(rows: DraftRow[]) {
   localDefs.value = rows.map(r => r.def);
 }
 
-const defaultColors = [
-  '#ef4444',
-  '#f97316',
-  '#eab308',
-  '#22c55e',
-  '#06b6d4',
-  '#3b82f6',
-  '#8b5cf6',
-  '#ec4899',
-  '#f43f5e',
-  '#14b8a6',
-  '#84cc16',
-  '#a855f7',
-  '#e11d48',
-  '#0891b2',
-  '#7c3aed',
-];
-
 function addKeypoint() {
   const count = localDefs.value.length;
   const angle = (2 * Math.PI * count) / Math.max(count + 1, 2) - Math.PI / 2;
@@ -97,7 +80,7 @@ function addKeypoint() {
     ...localDefs.value,
     {
       name: '',
-      color: defaultColors[count % defaultColors.length] ?? '#3b82f6',
+      color: keypointColor(count),
       x: 0.5 + 0.35 * Math.cos(angle),
       y: 0.5 + 0.35 * Math.sin(angle),
     },

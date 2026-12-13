@@ -108,6 +108,7 @@ pub fn run() {
             commands::predict::ultralytics_list_models,
             commands::segment::segment_warmup,
             commands::segment::segment_with_text,
+            commands::segment::segment_count,
             commands::segment::segment_with_points,
             commands::sync::sync_test_connection,
             commands::sync::sync_list_remote_projects,

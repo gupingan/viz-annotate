@@ -2,13 +2,28 @@
 import { ref, onMounted, nextTick, computed, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { ArrowLeftIcon, Wand2Icon, DownloadIcon, Loader2Icon } from '@lucide/vue';
+import {
+  ArrowLeftIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CircleHelpIcon,
+  Wand2Icon,
+  DownloadIcon,
+  Loader2Icon,
+} from '@lucide/vue';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { tauri } from '@/api';
 import { resultsToAnnotations } from '@/lib/predictAnnotations';
-import { WandTool, type WandHit, type WandPoint, type WandState } from '@/lib/wandTool';
+import {
+  WandTool,
+  hitPoints,
+  type WandHit,
+  type WandPoint,
+  type WandShape,
+  type WandState,
+} from '@/lib/wandTool';
 import {
   useConfirm,
   useImagePreload,
@@ -93,7 +108,13 @@ import type {
   KeypointInstance,
   SyncConflictItem,
 } from '@viz-annotate/types';
-import { Button } from '@viz-annotate/ui';
+import {
+  Button,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@viz-annotate/ui';
 import { changedLabelIds, labelFingerprint } from '@viz-annotate/utils';
 import { useProjectStore } from '@/stores/project';
 import { useAgentStore } from '@/stores/agent';
@@ -155,8 +176,8 @@ const ALL_TOOLS: ToolDef[] = [
 const TASK_TOOLS: Record<string, DrawTool[]> = {
   detect: ['rectangle', 'wand'],
   segment: ['polygon', 'wand'],
-  pose: ['pose'],
-  obb: ['obb'],
+  pose: ['pose', 'wand'],
+  obb: ['obb', 'wand'],
   other: [
     'rectangle',
     'polygon',
@@ -346,21 +367,33 @@ async function runWandSegment(points: WandPoint[]): Promise<WandHit[]> {
   }
 }
 
-/** 魔法棒给出的掩码落成一条标注。detect 项目要矩形，其余要多边形 */
+/** 落什么形状跟项目任务走：detect 是外接框，obb 是旋转框，pose 是人体框，其余是轮廓 */
+function wandCommitShape(): WandShape {
+  switch (store.config?.task || 'detect') {
+    case 'detect':
+      return 'rectangle';
+    case 'obb':
+      return 'obb';
+    case 'pose':
+      return 'pose';
+    default:
+      return 'polygon';
+  }
+}
+
+/** 魔法棒给出的掩码落成一条标注 */
 function wandHitToAnnotation(hit: WandHit): Annotation | null {
-  const isRect = (store.config?.task || 'detect') === 'detect';
-  const points = isRect
-    ? [
-        { x: hit.bbox[0], y: hit.bbox[1] },
-        { x: hit.bbox[2], y: hit.bbox[3] },
-      ]
-    : hit.polygon.map(([x, y]) => ({ x, y }));
-  if (points.length < (isRect ? 2 : 3)) return null;
+  const shape = wandCommitShape();
+  const points = hitPoints(hit, shape);
+  const need = shape === 'polygon' ? 3 : shape === 'obb' ? 4 : 2;
+  if (points.length < need) return null;
   return {
     id: crypto.randomUUID(),
-    annotationType: isRect ? 'rectangle' : 'polygon',
+    annotationType: shape,
     labelId: store.activeLabelId,
     points,
+    // 只给框，关键点由人放
+    ...(shape === 'pose' ? { keypoints: [] } : {}),
     locked: false,
     hidden: false,
     fromPredict: true,
@@ -507,6 +540,13 @@ function revertLastPredictBatch() {
 }
 
 
+/** 标签被新建或补过关键点槽位时的说法 */
+function seedNote(s: { name: string; slots: number; created: boolean }): string {
+  if (!s.created) return t('workspace.assistLabelGrown', { name: s.name, count: s.slots });
+  if (s.slots) return t('workspace.assistLabelCreated', { name: s.name, count: s.slots });
+  return t('workspace.assistLabelCreatedEmpty', { name: s.name });
+}
+
 /**
  * 配置弹窗中点击「预测」→ 用配置执行推理 → 结果添加为标注。
  *
@@ -525,6 +565,8 @@ async function handlePredictRun(config: PredictConfig, images: string[]) {
   let ok = 0;
   let added = 0;
   let skipped = 0;
+  let filtered = 0;
+  const seededLabels: { name: string; slots: number; created: boolean }[] = [];
   const failed: string[] = [];
 
   try {
@@ -545,12 +587,21 @@ async function handlePredictRun(config: PredictConfig, images: string[]) {
           // 撤销栈同样归那张图，见 writeRecordAnnotations
           const before = store.records.find(r => r.imageFilename === filename)?.annotations ?? [];
           // labelId 先解析成标签 id：命令存的是整表快照，边写边解析会让 redo 拿 uuid 当类别名
-          const predicted = store.resolvePredictionLabels(made.annotations);
+          const { annotations: predicted, seeded } = store.resolvePredictionLabels(
+            made.annotations,
+            config,
+          );
+          filtered += made.annotations.length - predicted.length;
+          for (const s of seeded) {
+            if (!seededLabels.some(x => x.name === s.name)) seededLabels.push(s);
+            else seededLabels[seededLabels.findIndex(x => x.name === s.name)] = s;
+          }
+          if (predicted.length === 0) continue;
           const merged = [...before, ...predicted];
           writeRecordAnnotations('predict', filename, before, merged);
           touched.push({ filename, before, after: merged });
           ok++;
-          added += made.annotations.length;
+          added += predicted.length;
         } catch (e) {
           failed.push(`${filename}: ${String(e)}`);
         }
@@ -561,12 +612,18 @@ async function handlePredictRun(config: PredictConfig, images: string[]) {
   }
 
   if (skipped > 0) toast.warning(t('workspace.assistSkipped', { count: skipped }, skipped));
+  if (filtered > 0) toast.info(t('workspace.assistFiltered', { count: filtered }, filtered));
+  const seedNotes = seededLabels.map(seedNote);
+  if (seedNotes.length > 0) toast.info(seedNotes.join('\n'));
   if (failed.length > 0) {
     toast.error(t('workspace.assistError', { error: failed.slice(0, 3).join('\n') }));
   }
 
   if (ok === 0) {
-    if (failed.length === 0) toast.info(t('workspace.assistNoResults'));
+    // 被过筛挡掉的不算「没识别到」，那句话会把人引去调阈值
+    if (failed.length === 0 && seedNotes.length === 0 && filtered === 0) {
+      toast.info(t('workspace.assistNoResults'));
+    }
     return;
   }
 
@@ -800,6 +857,28 @@ const pendingLabelIds = new Set<string>();
 let labelSyncFrame = 0;
 
 /**
+ * 摘掉画布上已经没有对应标注的形状。
+ *
+ * 删标签带删标注走的是 store 那条路，画布自己发现不了，要重进项目才消失。
+ * 只认带 annotationId 的节点：草图落库前没有这个属性，不会被误摘。
+ */
+function _pruneOrphanShapes() {
+  const layer = engineShapeLayer;
+  if (!layer) return;
+  const alive = new Set(store.currentAnnotations.map(a => a.id));
+  const stale: string[] = [];
+  layer.walk((node: any) => {
+    const annId = node.getAttr?.('annotationId') as string | undefined;
+    if (annId && !alive.has(annId)) stale.push(annId);
+  });
+  if (!stale.length) return;
+  // 别的图寄存的形状同样带着被删的标注，留着切回去还会挂旧节点
+  parkedShapes.clear();
+  for (const annId of stale) _removeShapeFromEngine(annId);
+  engine.stage.value?.batchDraw();
+}
+
+/**
  * 标签改了之后刷新画布上已落地的形状。
  *
  * 合帧 + 只刷受影响标签 + 一批共一张查找表：颜色选择器是拖动连发的，全量重推每条标注
@@ -817,6 +896,8 @@ function _refreshLabelDrivenShapes() {
     if (!engineShapeLayer) return;
     const ids = new Set(pendingLabelIds);
     pendingLabelIds.clear();
+
+    _pruneOrphanShapes();
 
     // pose 组的名字、颜色、骨架都来自标签定义，任何标签改动都整组重推
     if (!ids.size && !store.currentAnnotations.some(a => a.annotationType === 'pose')) return;
@@ -1030,7 +1111,13 @@ let poseTool: PoseRectTool | null = null;
 let wandTool: WandTool | null = null;
 
 /** 魔法棒的即时状态，画布下方那条提示跟着它走 */
-const wandState = ref<WandState>({ busy: false, points: [], preview: null });
+const wandState = ref<WandState>({
+  busy: false,
+  points: [],
+  preview: null,
+  hits: [],
+  selected: 0,
+});
 
 function wandCommit() {
   wandTool?.commit();
@@ -1038,6 +1125,10 @@ function wandCommit() {
 
 function wandReset() {
   wandTool?.reset();
+}
+
+function wandCycle(delta: number) {
+  wandTool?.cycle(delta);
 }
 
 /**
@@ -1125,6 +1216,7 @@ function handleContainerReady(el: HTMLDivElement) {
     onStateChange: s => {
       wandState.value = s;
     },
+    commitShape: wandCommitShape,
   });
   engine.registerTool('wand', wandTool);
 
@@ -2289,6 +2381,13 @@ function handleKeyDown(e: KeyboardEvent) {
     (matchShortcut(e, shortcuts.selectAll) || matchShortcut(e, shortcuts.escape))
   ) {
     return;
+  }
+
+  // 魔法棒的键归工具自己。业务分派器不退让的话，用户在面板里把这些键绑给别的动作，
+  // 按一下两边各触发一次
+  if (store.activeDrawTool === 'wand' && wandTool) {
+    const owned = Object.keys(wandTool.keyBindings).some(c => matchShortcut(e, c));
+    if (owned) return;
   }
 
   // ---- 剪贴板 ----
@@ -3630,17 +3729,57 @@ onUnmounted(() => {
         <AnnotationCanvas :ruler-config="rulerConfig" @container-ready="handleContainerReady" />
         <TaskLockMask v-if="currentImageLocked" :label="t('workspace.assistRunning')" />
 
-        <!-- 魔法棒提示条：手势说明与落盘按钮都在这，不用记快捷键 -->
+        <!-- 魔法棒提示条：状态与落盘按钮都在这，手势说明收进 tooltip，条子只占一行 -->
         <div
           v-if="store.activeDrawTool === 'wand'"
-          class="pointer-events-none absolute bottom-3 left-1/2 z-[40] flex -translate-x-1/2 items-center gap-3 rounded-full border bg-card/95 px-3 py-1.5 text-[11px] text-muted-foreground shadow-sm"
+          class="pointer-events-none absolute bottom-3 left-1/2 z-[40] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border bg-card/95 px-2 py-1.5 text-[11px] text-muted-foreground shadow-sm"
         >
-          <span>{{ t('workspace.wand.hint') }}</span>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  class="pointer-events-auto h-6 w-6 p-0"
+                  :aria-label="t('workspace.wand.helpLabel')"
+                  @pointerdown.stop
+                >
+                  <CircleHelpIcon class="size-3" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top">{{ t('workspace.wand.hint') }}</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
           <span v-if="wandState.busy" class="flex items-center gap-1 text-foreground">
             <Loader2Icon class="size-3 animate-spin" />
             {{ t('workspace.wand.working') }}
           </span>
           <template v-else-if="wandState.preview">
+            <span v-if="wandState.hits.length > 1" class="flex items-center gap-1 text-foreground">
+              <Button
+                size="xs"
+                variant="ghost"
+                class="pointer-events-auto h-6 w-6 p-0"
+                @pointerdown.stop
+                @click="wandCycle(-1)"
+              >
+                <ChevronLeftIcon class="size-3" />
+              </Button>
+              <span class="tabular-nums">
+                {{ t('workspace.wand.candidates') }} {{ wandState.selected + 1 }}/{{
+                  wandState.hits.length
+                }}
+              </span>
+              <Button
+                size="xs"
+                variant="ghost"
+                class="pointer-events-auto h-6 w-6 p-0"
+                @pointerdown.stop
+                @click="wandCycle(1)"
+              >
+                <ChevronRightIcon class="size-3" />
+              </Button>
+            </span>
             <Button
               size="xs"
               class="pointer-events-auto h-6"
@@ -3662,6 +3801,7 @@ onUnmounted(() => {
           <span v-else-if="wandState.points.length" class="text-foreground">
             {{ t('workspace.wand.noHit') }}
           </span>
+          <span v-else class="text-foreground">{{ t('workspace.wand.hintShort') }}</span>
         </div>
       </main>
 

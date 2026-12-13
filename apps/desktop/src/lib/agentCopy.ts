@@ -26,6 +26,10 @@ const OUT = {
     'Annotation {id} on {image} is locked. While it is locked only {allowed} can change, and this call asked for {refused}. Unlock it first or ask the user',
   labelAdded: 'Added label {name} (id {id})',
   labelAddedKeypoints: 'Added label {name} (id {id}) with {count} keypoint definitions',
+  labelCreated: 'Created label {name} with {count} keypoint slot(s), numbered for now',
+  labelCreatedEmpty:
+    'Created label {name}, but it has no keypoint slots: add them in the keypoint panel before placing keypoints',
+  labelGrown: 'Label {name} extended to {count} keypoint slot(s), new ones numbered for now',
   labelRenamed: 'Label {id} set to {name} / {color}',
   labelRenamedKeypoints:
     'Label {id} set to {name} / {color}, keypoint definitions replaced with {count}',
@@ -47,14 +51,18 @@ const OUT = {
   predictRoute: 'Provider: {route}',
   predictNone: '{image}: nothing detected',
   predictAdded: '{image}: added {count}',
+  predictFiltered: '{count} dropped by the result filter the user configured; leave them out',
   predictSkipped: 'Skipped {count} with invalid geometry',
   predictFailed: 'Errors: {list}',
   segmentNone: '{image}: no instance of {prompt}',
   segmentAdded: '{image}: added {count} for {prompt}',
+  segmentUnusable: '{image}: found {count} for {prompt}, none could become annotations',
   segmentCount: '{image}: {count} instance(s) of {prompt}',
   segmentPack: 'Segmentation model pack: {value}',
+  segmentTaskUnsupported:
+    'This project is a {task} task with no fixed annotation shape. Segmentation results can only land in a detect / segment / obb / pose project',
   packNotConfigured:
-    'No segmentation model pack is configured. Ask the user to register one in the model packs dialog first',
+    'No segmentation model pack is configured, so this tool cannot run. Read the coordinates off the image yourself and place them with annotation_add, or ask the user to register a model pack when exact masks are needed',
   denied: 'The user declined this change',
   askedDetail: 'This change needed a confirmation: {name}',
 } as const;
@@ -85,6 +93,16 @@ const ARG = {
   keypointNeedsXY: 'keypoints need numeric x and y',
   pointCountWrong:
     '{type} points must be {rule}, got {count}. Follow the annotation_type and points contract listed for {types}',
+  typeUnknown: 'Unknown annotation_type "{type}". The supported types are {types}',
+  typeNotForTask:
+    'Project task {task} holds {types} annotations, not {type}. Never reshape another type to pass this check',
+  keypointsWrongType: 'keypoints belong to pose annotations only, this one is {type}',
+  keypointsOverDefs:
+    'Label {label} has {defs} keypoint slot(s) but this call gave {count}. keypoints line up with keypoint_defs by index, so give at most {defs}, or add the missing definitions first',
+  keypointDefsWrongTask:
+    'keypoint_defs and skeleton belong to a pose project only, this one is {task}',
+  labelNeedsKeypointDefs:
+    'A label in a {task} project needs keypoint_defs: name every point of the object and let skeleton connect them',
   zeroArea:
     'The two diagonal corners of {type} enclose no area: ({ax}, {ay}) and ({bx}, {by}). Both axes need a span, and coordinates are original image pixels, not 0-1',
   'rule.diagonal': 'the two diagonal corners',

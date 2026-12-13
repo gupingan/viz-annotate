@@ -194,7 +194,7 @@ async function setCardLayout(value: string) {
             v-for="opt in themeOptions"
             :key="opt.value"
             :value="opt.value"
-            class="h-auto flex-1 flex-col gap-2 py-3 data-[state=on]:border-primary data-[state=on]:bg-primary/10"
+            class="h-auto flex-1 flex-col gap-2 py-3"
           >
             <ThemePreview :theme="opt.value" />
             <span class="text-xs font-medium">{{ t(opt.labelKey) }}</span>

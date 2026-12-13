@@ -35,7 +35,7 @@ def detect_pose(image_path: str, labels: list[str]) -> list[dict]:
             x1, y1, x2, y2 = r.boxes.xyxy[i].tolist()
             bbox = [round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1)]
 
-            # keypoints.data → (N_kpts, 3): [x, y, visible]
+            # keypoints.data → (N_kpts, 3): [x, y, conf]
             kpts = [
                 [round(k[0], 1), round(k[1], 1), round(k[2], 1)]
                 for k in r.keypoints.data[i].tolist()

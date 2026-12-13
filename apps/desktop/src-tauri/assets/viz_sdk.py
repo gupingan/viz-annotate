@@ -15,7 +15,7 @@ Viz Python SDK
     - 分割（polygon）：        {"label_name": "cat",   "polygon": [[x1,y1], [x2,y2], ...]}
     - 旋转目标检测（obb）：    {"label_name": "ship",  "obb": [x1,y1,x2,y2,x3,y3,x4,y4]}
                               {"label_name": "ship",  "obb": [cx,cy,w,h,angle]}
-    - 姿态估计（keypoints）：  {"label_name": "person", "bbox": [...], "keypoints": [[x,y,v], ...]}
+    - 姿态估计（keypoints）：  {"label_name": "person", "bbox": [...], "keypoints": [[x,y,conf], ...]}
 
 所有字段均可同时提供，后端全部保留，前端按项目任务类型选择使用哪个字段。
 缺失的 bbox 会从 polygon 或 obb 自动推导。
@@ -57,12 +57,12 @@ def submit(results: list[dict]) -> None:
             旋转目标检测（中心+尺寸+角度）：
                 {"label_name": str, "obb": [cx, cy, w, h, angle]}
             姿态估计：
-                {"label_name": str, "bbox": [...], "keypoints": [[x,y,visible], ...]}
+                {"label_name": str, "bbox": [...], "keypoints": [[x,y,conf], ...]}
 
             - bbox 为像素坐标 [x1, y1, x2, y2]。
             - polygon 为像素坐标顶点数组（≥3 个点）。
             - obb 四角点为 8 个浮点数，或 [cx,cy,w,h,angle] 5 个浮点数（angle 为弧度）。
-            - keypoints 为 [[x, y, visible], ...]（visible: 0=不可见, 1=遮挡, 2=可见）。
+            - keypoints 为 [[x, y, conf], ...]（conf 为该点的置信度 0~1）。
             - confidence 可选（默认 1.0）。
             - 所有字段均可同时提供，后端全部保留，前端按项目任务类型选择使用哪个字段。
     """

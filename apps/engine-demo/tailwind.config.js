@@ -47,6 +47,8 @@ export default {
       },
       transitionTimingFunction: {
         spring: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+        /* 过冲比 spring 弱一档：过冲量按位移放大，滑块滑到两端会冲出控件 */
+        'spring-soft': 'cubic-bezier(0.34, 1.22, 0.64, 1)',
         standard: 'cubic-bezier(0.2, 0, 0, 1)',
         exit: 'cubic-bezier(0.4, 0, 1, 1)',
       },

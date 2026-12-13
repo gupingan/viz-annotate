@@ -5,7 +5,7 @@
  * 盖在右侧区上而不是挤开它：右侧区照常布局，面板浮在上面，关掉就回到原样。
  * 宽度记在 settings 的 `workspace.panel.agentWidth`，与左右侧区同等待遇。
  */
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   Button,
@@ -94,11 +94,24 @@ function resetWidth() {
   void appStore.persistSettings();
 }
 
-/** 配置与工具清单各读一次，四个页签都从 store 取 */
+/** 配置读一次，四个页签都从 store 取 */
 onMounted(() => {
   void agent.loadConfig();
-  void agent.loadTools();
 });
+
+/**
+ * 工具清单每次打开都重取。
+ *
+ * 面板是 v-show，挂载只发生一次，只在那时取的话，后端还没起来或换过版本，
+ * 这一份就永远停在旧的上。
+ */
+watch(
+  () => agent.panelVisible,
+  visible => {
+    if (visible) void agent.loadTools();
+  },
+  { immediate: true },
+);
 
 const tabs = computed(() => [
   { value: 'session', label: t('agent.tabs.session') },

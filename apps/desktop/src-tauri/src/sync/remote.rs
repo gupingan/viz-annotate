@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::{
     AgentConfig, AgentModel, AgentPermissions, AppSettings, LabelDef, Locale, PredictCommon,
-    PredictConfig, ProjectConfig, PythonScriptConfig, SegmentConfig, ShortcutConfig, SyncProvider,
+    PredictConfig, ProjectConfig, PythonScriptConfig, SegmentConfig, SegmentPrompt, ShortcutConfig,
+    SyncProvider,
     SyncProviders, Task, Theme, UltralyticsApiConfig, WorkspaceSettings, YoloOnnxConfig,
 };
 
@@ -143,6 +144,13 @@ pub struct PredictCommonRemote {
     pub seg_simplify: f32,
     pub label_mapping: HashMap<String, String>,
     pub class_names: HashMap<String, String>,
+    #[serde(default = "default_result_filter")]
+    pub result_filter: String,
+}
+
+/// 老云端配置没有这个字段，`#[derive(Default)]` 给的是空串
+fn default_result_filter() -> String {
+    "all".to_string()
 }
 
 /// 只有输入尺寸上云，模型路径是本机的。
@@ -171,12 +179,25 @@ pub struct PythonScriptRemote {
     pub code: String,
 }
 
+/// 一条概念提示的云端形态。
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct SegmentPromptRemote {
+    pub text: String,
+    pub label: String,
+}
+
 /// 引用与提示都上云。包本身是本机登记的，换台机器查不到就在那边重登记一次。
+///
+/// `text_prompt` / `label` 是只认单条提示的老字段。收下时并进 `prompts`，
+/// 写出去时同步填一份，两端版本不一致时谁都不丢提示。
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
 pub struct SegmentRemote {
     pub pack_id: String,
+    pub prompts: Vec<SegmentPromptRemote>,
     pub text_prompt: String,
     pub label: String,
 }
@@ -196,6 +217,16 @@ pub struct PredictConfigRemote {
 
 impl From<&PredictConfig> for PredictConfigRemote {
     fn from(c: &PredictConfig) -> Self {
+        let first = c
+            .segment
+            .prompts
+            .iter()
+            .find(|p| !p.text.trim().is_empty())
+            .map(|p| SegmentPromptRemote {
+                text: p.text.clone(),
+                label: p.label.clone(),
+            })
+            .unwrap_or_default();
         Self {
             version: c.version,
             backend: c.backend.clone(),
@@ -205,6 +236,7 @@ impl From<&PredictConfig> for PredictConfigRemote {
                 seg_simplify: c.common.seg_simplify,
                 label_mapping: c.common.label_mapping.clone(),
                 class_names: c.common.class_names.clone(),
+                result_filter: c.common.result_filter.clone(),
             },
             yolo_onnx: YoloOnnxRemote {
                 input_size: c.yolo_onnx.input_size,
@@ -221,8 +253,18 @@ impl From<&PredictConfig> for PredictConfigRemote {
             },
             segment: SegmentRemote {
                 pack_id: c.segment.pack_id.clone(),
-                text_prompt: c.segment.text_prompt.clone(),
-                label: c.segment.label.clone(),
+                prompts: c
+                    .segment
+                    .prompts
+                    .iter()
+                    .map(|p| SegmentPromptRemote {
+                        text: p.text.clone(),
+                        label: p.label.clone(),
+                    })
+                    .collect(),
+                // 老字段同步写第一条有效提示，老客户端那边不至于整个空掉
+                text_prompt: first.text,
+                label: first.label,
             },
         }
     }
@@ -248,6 +290,7 @@ impl PredictConfigRemote {
                 seg_simplify: self.common.seg_simplify,
                 class_names: self.common.class_names,
                 label_mapping: self.common.label_mapping,
+                result_filter: self.common.result_filter,
             },
             yolo_onnx: YoloOnnxConfig {
                 model_path,
@@ -265,10 +308,31 @@ impl PredictConfigRemote {
                 code: self.python_script.code,
                 script_path,
             },
-            segment: SegmentConfig {
-                pack_id: self.segment.pack_id,
-                text_prompt: self.segment.text_prompt,
-                label: self.segment.label,
+            segment: {
+                let SegmentRemote {
+                    pack_id,
+                    prompts,
+                    text_prompt,
+                    label,
+                } = self.segment;
+                let mut rows: Vec<SegmentPrompt> = prompts
+                    .into_iter()
+                    .map(|p| SegmentPrompt {
+                        text: p.text,
+                        label: p.label,
+                    })
+                    .collect();
+                // 老客户端只发得出单条提示，prompts 为空时拿它兜底
+                if rows.is_empty() && !text_prompt.trim().is_empty() {
+                    rows.push(SegmentPrompt {
+                        text: text_prompt,
+                        label,
+                    });
+                }
+                SegmentConfig {
+                    pack_id,
+                    prompts: rows,
+                }
             },
         }
     }

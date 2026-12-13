@@ -3,14 +3,16 @@ import { cva } from 'class-variance-authority';
 
 export { default as Toggle } from './Toggle.vue';
 
+/**
+ * 分段格子。选中块由 ToggleGroup 画在下面滑动，这里只管文字与悬停。
+ *
+ * 选中态认 aria-pressed，不认 data-state：reka 的 Toggle 和 TooltipTrigger 都写
+ * data-state，格子套了提示时后者覆盖前者，选中样式连同滑块一起丢。
+ */
 export const toggleVariants = cva(
-  'hover:text-foreground aria-pressed:bg-active focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive data-[state=on]:bg-active hover:bg-hover focus-visible:ring-3 text-foreground-subtle inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-lg text-sm font-medium outline-none transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg:not([class*=size-])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0',
+  'text-foreground-subtle hover:bg-hover hover:text-foreground aria-pressed:text-primary-foreground aria-pressed:hover:bg-transparent focus-visible:ring-ring/50 focus-visible:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-lg text-sm font-medium outline-none transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg:not([class*=size-])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0',
   {
     variants: {
-      variant: {
-        default: 'bg-transparent',
-        outline: 'border-border hover:bg-hover border bg-transparent',
-      },
       size: {
         default:
           'h-8 min-w-8 px-2.5 has-[[data-icon=inline-end]]:pr-2 has-[[data-icon=inline-start]]:pl-2',
@@ -19,7 +21,6 @@ export const toggleVariants = cva(
       },
     },
     defaultVariants: {
-      variant: 'default',
       size: 'default',
     },
   },

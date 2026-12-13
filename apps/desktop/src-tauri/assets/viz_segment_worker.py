@@ -11,10 +11,23 @@ import json
 import sys
 import traceback
 
+
+def _use_utf8():
+    """Windows 下子进程 stdio 默认跟系统代码页走（中文机器是 GBK），统一成 UTF-8。"""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", newline="\n")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
+_use_utf8()
+
 PROTOCOL = 1
 
-# 单次返回的实例上限，够人挑又不至于把 stdio 撑爆
-MAX_INSTANCES = 64
+# 点提示一次给几个候选。人从里面挑一个，给多了翻不动。
+# 概念短语那条路不截断：掩码在截断之前就已经算出来了，砍掉只会让标注凭空少
+POINT_CANDIDATES = 3
 
 
 def _reply(payload):
@@ -30,20 +43,89 @@ def _fail(req, code, message):
     _reply({"id": req.get("id"), "ok": False, "error": {"code": code, "message": message}})
 
 
-def rle_encode(mask):
-    """二值掩码 → 行优先游程。counts[0] 是开头的背景游程长度，之后背景/前景交替。"""
+def _to_numpy(t):
+    """torch 张量转 numpy。bfloat16 没有 numpy 对应类型，先降成 float32。"""
+    import torch
+
+    if isinstance(t, torch.Tensor):
+        t = t.detach()
+        if t.dtype == torch.bfloat16:
+            t = t.float()
+        return t.cpu().numpy()
     import numpy as np
 
-    flat = np.asarray(mask, dtype=np.uint8).reshape(-1)
+    return np.asarray(t)
+
+
+def _to_bf16(model):
+    """实数浮点张量转 bfloat16。complex 缓冲是 RoPE 用的，`.to(bfloat16)` 会把它们裁成实数。"""
+    import torch
+
+    for _, tensor in list(model.named_parameters()) + list(model.named_buffers()):
+        if tensor.dtype.is_floating_point and not tensor.dtype.is_complex:
+            tensor.data = tensor.data.to(torch.bfloat16)
+
+
+_LAYER_INPUTS_ALIGNED = False
+
+
+def _align_layer_inputs():
+    """Linear/Conv 的输入对齐到权重 dtype。
+
+    sam3 里有写死 fp32 的运行时张量（位置编码等），权重转 bfloat16 后会和它们对不上。
+    """
+    global _LAYER_INPUTS_ALIGNED
+    if _LAYER_INPUTS_ALIGNED:
+        return
+    _LAYER_INPUTS_ALIGNED = True
+
+    import torch
+    import torch.nn as nn
+
+    def wrap(layer, original):
+        def forward(self, input, *rest, **kwargs):
+            weight = self.weight
+            if (
+                isinstance(input, torch.Tensor)
+                and input.dtype.is_floating_point
+                and input.dtype != weight.dtype
+            ):
+                input = input.to(weight.dtype)
+            return original(self, input, *rest, **kwargs)
+
+        return forward
+
+    nn.Linear.forward = wrap(nn.Linear, nn.Linear.forward)
+    nn.Conv2d.forward = wrap(nn.Conv2d, nn.Conv2d.forward)
+
+
+def _to_mask_batch(t):
+    """批量掩码统一成 [N, H, W]。分割通路带一个通道维 [N,1,H,W]，取点通路没有。"""
+    array = _to_numpy(t).astype(bool)
+    return array.reshape(array.shape[0], array.shape[-2], array.shape[-1])
+
+
+def rle_encode(mask):
+    """二值掩码 → 行优先游程。counts[0] 是开头的背景游程长度，之后背景/前景交替。
+
+    只收二维掩码。宿主按 size 的两个数之积解码 counts。
+    """
+    import numpy as np
+
+    array = np.asarray(mask, dtype=np.uint8)
+    if array.ndim != 2:
+        raise ValueError(f"mask must be 2-D, got shape {array.shape}")
+    height, width = array.shape
+    flat = array.reshape(-1)
     if flat.size == 0:
-        return {"size": [int(mask.shape[0]), int(mask.shape[1])], "counts": []}
+        return {"size": [int(height), int(width)], "counts": []}
     changes = np.flatnonzero(np.diff(flat)) + 1
     runs = np.diff(np.concatenate(([0], changes, [flat.size])))
     counts = [int(x) for x in runs]
     # 首像素是前景时补一条零长度的背景游程，保证 counts[0] 永远是背景
     if flat[0] == 1:
         counts = [0] + counts
-    return {"size": [int(mask.shape[0]), int(mask.shape[1])], "counts": counts}
+    return {"size": [int(height), int(width)], "counts": counts}
 
 
 class Engine:
@@ -105,20 +187,40 @@ class Engine:
         if not model_path:
             raise ValueError("model path is empty")
 
+        import contextlib
+        import io
+
         import torch
         from sam3.model_builder import build_sam3_image_model
 
         device = "cuda" if torch.cuda.is_available() else "cpu"
+        use_bf16 = device == "cuda"
         # load_from_HF=False：权重一律用用户自备的那个文件，运行期不联网
-        self.model = build_sam3_image_model(
-            checkpoint_path=model_path,
-            load_from_HF=False,
-            enable_inst_interactivity=True,
-            device=device,
-        )
-        from sam3.model.sam3_image_processor import Sam3Processor
+        # sam3 加载权重时会往 stdout 打 missing keys，stdout 是协议通道，接走转 stderr
+        captured = io.StringIO()
+        with contextlib.redirect_stdout(captured):
+            # 权重先在 CPU 转 bfloat16 再上 GPU：转完才搬，显存里只有一份
+            self.model = build_sam3_image_model(
+                checkpoint_path=model_path,
+                load_from_HF=False,
+                enable_inst_interactivity=True,
+                device="cpu" if use_bf16 else device,
+            )
+            if use_bf16:
+                _to_bf16(self.model)
+                self.model = self.model.to(device)
+            from sam3.model.sam3_image_processor import Sam3Processor
 
-        self.processor = Sam3Processor(model=self.model, device=device)
+            self.processor = Sam3Processor(model=self.model, device=device)
+        if use_bf16:
+            _align_layer_inputs()
+            # transform 末尾写死 float32，出口再降一次才与权重同型
+            inner = self.processor.transform
+            self.processor.transform = lambda img: inner(img).to(torch.bfloat16)
+        noise = captured.getvalue().strip()
+        if noise:
+            sys.stderr.write(noise + "\n")
+            sys.stderr.flush()
         self.kind = kind
         self.model_path = model_path
         self.states.clear()
@@ -163,36 +265,39 @@ class Engine:
             "height": int(state["original_height"]),
         }
 
-    def segment_text(self, image_id, image_path, text, threshold, max_instances):
+    def segment_text(self, image_id, image_path, text, threshold, need_mask):
+        """概念短语 → 该概念的全部实例。
+
+        一条提示只认一个概念短语，多个概念要分开问。
+        `need_mask` 为假时只回分数与外接框：数个数用不上掩码，摊开再编码纯属白花。
+        """
         import numpy as np
 
         state = self._state(image_id, image_path)
-        self.processor.set_confidence_threshold(float(threshold), state)
+        # 阈值只需在下一次前向里生效；带上 state 会把 grounding 重跑一遍
+        self.processor.set_confidence_threshold(float(threshold))
         state = self.processor.set_text_prompt(text, state)
         masks = state.get("masks")
         if masks is None:
             return {"hits": [], "total": 0}
         boxes = state.get("boxes")
         scores = state.get("scores")
-        masks_np = masks.detach().cpu().numpy().astype(bool)
-        boxes_np = boxes.detach().cpu().numpy() if boxes is not None else None
-        scores_np = scores.detach().cpu().numpy() if scores is not None else None
+        total = int(masks.shape[0])
+        masks_np = _to_mask_batch(masks) if need_mask else None
+        boxes_np = _to_numpy(boxes) if boxes is not None else None
+        scores_np = _to_numpy(scores) if scores is not None else None
 
         hits = []
-        order = (
-            np.argsort(-scores_np)
-            if scores_np is not None
-            else np.arange(masks_np.shape[0])
-        )
-        for i in order[: max(1, int(max_instances))]:
+        order = np.argsort(-scores_np) if scores_np is not None else np.arange(total)
+        for i in order:
             hit = {"score": float(scores_np[i]) if scores_np is not None else 1.0}
-            hit["mask"] = rle_encode(masks_np[i])
+            if masks_np is not None:
+                hit["mask"] = rle_encode(masks_np[i])
             if boxes_np is not None:
                 x0, y0, x1, y1 = [float(v) for v in boxes_np[i]]
                 hit["bbox"] = [x0, y0, x1, y1]
             hits.append(hit)
-        # total 是模型给出的实例总数，hits 只是排在前面的那几条
-        return {"hits": hits, "total": int(masks_np.shape[0])}
+        return {"hits": hits, "total": total}
 
     def segment_points(self, image_id, image_path, points, multimask, max_instances):
         """点提示出单个实例。points: [[x, y, positive], ...]，像素坐标。"""
@@ -209,8 +314,8 @@ class Engine:
             point_labels=labels,
             multimask_output=bool(multimask),
         )
-        masks_np = np.asarray(masks).astype(bool)
-        iou_np = np.asarray(iou).reshape(-1)
+        masks_np = _to_mask_batch(masks)
+        iou_np = _to_numpy(iou).reshape(-1)
         hits = []
         for i in range(min(masks_np.shape[0], max(1, int(max_instances)))):
             ys, xs = np.nonzero(masks_np[i])
@@ -254,7 +359,7 @@ def handle(req):
                 req["imagePath"],
                 req["text"],
                 req.get("threshold", 0.5),
-                req.get("maxInstances", MAX_INSTANCES),
+                bool(req.get("needMask", True)),
             ),
         )
     elif cmd == "segment-points":
@@ -266,7 +371,7 @@ def handle(req):
                 req["imagePath"],
                 req.get("points", []),
                 req.get("multimask", True),
-                req.get("maxInstances", MAX_INSTANCES),
+                req.get("maxInstances", POINT_CANDIDATES),
             ),
         )
     elif cmd == "unload":

@@ -1,13 +1,13 @@
 /// YOLO Pose 后处理：bbox + keypoints。
 ///
 /// 模型输出格式: `[1, 4+1+nk*3, N]` (v8/v11 raw) 或 Post-NMS `[1, N, 7+nk*3]`
-/// 其中每个 keypoint 占 3 列: `[x, y, visibility_raw]`
+/// 其中每个 keypoint 占 3 列: `[x, y, conf]`
 ///
 /// 流程与 ultralytics `PosePredictor.construct_result` 一致：
 /// 1. NMS（复用 detect 的 NMS 逻辑）
 /// 2. 提取 keypoints 列
 /// 3. 关键点坐标 unletterbox 到原图
-/// 4. visibility_raw 保留原始置信度（0~1），由前端映射为 0/1/2
+/// 4. conf 保留原始置信度（0~1），由前端映射为 0/1/2
 use super::common::{RawOutput, transpose, unletterbox};
 
 /// Pose 检测结果
@@ -18,7 +18,7 @@ pub struct PoseDetection {
     pub y2: f32,
     pub confidence: f32,
     pub class_id: usize,
-    /// 关键点 `[[x, y, visibility], ...]`，原图像素坐标，visibility 为原始置信度 0~1
+    /// 关键点 `[[x, y, conf], ...]`，原图像素坐标，conf 为该点置信度 0~1
     pub keypoints: Vec<[f32; 3]>,
 }
 
@@ -80,14 +80,14 @@ pub fn yolo_pose_postprocess(
             let (ox1, oy1) = unletterbox(cx - hw, cy - hh, scale, pad_x, pad_y, orig_wf, orig_hf);
             let (ox2, oy2) = unletterbox(cx + hw, cy + hh, scale, pad_x, pad_y, orig_wf, orig_hf);
 
-            // 提取关键点并 unletterbox（保留原始 visibility 置信度 0~1）
+            // 提取关键点并 unletterbox（conf 保留 0~1 置信度）
             let mut keypoints = Vec::with_capacity(nk);
             for k in 0..nk {
                 let kx = transposed[base + 5 + k * 3];
                 let ky = transposed[base + 5 + k * 3 + 1];
-                let vis_raw = transposed[base + 5 + k * 3 + 2];
+                let kpt_conf = transposed[base + 5 + k * 3 + 2];
                 let (okx, oky) = unletterbox(kx, ky, scale, pad_x, pad_y, orig_wf, orig_hf);
-                keypoints.push([okx, oky, vis_raw]);
+                keypoints.push([okx, oky, kpt_conf]);
             }
 
             Some(PoseDetection {

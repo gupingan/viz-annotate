@@ -674,7 +674,7 @@ function hoverRaw(idx: number): void {
                   class="size-2.5 shrink-0 rounded-full"
                   :style="{ background: store.getLabelColor(single.labelId) }"
                 />
-                <span>{{
+                <span class="min-w-0 truncate">{{
                   store.getLabelName(single.labelId) || t('workspace.detail.noLabel')
                 }}</span>
               </div>

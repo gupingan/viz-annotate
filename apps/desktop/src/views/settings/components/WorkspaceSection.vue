@@ -199,7 +199,7 @@ function onIndicatorColorReset() {
             v-for="id in allPresetIds"
             :key="id"
             :value="id"
-            class="h-auto flex-1 flex-col gap-2 py-3 data-[state=on]:border-primary data-[state=on]:bg-primary/10"
+            class="h-auto flex-1 flex-col gap-2 py-3"
           >
             <LayoutPanelPreview
               :left_layout="

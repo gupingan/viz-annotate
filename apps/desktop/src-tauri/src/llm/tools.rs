@@ -113,9 +113,9 @@ fn prompt_prop(zh: bool) -> serde_json::Value {
     json!({
         "type": "string",
         "description": (if zh {
-            "概念短语，短名词即可，例如 person / 红细胞。说得越具体越准"
+            "一次只写一个概念短语，例如 person / 红细胞。多个概念要分开各调一次：person and bus 这种写法只会匹配到其中一个"
         } else {
-            "A short noun phrase, e.g. person / red blood cell. More specific works better"
+            "One concept phrase per call, e.g. person / red blood cell. Ask once per concept — something like \"person and bus\" only matches one of them"
         }),
     })
 }
@@ -125,9 +125,9 @@ fn label_prop(zh: bool) -> serde_json::Value {
     json!({
         "type": "string",
         "description": (if zh {
-            "新标注用的标签名。留空就拿概念短语当标签名，标签不存在会新建"
+            "新标注用的标签名。留空就拿概念短语当标签名，标签不存在会新建；pose 项目建出来的标签没有关键点槽，要在这些框上放关键点就先用 label_add 带着关键点定义建好"
         } else {
-            "Label name for the new annotations. Empty uses the concept prompt, and an unknown name creates the label"
+            "Label name for the new annotations. Empty uses the concept prompt, and an unknown name creates the label. In a pose project the new label comes with no keypoint slots, so create it with label_add and keypoint definitions first when you want to place keypoints on these boxes"
         }),
     })
 }
@@ -587,9 +587,9 @@ pub fn specs_for(zh: bool) -> Vec<ToolSpec> {
         ToolSpec {
             name: TOOL_SEGMENT_IMAGE.into(),
             description: (if zh {
-                "按概念短语找出图里的所有实例，每条切出来追加为一条标注。只追加不覆盖，人工标的原样留着。没配分割模型时会直接说清楚"
+                "按概念短语找出图里的所有实例，逐条落成该任务类型的标注：detect 落外接矩形、segment 落轮廓、obb 落最小外接旋转矩形、pose 落外接框当人体框。只追加不覆盖，人工标的原样留着。它同时是定位手段：pose 项目先用它拿准框，再用 annotation_add 在框里放关键点；obb 折出来的四个角就是旋转框本身。没配分割模型不会中断会话，改用 predict_run 或自己读坐标走 annotation_add"
             } else {
-                "Find every instance of a concept in the image and append each one as an annotation. It appends instead of overwriting, so hand-made annotations stay as they are. With no segmentation model configured the result says so"
+                "Find every instance of a concept and append each one in this project's annotation type: detect gets the bounding box, segment the outline, obb the tight rotated box, pose the bounding box as the body box. It appends instead of overwriting, so hand-made annotations stay as they are. It doubles as a locator: in a pose project take the tight box first, then place keypoints inside it with annotation_add; for obb the four folded corners are the rotated box itself. Without a segmentation model the session is not interrupted, so fall back to predict_run or read coordinates yourself and use annotation_add"
             })
                 .into(),
             input_schema: json!({
@@ -606,9 +606,9 @@ pub fn specs_for(zh: bool) -> Vec<ToolSpec> {
         ToolSpec {
             name: TOOL_COUNT_INSTANCES.into(),
             description: (if zh {
-                "数一数图里有几个这个概念的实例，不动任何标注。想知道要不要动手，先用这件问一遍"
+                "数一数图里有几个这个概念的实例，不动任何标注。想知道要不要动手，先用这件问一遍。没配分割模型时会直接说清楚"
             } else {
-                "Count how many instances of a concept the image contains, without touching any annotation. Ask this one first when deciding whether to act"
+                "Count how many instances of a concept the image contains, without touching any annotation. Ask this one first when deciding whether to act. With no segmentation model configured the result says so"
             })
                 .into(),
             input_schema: json!({
@@ -684,6 +684,34 @@ mod tests {
         }
         let read = list.iter().find(|i| i.name == TOOL_ANNOTATION_READ).unwrap();
         assert_eq!(read.permission, None, "只读不该要权限");
+    }
+
+    /// 界面工具页列的就是这一串，改工具清单先改这里，别让新工具悄悄缺席
+    #[test]
+    fn tool_names_are_pinned() {
+        let mut names: Vec<String> = infos_for(true).into_iter().map(|i| i.name).collect();
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                "annotation_add",
+                "annotation_patch",
+                "annotation_read",
+                "annotation_remove",
+                "count_instances",
+                "export_data",
+                "image_delete",
+                "image_list",
+                "image_open",
+                "label_add",
+                "label_delete",
+                "label_rename",
+                "predict_run",
+                "revert_changes",
+                "segment_image",
+                "sync_push",
+            ]
+        );
     }
 
     /// 每件工具都要有 schema 与描述，缺一样模型就照着猜

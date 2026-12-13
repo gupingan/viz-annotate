@@ -22,14 +22,15 @@ const delegatedProps = reactiveOmit(props, 'class');
     v-bind="delegatedProps"
     :class="
       cn(
-        'flex touch-none select-none p-px transition-colors data-[orientation=horizontal]:h-2.5 data-[orientation=vertical]:h-full data-[orientation=vertical]:w-2.5 data-[orientation=horizontal]:flex-col data-[orientation=horizontal]:border-t data-[orientation=vertical]:border-l data-[orientation=horizontal]:border-t-transparent data-[orientation=vertical]:border-l-transparent',
+        'flex touch-none select-none transition-colors data-[orientation=horizontal]:h-1.5 data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5 data-[orientation=horizontal]:flex-col',
         props.class,
       )
     "
   >
+    <!-- 与 tailwind.css 的 ::-webkit-scrollbar 同为 6px，两处要一起改 -->
     <ScrollAreaThumb
       data-slot="scroll-area-thumb"
-      class="bg-border/10 relative flex-1 rounded-full"
+      class="relative flex-1 rounded-full bg-[var(--scrollbar-thumb)] transition-colors hover:bg-[var(--scrollbar-thumb-hover)]"
     />
   </ScrollAreaScrollbar>
 </template>

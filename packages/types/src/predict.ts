@@ -14,9 +14,18 @@ export interface PredictResult {
   polygon?: [number, number][];
   /** 旋转边界框 `[cx, cy, w, h, angle]`（像素坐标 + 弧度），预留 OBB 任务 */
   obb?: number[];
-  /** 关键点坐标 `[[x, y, visible], ...]`（像素坐标），预留 Pose 任务 */
+  /** 关键点坐标 `[[x, y, conf], ...]`（像素坐标 + 该点置信度 0~1），预留 Pose 任务 */
   keypoints?: [number, number, number][];
 }
+
+/**
+ * 落标注前的过筛策略。
+ *
+ * - `all`：模型给什么落什么，没有的标签照旧自动建
+ * - `existing`：只留已经落在项目标签集里的，其余丢弃
+ * - `mapped`：只留配置里写死过目标标签的，其余丢弃
+ */
+export type PredictResultFilter = 'all' | 'existing' | 'mapped';
 
 /** 各推理接口共用的参数 */
 export interface PredictCommon {
@@ -30,6 +39,8 @@ export interface PredictCommon {
   classNames: Record<string, string>;
   /** 模型类别名 → 项目标签名映射 */
   labelMapping: Record<string, string>;
+  /** 落标注前的过筛策略 */
+  resultFilter: PredictResultFilter;
 }
 
 /** 本地 ONNX 推理参数 */
@@ -64,6 +75,14 @@ export interface PythonScriptConfig {
   scriptPath: string;
 }
 
+/** 一条概念提示。一次推理里每个概念各跑一遍，实例按这一行的标签落 */
+export interface SegmentPrompt {
+  /** 概念提示，短名词短语，如 `person` / `红细胞` */
+  text: string;
+  /** 这条概念的实例落成的标签名。空着就用概念提示当标签名 */
+  label: string;
+}
+
 /**
  * 本地分割模型（SAM 系）参数。
  *
@@ -72,10 +91,8 @@ export interface PythonScriptConfig {
 export interface SegmentConfig {
   /** 模型包 id */
   packId: string;
-  /** 概念提示，短名词短语，如 `person` / `红细胞` */
-  textPrompt: string;
-  /** 实例落成的标签名。空着就用概念提示当标签名 */
-  label: string;
+  /** 概念提示，一条一个概念短语 */
+  prompts: SegmentPrompt[];
 }
 
 /** 分割的点提示。`positive` 为假是「不要这块」的负点 */
@@ -96,7 +113,8 @@ export interface SegmentHit {
 /**
  * 一次概念分割的完整回答。
  *
- * `total` 是实例总数，`hits` 只带分数最高的前几条。数个数要看 `total`。
+ * 一条提示只认一个概念短语。`total` 是实例总数，`hits` 是带多边形的那些，
+ * 要多边形时两者等长；只要个数时 `hits` 为空而 `total` 照旧。
  */
 export interface SegmentResult {
   total: number;

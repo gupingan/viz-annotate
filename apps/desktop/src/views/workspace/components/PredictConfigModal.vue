@@ -35,6 +35,8 @@ import { tauri } from '@/api';
 import { PYTHON_SDK_TEMPLATE } from '@/assets/python-sdk-template';
 import { sdkDocs } from '@/assets/python-sdk-docs';
 import FileButton from '@/components/shared/FileButton.vue';
+import LabelHint from '@/components/shared/LabelHint.vue';
+import Markdown from '@/components/shared/Markdown.vue';
 import CheckList from '@/components/shared/CheckList.vue';
 import PythonEditor from '@/components/shared/PythonEditor.vue';
 import ClassNameEditor from './ClassNameEditor.vue';
@@ -242,6 +244,7 @@ function defaultConfig(): PredictConfig {
       segSimplify: 0.5,
       classNames: {},
       labelMapping: {},
+      resultFilter: 'all',
     },
     yoloOnnx: {
       modelPath: '',
@@ -261,8 +264,7 @@ function defaultConfig(): PredictConfig {
     },
     segment: {
       packId: '',
-      textPrompt: '',
-      label: '',
+      prompts: [],
     },
   };
 }
@@ -273,6 +275,12 @@ const backendOptions = [
   { value: 'python-script', label: 'Python Script' },
   { value: 'segment', label: 'SAM Segment' },
 ];
+
+const filterOptions = [
+  { value: 'all', labelKey: 'predict.filterAll' },
+  { value: 'existing', labelKey: 'predict.filterExisting' },
+  { value: 'mapped', labelKey: 'predict.filterMapped' },
+] as const;
 
 // ---- 模型包 ----
 const packs = ref<ModelPack[]>([]);
@@ -314,6 +322,41 @@ function fromSegLabelVal(value: string): string {
   return value === PROMPT_AS_LABEL ? '' : value;
 }
 
+function addPrompt() {
+  config.value.segment.prompts.push({ text: '', label: '' });
+}
+
+function removePrompt(index: number) {
+  config.value.segment.prompts.splice(index, 1);
+  ensurePromptRow();
+}
+
+/** 概念行至少留一条空白的，空列表在界面上没地方打字 */
+function ensurePromptRow() {
+  if (config.value.backend === 'segment' && config.value.segment.prompts.length === 0) {
+    config.value.segment.prompts.push({ text: '', label: '' });
+  }
+}
+
+watch(() => config.value.backend, ensurePromptRow);
+
+/**
+ * 多边形细节管轮廓的简化精度。落下去的形状由轮廓折出来时才看得见：
+ * segment 的多边形、obb 的旋转框、other 里魔法棒的轮廓。
+ * detect 落 bbox、pose 落人体框，多边形当场丢掉，调它没效果。
+ *
+ * 两条来源都要认：预测按后端出轮廓，魔法棒按模型包切轮廓。
+ */
+const showSegSimplify = computed(() => {
+  // 脚本给什么多边形就是什么多边形，这条路不经过简化
+  if (config.value.backend === 'python-script') return false;
+  if (!['segment', 'obb', 'other'].includes(props.task)) return false;
+  const predictGivesPolygon = ['segment', 'yolo-onnx', 'ultralytics-api'].includes(
+    config.value.backend,
+  );
+  return predictGivesPolygon || !!config.value.segment.packId;
+});
+
 const inputSizeOptions = [
   { value: 320, label: '320' },
   { value: 416, label: '416' },
@@ -338,13 +381,13 @@ const classNameOptionsMap = computed(() =>
   Object.fromEntries(classNameOptions.value.map(o => [o.value, o.label])),
 );
 
-// Sentinel value for "use active label" — Reka UI SelectItem requires non-empty value
-const ACTIVE_LABEL_SENTINEL = '__active__';
+// 空目标的哨兵：Reka UI 的 SelectItem 不接受空 value，存回配置时换回空串
+const UNMAPPED_SENTINEL = '__unmapped__';
 
 const labelOptions = computed(() => [
   {
-    value: ACTIVE_LABEL_SENTINEL,
-    label: t('predict.useActiveLabel'),
+    value: UNMAPPED_SENTINEL,
+    label: t('predict.labelMappingUnset'),
     color: '',
   },
   ...props.labels.map(l => ({
@@ -365,14 +408,14 @@ const labelOptionsMap = computed(() =>
   Object.fromEntries(labelOptions.value.map(o => [o.value, { label: o.label, color: o.color }])),
 );
 
-/** 存储值转成 Select 可用的值：'' 表示当前激活标签 */
+/** 存储值转成 Select 可用的值：'' 表示没映射 */
 function toSelectVal(stored: string): string {
-  return stored === '' ? ACTIVE_LABEL_SENTINEL : stored;
+  return stored === '' ? UNMAPPED_SENTINEL : stored;
 }
 
 /** Select 值转回存储值 */
 function fromSelectVal(selectVal: string): string {
-  return selectVal === ACTIVE_LABEL_SENTINEL ? '' : selectVal;
+  return selectVal === UNMAPPED_SENTINEL ? '' : selectVal;
 }
 
 watch(
@@ -391,7 +434,8 @@ watch(
         config.value.ultralyticsApi.mode = 'platform';
       }
       // 老 predict.json 没有 segment 分组
-      config.value.segment ??= { packId: '', textPrompt: '', label: '' };
+      config.value.segment ??= { packId: '', prompts: [] };
+      ensurePromptRow();
       try {
         packs.value = await tauri.listModelPacks();
       } catch (e) {
@@ -436,7 +480,7 @@ async function handlePredict() {
       toast.error(t('modelPack.select'));
       return;
     }
-    if (!config.value.segment.textPrompt.trim()) {
+    if (!config.value.segment.prompts.some(p => p.text.trim())) {
       toast.error(t('predict.segmentNeedPrompt'));
       return;
     }
@@ -504,7 +548,8 @@ function insertSdkTemplate() {
       </DialogHeader>
 
       <!-- 选图：钉在顶部，配置再长也不会把它滚走 -->
-      <div class="flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2">
+      <!-- 两边都跟下面的表单齐：表单那边让了滑块与聚焦光晕的宽度，这边也让 -->
+      <div class="mx-1.5 flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2">
         <ListChecksIcon class="size-3.5 shrink-0 text-muted-foreground" />
         <span class="text-xs text-muted-foreground">{{ t('predict.targetImages') }}</span>
         <Popover @update:open="handleImageListOpen">
@@ -519,7 +564,7 @@ function insertSdkTemplate() {
               <Input
                 v-model="imageSearch"
                 :placeholder="t('predict.searchImages')"
-                class="h-7 flex-1 border-0 px-0 text-xs focus-visible:ring-0"
+                class="h-7 flex-1 border-0 text-xs focus-visible:ring-0"
               />
             </div>
             <CheckList
@@ -572,7 +617,7 @@ function insertSdkTemplate() {
         </Popover>
       </div>
 
-      <ScrollArea class="max-h-[65vh] pr-4">
+      <ScrollArea class="max-h-[65vh]">
         <div class="flex flex-col gap-4">
           <!-- 推理提供者 -->
           <div class="flex flex-col gap-1.5">
@@ -696,9 +741,11 @@ function insertSdkTemplate() {
                     placeholder="ul_..."
                     class="h-8 min-w-0 flex-1 text-xs"
                   />
+                  <!-- 与左边输入框同高：size=sm 给的是 h-7 -->
                   <Button
                     variant="outline"
                     size="sm"
+                    class="h-8"
                     :disabled="ulLoading || !config.ultralyticsApi.apiKey.trim()"
                     @click="loadUlProjects"
                   >
@@ -790,12 +837,10 @@ function insertSdkTemplate() {
             <!-- ===== 自部署模式 ===== -->
             <template v-if="config.ultralyticsApi.mode === 'dedicated'">
               <div class="flex flex-col gap-1.5">
-                <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
-                  t('predict.ulEndpointUrl')
-                }}</Label>
-                <span class="text-[11px] text-muted-foreground">{{
-                  t('predict.ulEndpointUrlHint')
-                }}</span>
+                <LabelHint
+                  :label="t('predict.ulEndpointUrl')"
+                  :hint="t('predict.ulEndpointUrlHint')"
+                />
                 <Input
                   v-model="config.ultralyticsApi.endpointUrl"
                   placeholder="https://predict-abc123.run.app"
@@ -803,12 +848,10 @@ function insertSdkTemplate() {
                 />
               </div>
               <div class="flex flex-col gap-1.5">
-                <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
-                  t('predict.ultralyticsApiKey')
-                }}</Label>
-                <span class="text-[11px] text-muted-foreground">{{
-                  t('predict.ulDedicatedApiKeyHint')
-                }}</span>
+                <LabelHint
+                  :label="t('predict.ultralyticsApiKey')"
+                  :hint="t('predict.ulDedicatedApiKeyHint')"
+                />
                 <Input
                   v-model="config.ultralyticsApi.apiKey"
                   type="password"
@@ -853,9 +896,6 @@ function insertSdkTemplate() {
               <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
                 t('predict.pythonExecutable')
               }}</Label>
-              <span class="text-[11px] text-muted-foreground">{{
-                t('predict.pythonExecutableHint')
-              }}</span>
               <div class="flex gap-2">
                 <Input
                   v-model="config.pythonScript.pythonExecutable"
@@ -873,11 +913,6 @@ function insertSdkTemplate() {
               <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
                 t('predict.pythonScriptSource')
               }}</Label>
-              <span class="text-[11px] text-muted-foreground">{{
-                config.pythonScript.inline
-                  ? t('predict.pythonScriptSourceInlineHint')
-                  : t('predict.pythonScriptSourceFileHint')
-              }}</span>
               <div class="flex items-center gap-2">
                 <ToggleGroup
                   type="single"
@@ -896,17 +931,12 @@ function insertSdkTemplate() {
                   variant="ghost"
                   size="sm"
                   class="text-xs text-primary"
-                  @click="showSdkDocs = !showSdkDocs"
+                  @click="showSdkDocs = true"
                 >
                   <InfoIcon data-icon="inline-start" />
-                  {{ showSdkDocs ? t('predict.sdkDocsHide') : t('predict.sdkDocs') }}
+                  {{ t('predict.sdkDocs') }}
                 </Button>
               </div>
-            </div>
-            <div v-if="showSdkDocs">
-              <pre
-                class="max-h-[280px] overflow-y-auto whitespace-pre-wrap rounded-md border bg-muted p-3 font-mono text-[11px] leading-relaxed text-secondary-foreground"
-                >{{ sdkDocsText }}</pre>
             </div>
             <div v-if="!config.pythonScript.inline" class="flex flex-col gap-1.5">
               <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
@@ -974,60 +1004,29 @@ function insertSdkTemplate() {
                   {{ t('predict.managePacks') }}
                 </Button>
               </div>
-              <span class="text-[11px] text-muted-foreground">{{ t('predict.segmentHint') }}</span>
             </div>
 
-            <div class="flex flex-col gap-1.5">
-              <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
-                t('predict.segmentTextPrompt')
-              }}</Label>
-              <Input
-                v-model="config.segment.textPrompt"
-                :placeholder="t('predict.segmentTextPlaceholder')"
-                class="h-8 text-xs"
-              />
-            </div>
-
-            <div class="flex flex-col gap-1.5">
-              <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
-                t('predict.segmentLabel')
-              }}</Label>
-              <Select
-                :model-value="toSegLabelVal(config.segment.label)"
-                @update:model-value="(v: any) => (config.segment.label = fromSegLabelVal(v))"
-              >
-                <SelectTrigger class="h-8 w-full text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem
-                      v-for="opt in segmentLabelOptions"
-                      :key="opt.value"
-                      :value="opt.value"
-                    >
-                      <div class="flex items-center gap-1.5">
-                        <span
-                          v-if="opt.color"
-                          class="size-2 shrink-0 rounded-full"
-                          :style="{ background: opt.color }"
-                        />
-                        <span>{{ opt.label }}</span>
-                      </div>
-                    </SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
           </template>
 
-          <!-- Polygon Detail（产出多边形的那些分支） -->
-          <div
-            v-if="
-              config.backend === 'segment' ||
-              (props.task === 'segment' &&
-                (config.backend === 'yolo-onnx' || config.backend === 'ultralytics-api'))
-            "
-            class="flex flex-col gap-1.5"
-          >
+          <!-- 概念分割的置信度阈值：低于它的实例不返回。这条路没有 NMS，只有这一条 -->
+          <div v-if="config.backend === 'segment'" class="flex flex-col gap-1.5">
+            <Label class="text-xs text-secondary-foreground"
+              >{{ t('predict.confThreshold') }} ({{ config.common.confThreshold }})</Label
+            >
+            <Slider
+              :model-value="[config.common.confThreshold]"
+              :min="0.01"
+              :max="0.95"
+              :step="0.01"
+              @update:model-value="(v: any) => (config.common.confThreshold = v[0])"
+            />
+          </div>
+
+          <!--
+            多边形细节排在 NMS 与置信度下面：它改的是同一份检测结果的输出形状。
+            detect 项目按 bbox 落标注，多边形当场丢掉，调它没效果。
+          -->
+          <div v-if="showSegSimplify" class="flex flex-col gap-1.5">
             <Label class="text-xs text-secondary-foreground"
               >{{ t('predict.segSimplify') }} ({{ config.common.segSimplify.toFixed(2) }})</Label
             >
@@ -1040,12 +1039,76 @@ function insertSdkTemplate() {
             />
           </div>
 
+          <!--
+            一条概念短语一行。SAM 一次只认一个概念短语，多个概念要分开问。
+            行数会变，排在两条进度条下面。
+          -->
+          <div v-if="config.backend === 'segment'" class="flex flex-col gap-1.5">
+            <LabelHint
+              :label="t('predict.segmentTextPrompt')"
+              :hint="t('predict.segmentPromptsHint')"
+            />
+            <div class="flex flex-col gap-1.5">
+              <div
+                v-for="(row, idx) in config.segment.prompts"
+                :key="idx"
+                class="flex items-center gap-2"
+              >
+                <Input
+                  v-model="row.text"
+                  :placeholder="t('predict.segmentTextPlaceholder')"
+                  class="h-7 min-w-0 flex-1 text-xs"
+                />
+                <div class="min-w-0 flex-1">
+                  <Select
+                    :model-value="toSegLabelVal(row.label)"
+                    @update:model-value="(v: any) => (row.label = fromSegLabelVal(v))"
+                  >
+                    <SelectTrigger class="h-7 w-full text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem
+                          v-for="opt in segmentLabelOptions"
+                          :key="opt.value"
+                          :value="opt.value"
+                        >
+                          <div class="flex items-center gap-1.5">
+                            <span
+                              v-if="opt.color"
+                              class="size-2 shrink-0 rounded-full"
+                              :style="{ background: opt.color }"
+                            />
+                            <span>{{ opt.label }}</span>
+                          </div>
+                        </SelectItem>
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  class="size-7 shrink-0 text-muted-foreground hover:text-destructive"
+                  @click="removePrompt(idx)"
+                >
+                  <XIcon />
+                </Button>
+              </div>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              class="w-fit text-xs text-primary"
+              @click="addPrompt"
+            >
+              <PlusIcon data-icon="inline-start" />
+              {{ t('predict.addPrompt') }}
+            </Button>
+          </div>
+
           <!-- 类别名。分割模型认的是概念不是类别，这一块对它没用 -->
           <div v-if="config.backend !== 'segment'" class="flex flex-col gap-1.5">
-            <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
-              t('predict.classNames')
-            }}</Label>
-            <span class="text-[11px] text-muted-foreground">{{ t('predict.classNamesHint') }}</span>
+            <LabelHint :label="t('predict.classNames')" :hint="t('predict.classNamesHint')" />
             <div class="flex gap-2">
               <Button
                 v-if="config.backend === 'yolo-onnx'"
@@ -1068,14 +1131,37 @@ function insertSdkTemplate() {
             </div>
           </div>
 
+          <!-- 落标注前的过筛。分割与魔法棒都不参与 -->
+          <div v-if="config.backend !== 'segment'" class="flex flex-col gap-1.5">
+            <LabelHint :label="t('predict.resultFilter')" :hint="t('predict.resultFilterHint')" />
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              class="w-full gap-1.5"
+              :model-value="config.common.resultFilter"
+              @update:model-value="
+                (v: any) => {
+                  if (v) config.common.resultFilter = v;
+                }
+              "
+            >
+              <ToggleGroupItem
+                v-for="opt in filterOptions"
+                :key="opt.value"
+                :value="opt.value"
+                class="flex-1 text-xs"
+              >
+                {{ t(opt.labelKey) }}
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+
           <!-- 标签映射。分割分支有自己的落标签，这里给它让位 -->
           <div v-if="config.backend !== 'segment'" class="flex flex-col gap-1.5">
-            <Label class="text-xs uppercase tracking-wider text-secondary-foreground">{{
-              t('predict.labelMapping')
-            }}</Label>
-            <span class="text-[11px] text-muted-foreground">{{
-              t('predict.labelMappingHint')
-            }}</span>
+            <LabelHint
+              :label="t('predict.labelMapping')"
+              :hint="t('predict.labelMappingHint')"
+            />
             <div class="flex flex-col gap-1.5">
               <div
                 v-for="(_, key, idx) in config.common.labelMapping"
@@ -1124,9 +1210,9 @@ function insertSdkTemplate() {
                                   .color,
                             }"
                           />
-                          <span>{{
+                          <span class="min-w-0 truncate">{{
                             labelOptionsMap[toSelectVal(config.common.labelMapping[key]!)]
-                              ?.label ?? t('predict.useActiveLabel')
+                              ?.label ?? t('predict.labelMappingUnset')
                           }}</span>
                         </div>
                       </SelectValue>
@@ -1174,7 +1260,8 @@ function insertSdkTemplate() {
         </div>
       </ScrollArea>
 
-      <DialogFooter>
+      <!-- 让掉滑块与聚焦光晕的宽度，按钮两端才跟表单齐 -->
+      <DialogFooter class="px-1.5">
         <Button variant="outline" @click="emit('update:visible', false)">{{
           t('common.cancel')
         }}</Button>
@@ -1191,6 +1278,22 @@ function insertSdkTemplate() {
         <DialogDescription class="sr-only">{{ t('predict.classNamesEditor') }}</DialogDescription>
       </DialogHeader>
       <ClassNameEditor v-model="config.common.classNames" />
+    </DialogContent>
+  </Dialog>
+
+  <!-- SDK 说明子弹窗 -->
+  <Dialog :open="showSdkDocs" @update:open="showSdkDocs = false">
+    <DialogContent class="z-[100] sm:max-w-[620px]">
+      <DialogHeader>
+        <DialogTitle>{{ t('predict.sdkDocs') }}</DialogTitle>
+        <DialogDescription class="sr-only">{{ t('predict.sdkDocs') }}</DialogDescription>
+      </DialogHeader>
+      <ScrollArea class="max-h-[68vh]">
+        <!-- #app 默认不给选中文本，文档要能复制 -->
+        <div class="selectable">
+          <Markdown :text="sdkDocsText" />
+        </div>
+      </ScrollArea>
     </DialogContent>
   </Dialog>
 

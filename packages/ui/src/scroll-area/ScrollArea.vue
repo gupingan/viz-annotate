@@ -17,9 +17,11 @@ const delegatedProps = reactiveOmit(props, 'class');
     v-bind="delegatedProps"
     :class="cn('relative', props.class)"
   >
+    <!-- 两侧各让一圈：右边是浮层滑块的宽度；两边都要给控件的聚焦光晕留位，
+         视口 overflow hidden，贴边的光晕会被切掉 -->
     <ScrollAreaViewport
       data-slot="scroll-area-viewport"
-      class="size-full rounded-[inherit] outline-none transition-[color,box-shadow]"
+      class="size-full px-1.5 rounded-[inherit] outline-none transition-[color,box-shadow]"
     >
       <slot />
     </ScrollAreaViewport>

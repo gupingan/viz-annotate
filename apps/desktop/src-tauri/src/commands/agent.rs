@@ -181,6 +181,8 @@ fn system_prompt(project: &ProjectConfig, tools: &[crate::llm::ToolSpec]) -> Str
              按自己猜的那条动手会改错对象。\n\
              要问「哪些图还没标」「哪几张有 person」这类跨图的事，调一次 \
              image_list 带 with_status，别逐张读过来。\
+             分割类工具一次只认一个概念短语，person and bus 只会匹配到其中一个，\
+             两类都要就分开各调一次。\
              改坏了就调 revert_changes 撤回上一步，别自己反着做一遍。\
              标完了要打包就说一声，调 export_data 导出，包落在项目的 exports/ 下。\n\
              annotation_read 里的 selected 是当前图上选中的标注。\

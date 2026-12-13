@@ -3,6 +3,7 @@
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import LabelEditor from '@/components/shared/LabelEditor.vue';
+import LabelHint from '@/components/shared/LabelHint.vue';
 import KeypointEditDialog from '@/views/workspace/components/KeypointEditDialog.vue';
 import FileButton from '@/components/shared/FileButton.vue';
 import type { ProjectConfig, Task } from '@viz-annotate/types';
@@ -121,7 +122,8 @@ function handleCreate() {
       </DialogHeader>
 
       <!-- 滚动只发生在表单区：外壳带滚动条时，条的方端会露在圆角外 -->
-      <div class="flex min-h-0 flex-col gap-4 overflow-y-auto overflow-x-hidden">
+      <!-- 滚动容器贴边那一列会被浮层滑块与聚焦光晕吃掉，两侧各让一圈 -->
+      <div class="flex min-h-0 flex-col gap-4 overflow-y-auto overflow-x-hidden px-1.5">
         <div class="flex flex-col gap-2">
           <div class="flex flex-col gap-1.5">
             <Label>{{ t('home.create.projectName') }}</Label>
@@ -153,7 +155,7 @@ function handleCreate() {
                   <TooltipTrigger as-child>
                     <ToggleGroupItem
                       :value="opt.value"
-                      class="flex-1 text-xs data-[state=on]:border-primary data-[state=on]:bg-primary/10"
+                      class="flex-1 text-xs"
                     >
                       {{ t(opt.labelKey) }}
                     </ToggleGroupItem>
@@ -179,21 +181,19 @@ function handleCreate() {
             <span v-if="folderError" class="text-[11px] text-destructive">{{ folderError }}</span>
           </div>
           <div class="flex items-center justify-between gap-3">
-            <div class="flex flex-col gap-0.5">
-              <Label>{{ t('home.projectSettings.cloudSync') }}</Label>
-              <span class="text-[11px] text-muted-foreground">
-                {{ t('home.projectSettings.cloudSyncHint') }}
-              </span>
-            </div>
+            <LabelHint
+              :label="t('home.projectSettings.cloudSync')"
+              :hint="t('home.projectSettings.cloudSyncHint')"
+              label-class="text-sm font-medium"
+            />
             <Switch v-model="project.cloudSync" class="shrink-0" />
           </div>
           <div class="flex items-center justify-between gap-3">
-            <div class="flex flex-col gap-0.5">
-              <Label>{{ t('home.projectSettings.syncPredict') }}</Label>
-              <span class="text-[11px] text-muted-foreground">
-                {{ t('home.projectSettings.syncPredictHint') }}
-              </span>
-            </div>
+            <LabelHint
+              :label="t('home.projectSettings.syncPredict')"
+              :hint="t('home.projectSettings.syncPredictHint')"
+              label-class="text-sm font-medium"
+            />
             <Switch v-model="project.syncPredict" class="shrink-0" />
           </div>
           <div class="flex flex-col gap-1.5">
@@ -207,7 +207,8 @@ function handleCreate() {
         </div>
       </div>
 
-      <DialogFooter>
+      <!-- 表单区两侧各让 0.375rem，这里补上同一圈才与表单同列 -->
+      <DialogFooter class="px-[calc(1rem+0.375rem)]">
         <Button variant="outline" @click="emit('close')">{{ t('common.cancel') }}</Button>
         <Button @click="handleCreate">{{ t('home.create.createBtn') }}</Button>
       </DialogFooter>

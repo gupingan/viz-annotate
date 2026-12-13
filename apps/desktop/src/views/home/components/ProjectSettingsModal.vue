@@ -11,6 +11,7 @@ import { duplicateLabelNames } from '@viz-annotate/utils';
 import { useAppStore } from '@/stores/app';
 import { useTransferStore } from '@/stores/transfer';
 import LabelEditor from '@/components/shared/LabelEditor.vue';
+import LabelHint from '@/components/shared/LabelHint.vue';
 import KeypointEditDialog from '@/views/workspace/components/KeypointEditDialog.vue';
 import FileButton from '@/components/shared/FileButton.vue';
 import {
@@ -233,7 +234,8 @@ async function handleSave() {
       </DialogHeader>
 
       <!-- 滚动只发生在表单区：外壳带滚动条时，条的方端会露在圆角外 -->
-      <div class="flex min-h-0 flex-col overflow-y-auto overflow-x-hidden">
+      <!-- 滚动容器贴边那一列会被浮层滑块与聚焦光晕吃掉，两侧各让一圈 -->
+      <div class="flex min-h-0 flex-col overflow-y-auto overflow-x-hidden px-1.5">
         <div class="flex flex-col gap-2">
           <div class="flex flex-col gap-1.5">
             <Label>{{ t('home.projectSettings.projectName') }}</Label>
@@ -265,7 +267,7 @@ async function handleSave() {
                   <TooltipTrigger as-child>
                     <ToggleGroupItem
                       :value="opt.value"
-                      class="flex-1 text-xs data-[state=on]:border-primary data-[state=on]:bg-primary/10"
+                      class="flex-1 text-xs"
                     >
                       {{ t(opt.labelKey) }}
                     </ToggleGroupItem>
@@ -309,21 +311,19 @@ async function handleSave() {
             </div>
           </div>
           <div class="flex items-center justify-between gap-3">
-            <div class="flex flex-col gap-0.5">
-              <Label>{{ t('home.projectSettings.cloudSync') }}</Label>
-              <span class="text-[11px] text-muted-foreground">
-                {{ t('home.projectSettings.cloudSyncHint') }}
-              </span>
-            </div>
+            <LabelHint
+              :label="t('home.projectSettings.cloudSync')"
+              :hint="t('home.projectSettings.cloudSyncHint')"
+              label-class="text-sm font-medium"
+            />
             <Switch v-model="editCloudSync" class="shrink-0" />
           </div>
           <div class="flex items-center justify-between gap-3">
-            <div class="flex flex-col gap-0.5">
-              <Label>{{ t('home.projectSettings.syncPredict') }}</Label>
-              <span class="text-[11px] text-muted-foreground">
-                {{ t('home.projectSettings.syncPredictHint') }}
-              </span>
-            </div>
+            <LabelHint
+              :label="t('home.projectSettings.syncPredict')"
+              :hint="t('home.projectSettings.syncPredictHint')"
+              label-class="text-sm font-medium"
+            />
             <div class="flex shrink-0 items-center gap-4">
               <Button
                 v-if="remotePredict"
@@ -346,9 +346,10 @@ async function handleSave() {
         </div>
 
         <!-- 项目元信息（只读） -->
+        <!-- 上下同一段留白，这条线才读作分隔而不是贴在按钮下 -->
         <div
           v-if="project"
-          class="flex flex-col gap-1 border-t pt-3 text-[11px] text-muted-foreground"
+          class="mt-3 flex flex-col gap-1 border-t pt-3 text-[11px] text-muted-foreground"
         >
           <span
             >{{ t('home.projectSettings.createdAt') }}：{{
@@ -363,7 +364,8 @@ async function handleSave() {
         </div>
       </div>
 
-      <DialogFooter>
+      <!-- 表单区两侧各让 0.375rem，这里补上同一圈才与表单同列 -->
+      <DialogFooter class="px-[calc(1rem+0.375rem)]">
         <Button variant="outline" @click="emit('close')">{{ t('common.cancel') }}</Button>
         <Button :disabled="!hasChanges || saving" @click="handleSave">{{
           saving ? t('common.saving') : t('common.save')

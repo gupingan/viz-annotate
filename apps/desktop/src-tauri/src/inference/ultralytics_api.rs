@@ -450,7 +450,7 @@ pub async fn run_ultralytics_inference(
                     })
                     .unwrap_or_default();
 
-                // Pose 关键点：归一化坐标 → 像素坐标，visible 保留原始置信度
+                // Pose 关键点：归一化坐标 → 像素坐标，visible 一位存置信度 0~1
                 let keypoints: Vec<[f32; 3]> = det
                     .keypoints
                     .map(|kps| {

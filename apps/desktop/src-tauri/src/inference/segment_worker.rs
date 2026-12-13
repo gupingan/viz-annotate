@@ -21,8 +21,9 @@ const WORKER_SOURCE: &str = include_str!("../../assets/viz_segment_worker.py");
 
 const WORKER_FILENAME: &str = "viz_segment_worker.py";
 
-/// 一次返回的实例上限，与 worker 侧保持一致。
-pub const MAX_INSTANCES: u64 = 64;
+/// 点提示一次给几个候选，与 worker 侧保持一致。
+/// 概念短语那条路不设上限：掩码在截断之前就已经算出来了，砍掉只会让标注凭空少。
+pub const POINT_CANDIDATES: u64 = 3;
 
 /// 分割结果。多边形已经过轮廓追踪与简化，坐标是原图像素。
 #[derive(Debug, Clone, serde::Serialize)]
@@ -35,8 +36,8 @@ pub struct SegmentHit {
 
 /// 一次概念分割的完整回答。
 ///
-/// `total` 是模型给出的实例总数，`hits` 只取分数最高的前几条：
-/// 数个数要看 `total`，截断过的 `hits` 会少报。
+/// 一条提示只认一个概念短语。`total` 是实例总数，`hits` 是带掩码的那些，
+/// 要掩码时两者等长；只要个数时掩码不摊开，`hits` 为空而 `total` 照旧。
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SegmentResult {
@@ -92,6 +93,22 @@ fn launch_failed(path: &std::path::Path, detail: &str) -> AppError {
     )
 }
 
+/// 读一行。返回 None 表示流已结束。
+///
+/// 解不开的字节替换成占位符：一条坏行只作废它自己，不能掐断整条流。
+fn read_line<R: std::io::Read>(reader: &mut BufReader<R>, buf: &mut Vec<u8>) -> Option<String> {
+    buf.clear();
+    match reader.read_until(b'\n', buf) {
+        Ok(0) | Err(_) => None,
+        Ok(_) => {
+            while matches!(buf.last(), Some(b'\n') | Some(b'\r')) {
+                buf.pop();
+            }
+            Some(String::from_utf8_lossy(buf).into_owned())
+        }
+    }
+}
+
 /// 一个常驻的 worker 进程。
 struct Worker {
     child: Child,
@@ -119,7 +136,9 @@ impl Worker {
 
         let (line_tx, lines) = mpsc::channel();
         std::thread::spawn(move || {
-            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            let mut reader = BufReader::new(stdout);
+            let mut buf = Vec::new();
+            while let Some(line) = read_line(&mut reader, &mut buf) {
                 if line_tx.send(line).is_err() {
                     break;
                 }
@@ -129,14 +148,15 @@ impl Worker {
         let (err_tx, err_lines) = mpsc::channel();
         std::thread::spawn(move || {
             // 只留尾部：错误要看最后一句，前面的日志没人翻
+            let mut reader = BufReader::new(stderr);
+            let mut buf = Vec::new();
             let mut tail: Vec<String> = Vec::new();
-            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            while let Some(line) = read_line(&mut reader, &mut buf) {
                 tail.push(line);
                 if tail.len() > 40 {
                     tail.remove(0);
                 }
-                let joined = tail.join("\n");
-                if err_tx.send(joined).is_err() {
+                if err_tx.send(tail.join("\n")).is_err() {
                     break;
                 }
             }
@@ -185,7 +205,12 @@ impl Worker {
                     ));
                 }
                 Err(RecvTimeoutError::Disconnected) => {
-                    return Err(self.dead("read", "worker closed stdout"));
+                    // 退出码能区分「进程没了」与「流断了」，报错时别混成一句
+                    let detail = match self.child.try_wait().ok().flatten() {
+                        Some(status) => format!("worker closed stdout, {status}"),
+                        None => "worker closed stdout".to_string(),
+                    };
+                    return Err(self.dead("read", &detail));
                 }
             };
             let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
@@ -428,6 +453,26 @@ pub fn unload_pack(pack_id: &str) {
     }
 }
 
+/// 文本提示的请求体。`need_mask` 为假时 worker 不摊掩码、不编码，只回分数与外接框
+fn text_request(
+    pack: &ModelPack,
+    image_path: &str,
+    text: &str,
+    threshold: f32,
+    need_mask: bool,
+) -> serde_json::Value {
+    serde_json::json!({
+        "cmd": "segment-text",
+        "kind": pack.kind,
+        "modelPath": pack.model_path,
+        "imageId": image_path,
+        "imagePath": image_path,
+        "text": text,
+        "threshold": threshold,
+        "needMask": need_mask,
+    })
+}
+
 /// 文本提示 → 该概念的全部实例。
 pub fn segment_text(
     pack: &ModelPack,
@@ -436,16 +481,7 @@ pub fn segment_text(
     threshold: f32,
     simplify: f32,
 ) -> Result<SegmentResult, AppError> {
-    let body = serde_json::json!({
-        "cmd": "segment-text",
-        "kind": pack.kind,
-        "modelPath": pack.model_path,
-        "imageId": image_path,
-        "imagePath": image_path,
-        "text": text,
-        "threshold": threshold,
-        "maxInstances": MAX_INSTANCES,
-    });
+    let body = text_request(pack, image_path, text, threshold, true);
     let raw = with_worker(pack, |w| {
         unpack(w.request(&body, Duration::from_secs(300))?)
     })?;
@@ -453,6 +489,20 @@ pub fn segment_text(
         total: raw.get("total").and_then(|v| v.as_u64()).unwrap_or(0) as usize,
         hits: to_hits(&raw, simplify)?,
     })
+}
+
+/// 文本提示 → 该概念的实例个数。不摊掩码，数个数用不上它
+pub fn segment_count(
+    pack: &ModelPack,
+    image_path: &str,
+    text: &str,
+    threshold: f32,
+) -> Result<usize, AppError> {
+    let body = text_request(pack, image_path, text, threshold, false);
+    let raw = with_worker(pack, |w| {
+        unpack(w.request(&body, Duration::from_secs(300))?)
+    })?;
+    Ok(raw.get("total").and_then(|v| v.as_u64()).unwrap_or(0) as usize)
 }
 
 /// 点提示 → 单个实例。`points` 是 `[x, y, positive]`，像素坐标。
@@ -477,7 +527,7 @@ pub fn segment_points(
         "imagePath": image_path,
         "points": pts,
         "multimask": true,
-        "maxInstances": 3,
+        "maxInstances": POINT_CANDIDATES,
     });
     let raw = with_worker(pack, |w| {
         unpack(w.request(&body, Duration::from_secs(300))?)
@@ -526,6 +576,20 @@ mod tests {
         let hi = |v: &[f32]| v.iter().cloned().fold(f32::MIN, f32::max);
         // 轮廓点落在像素下标上，3x3 块的边界就是 1 到 3
         assert_eq!((lo(&xs), hi(&xs), lo(&ys), hi(&ys)), (1.0, 3.0, 1.0, 3.0));
+    }
+
+    /// 概念短语那条路不截断：请求里不带 maxInstances，只带掩码开关。
+    /// 截断拿不到任何好处——掩码在截断之前就已经算出来了
+    #[test]
+    fn text_request_has_no_cap_and_spells_out_the_mask_switch() {
+        let pack = ModelPack::new("SAM3", "sam3", "w.pt", "python.exe");
+        let full = text_request(&pack, "a.jpg", "person", 0.25, true);
+        assert_eq!(full["needMask"], true);
+        assert!(full.get("maxInstances").is_none(), "概念短语那条路不该再截断");
+
+        // 只要个数时连掩码都不摊开
+        let count = text_request(&pack, "a.jpg", "person", 0.25, false);
+        assert_eq!(count["needMask"], false);
     }
 
     /// worker 回 ok=false 时把码与原话一起带回，别只说一句「失败」

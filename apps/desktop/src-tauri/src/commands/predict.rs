@@ -114,6 +114,28 @@ fn ensure_model_loaded(
     Ok(())
 }
 
+/// 过筛 + 标签映射，四条产线共用出口。
+///
+/// `mapped` 认的是左边那列的模型类别名，目标列设没设不影响。分割只有概念提示，
+/// 既没类别表可筛也没有可映射的对象，整段跳过。
+fn filter_and_map(config: &PredictConfig, mut results: Vec<PredictResult>) -> Vec<PredictResult> {
+    if config.backend == "segment" {
+        return results;
+    }
+    if config.common.result_filter == "mapped" {
+        results.retain(|r| config.common.label_mapping.contains_key(&r.label_name));
+    }
+    for r in &mut results {
+        // 目标列空着等于没写：照原名落，不改写成空标签名
+        if let Some(mapped) = config.common.label_mapping.get(&r.label_name) {
+            if !mapped.is_empty() {
+                r.label_name = mapped.clone();
+            }
+        }
+    }
+    results
+}
+
 /// 配置化推理（支持阈值和标签映射）。
 ///
 /// 根据 `config.backend` 分发：
@@ -128,7 +150,7 @@ pub async fn run_predict_with_config(
 ) -> Result<Vec<PredictResult>, AppError> {
     // ---- python-script：执行 Python 脚本 ----
     if config.backend == "python-script" {
-        let mut results = {
+        let results = {
             let cfg = config.clone();
             let img = image_path.clone();
             let dir = project_dir.clone();
@@ -144,13 +166,7 @@ pub async fn run_predict_with_config(
             })??
         };
 
-        // 应用标签映射
-        for r in &mut results {
-            if let Some(mapped) = config.common.label_mapping.get(&r.label_name) {
-                r.label_name = mapped.clone();
-            }
-        }
-        return Ok(results);
+        return Ok(filter_and_map(&config, results));
     }
 
     // ---- ultralytics-api：Ultralytics Cloud API 推理 ----
@@ -166,7 +182,7 @@ pub async fn run_predict_with_config(
             return Err(AppError::new("predict.ultralyticsConfigIncomplete"));
         }
 
-        let mut results = crate::inference::ultralytics_api::run_ultralytics_inference(
+        let results = crate::inference::ultralytics_api::run_ultralytics_inference(
             &image_path,
             api_key,
             model_id,
@@ -176,63 +192,65 @@ pub async fn run_predict_with_config(
         )
         .await?;
 
-        // 应用标签映射
-        for r in &mut results {
-            if let Some(mapped) = config.common.label_mapping.get(&r.label_name) {
-                r.label_name = mapped.clone();
-            }
-        }
-        return Ok(results);
+        return Ok(filter_and_map(&config, results));
     }
 
     // ---- segment：本地分割模型（SAM 系）----
     if config.backend == "segment" {
-        let prompt = config.segment.text_prompt.trim().to_string();
-        if prompt.is_empty() {
-            return Err(AppError::new("predict.noPrompt"));
-        }
         let pack = crate::commands::modelpack::resolve_pack(&config.segment.pack_id)?;
-        let img = image_path.clone();
         let threshold = config.common.conf_threshold;
         let simplify = config.common.seg_simplify;
-        // 落标签就一个来源：配置里选的那个，没选才拿概念提示当标签名。
+        // 落标签就一个来源：这一行选的那个，没选才拿概念提示当标签名。
         // 分割模型没有类别表，label_mapping 对它没有对象可映
-        let raw = config.segment.label.trim();
-        let label = if raw.is_empty() {
-            prompt.clone()
-        } else {
-            raw.to_string()
-        };
-        let result = tauri::async_runtime::spawn_blocking(move || {
-            crate::inference::segment_worker::segment_text(&pack, &img, &prompt, threshold, simplify)
-        })
-        .await
-        .map_err(|e| {
-            AppError::with(
-                "inference.workerFailed",
-                serde_json::json!({ "detail": e.to_string() }),
-            )
-        })??;
+        let prompts: Vec<(String, String)> = config
+            .segment
+            .prompts
+            .iter()
+            .filter(|p| !p.text.trim().is_empty())
+            .map(|p| {
+                let text = p.text.trim();
+                let label = p.label.trim();
+                let label = if label.is_empty() { text } else { label };
+                (text.to_string(), label.to_string())
+            })
+            .collect();
+        if prompts.is_empty() {
+            return Err(AppError::new("predict.noPrompt"));
+        }
+        let prompt_count = prompts.len();
 
-        let results: Vec<PredictResult> = result
-            .hits
-            .into_iter()
-            .map(|h| PredictResult {
+        // 一次推理里逐个概念问，同一张图的 embedding 留在 worker 里，换概念只是再解码
+        let mut results: Vec<PredictResult> = Vec::new();
+        for (prompt, label) in prompts {
+            let pack = pack.clone();
+            let img = image_path.clone();
+            let result = tauri::async_runtime::spawn_blocking(move || {
+                crate::inference::segment_worker::segment_text(&pack, &img, &prompt, threshold, simplify)
+            })
+            .await
+            .map_err(|e| {
+                AppError::with(
+                    "inference.workerFailed",
+                    serde_json::json!({ "detail": e.to_string() }),
+                )
+            })??;
+            results.extend(result.hits.into_iter().map(|h| PredictResult {
                 label_name: label.clone(),
                 confidence: h.score,
                 bbox: h.bbox,
                 polygon: h.polygon,
                 obb: vec![],
                 keypoints: vec![],
-            })
-            .collect();
+            }));
+        }
         println!(
-            "[predict:segment] {} → {} instances (conf={:.2})",
+            "[predict:segment] {} → {} instances ({} prompts, conf={:.2})",
             image_path,
             results.len(),
+            prompt_count,
             threshold
         );
-        return Ok(results);
+        return Ok(filter_and_map(&config, results));
     }
 
     // ---- yolo-onnx：本地 ONNX 推理 ----
@@ -247,21 +265,16 @@ pub async fn run_predict_with_config(
         .ok_or_else(|| AppError::new("inference.modelNotLoaded"))?;
     let state_names = state.class_names.lock().unwrap().clone();
 
+    // 只出模型给的类别名，过筛与标签映射在 filter_and_map 里统一做
     let resolve_label = |class_id: usize| -> String {
         let id_key = class_id.to_string();
-        let raw_label = config
+        config
             .common
             .class_names
             .get(&id_key)
             .or_else(|| state_names.get(&class_id))
             .cloned()
-            .unwrap_or_else(|| format!("class_{}", class_id));
-        config
-            .common
-            .label_mapping
-            .get(&raw_label)
-            .cloned()
-            .unwrap_or(raw_label)
+            .unwrap_or_else(|| format!("class_{}", class_id))
     };
 
     if is_obb {
@@ -306,7 +319,7 @@ pub async fn run_predict_with_config(
             .collect();
 
         println!("[predict:obb] {} → {} detections", image_path, det_count);
-        return Ok(results);
+        return Ok(filter_and_map(&config, results));
     }
 
     if is_pose {
@@ -354,7 +367,7 @@ pub async fn run_predict_with_config(
             "[predict:pose] {} → {} detections (nk={})",
             image_path, det_count, nk
         );
-        return Ok(results);
+        return Ok(filter_and_map(&config, results));
     }
 
     if is_seg {
@@ -397,7 +410,7 @@ pub async fn run_predict_with_config(
             "[predict:seg] {} → {} segments (conf={:.2}, input={})",
             image_path, det_count, config.common.conf_threshold, config.yolo_onnx.input_size
         );
-        Ok(results)
+        Ok(filter_and_map(&config, results))
     } else {
         // 检测推理：优先尝试 seg 推理（2 输出模型可正确跳过 mask 系数）
         match yolo_onnx::run_seg_forward(session, &image_path, config.yolo_onnx.input_size) {
@@ -437,7 +450,7 @@ pub async fn run_predict_with_config(
                     results.len(),
                     config.common.conf_threshold
                 );
-                Ok(results)
+                Ok(filter_and_map(&config, results))
             }
             Err(_) => {
                 // 标准检测模型（单输出）
@@ -492,7 +505,7 @@ pub async fn run_predict_with_config(
                     config.common.conf_threshold,
                     config.yolo_onnx.input_size
                 );
-                Ok(results)
+                Ok(filter_and_map(&config, results))
             }
         }
     }
@@ -598,4 +611,64 @@ pub async fn save_predict_config(project_id: String, config: PredictConfig) -> R
     let path = project_predict_path(&projects_dir, &project_id);
     crate::sync::autopush::mark_project(&project_id);
     write_predict_config(&path, config)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hit(label: &str) -> PredictResult {
+        PredictResult {
+            label_name: label.to_string(),
+            confidence: 0.9,
+            bbox: [0.0, 0.0, 10.0, 10.0],
+            polygon: vec![],
+            obb: vec![],
+            keypoints: vec![],
+        }
+    }
+
+    fn config(backend: &str, filter: &str, mapping: &[(&str, &str)]) -> PredictConfig {
+        let mut cfg = PredictConfig::default();
+        cfg.backend = backend.to_string();
+        cfg.common.result_filter = filter.to_string();
+        for (k, v) in mapping {
+            cfg.common
+                .label_mapping
+                .insert((*k).to_string(), (*v).to_string());
+        }
+        cfg
+    }
+
+    fn names(results: &[PredictResult]) -> Vec<&str> {
+        results.iter().map(|r| r.label_name.as_str()).collect()
+    }
+
+    #[test]
+    fn mapped_keeps_only_the_left_column() {
+        let cfg = config("yolo-onnx", "mapped", &[("person", "人"), ("bus", "")]);
+        let out = filter_and_map(&cfg, vec![hit("person"), hit("car"), hit("bus")]);
+        assert_eq!(names(&out), ["人", "bus"]);
+    }
+
+    #[test]
+    fn mapped_with_blank_target_keeps_the_class_name() {
+        let cfg = config("yolo-onnx", "mapped", &[("person", "")]);
+        let out = filter_and_map(&cfg, vec![hit("person"), hit("car")]);
+        assert_eq!(names(&out), ["person"]);
+    }
+
+    #[test]
+    fn no_filter_still_maps() {
+        let cfg = config("yolo-onnx", "all", &[("person", "人")]);
+        let out = filter_and_map(&cfg, vec![hit("person"), hit("car")]);
+        assert_eq!(names(&out), ["人", "car"]);
+    }
+
+    #[test]
+    fn segment_is_never_filtered_or_mapped() {
+        let cfg = config("segment", "mapped", &[("person", "人")]);
+        let out = filter_and_map(&cfg, vec![hit("person"), hit("car")]);
+        assert_eq!(names(&out), ["person", "car"]);
+    }
 }

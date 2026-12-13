@@ -24,7 +24,7 @@ def detect(image_path: str, labels: list[str]) -> list[dict]:
     - bbox (list): [x1, y1, x2, y2] — rectangle annotation
     - polygon (list): [[x,y], ...] — polygon annotation (>= 3 points)
     - obb (list): [x1,y1,x2,y2,x3,y3,x4,y4] or [cx,cy,w,h,angle] — rotated box
-    - keypoints (list): [[x,y,visible], ...] — pose keypoints (use with bbox)
+    - keypoints (list): [[x,y,conf], ...] — pose keypoints (use with bbox); conf is 0~1
   """
   # ---- bbox example ----
   return [
@@ -48,7 +48,7 @@ def detect(image_path: str, labels: list[str]) -> list[dict]:
 
   # ---- keypoints example ----
   # return [
-  #   {"label_name": "person", "bbox": [100,50,300,400], "keypoints": [[150,80,2],[200,120,1]]},
+  #   {"label_name": "person", "bbox": [100,50,300,400], "keypoints": [[150,80,0.95],[200,120,0.4]]},
   # ]
 
 if __name__ == "__main__":

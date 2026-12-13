@@ -29,12 +29,12 @@
 /// ```
 /// 姿态估计（keypoints）：
 /// ```json
-/// [{"label_name": "person", "bbox": [100,50,300,400], "keypoints": [[x,y,visible], ...]}]
+/// [{"label_name": "person", "bbox": [100,50,300,400], "keypoints": [[x,y,conf], ...]}]
 /// ```
 /// - `bbox` 为像素坐标 `[x1, y1, x2, y2]`。
 /// - `polygon` 为像素坐标顶点数组（≥3 个点）。
 /// - `obb` 为 4 角点坐标（8 浮点数）或 `[cx,cy,w,h,angle]`（5 浮点数，angle 为弧度）。
-/// - `keypoints` 为 `[[x, y, visible], ...]`（visible: 0=不可见, 1=遮挡, 2=可见）。
+/// - `keypoints` 为 `[[x, y, conf], ...]`（conf 为该点的置信度 0~1）。
 /// - 所有字段均可同时存在，后端全部保留，前端按项目任务类型选择使用哪个字段。
 /// - 缺失的 bbox 会从 polygon 或 obb 自动推导。
 use crate::models::{AppError, PredictConfig, PredictResult};
@@ -65,7 +65,7 @@ struct RawDetection {
     /// - 5 浮点数 `[cx,cy,w,h,angle]`（中心+尺寸+弧度角，会被自动转换为四角点）
     #[serde(default)]
     obb: Vec<f32>,
-    /// 关键点坐标 `[[x, y, visible], ...]`（像素坐标），仅 Pose 模型产生
+    /// 关键点坐标 `[[x, y, conf], ...]`（像素坐标 + 该点置信度 0~1），仅 Pose 模型产生
     #[serde(default)]
     keypoints: Vec<Vec<f32>>,
     #[serde(default = "default_confidence")]
@@ -261,7 +261,7 @@ fn write_sdk() -> Result<PathBuf, AppError> {
 
 /// 将 Python 传入的关键点数据转为 `[f32; 3]` 数组。
 ///
-/// 输入格式 `[[x, y, visible], ...]` 或 `[[x, y], ...]`（visible 默认 0.0）。
+/// 输入格式 `[[x, y, conf], ...]` 或 `[[x, y], ...]`（conf 缺省 0.0）。
 fn parse_keypoints(raw: &[Vec<f32>]) -> Vec<[f32; 3]> {
     raw.iter()
         .filter(|p| p.len() >= 2)
@@ -477,12 +477,12 @@ mod tests {
 
     #[test]
     fn test_parse_output_keypoints() {
-        let stdout = r#"__PREDICT_RESULT__ [{"label_name":"person","bbox":[10.0,20.0,30.0,40.0],"keypoints":[[15.0,25.0,2.0],[20.0,30.0,1.0]]}]"#;
+        let stdout = r#"__PREDICT_RESULT__ [{"label_name":"person","bbox":[10.0,20.0,30.0,40.0],"keypoints":[[15.0,25.0,0.95],[20.0,30.0,0.4]]}]"#;
         let results = parse_output(stdout).unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].keypoints.len(), 2);
-        assert_eq!(results[0].keypoints[0], [15.0, 25.0, 2.0]);
-        assert_eq!(results[0].keypoints[1], [20.0, 30.0, 1.0]);
+        assert_eq!(results[0].keypoints[0], [15.0, 25.0, 0.95]);
+        assert_eq!(results[0].keypoints[1], [20.0, 30.0, 0.4]);
     }
 
     #[test]

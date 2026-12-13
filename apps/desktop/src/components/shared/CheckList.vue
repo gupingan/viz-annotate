@@ -98,7 +98,12 @@ watch(
     </div>
 
     <!-- 滚动容器保持块级：两个占位 div 是空块，一旦成 flex 子项会被压没 -->
-    <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto px-1.5" @scroll="onScroll">
+    <!-- 滚动区会被 Tab 聚焦，浏览器画的焦点圈正好压在上下两条边框上，看成粗线 -->
+    <div
+      ref="scroller"
+      class="min-h-0 flex-1 overflow-y-auto px-1.5 outline-none"
+      @scroll="onScroll"
+    >
       <div :style="{ height: `${padTop}px` }" />
       <div
         v-for="row in rows"

@@ -47,6 +47,10 @@
   --surface-color: oklch(var(--surface));
   --hover-color: oklch(var(--hover));
   --active-color: oklch(var(--active));
+
+  /* 滑块不能取 --border：它贴着底色，在弹窗这类高层表面上画不出来 */
+  --scrollbar-thumb: oklch(var(--foreground) / 0.2);
+  --scrollbar-thumb-hover: oklch(var(--foreground) / 0.35);
 }
 
 .dark {
@@ -105,10 +109,19 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--border-color);
+  background: var(--scrollbar-thumb);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in oklch, var(--border-color) 70%, var(--foreground-color));
+  background: var(--scrollbar-thumb-hover);
+}
+
+/* 命令面板这类纯键盘导航的列表不露滚动条 */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

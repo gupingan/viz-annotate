@@ -105,64 +105,75 @@ async function pasteLabels() {
 
 <template>
   <div>
+    <!-- 行间只用细线分隔，名字那栏平时留白；逐行填底会连成一整块 -->
+    <!-- 滚动条占掉的宽度是从内容里扣的，行的盒子够不到右边框 -->
+    <!-- 行伸过这一段，内边距把内容退回原位 -->
     <!-- 父级高度 auto 时百分比 max-height 不生效，限高必须写 px -->
-    <draggable
-      :model-value="modelValue"
-      @update:model-value="updateLabels"
-      item-key="id"
-      handle=".drag-handle"
-      ghost-class="drag-ghost"
-      animation="150"
-      class="max-h-[130px] overflow-y-auto"
-      :force-fallback="true"
-      :fallback-on-body="true"
-    >
-      <template #item="{ element: label, index }">
-        <div class="flex select-auto items-center gap-2">
-          <span
-            class="drag-handle flex shrink-0 cursor-grab touch-none select-none items-center rounded-sm p-0.5 text-muted-foreground hover:text-secondary-foreground"
-            :title="t('workspace.labels.dragToReorder')"
+    <div class="overflow-hidden rounded-lg border">
+      <draggable
+        :model-value="modelValue"
+        @update:model-value="updateLabels"
+        item-key="id"
+        handle=".drag-handle"
+        ghost-class="drag-ghost"
+        animation="150"
+        class="max-h-[130px] overflow-y-auto overflow-x-hidden"
+        :force-fallback="true"
+        :fallback-on-body="true"
+      >
+        <template #item="{ element: label, index }">
+          <div
+            class="group -me-[var(--scrollbar-w)] flex select-auto items-center gap-2 border-b ps-2 py-1 pe-[calc(0.5rem+var(--scrollbar-w))] last:border-b-0"
           >
-            <GripVerticalIcon class="size-3.5" />
-          </span>
-          <ColorPicker
-            :model-value="label.color"
-            size="sm"
-            @update:model-value="label.color = $event"
-          />
-          <input
-            v-model="label.name"
-            type="text"
-            class="h-8 flex-1 rounded-md bg-background px-2.5 text-xs outline-none transition-all"
-            :class="
-              duplicateNames.has(label.name.trim())
-                ? 'shadow-[shadow:var(--field-shadow-invalid)]'
-                : 'shadow-[shadow:var(--field-shadow)] focus:shadow-[shadow:var(--field-shadow-focus)]'
-            "
-            :placeholder="t('workspace.labels.labelName')"
-          />
-          <Button
-            v-if="task === 'pose'"
-            variant="ghost"
-            size="icon-sm"
-            class="shrink-0 text-muted-foreground hover:bg-primary/10 hover:text-primary"
-            @click="emit('editKeypoint', index)"
-            :title="t('pose.annoKpt.title')"
-          >
-            <LinkIcon />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            class="shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-            @click="removeLabel(index)"
-            :disabled="modelValue.length <= 1"
-          >
-            <XIcon />
-          </Button>
-        </div>
-      </template>
-    </draggable>
+            <span
+              class="drag-handle flex shrink-0 cursor-grab touch-none select-none items-center rounded-sm p-0.5 text-muted-foreground hover:text-secondary-foreground"
+              :title="t('workspace.labels.dragToReorder')"
+            >
+              <GripVerticalIcon class="size-3.5" />
+            </span>
+            <ColorPicker
+              :model-value="label.color"
+              size="sm"
+              @update:model-value="label.color = $event"
+            />
+            <input
+              v-model="label.name"
+              type="text"
+              class="h-7 min-w-0 flex-1 rounded-md bg-transparent px-1.5 text-xs outline-none transition-all"
+              :class="
+                duplicateNames.has(label.name.trim())
+                  ? 'shadow-[shadow:var(--field-shadow-invalid)]'
+                  : 'focus:bg-elevated focus:shadow-[shadow:var(--field-shadow-focus)]'
+              "
+              :placeholder="t('workspace.labels.labelName')"
+            />
+            <div
+              class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+            >
+              <Button
+                v-if="task === 'pose'"
+                variant="ghost"
+                size="icon-sm"
+                class="shrink-0 text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                @click="emit('editKeypoint', index)"
+                :title="t('pose.annoKpt.title')"
+              >
+                <LinkIcon />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                class="shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                @click="removeLabel(index)"
+                :disabled="modelValue.length <= 1"
+              >
+                <XIcon />
+              </Button>
+            </div>
+          </div>
+        </template>
+      </draggable>
+    </div>
 
     <div class="mt-2 flex gap-2">
       <Button

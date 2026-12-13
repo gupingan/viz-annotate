@@ -9,7 +9,10 @@ import { withSlotPositions } from '@/lib/keypointLayout';
 import {
   annotationToWire,
   asArray,
+  assertKeypointsFitDefs,
+  assertKeypointsOnlyPose,
   assertPointsMatch,
+  assertTypeFitsTask,
   asCoord,
   asObject,
   firstMismatch,
@@ -17,6 +20,7 @@ import {
   parseKeypoints,
   PATCHABLE_FIELDS,
   parsePoints,
+  TASK_ANNOTATION_TYPES,
   TOOL_ANNOTATION_TYPES,
   WIRE_TO_FIELD,
   type ToolChange,
@@ -211,12 +215,13 @@ function addTargets(store: ProjectStore, body: Record<string, unknown>): [string
 function add(store: ProjectStore, input: unknown): ToolResult {
   const body = asObject(input, INPUT_WORD);
   const targets = addTargets(store, body);
-  const known = new Set(store.labels.map(l => l.id));
   const changes: ToolChange[] = [];
   const said: string[] = [];
   // 先整批解析完再动手：解析到一半报错的话，前面那几张已经落了盘
+  const task = store.config?.task || '';
   const parsed = targets.map(
-    ([filename, items]) => [filename, items.map(raw => parseAddItem(raw, known))] as const,
+    ([filename, items]) =>
+      [filename, items.map(raw => parseAddItem(raw, store.labels, task))] as const,
   );
   for (const [filename, items] of parsed) {
     // 一张都没解析出东西就别登记改动，空命令会让撤销多出一步没动过的
@@ -239,23 +244,30 @@ function add(store: ProjectStore, input: unknown): ToolResult {
   };
 }
 
-function parseAddItem(raw: unknown, knownLabels: Set<string>): Annotation {
+function parseAddItem(raw: unknown, knownLabels: LabelDef[], task: string): Annotation {
   const item = asObject(raw, 'annotations[]');
   // 入参键名是工具 schema 定的 snake_case，落进 Annotation 才是驼峰
   const labelId = String(item.label_id ?? '');
-  if (!knownLabels.has(labelId)) {
+  const label = knownLabels.find(l => l.id === labelId);
+  if (!label) {
     throw new Error(arg('unknownLabelId', { id: labelId }));
   }
+  const annotationType = String(item.annotation_type ?? 'point');
+  assertTypeFitsTask(task, annotationType);
   const annotation: Annotation = {
     id: crypto.randomUUID(),
-    annotationType: String(item.annotation_type ?? 'point') as Annotation['annotationType'],
+    annotationType: annotationType as Annotation['annotationType'],
     labelId,
     points: parsePoints(item.points, 'points'),
     locked: false,
   };
   const keypoints = parseKeypoints(item.keypoints);
-  if (keypoints) annotation.keypoints = keypoints;
-  assertPointsMatch(annotation.annotationType, annotation.points);
+  if (keypoints) {
+    assertKeypointsOnlyPose(annotationType);
+    assertKeypointsFitDefs(keypoints, label.keypointDefs?.length ?? 0, label.name);
+    annotation.keypoints = keypoints;
+  }
+  assertPointsMatch(annotationType, annotation.points);
   return annotation;
 }
 
@@ -345,6 +357,16 @@ function patch(store: ProjectStore, input: unknown): ToolResult {
       throw new Error(arg('unknownLabelIdShort', { id: updates.labelId! }));
   }
   // 只在这次动了类型或点的时候判：改个锁定、隐藏不该被历史遗留的坏几何拦住
+  if ('annotationType' in updates) {
+    assertTypeFitsTask(store.config?.task || '', updates.annotationType!);
+  }
+  if ('keypoints' in updates) {
+    assertKeypointsOnlyPose(updates.annotationType ?? current.annotationType);
+    const label = store.labels.find(l => l.id === (updates.labelId ?? current.labelId));
+    if (label) {
+      assertKeypointsFitDefs(updates.keypoints, label.keypointDefs?.length ?? 0, label.name);
+    }
+  }
   if ('annotationType' in updates || 'points' in updates) {
     assertPointsMatch(
       updates.annotationType ?? current.annotationType,
@@ -422,6 +444,15 @@ function labelAdd(store: ProjectStore, input: unknown): ToolResult {
   const body = asObject(input, INPUT_WORD);
   const name = String(body.name ?? '').trim();
   if (!name) throw new Error(arg('nameEmpty'));
+  // 关键点定义只在 pose 项目上有对象可依：pose 少了它无处放点，
+  // 别的项目带上它则纯属没用的配置
+  const task = store.config?.task || '';
+  const hasDefs = Array.isArray(body.keypoint_defs) && body.keypoint_defs.length > 0;
+  const hasSkeleton = Array.isArray(body.skeleton) && body.skeleton.length > 0;
+  if (task === 'pose' && !hasDefs) throw new Error(arg('labelNeedsKeypointDefs', { task }));
+  if (task !== 'pose' && (hasDefs || hasSkeleton)) {
+    throw new Error(arg('keypointDefsWrongTask', { task }));
+  }
   const defs = parseKeypointDefs(body.keypoint_defs, 'keypoint_defs');
   const label: LabelDef = {
     id: crypto.randomUUID(),
@@ -647,6 +678,27 @@ function predictRoute(config: Awaited<ReturnType<typeof tauri.loadPredictConfig>
   }
 }
 
+/** 预测过程中新建或补过关键点槽位的标签 */
+type Seed = { name: string; slots: number; created: boolean };
+
+/** 多张图各报一次，同名的以后一次为准 */
+function collectSeeds(into: Seed[], got: Seed[]) {
+  for (const s of got) {
+    const at = into.findIndex(x => x.name === s.name);
+    if (at < 0) into.push(s);
+    else into[at] = s;
+  }
+}
+
+function seedSentences(seeds: Seed[]): string[] {
+  return seeds.map(s => {
+    if (!s.created) return out('labelGrown', { name: s.name, count: s.slots });
+    return s.slots
+      ? out('labelCreated', { name: s.name, count: s.slots })
+      : out('labelCreatedEmpty', { name: s.name });
+  });
+}
+
 /**
  * 跑一遍辅助标注的推理，结果追加到图上。
  *
@@ -664,7 +716,9 @@ async function predictRun(store: ProjectStore, input: unknown): Promise<ToolResu
   const route = predictRoute(config);
   const changes: ToolChange[] = [];
   const said: string[] = [];
+  const seeds: Seed[] = [];
   let skipped = 0;
+  let filtered = 0;
   const failed: string[] = [];
   for (const filename of named) {
     try {
@@ -681,25 +735,42 @@ async function predictRun(store: ProjectStore, input: unknown): Promise<ToolResu
         continue;
       }
       const before = clonePlain(annotationsOf(store, filename));
-      for (const ann of store.resolvePredictionLabels(made.annotations)) {
-        store.addAnnotationAt(filename, ann);
-      }
-      changes.push(changeOf(store, filename, before));
-      said.push(
-        out('predictAdded', { image: filename, count: made.annotations.length }),
+      const { annotations: predicted, seeded } = store.resolvePredictionLabels(
+        made.annotations,
+        config,
       );
+      if (predicted.length) {
+        for (const ann of predicted) store.addAnnotationAt(filename, ann);
+        changes.push(changeOf(store, filename, before));
+        said.push(out('predictAdded', { image: filename, count: predicted.length }));
+      }
+      filtered += made.annotations.length - predicted.length;
+      collectSeeds(seeds, seeded);
     } catch (e) {
       failed.push(`${filename}: ${String(e)}`);
     }
   }
   const parts = [out('predictRoute', { route }), joinClauses(said)];
   if (skipped) parts.push(out('predictSkipped', { count: skipped }));
+  if (filtered) parts.push(out('predictFiltered', { count: filtered }));
+  parts.push(...seedSentences(seeds));
   if (failed.length) parts.push(out('predictFailed', { list: joinClauses(failed) }));
   return {
     ok: failed.length === 0,
     output: joinSentences(parts),
     changes: changes.length ? changes : undefined,
   };
+}
+
+/** 模型包 id → 名字。一份会话里只读一次：包是机器级登记，跑着的时候不会变 */
+let packNames: Promise<Map<string, string>> | null = null;
+
+async function packNameOf(packId: string): Promise<string> {
+  packNames ??= tauri
+    .listModelPacks()
+    .then(list => new Map(list.map(p => [p.id, p.name])))
+    .catch(() => new Map<string, string>());
+  return (await packNames).get(packId) || packId;
 }
 
 /**
@@ -715,10 +786,7 @@ async function segmentSetup(store: ProjectStore, body: Record<string, unknown>) 
   const config = await tauri.loadPredictConfig(projectId);
   const packId = config.segment.packId;
   if (!packId) throw new Error(out('packNotConfigured'));
-  // 跑完要说清楚用的是哪个包，名字比 id 好认。查不到就退回 id
-  const packs = await tauri.listModelPacks().catch(() => []);
-  const packName = packs.find(p => p.id === packId)?.name || packId;
-  return { prompt, config, packId, packName };
+  return { prompt, config, packId, packName: await packNameOf(packId) };
 }
 
 /** 一次概念分割的命中换成推理结果形状，好过现成的落标注转换 */
@@ -747,11 +815,18 @@ async function segmentImage(store: ProjectStore, input: unknown): Promise<ToolRe
   const { prompt, config, packId, packName } = await segmentSetup(store, body);
   const imageDir = store.config!.imageDir;
   const task = store.config!.task || 'detect';
+  // other 这种自由项目没有固定形状，折不出「该任务的那种标注」
+  if (!TASK_ANNOTATION_TYPES[task]) {
+    throw new Error(out('segmentTaskUnsupported', { task }));
+  }
   const label = typeof body.label === 'string' ? body.label.trim() : '';
+  const labelName = label || prompt;
   const named = targetImages(store, body);
   const changes: ToolChange[] = [];
   const said: string[] = [];
+  const seeds: Seed[] = [];
   const failed: string[] = [];
+  let skipped = 0;
   for (const filename of named) {
     try {
       const result = await tauri.segmentWithText(
@@ -762,32 +837,42 @@ async function segmentImage(store: ProjectStore, input: unknown): Promise<ToolRe
         config.common.segSimplify,
       );
       const made = resultsToAnnotations(
-        result.hits.map(h => hitToResult(label || prompt, h)),
+        result.hits.map(h => hitToResult(labelName, h)),
         task,
       );
+      skipped += made.skipped;
       if (!made.annotations.length) {
-        said.push(out('segmentNone', { image: filename, prompt }));
+        // 找到了但一条都落不成，和压根没找到是两回事，不能都说成「没有」
+        said.push(
+          result.hits.length
+            ? out('segmentUnusable', { image: filename, count: result.hits.length, prompt })
+            : out('segmentNone', { image: filename, prompt }),
+        );
         continue;
       }
       const before = clonePlain(annotationsOf(store, filename));
-      for (const ann of store.resolvePredictionLabels(made.annotations)) {
-        store.addAnnotationAt(filename, ann);
+      // 分割只按概念提示找，不参与结果过筛
+      const { annotations: predicted, seeded } = store.resolvePredictionLabels(made.annotations);
+      if (predicted.length) {
+        for (const ann of predicted) store.addAnnotationAt(filename, ann);
+        changes.push(changeOf(store, filename, before));
+        said.push(
+          out('segmentAdded', { image: filename, count: predicted.length, prompt }),
+        );
       }
-      changes.push(changeOf(store, filename, before));
-      said.push(
-        out('segmentAdded', { image: filename, count: made.annotations.length, prompt }),
-      );
+      collectSeeds(seeds, seeded);
     } catch (e) {
       failed.push(`${filename}: ${String(e)}`);
     }
   }
-  return segmentOutcome(packName, said, failed, changes);
+  said.push(...seedSentences(seeds));
+  return segmentOutcome(packName, said, failed, changes, skipped);
 }
 
 /**
  * 数一数图里有几个这个概念的实例，不动任何标注。
  *
- * 报的是 `total`：模型给出的实例总数。`hits` 只带前几条，拿它数会少报。
+ * 只要个数：worker 那边连掩码都不摊开，数个数用不上轮廓。
  */
 async function countInstances(store: ProjectStore, input: unknown): Promise<ToolResult> {
   const body = asObject(input, INPUT_WORD);
@@ -798,14 +883,13 @@ async function countInstances(store: ProjectStore, input: unknown): Promise<Tool
   const failed: string[] = [];
   for (const filename of named) {
     try {
-      const result = await tauri.segmentWithText(
+      const count = await tauri.segmentCount(
         packId,
         `${imageDir}/${filename}`,
         prompt,
         config.common.confThreshold,
-        config.common.segSimplify,
       );
-      said.push(out('segmentCount', { image: filename, count: result.total, prompt }));
+      said.push(out('segmentCount', { image: filename, count, prompt }));
     } catch (e) {
       failed.push(`${filename}: ${String(e)}`);
     }
@@ -819,8 +903,10 @@ function segmentOutcome(
   said: string[],
   failed: string[],
   changes?: ToolChange[],
+  skipped = 0,
 ): ToolResult {
   const parts = [out('segmentPack', { value: packName }), joinClauses(said)];
+  if (skipped) parts.push(out('predictSkipped', { count: skipped }));
   if (failed.length) parts.push(out('predictFailed', { list: joinClauses(failed) }));
   return {
     ok: failed.length === 0,

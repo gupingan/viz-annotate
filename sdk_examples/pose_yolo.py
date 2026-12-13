@@ -11,8 +11,8 @@ Ultralytics YOLO 姿态估计辅助标注脚本（keypoints）
 
 输出格式：
   同时返回 bbox（检测框）和 keypoints（关键点坐标）。
-  keypoints 格式：[[x, y, visible], ...]
-    - visible: 0=不可见, 1=遮挡, 2=可见
+  keypoints 格式：[[x, y, conf], ...]
+    - conf: 该点的置信度 0~1，前端按 0.2 / 0.6 折成不可见 / 遮挡 / 可见
 
 自定义参数：
   MODEL_PATH  — .pt 模型文件路径（需使用 *-pose.pt 模型）
@@ -71,7 +71,7 @@ def detect_pose(image_path: str, labels: list[str]) -> list[dict]:
             x1, y1, x2, y2 = result.boxes.xyxy[i].tolist()
             bbox = [round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1)]
 
-            # 关键点 shape (1, N_kpts, 3) → [[x, y, visible], ...]
+            # 关键点 shape (1, N_kpts, 3) → [[x, y, conf], ...]
             kpts_data = result.keypoints.data[i].tolist()
             keypoints = [[round(k[0], 1), round(k[1], 1), round(k[2], 1)] for k in kpts_data]
 

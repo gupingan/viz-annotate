@@ -11,7 +11,8 @@ const props = withDefaults(
   defineProps<
     ToggleProps & {
       class?: HTMLAttributes['class'];
-      variant?: ToggleVariants['variant'];
+      /** 只作分组标记写进 data-variant，不再决定样式 */
+      variant?: string;
       size?: ToggleVariants['size'];
     }
   >(),
@@ -33,7 +34,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
     v-slot="slotProps"
     data-slot="toggle"
     v-bind="forwarded"
-    :class="cn(toggleVariants({ variant, size }), props.class)"
+    :class="cn(toggleVariants({ size }), props.class)"
   >
     <slot v-bind="slotProps" />
   </Toggle>

@@ -150,6 +150,59 @@ export function assertPointsMatch(type: string, points: Point[]): void {
   }
 }
 
+/**
+ * 任务类型 → 落得成的标注类型。
+ *
+ * 与工作区的 `TASK_TOOLS` 同一口径：画布按任务只给得出那几样工具，
+ * 模型写进一个画不出来的类型，那条标注就成了既看不见又改不动的孤儿。
+ * 表外任务不设限，那是自由标注项目。
+ */
+export const TASK_ANNOTATION_TYPES: Record<string, readonly string[]> = {
+  detect: ['rectangle'],
+  segment: ['polygon'],
+  pose: ['pose'],
+  obb: ['obb'],
+};
+
+/**
+ * 标注类型要对得上项目任务，也必须是 schema 列出的那几种。
+ *
+ * 表外类型（circle、fixed_obb 这些）一律拒：`assertPointsMatch` 为了放行已有
+ * 标注的正常改动不判它们，新建就不该开这个口子。
+ */
+export function assertTypeFitsTask(task: string, type: string): void {
+  if (!TOOL_ANNOTATION_TYPES.includes(type)) {
+    throw new Error(arg('typeUnknown', { type, types: TOOL_ANNOTATION_TYPES.join('/') }));
+  }
+  const allowed = TASK_ANNOTATION_TYPES[task];
+  if (allowed && !allowed.includes(type)) {
+    throw new Error(arg('typeNotForTask', { type, task, types: allowed.join('/') }));
+  }
+}
+
+/** 关键点只属于 pose。别的类型带 keypoints 就是把零件装错了地方 */
+export function assertKeypointsOnlyPose(type: string): void {
+  if (type !== 'pose') throw new Error(arg('keypointsWrongType', { type }));
+}
+
+/**
+ * keypoints 不能比标签的定义多。
+ *
+ * `keypoints[i]` 对齐 `keypointDefs[i]`，多出来的槽位界面上画不出来（按定义数迭代），
+ * 导出 COCO 的扁平数组会比 `num_keypoints` 长，下次改定义时还会被 remapKeypoints 丢掉。
+ * 少给没关系：尾部缺省等同未放置。
+ */
+export function assertKeypointsFitDefs(
+  keypoints: Annotation['keypoints'],
+  defCount: number,
+  label: string,
+): void {
+  const count = keypoints?.length ?? 0;
+  if (count > defCount) {
+    throw new Error(arg('keypointsOverDefs', { count, defs: defCount, label }));
+  }
+}
+
 /** 0=不可见 1=遮挡 2=可见。模型给的越界值夹进这个范围 */
 export function visibilityOf(value: unknown): 0 | 1 | 2 {
   const n = asCoord(value ?? 2);

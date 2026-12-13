@@ -3,7 +3,7 @@ import type { PointPrompt, SegmentHit, SegmentResult } from '@viz-annotate/types
 
 /** 交互式分割：一次一个提示，返回候选掩码由人挑 */
 const api = {
-  /** 概念短语 → 该概念的全部实例（`hits` 只带分数最高的前几条） */
+  /** 概念短语 → 该概念的全部实例。一条提示只认一个概念短语，多个概念要分开问 */
   segmentWithText: (
     packId: string,
     imagePath: string,
@@ -18,6 +18,9 @@ const api = {
       threshold,
       simplify,
     }),
+  /** 概念短语 → 该概念的实例个数。不摊掩码，比 segmentWithText 便宜 */
+  segmentCount: (packId: string, imagePath: string, text: string, threshold: number) =>
+    invoke<number>('segment_count', { packId, imagePath, text, threshold }),
   /** 点提示 → 该处物体的候选掩码 */
   segmentWithPoints: (
     packId: string,
