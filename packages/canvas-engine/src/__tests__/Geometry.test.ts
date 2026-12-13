@@ -8,6 +8,7 @@ import {
   obbFromPoints,
   obbToPoints,
   obbCenter,
+  minAreaRect,
   hitTestPolygon,
   hitTestPoint,
   hitTestLine,
@@ -216,6 +217,42 @@ describe('Geometry', () => {
 
     it('水平向左返回 π', () => {
       expect(angleBetween(0, 0, -1, 0)).toBeCloseTo(Math.PI, 10);
+    });
+  });
+
+  describe('minAreaRect', () => {
+    const area = (pts: { x: number; y: number }[]) => {
+      let sum = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i]!;
+        const b = pts[(i + 1) % pts.length]!;
+        sum += a.x * b.y - a.y * b.x;
+      }
+      return Math.abs(sum) / 2;
+    };
+    const key = (pts: { x: number; y: number }[]) =>
+      pts.map(p => `${p.x.toFixed(6)},${p.y.toFixed(6)}`).sort().join('|');
+
+    it('与 obbToPoints 互逆：拟合回来还是同一个框', () => {
+      const source = { cx: 40, cy: 25, width: 60, height: 20, angle: Math.PI / 5 };
+      const corners = obbToPoints(source);
+      const fit = minAreaRect(corners.map(p => ({ x: p.x, y: p.y })));
+      expect(key(fit)).toBe(key(corners));
+      expect(area(fit)).toBeCloseTo(source.width * source.height, 6);
+    });
+
+    it('斜着的细长矩形贴着物体，不是轴对齐外接框', () => {
+      const source = { cx: 50, cy: 50, width: 80, height: 10, angle: Math.PI / 6 };
+      const fit = minAreaRect(obbToPoints(source));
+      expect(area(fit)).toBeCloseTo(800, 4);
+      // 轴对齐外接框会大出三倍多，这就是为什么不能拿 bbox 顶替
+      expect(area(fit)).toBeLessThan(1500);
+    });
+
+    it('共线与单点退化成外接框，不报错也给得出四角', () => {
+      expect(minAreaRect([{ x: 1, y: 1 }])).toHaveLength(4);
+      expect(minAreaRect([{ x: 0, y: 0 }, { x: 10, y: 0 }])).toHaveLength(4);
+      expect(minAreaRect([])).toHaveLength(0);
     });
   });
 });

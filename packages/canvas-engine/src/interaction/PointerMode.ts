@@ -309,14 +309,13 @@ export class PointerMode {
 
   /**
    * 双击事件处理
-   * 优先由 GroupEditor 处理（进入 Group 编辑模式），否则触发顶点编辑
+   * 优先由 GroupEditor 处理（进入 Group 编辑模式），否则插入顶点
    * @param ctx 工具上下文
-   * @returns true 表示 GroupEditor 已处理
+   * @returns true 表示这次双击已被吃掉，别再往下漏给活动工具
    */
   onDblClick(ctx: ToolContext): boolean {
     if (this.groupEditor.handleDblClick(ctx)) return true;
-    this.vertexEditor.handleDblClick(ctx, this.getSelectedShapes(ctx));
-    return false;
+    return this.vertexEditor.handleDblClick(ctx, this.getSelectedShapes(ctx));
   }
 
   /**

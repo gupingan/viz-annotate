@@ -118,6 +118,11 @@ export interface IInteractionTool {
   onMouseUp(ctx: ToolContext): void;
   /** 双击 */
   onDblClick?(ctx: ToolContext): void;
+  /**
+   * 双击被别处吃掉（如在选中多边形边上插顶点）时调用。
+   * 双击本身就是两次 mousedown，画图工具已经收下了点，要在这里撤掉。
+   */
+  onForeignDblClick?(ctx: ToolContext): void;
 
   /** 键盘按下（canvas 获得焦点时触发） */
   onKeyDown?(e: KeyboardEvent, ctx: ToolContext): void;

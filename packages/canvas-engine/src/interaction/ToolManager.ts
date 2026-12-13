@@ -539,9 +539,12 @@ export class ToolManager {
     if (!this._activeTool) return;
     const ctx = this._buildContext(event, target);
 
-    // ── coupled 模式：PointerMode 优先处理双击（Group 穿透编辑） ──
+    // ── coupled 模式：PointerMode 优先处理双击（Group 穿透编辑、插顶点） ──
     if (this._pointerModeConfig === 'coupled') {
-      if (this.pointerMode.onDblClick(ctx)) return;
+      if (this.pointerMode.onDblClick(ctx)) {
+        this._activeTool.onForeignDblClick?.(ctx);
+        return;
+      }
     }
 
     this._activeTool.onDblClick?.(ctx);

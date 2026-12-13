@@ -380,6 +380,101 @@ export function obbCenter(pts: Vector2d[]): Vector2 {
   return Vector2.centroid(pts);
 }
 
+/** 点集的轴对齐外接框，返回 `[minX, minY, maxX, maxY]` */
+function boundsOf(pts: Vector2d[]): [number, number, number, number] {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return [minX, minY, maxX, maxY];
+}
+
+/** 凸包（Andrew 单调链），返回周向排列且不重复首点 */
+function convexHull(pts: Vector2d[]): Vector2d[] {
+  const sorted = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
+  const cross = (o: Vector2d, a: Vector2d, b: Vector2d) =>
+    (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const half = (src: Vector2d[]): Vector2d[] => {
+    const chain: Vector2d[] = [];
+    for (const p of src) {
+      while (
+        chain.length >= 2 &&
+        cross(chain[chain.length - 2]!, chain[chain.length - 1]!, p) <= 0
+      ) {
+        chain.pop();
+      }
+      chain.push(p);
+    }
+    return chain;
+  };
+  const lower = half(sorted);
+  const upper = half([...sorted].reverse());
+  lower.pop();
+  upper.pop();
+  return lower.concat(upper);
+}
+
+/**
+ * 一组点的最小面积外接矩形，返回 4 个角点。
+ *
+ * 逐条凸包边试「这条边贴齐 x 轴」，取外接框面积最小的那个朝向。
+ * 角点沿周向排列，顺序与 {@link obbToPoints} 一致（按矩形自身朝向算的
+ * 左上→右上→右下→左下），{@link obbFromPoints} 直接认得。
+ */
+export function minAreaRect(pts: Vector2d[]): Vector2[] {
+  if (pts.length === 0) return [];
+  const hull = convexHull(pts);
+  // 共线或更少的点凑不出凸包，退回轴对齐外接框
+  if (hull.length < 3) {
+    const [minX, minY, maxX, maxY] = boundsOf(pts);
+    return rectCorners(minX, minY, maxX, maxY, 0);
+  }
+
+  let bestArea = Infinity;
+  let best: Vector2[] = [];
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i]!;
+    const b = hull[(i + 1) % hull.length]!;
+    const angle = Math.atan2(b.y - a.y, b.x - a.x);
+    // 把这条边转到 x 轴上，量完再转回去
+    const cos = Math.cos(-angle);
+    const sin = Math.sin(-angle);
+    const turned = hull.map(p => ({ x: p.x * cos - p.y * sin, y: p.x * sin + p.y * cos }));
+    const [minX, minY, maxX, maxY] = boundsOf(turned);
+    const area = (maxX - minX) * (maxY - minY);
+    if (area < bestArea) {
+      bestArea = area;
+      best = rectCorners(minX, minY, maxX, maxY, angle);
+    }
+  }
+  return best;
+}
+
+/** 把旋转坐标系下的轴对齐框转回世界坐标，角点沿周向排列 */
+function rectCorners(
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number,
+  angle: number,
+): Vector2[] {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const local: Array<[number, number]> = [
+    [minX, minY],
+    [maxX, minY],
+    [maxX, maxY],
+    [minX, maxY],
+  ];
+  return local.map(([x, y]) => new Vector2(x * cos - y * sin, x * sin + y * cos));
+}
+
 // ---------------------------------------------------------------------------
 // 点 / 圆形
 // ---------------------------------------------------------------------------

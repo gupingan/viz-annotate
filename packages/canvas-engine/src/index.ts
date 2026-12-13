@@ -23,6 +23,7 @@ export {
   obbFromPoints,
   obbToPoints,
   obbCenter,
+  minAreaRect,
   hitTestPoint,
   hitTestLine,
   angleBetween,

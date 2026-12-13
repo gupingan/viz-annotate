@@ -94,6 +94,16 @@ export class PolygonTool implements IInteractionTool {
     }
   }
 
+  /** 双击被别处吃掉时，撤掉那两次点击放下的点 */
+  onForeignDblClick(): void {
+    this._points.pop();
+    this._points.pop();
+    if (this._points.length === 0) {
+      this._isDrawing = false;
+      this._currentPoint = null;
+    }
+  }
+
   /** 键盘按下事件，Delete/Backspace 删除最后一个放置点 */
   onKeyDown(e: KeyboardEvent, ctx: ToolContext): void {
     // Delete/Backspace：删除最后一个放置点
