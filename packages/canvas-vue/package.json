@@ -1,6 +1,6 @@
 {
   "name": "@viz-annotate/canvas-vue",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Vue 3 integration layer for @viz-annotate/canvas-engine",
   "type": "module",
   "main": "./src/index.ts",

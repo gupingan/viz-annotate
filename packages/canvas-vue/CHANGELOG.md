@@ -1,5 +1,13 @@
 # Change Log
 
+## 1.0.1
+
+跟上 `@viz-annotate/canvas-engine` 的 1.2.0。
+
+### Patch Changes
+
+- 依赖的 canvas-engine 升到 1.2.0，连带拿到 `minAreaRect` 与画图工具的 `onForeignDblClick`。本包自身代码没动
+
 ## 1.0.0
 
 首次发布。引擎的 Vue 3 集成层，无额外运行时依赖（只依赖 `@viz-annotate/canvas-engine` 与 `vue`）。
