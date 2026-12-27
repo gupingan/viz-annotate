@@ -58,3 +58,12 @@ __screenshots__/
 
 # 本机配置：含 aoci 可执行文件与仓库的绝对路径，不进版本控制
 .mcp.json
+
+# 内部开发资产，不随公开分支发布
+.aoci/
+aoci.txt
+aoci.meta.txt
+aoci.code.txt
+AGENTS.md
+.mcp.json
+scripts/
