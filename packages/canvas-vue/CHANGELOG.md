@@ -1,5 +1,11 @@
 # Change Log
 
+## 1.0.2
+
+### Patch Changes
+
+- 修复类型声明产物：`vite-plugin-dts` 升到 5，构建出的 `dist/index.d.ts` 不再是空的 `export {}`，导出的组件、组合式函数与标尺常量都能被下游引用
+
 ## 1.0.1
 
 跟上 `@viz-annotate/canvas-engine` 的 1.2.0。

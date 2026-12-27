@@ -7,8 +7,9 @@ export default defineConfig({
   plugins: [
     vue(),
     dts({
-      rollupTypes: true,
       tsconfigPath: './tsconfig.json',
+      // tsconfig 把 __tests__ 也收进来了，不排除就有空的 *.test.d.ts 进 tarball
+      exclude: ['src/**/__tests__/**', 'src/**/*.test.ts'],
     }),
   ],
   build: {
