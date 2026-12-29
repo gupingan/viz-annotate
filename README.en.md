@@ -14,6 +14,19 @@ A cross-platform desktop image annotation tool built on **Tauri v2 + Vue 3 + Typ
 
 Ten annotation primitives (rectangles, polygons, points, segments, circles, ellipses, OBBs, pose keypoints), YOLO / COCO / VOC / CSV / JSON export, three AI-assisted inference backends, a conversational annotation agent, and multi-device sync over WebDAV.
 
+## Pro Edition & Customization
+
+For a **Pro edition** aimed at commercial delivery, closed-source integration or private deployment, or for customization of annotation workflows, UI and export formats, contact **gupingan6@outlook.com**.
+
+Built on the complete feature set of the base edition, the Pro edition offers faster updates, more features and closer attention to detail, including enhancements not available in the base edition, along with customization and ongoing support:
+
+- Faster updates: new features and fixes land first in Pro
+- More features: additional capabilities beyond the base edition
+- Finer polish: continuous improvements to UI, interaction and workflow details
+- Customization and support: tailoring UI, workflows, model integration and deployment to real-world needs
+
+The open-source edition remains complete under GPL-3.0-only; you are free to use, modify and share it.
+
 ## Preview
 
 **Project home.** One card per project, showing its task type, label color dots and when it was last opened.
